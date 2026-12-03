@@ -1,3 +1,5 @@
+2026-12-03 Map the explicit native-prefix/WAL-suffix Authority completion API and weighted Meta registration separately from NativeRange. State failure prefixes, retained native Sync, no format/wire changes, actual Tx3→2 and the precisely scoped whole-file screen; do not generalize K1 helper throughput to separated export operations.
+
 2026-12-03 Record the NOT_ADOPTED begin/prepare parallel server screen as rejected evidence, not current architecture or a new distributed interface. Main scheduling/confirmation boundaries remain unchanged; the actual three-pair median is -0.93936%.
 
 2026-12-03 Map explicit single-Authority Meta/Auth scope through CLI, durable state v5/proof v4, selected evidence and owned command environment; preserve the legacy unscoped contract and pre-RPC route validation. This does not coordinate both groups atomically or qualify the full operator lifecycle.

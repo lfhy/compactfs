@@ -173,7 +173,7 @@ func TestMetaRaftNativeRangeWiringScalarWholeFile(t *testing.T) {
 		if status.Pending || status.Last != status.Committed || status.Applied != status.Last {
 			return fmt.Errorf("incomplete stopped journal: %+v", status)
 		}
-		var native, wal, pairs, added uint64
+		var native, wal, pairs, createPairs, added uint64
 		previous := before.HeadHash
 		previousDomain := ""
 		bucket := tx.Bucket([]byte("authority-entries-v1"))
@@ -209,20 +209,23 @@ func TestMetaRaftNativeRangeWiringScalarWholeFile(t *testing.T) {
 			if previousDomain == "placement" && entry.Domain == "namespace" {
 				pairs++
 			}
+			if previousDomain == "namespace" && entry.Domain == writerlease.Domain {
+				createPairs++
+			}
 			added++
 			previous, previousDomain = entry.Hash, entry.Domain
 		}
-		if pairs != 1 || native < 3 || wal == 0 || status.Last != before.Last+added || status.HeadHash != previous {
+		if pairs != 1 || createPairs != 1 || native < 3 || wal == 0 || status.Last != before.Last+added || status.HeadHash != previous {
 			return fmt.Errorf("unexpected scalar command shape: native=%d WAL-only=%d pairs=%d added=%d status=%+v", native, wal, pairs, added, status)
 		}
-		// Every other original native command retains its two journal writes;
-		// writerlease is WAL-only and retains one. The one opted-in final pair
-		// performs two journal writes together, saving exactly two transactions.
-		wantTx := 2*native + wal - 2
+		// The final native range saves two journal transactions. The native
+		// create prefix plus WAL-only acquire saves one more completion Tx;
+		// its original committed/Pending and native Sync edges remain.
+		wantTx := 2*native + wal - 2 - createPairs
 		if gotTx := uint64(tx.ID()) - beforeTx; gotTx != wantTx {
 			return fmt.Errorf("production native range not used: Authority Tx delta=%d want=%d (native=%d WAL-only=%d final pairs=%d)", gotTx, wantTx, native, wal, pairs)
 		}
-		t.Logf("production scalar final pair saved exactly 2 Authority transactions; delta=%d native=%d WAL-only=%d; 64KiB backend readback passed", wantTx, native, wal)
+		t.Logf("production scalar final pair saved 2 and create prefix saved 1 Authority transactions; delta=%d native=%d WAL-only=%d; 64KiB backend readback passed", wantTx, native, wal)
 		return nil
 	})
 	if err != nil {

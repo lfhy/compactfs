@@ -1,3 +1,5 @@
+2026-12-03 Authority explicit `RegisterNativeWALSuffix` groups only a complete fresh native command followed by one registered WAL-only domain. It keeps native committed/Pending and original Apply/Sync before staging leases, then shares one synchronous completion transaction. NativeRange and scalar prefix failure semantics remain. No wire/format or distributed gate changes. See [record](../../docs/authority-native-wal-suffix-screen-20261203.md).
+
 2026-12-03 The isolated bounded server `direct.begin_prepare_batch` parallel scheduler is NOT_ADOPTED after its fixed three-pair K8 screen: median -0.93936%, 1/3 positive. Existing scalar per-item server scheduling and distributed admission remain. Actual RPC counts, full reads and RF3 evidence are retained separately from throughput rejection. See [record](../../docs/files-begin-prepare-parallel-screen-20261203.md).
 
 2026-12-03 修复后 batchcmp 三轮真实三 Meta/三 Data 运行均 0 failures、完整读回和 RF3 SHA 对齐；结果是 whole-file aggregate，不能归因单个 begin/prepare 控制 RPC。

@@ -145,8 +145,9 @@ func newNativeBatchConsensusFixture(t *testing.T, cdc, batch, allowNamespace boo
 }
 
 type cdcConsensusNodeHooks struct {
-	BeforeNativeBatch func(string, *cdcConsensusNode, []cm.BatchCommand)
-	AfterNativeBatch  func(string, *cdcConsensusNode, []cm.BatchCommand)
+	AfterLeaseRegistration func(string, *cdcConsensusNode)
+	BeforeNativeBatch      func(string, *cdcConsensusNode, []cm.BatchCommand)
+	AfterNativeBatch       func(string, *cdcConsensusNode, []cm.BatchCommand)
 }
 
 func newConsensusFixtureMode(t *testing.T, cdc, batch, allowNamespace, nativeBatch bool, configureServer func(*ServerConfig)) *cdcConsensusFixture {
@@ -349,6 +350,9 @@ func newConsensusFixtureAtRootWithNativeRange(t *testing.T, root string, fresh, 
 			n.leases, err = writerlease.New(n.a, 64)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if hooks.AfterLeaseRegistration != nil {
+				hooks.AfterLeaseRegistration(id, n)
 			}
 		}
 		for _, member := range raftMembers {

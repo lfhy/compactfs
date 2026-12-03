@@ -43,6 +43,7 @@ type Authority struct {
 	walOnlyBatch          map[string]StageBatchApplyFunc
 	nativeBatch           map[string]NativeBatchApplyFunc
 	nativeRanges          map[string][]string
+	nativeWALSuffixes     map[string]string
 	watermarks            map[string]func(context.Context) (uint64, error)
 	snapshots             map[string]SnapshotParticipant
 	restartMu             sync.RWMutex

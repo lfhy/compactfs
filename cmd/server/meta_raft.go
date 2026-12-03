@@ -239,6 +239,11 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	if err != nil {
 		return err
 	}
+	if authority.Status().Consensus == string(cm.EngineWeightedRaft) {
+		if err = authority.RegisterNativeWALSuffix("namespace", writerlease.Domain); err != nil {
+			return err
+		}
+	}
 	var active atomic.Pointer[metaPublishedFiles]
 	var backupMu sync.RWMutex
 	var backupHandler cluster.RPCHandler
