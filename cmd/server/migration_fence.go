@@ -29,12 +29,13 @@ const (
 )
 
 const (
-	migrationRolloutIDEnv           = "CPFS_MIGRATION_ID"
-	migrationRolloutPhaseEnv        = "CPFS_MIGRATION_PHASE"
-	migrationRolloutAuthorityIDEnv  = "CPFS_MIGRATION_AUTHORITY_ID"
-	migrationRolloutNativeIDEnv     = "CPFS_MIGRATION_NATIVE_ID"
-	migrationRolloutMetaEvidenceEnv = "CPFS_MIGRATION_META_QUIESCE_EVIDENCE_PATH"
-	migrationRolloutAuthEvidenceEnv = "CPFS_MIGRATION_AUTH_QUIESCE_EVIDENCE_PATH"
+	migrationRolloutAuthorityServiceEnv = "CPFS_MIGRATION_AUTHORITY_SERVICE"
+	migrationRolloutIDEnv               = "CPFS_MIGRATION_ID"
+	migrationRolloutPhaseEnv            = "CPFS_MIGRATION_PHASE"
+	migrationRolloutAuthorityIDEnv      = "CPFS_MIGRATION_AUTHORITY_ID"
+	migrationRolloutNativeIDEnv         = "CPFS_MIGRATION_NATIVE_ID"
+	migrationRolloutMetaEvidenceEnv     = "CPFS_MIGRATION_META_QUIESCE_EVIDENCE_PATH"
+	migrationRolloutAuthEvidenceEnv     = "CPFS_MIGRATION_AUTH_QUIESCE_EVIDENCE_PATH"
 )
 
 // migrationFenceCommand exposes the authenticated Authority migration fence
@@ -128,6 +129,14 @@ func (c *migrationFenceCommand) Run(...string) error {
 }
 
 func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error {
+	// A scoped rollout must never send its fence/clear/status to the other
+	// Authority group. Validate before dialing; later evidence checks cannot undo
+	// a successful mutation at the wrong service. Empty retains legacy routing.
+	if service := os.Getenv(migrationRolloutAuthorityServiceEnv); service != "" {
+		if (service != "meta" && service != "auth") || c.service != service {
+			return errors.New("migration-fence --service must match rollout Authority service meta or auth")
+		}
+	}
 	cfg, err := cluster.LoadConfig(conf.ExpandUser(c.config))
 	if err != nil {
 		return err

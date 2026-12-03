@@ -23,7 +23,8 @@ import (
 // coordinator. It has no service process ownership: every lifecycle action is
 // an explicit direct argv supplied by the operator.
 type migrationRolloutCommand struct {
-	action string
+	authorityService string
+	action           string
 
 	statePath, authoritySource, authorityDestination                                                                     string
 	nativeManifest, nativeDestination                                                                                    string
@@ -54,6 +55,7 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	f := lfhflag.NewFlagSet("compactfs server migration-rollout "+c.action, lfhflag.ContinueOnError)
 	f.ConfigFiles(configPath).Name("config").Alias("c")
 	group := "cluster.migration_rollout"
+	f.StringConfigVar(&c.authorityService, "authority-service", group, "authority_service", "", "Authority service meta or auth; empty preserves legacy two-service evidence")
 	f.StringConfigVar(&c.statePath, "state", group, "state", "", "durable rollout state JSON")
 	f.StringConfigVar(&c.authoritySource, "authority-source", group, "authority_source", "", "stopped source Authority directory")
 	f.StringConfigVar(&c.authorityDestination, "authority-destination", group, "authority_destination", "", "prepared Authority destination directory")
@@ -95,9 +97,25 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 		c.hashicorpAuthorityDestinationDirs != "" && c.hashicorpAuthorityQuarantineDirs != ""
 	if c.statePath == "" || c.authoritySource == "" || (!freshFirstStart && c.authorityDestination == "") || c.nativeManifest == "" ||
 		c.nativeDestination == "" || (!freshFirstStart && c.authorityQuarantine == "") || c.nativeQuarantine == "" ||
-		c.metaQuiesceEvidence == "" || c.authQuiesceEvidence == "" || c.nativeDrainEvidence == "" ||
+		c.nativeDrainEvidence == "" ||
 		c.destinationEngine == "" || c.destinationVersion == 0 || c.timeout <= 0 {
 		return errors.New("migration-rollout requires all paths, evidence files, destination engine/version and positive timeout")
+	}
+	switch c.authorityService {
+	case "":
+		if c.metaQuiesceEvidence == "" || c.authQuiesceEvidence == "" {
+			return errors.New("legacy migration-rollout requires Meta and Auth evidence paths")
+		}
+	case "meta":
+		if c.metaQuiesceEvidence == "" || c.authQuiesceEvidence != "" {
+			return errors.New("Meta-scoped migration-rollout requires only Meta evidence path")
+		}
+	case "auth":
+		if c.authQuiesceEvidence == "" || c.metaQuiesceEvidence != "" {
+			return errors.New("Auth-scoped migration-rollout requires only Auth evidence path")
+		}
+	default:
+		return errors.New("migration-rollout Authority service must be empty, meta or auth")
 	}
 	if c.destinationVersion > uint64(^uint32(0)) {
 		return errors.New("migration-rollout destination version exceeds uint32")
@@ -205,7 +223,8 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		}
 	}
 	return clusterruntime.NewMigrationRollout(clusterruntime.MigrationRolloutConfig{
-		StatePath: conf.ExpandUser(c.statePath), AuthoritySourceDirectory: conf.ExpandUser(c.authoritySource),
+		AuthorityService: c.authorityService,
+		StatePath:        conf.ExpandUser(c.statePath), AuthoritySourceDirectory: conf.ExpandUser(c.authoritySource),
 		AuthorityDestinationDirectory: conf.ExpandUser(c.authorityDestination), NativeManifestPath: conf.ExpandUser(c.nativeManifest),
 		NativeDestinationDirectory: conf.ExpandUser(c.nativeDestination), AuthorityQuarantineDirectory: conf.ExpandUser(c.authorityQuarantine),
 		NativeQuarantineDirectory: conf.ExpandUser(c.nativeQuarantine),

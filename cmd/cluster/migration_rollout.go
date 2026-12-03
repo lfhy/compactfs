@@ -33,7 +33,9 @@ const (
 	migrationRolloutLegacyVersion   = uint32(1)
 	migrationRolloutVersionV2       = uint32(2)
 	migrationRolloutVersionV3       = uint32(3)
-	migrationRolloutVersion         = uint32(4)
+	migrationRolloutVersion         = uint32(4) // Preserve the legacy first-start/marker boundary.
+	migrationRolloutScopedVersion   = uint32(5)
+	migrationScopedProofVersion     = uint32(4)
 	migrationRolloutMaxBytes        = int64(64 << 10)
 	migrationProofFormat            = "compactfs-migration-target-proof"
 	migrationProofVersionV2         = uint32(2)
@@ -84,6 +86,9 @@ var (
 // the same preflight inputs; the source inventory/map are rechecked only after
 // stop and fence, then the destination inventory is published before start.
 type MigrationRolloutConfig struct {
+	// AuthorityService scopes this one Authority/native bundle to meta or auth.
+	// Empty retains the historical two-service evidence contract.
+	AuthorityService               string
 	StatePath                      string
 	AuthoritySourceDirectory       string
 	AuthorityDestinationDirectory  string
@@ -172,6 +177,7 @@ type MigrationFenceEvidence struct {
 // assertion. HashiCorp proof v3 also binds the post-start state readback;
 // an exit code without this exact proof is insufficient.
 type MigrationTargetProof struct {
+	AuthorityService           string                           `json:"authority_service,omitempty"`
 	Format                     string                           `json:"format"`
 	FormatVersion              uint32                           `json:"format_version"`
 	MigrationID                string                           `json:"migration_id"`
@@ -189,6 +195,7 @@ type MigrationTargetProof struct {
 // an exit code alone cannot prove that it stopped serving or accepted no
 // writes.
 type MigrationRollbackProof struct {
+	AuthorityService           string                           `json:"authority_service,omitempty"`
 	Format                     string                           `json:"format"`
 	FormatVersion              uint32                           `json:"format_version"`
 	MigrationID                string                           `json:"migration_id"`
@@ -203,6 +210,7 @@ type MigrationRollbackProof struct {
 }
 
 type migrationRolloutState struct {
+	AuthorityService                    string                           `json:"authority_service,omitempty"`
 	Format                              string                           `json:"format"`
 	FormatVersion                       uint32                           `json:"format_version"`
 	MigrationID                         string                           `json:"migration_id"`
@@ -237,6 +245,7 @@ type MigrationRollout struct {
 // transition. It contains identity and proof digest metadata, never command
 // output or credentials.
 type MigrationRolloutStatus struct {
+	AuthorityService                    string                           `json:"authority_service,omitempty"`
 	MigrationID                         string                           `json:"migration_id"`
 	Phase                               string                           `json:"phase"`
 	AuthorityMigrationID                string                           `json:"authority_migration_id"`
@@ -262,6 +271,9 @@ type MigrationRolloutStatus struct {
 // returns a stateless handle. Existing state is read on each Step, so a new
 // process can resume the same migration after a crash.
 func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) {
+	if err := validateMigrationAuthorityEvidencePaths(cfg); err != nil {
+		return nil, err
+	}
 	freshAuthorityRootSet := cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft &&
 		strings.TrimSpace(cfg.HashiCorpFirstStartRestoreBundlePath) != "" &&
 		strings.TrimSpace(cfg.HashiCorpFirstStartSeedInventoryPath) != "" &&
@@ -269,15 +281,19 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 		len(cfg.HashiCorpAuthorityQuarantineDirectories) != 0
 	if cfg.StatePath == "" || cfg.AuthoritySourceDirectory == "" || (!freshAuthorityRootSet && cfg.AuthorityDestinationDirectory == "") ||
 		cfg.NativeManifestPath == "" || cfg.NativeDestinationDirectory == "" || (!freshAuthorityRootSet && cfg.AuthorityQuarantineDirectory == "") ||
-		cfg.NativeQuarantineDirectory == "" || cfg.MetaQuiesceEvidencePath == "" || cfg.AuthQuiesceEvidencePath == "" ||
+		cfg.NativeQuarantineDirectory == "" ||
 		cfg.NativeDrainEvidencePath == "" || cfg.Destination.Engine == "" || cfg.Destination.Version == 0 {
 		return nil, fmt.Errorf("%w: rollout paths and destination are required", ErrMigrationRollout)
 	}
 	evidencePaths := map[string]string{
 		"rollout state":         cfg.StatePath,
-		"meta quiesce evidence": cfg.MetaQuiesceEvidencePath,
-		"Auth quiesce evidence": cfg.AuthQuiesceEvidencePath,
 		"native drain evidence": cfg.NativeDrainEvidencePath,
+	}
+	if cfg.AuthorityService != "auth" {
+		evidencePaths["meta quiesce evidence"] = cfg.MetaQuiesceEvidencePath
+	}
+	if cfg.AuthorityService != "meta" {
+		evidencePaths["Auth quiesce evidence"] = cfg.AuthQuiesceEvidencePath
 	}
 	if strings.TrimSpace(cfg.HashiCorpConversionReceiptPath) != "" {
 		evidencePaths["HashiCorp conversion receipt"] = cfg.HashiCorpConversionReceiptPath
@@ -414,7 +430,8 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 		return MigrationRolloutStatus{}, false, err
 	}
 	return MigrationRolloutStatus{
-		MigrationID: state.MigrationID, Phase: state.Phase,
+		AuthorityService: state.AuthorityService,
+		MigrationID:      state.MigrationID, Phase: state.Phase,
 		AuthorityMigrationID: state.AuthorityMigrationID, NativeMigrationID: state.NativeMigrationID,
 		HashiCorpTargetID: state.HashiCorpTargetID, HashiCorpTargetDigest: state.HashiCorpTargetDigest,
 		HashiCorpSourceDigest:               state.HashiCorpSourceDigest,
@@ -468,6 +485,10 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			MigrationID: hex.EncodeToString(migrationIDBytes[:]), Phase: migrationRolloutPhaseReady,
 			AuthorityMigrationID: bundle.Authority.MigrationID, NativeMigrationID: bundle.Native.MigrationID,
 			Destination: r.cfg.Destination,
+		}
+		if r.cfg.AuthorityService != "" {
+			state.FormatVersion = migrationRolloutScopedVersion
+			state.AuthorityService = r.cfg.AuthorityService
 		}
 		var targetForReceipt clusterauthority.HashiCorpTargetManifest
 		if bundle.HashiCorp != nil {
@@ -2021,7 +2042,7 @@ func (r *MigrationRollout) rollbackHashiCorpTargetStateForState(state migrationR
 		}
 		return clusterauthority.RollbackHashiCorpTargetStateMigration(r.cfg.HashiCorpTargetManifestPath,
 			r.cfg.HashiCorpTargetInventoryPath, r.cfg.HashiCorpTargetStateDirectories, r.cfg.HashiCorpTargetQuarantineDirectory)
-	case migrationRollbackProofVersion:
+	case migrationRollbackProofVersion, migrationScopedProofVersion:
 		if proof.TargetStateInventorySHA256 != currentDigest {
 			return fmt.Errorf("%w: post-run HashiCorp target inventory digest does not match rollback proof", ErrMigrationRolloutProof)
 		}
@@ -2045,6 +2066,12 @@ func hashiCorpEmptyRollbackOriginAllowed(phase string) bool {
 }
 
 func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) error {
+	if err := validateMigrationRolloutAuthorityService(state); err != nil {
+		return err
+	}
+	if state.AuthorityService != r.cfg.AuthorityService {
+		return fmt.Errorf("%w: Authority service differs from durable state", ErrMigrationRolloutState)
+	}
 	if state.Format != migrationRolloutFormat || !validMigrationRolloutVersion(state.FormatVersion) || state.MigrationID == "" ||
 		state.AuthorityMigrationID == "" || state.NativeMigrationID == "" || state.Destination != r.cfg.Destination {
 		return fmt.Errorf("%w: state does not match rollout configuration", ErrMigrationRolloutState)
@@ -2574,6 +2601,7 @@ func (r *MigrationRollout) quarantineNativeDestination(state migrationRolloutSta
 func (r *MigrationRollout) migrationRolloutEnvironment(state migrationRolloutState) []string {
 	override := []string{
 		"CPFS_MIGRATION_ID=" + state.MigrationID,
+		"CPFS_MIGRATION_AUTHORITY_SERVICE=" + state.AuthorityService,
 		"CPFS_MIGRATION_PHASE=" + state.Phase,
 		"CPFS_MIGRATION_AUTHORITY_ID=" + state.AuthorityMigrationID,
 		"CPFS_MIGRATION_NATIVE_ID=" + state.NativeMigrationID,
@@ -2621,6 +2649,12 @@ func (r *MigrationRollout) migrationRolloutCommandEnvironment(state migrationRol
 }
 
 func (r *MigrationRollout) validateEvidenceFiles(state migrationRolloutState, nativePhase string, expectedSource clusterauthority.MigrationCut, evidence MigrationEvidenceDigests) error {
+	if err := validateMigrationRolloutAuthorityService(state); err != nil {
+		return fmt.Errorf("%w: %v", ErrMigrationRolloutProof, err)
+	}
+	if err := validateMigrationEvidenceDigestsForService(evidence, state.AuthorityService); err != nil {
+		return err
+	}
 	paths := map[string]string{
 		"meta_quiesce_sha256": r.cfg.MetaQuiesceEvidencePath,
 		"auth_quiesce_sha256": r.cfg.AuthQuiesceEvidencePath,
@@ -2630,6 +2664,12 @@ func (r *MigrationRollout) validateEvidenceFiles(state migrationRolloutState, na
 		"meta_quiesce_sha256": evidence.MetaQuiesce,
 		"auth_quiesce_sha256": evidence.AuthQuiesce,
 		"native_drain_sha256": evidence.NativeDrain,
+	}
+	if state.AuthorityService == "auth" {
+		delete(paths, "meta_quiesce_sha256")
+	}
+	if state.AuthorityService == "meta" {
+		delete(paths, "auth_quiesce_sha256")
 	}
 	for name, path := range paths {
 		if err := validateMigrationRolloutPath(name, path); err != nil {
@@ -2667,6 +2707,9 @@ func (r *MigrationRollout) validateEvidenceFiles(state migrationRolloutState, na
 // durable. Native drain remains a target-confirming proof and is deliberately
 // not accepted here.
 func (r *MigrationRollout) validateFenceEvidence(state migrationRolloutState, expectedSource clusterauthority.MigrationCut) error {
+	if err := validateMigrationRolloutAuthorityService(state); err != nil {
+		return fmt.Errorf("%w: %v", ErrMigrationRolloutProof, err)
+	}
 	for name, kindPath := range map[string]struct {
 		path string
 		kind string
@@ -2674,6 +2717,9 @@ func (r *MigrationRollout) validateFenceEvidence(state migrationRolloutState, ex
 		"meta": {path: r.cfg.MetaQuiesceEvidencePath, kind: migrationEvidenceKindMeta},
 		"auth": {path: r.cfg.AuthQuiesceEvidencePath, kind: migrationEvidenceKindAuth},
 	} {
+		if state.AuthorityService != "" && name != state.AuthorityService {
+			continue
+		}
 		if err := validateMigrationRolloutPath(name+" quiesce evidence", kindPath.path); err != nil {
 			return fmt.Errorf("%w: %s", ErrMigrationRolloutProof, err)
 		}
@@ -2866,15 +2912,18 @@ func validateMigrationRolloutCommand(name string, argv []string) error {
 }
 
 func validateMigrationTargetProof(proof MigrationTargetProof, state migrationRolloutState) error {
-	if proof.Format != migrationProofFormat || (proof.FormatVersion != migrationProofVersion && proof.FormatVersion != migrationProofVersionV2) ||
+	if err := validateMigrationProofAuthorityService(proof.FormatVersion, proof.AuthorityService, state); err != nil {
+		return err
+	}
+	if proof.Format != migrationProofFormat ||
 		proof.MigrationID != state.MigrationID ||
 		proof.AuthorityMigrationID != state.AuthorityMigrationID || proof.NativeMigrationID != state.NativeMigrationID ||
 		proof.Destination != state.Destination || proof.AcceptedWrites != 0 || strings.TrimSpace(proof.TargetIdentity) == "" {
 		return fmt.Errorf("%w: proof identity, destination or accepted_writes is invalid", ErrMigrationRolloutProof)
 	}
 	if state.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
-		if proof.FormatVersion != migrationProofVersion {
-			return fmt.Errorf("%w: HashiCorp target proof requires version %d", ErrMigrationRolloutProof, migrationProofVersion)
+		if proof.FormatVersion != migrationProofVersion && proof.FormatVersion != migrationScopedProofVersion {
+			return fmt.Errorf("%w: HashiCorp target proof requires legacy v3 or scoped v4", ErrMigrationRolloutProof)
 		}
 		if err := validateSHA256Digest("target_state_inventory_sha256", proof.TargetStateInventorySHA256); err != nil {
 			return err
@@ -2884,7 +2933,7 @@ func validateMigrationTargetProof(proof MigrationTargetProof, state migrationRol
 			return err
 		}
 	}
-	if err := validateMigrationEvidenceDigests(proof.Evidence); err != nil {
+	if err := validateMigrationEvidenceDigestsForService(proof.Evidence, state.AuthorityService); err != nil {
 		return err
 	}
 	return nil
@@ -2901,13 +2950,16 @@ func validateSHA256Digest(name, value string) error {
 }
 
 func validateMigrationRollbackProof(proof MigrationRollbackProof, state migrationRolloutState) error {
-	if proof.Format != migrationRollbackProofFormat || (proof.FormatVersion != migrationRollbackProofVersion && proof.FormatVersion != migrationRollbackProofVersionV2) ||
+	if err := validateMigrationProofAuthorityService(proof.FormatVersion, proof.AuthorityService, state); err != nil {
+		return err
+	}
+	if proof.Format != migrationRollbackProofFormat ||
 		proof.MigrationID != state.MigrationID || proof.AuthorityMigrationID != state.AuthorityMigrationID ||
 		proof.NativeMigrationID != state.NativeMigrationID || proof.Destination != state.Destination ||
 		proof.AcceptedWrites != 0 || proof.TargetServing || strings.TrimSpace(proof.TargetIdentity) == "" {
 		return fmt.Errorf("%w: rollback proof identity, serving state or accepted_writes is invalid", ErrMigrationRolloutProof)
 	}
-	if err := validateMigrationEvidenceDigests(proof.Evidence); err != nil {
+	if err := validateMigrationEvidenceDigestsForService(proof.Evidence, state.AuthorityService); err != nil {
 		return err
 	}
 	if proof.FormatVersion == migrationRollbackProofVersionV2 && proof.TargetStateInventorySHA256 != "" {
@@ -2922,6 +2974,72 @@ func validateMigrationRollbackProof(proof MigrationRollbackProof, state migratio
 		}
 	}
 	return nil
+}
+
+// validateMigrationAuthorityEvidencePaths keeps a single-bundle service scope
+// explicit. An unused service file is forbidden rather than silently ignored.
+func validateMigrationAuthorityEvidencePaths(cfg MigrationRolloutConfig) error {
+	switch cfg.AuthorityService {
+	case "":
+		if cfg.MetaQuiesceEvidencePath == "" || cfg.AuthQuiesceEvidencePath == "" {
+			return fmt.Errorf("%w: legacy rollout requires Meta and Auth evidence paths", ErrMigrationRollout)
+		}
+	case "meta":
+		if cfg.MetaQuiesceEvidencePath == "" || cfg.AuthQuiesceEvidencePath != "" {
+			return fmt.Errorf("%w: Meta-scoped rollout requires only Meta quiesce evidence", ErrMigrationRollout)
+		}
+	case "auth":
+		if cfg.AuthQuiesceEvidencePath == "" || cfg.MetaQuiesceEvidencePath != "" {
+			return fmt.Errorf("%w: Auth-scoped rollout requires only Auth quiesce evidence", ErrMigrationRollout)
+		}
+	default:
+		return fmt.Errorf("%w: Authority service must be empty, meta or auth", ErrMigrationRollout)
+	}
+	return nil
+}
+
+func validateMigrationRolloutAuthorityService(state migrationRolloutState) error {
+	if state.FormatVersion == migrationRolloutScopedVersion {
+		if state.AuthorityService != "meta" && state.AuthorityService != "auth" {
+			return fmt.Errorf("%w: scoped state requires meta or auth Authority service", ErrMigrationRolloutState)
+		}
+	} else if state.AuthorityService != "" {
+		return fmt.Errorf("%w: legacy state cannot carry an Authority service", ErrMigrationRolloutState)
+	}
+	return nil
+}
+
+func validateMigrationProofAuthorityService(version uint32, service string, state migrationRolloutState) error {
+	if err := validateMigrationRolloutAuthorityService(state); err != nil {
+		return fmt.Errorf("%w: %v", ErrMigrationRolloutProof, err)
+	}
+	if state.AuthorityService == "" {
+		if service != "" || (version != migrationProofVersionV2 && version != migrationProofVersion) {
+			return fmt.Errorf("%w: legacy state requires unscoped proof v2 or v3", ErrMigrationRolloutProof)
+		}
+	} else if version != migrationScopedProofVersion || service != state.AuthorityService {
+		return fmt.Errorf("%w: scoped proof v4 Authority service differs from durable state", ErrMigrationRolloutProof)
+	}
+	return nil
+}
+
+func validateMigrationEvidenceDigestsForService(evidence MigrationEvidenceDigests, service string) error {
+	if service == "" {
+		return validateMigrationEvidenceDigests(evidence)
+	}
+	selected, unused := evidence.MetaQuiesce, evidence.AuthQuiesce
+	if service == "auth" {
+		selected, unused = evidence.AuthQuiesce, evidence.MetaQuiesce
+	} else if service != "meta" {
+		return fmt.Errorf("%w: unknown Authority service", ErrMigrationRolloutProof)
+	}
+	if unused != "" {
+		return fmt.Errorf("%w: unused service evidence digest must be empty", ErrMigrationRolloutProof)
+	}
+	if err := validateSHA256Digest(service+"_quiesce_sha256", selected); err != nil {
+		return err
+	}
+	return validateSHA256Digest("native_drain_sha256", evidence.NativeDrain)
 }
 
 func validateMigrationEvidenceDigests(evidence MigrationEvidenceDigests) error {
@@ -3032,6 +3150,9 @@ func normalizeMigrationRolloutStartAttempt(state *migrationRolloutState) {
 }
 
 func validateMigrationRolloutState(state migrationRolloutState) error {
+	if err := validateMigrationRolloutAuthorityService(state); err != nil {
+		return err
+	}
 	if state.Format != migrationRolloutFormat || !validMigrationRolloutVersion(state.FormatVersion) || state.MigrationID == "" ||
 		state.AuthorityMigrationID == "" || state.NativeMigrationID == "" || state.Destination.Engine == "" || state.Destination.Version == 0 {
 		return fmt.Errorf("%w: incomplete state identity", ErrMigrationRolloutState)
@@ -3143,7 +3264,7 @@ func hashiCorpRollbackOriginPhaseValid(phase string) bool {
 }
 
 func validMigrationRolloutVersion(version uint32) bool {
-	return version == migrationRolloutLegacyVersion || version == migrationRolloutVersionV2 || version == migrationRolloutVersionV3 || version == migrationRolloutVersion
+	return version == migrationRolloutLegacyVersion || version == migrationRolloutVersionV2 || version == migrationRolloutVersionV3 || version == migrationRolloutVersion || version == migrationRolloutScopedVersion
 }
 
 func writeMigrationRolloutState(path string, state migrationRolloutState) error {

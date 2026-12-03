@@ -75,7 +75,7 @@ func (r *MigrationRollout) rollbackOpenedFreshHashiCorpRootsForState(state migra
 		if !bytes.Equal(originalMembers, currentMembers) {
 			return true, fmt.Errorf("%w: rollback proof v2 cannot bind changed HashiCorp target inventory", ErrMigrationRolloutProof)
 		}
-	case migrationRollbackProofVersion:
+	case migrationRollbackProofVersion, migrationScopedProofVersion:
 		if proof.TargetStateInventorySHA256 != currentDigest {
 			return true, fmt.Errorf("%w: post-run HashiCorp target inventory digest does not match rollback proof", ErrMigrationRolloutProof)
 		}

@@ -1,3 +1,5 @@
+2026-12-03 User clarified the cap: at most 1,000,000 file objects/operation records **per independent benchmark matrix**. This supersedes the historical cumulative-budget requirement below. Keep each historical ledger unchanged; freeze and account for every new matrix, including setup/warmup/reads and native/Raft observations, before execution. Never reinterpret this as a byte limit.
+
 
 2026-11-30 Handoff notes include the Files FastCDC publication consumer and its disk4-only validation. Keep the 820180 cumulative performance budget and record the CDC screen's fail-closed over-cap result; do not call mechanism tests a throughput or cross-host result.
 
