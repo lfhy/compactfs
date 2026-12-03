@@ -1,0 +1,471 @@
+{
+  "version": 1,
+  "status": "SCOPED_FORWARD_FLOOR_AND_OWNER_PROGRESS_REPAIR_QUALIFIED",
+  "parent_commit": "2760f668d935971b5316e2b0f5b306cc234e288f",
+  "new_distributed_interfaces": [],
+  "persistent_wire_volume_format_changes": false,
+  "benchmark_runs": 0,
+  "source": {
+    "baseline_inputs": 1637,
+    "effective_inputs": 1638,
+    "production_files_changed": 1,
+    "existing_test_helper_files_changed": 1,
+    "new_tests_files": 1,
+    "other_baseline_inputs_unchanged": 1635,
+    "files": [
+      {
+        "repository_path": "utils/raft/protocol.go",
+        "source_path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/draft/protocol.go",
+        "bytes": 26104,
+        "sha256": "ac891619fe510bf30143b4c09ec7ea7dff22cf01396e3d7ac6751477b8533477"
+      },
+      {
+        "repository_path": "utils/raft/raft_test.go",
+        "source_path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/draft/raft_test.go",
+        "bytes": 28459,
+        "sha256": "445d3ed1ed6fc02d953824a2a9071f9e5906a55bfc7684ba59959f3c2f9c01cc"
+      },
+      {
+        "repository_path": "utils/raft/snapshot_forward_floor_test.go",
+        "source_path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/draft/snapshot_forward_floor_test.go",
+        "bytes": 12876,
+        "sha256": "ebfef14df8a298271bdcfb03e979003e8dd299f63ff49178a60874598341a33a"
+      }
+    ],
+    "follower_Handle_and_success_ACK_branch_byte_unchanged": true
+  },
+  "algorithm": {
+    "immutable_request_start": "Capture requestNext=PrevLogIndex+1 before Call; appended entry count does not change it.",
+    "higher_hint_admission": "Original exact same member/config/current term checks, H>requestNext, H-1<=current durable Commit and last, response Commit>=H-1; no pending bound. It changes only next.",
+    "local_owner_progress": "An owner-local forwardFloor bounds later backwards search. Ordinary candidate strictly decreases from requestNext and cannot cross that floor; a candidate without progress exits. Raw hint==requestNext may still take ordinary decreasing fallback. Stale failure cannot roll back a next that advanced in flight.",
+    "evidence": "Hint never changes match/peerVoting/pending ACK/Commit/Applied. Actual next Append must still verify previous term and yield original exact successful ACK. No cached quorum/TTL/global exclusion or new background worker."
+  },
+  "fixture": {
+    "scope": "Three real HTTP/independent bbolt Nodes in one Go test process. Existing Call partition map and explicit lost real post-Handle responses; not a physical network partition or three product processes.",
+    "ElectionTimeout_seconds": 2,
+    "RPCTimeout_seconds": 2,
+    "MaxBatchEntries": 3,
+    "configuration_lifetime": "Optional test-only configure callback runs before Open/Start, including cold reopens. Existing constructors pass nil and retain defaults.",
+    "legal_history": "Other voter supplies real quorum while target ACKs are lost; wide append gives target full committed S. Target creates snapshot, cold restores, then CompactWAL. Leader next remains below S despite target already AppliedS.",
+    "old": "16 actual responses: first Prev1/twoentries hint4, then15 Prev2/oneentry hint4; no real anchor Success.",
+    "fixed": "2 actual responses per mode: floor hint then exact real PrevS/MatchS Success (normal S=3, race S=4). Hold anchor reply before leader sees it: only next moved, match/voting/Commit/Applied unchanged. Release ACK, isolate other voter, commit and Apply a fresh leader+target majority command, heal all3FSMs, cold-reopen target.",
+    "resource_ownership": "Primary positive old/normal/race actual Node joins and3 HTTP port rebind/close checks pass; negative response controls use original test cleanup."
+  },
+  "negative_controls": [
+    "Beyond durable Commit hint refuses in1 response",
+    "MaxUint hint refuses in1 response",
+    "Index1 no-progress exits after2 responses",
+    "Bounds-admissible false floor then anchor rejection exits after2 responses without oscillation"
+  ],
+  "focused_final": {
+    "old-normal-v4": {
+      "result": {
+        "phase": "completed run",
+        "race": false,
+        "records": [
+          {
+            "argv": [
+              "go",
+              "test",
+              "-overlay=/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/draft/old-overlay-v3.json",
+              "-c",
+              "-o",
+              "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/bin/old-normal-v4.test",
+              "./utils/raft"
+            ],
+            "env": {
+              "CGO_ENABLED": "0",
+              "GOWORK": "off",
+              "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+            },
+            "elapsed_seconds": 1.0767001621425152,
+            "exit": 0,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/old-normal-v4/compile.log",
+            "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          {
+            "argv": [
+              "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/bin/old-normal-v4.test",
+              "-test.run=^TestWeightedRaftSnapshotForwardFloorAfterLostACKHTTP$",
+              "-test.v",
+              "-test.count=1",
+              "-test.timeout=20s"
+            ],
+            "env": {
+              "CGO_ENABLED": "0",
+              "GOWORK": "off",
+              "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+            },
+            "elapsed_seconds": 2.778839783743024,
+            "exit": 1,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/old-normal-v4/run.log",
+            "log_sha256": "963beb1170946deb6539384c8f023bef9523209a373d5db5572ac5abd1a73ed2"
+          }
+        ],
+        "inputs_sha256": "34dea2f1ea9d2ef0759cf31d1b47b046abb86e612e17e97ab784143731050502",
+        "elf_sha256": "0bc8c409faaa848088a828130eeb82268565a6744442698e1ab5872d7fb00416"
+      },
+      "artifact": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/old-normal-v4/RESULT.json",
+        "bytes": 1630,
+        "sha256": "912ed0d7af0277d77c0de22bdf5fb2e7bd2317b51cd7a247c1604ba3515531b8"
+      },
+      "input_manifest": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/old-normal-v4/INPUTS.json",
+        "bytes": 391452,
+        "sha256": "34dea2f1ea9d2ef0759cf31d1b47b046abb86e612e17e97ab784143731050502"
+      }
+    },
+    "fixed-normal-v4": {
+      "result": {
+        "phase": "completed run",
+        "race": false,
+        "records": [
+          {
+            "argv": [
+              "go",
+              "test",
+              "-overlay=/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/draft/fixed-overlay-v3.json",
+              "-c",
+              "-o",
+              "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/bin/fixed-normal-v4.test",
+              "./utils/raft"
+            ],
+            "env": {
+              "CGO_ENABLED": "0",
+              "GOWORK": "off",
+              "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+            },
+            "elapsed_seconds": 1.1774295922368765,
+            "exit": 0,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/fixed-normal-v4/compile.log",
+            "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          {
+            "argv": [
+              "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/bin/fixed-normal-v4.test",
+              "-test.run=^(TestWeightedRaftSnapshot(ForwardFloor.*|ConflictFloorHTTP)|TestWeightedRaftPartitionedLeaderCannotReadAndConflictingTailReplaced|TestWeightedRaftInstallSnapshotIsNotAppendAcknowledgement|TestWeightedRaftReplicationHandoff.*|TestWeightedRaftPendingProof(RejectsInvalidACKAndRetainsCancelledIndex|DelayedACKCannotCrossTerm|StillWaitsForNativeApply)|TestWeightedRaftProposeInTermRejectsPreparedPayloadAfterReelection)$",
+              "-test.v",
+              "-test.count=1",
+              "-test.timeout=90s"
+            ],
+            "env": {
+              "CGO_ENABLED": "0",
+              "GOWORK": "off",
+              "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+            },
+            "elapsed_seconds": 13.842900019139051,
+            "exit": 0,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/fixed-normal-v4/run.log",
+            "log_sha256": "762e580d6ee0c048901beab0a0a4cb5c147b6c0839c033c72111ad17b6cce91a"
+          }
+        ],
+        "inputs_sha256": "a1423a4d7defa939a9603cbffbb232461d9b03a52b3ff24c96d001767d34c67a",
+        "elf_sha256": "c83e5be74995440c47ad1aed47af8ec5ace9b988bb276075802af13399a5bfd5"
+      },
+      "artifact": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/fixed-normal-v4/RESULT.json",
+        "bytes": 2004,
+        "sha256": "1d6d73862ad0921dbf33422ec67c628f9fd014d1dad7a834a9621939c1318042"
+      },
+      "input_manifest": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/fixed-normal-v4/INPUTS.json",
+        "bytes": 391493,
+        "sha256": "a1423a4d7defa939a9603cbffbb232461d9b03a52b3ff24c96d001767d34c67a"
+      }
+    },
+    "fixed-race-v4": {
+      "result": {
+        "phase": "completed run",
+        "race": true,
+        "records": [
+          {
+            "argv": [
+              "go",
+              "test",
+              "-overlay=/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/draft/fixed-overlay-v3.json",
+              "-c",
+              "-o",
+              "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/bin/fixed-race-v4.test",
+              "-race",
+              "./utils/raft"
+            ],
+            "env": {
+              "CGO_ENABLED": "1",
+              "GOWORK": "off",
+              "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+            },
+            "elapsed_seconds": 2.527591895777732,
+            "exit": 0,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/fixed-race-v4/compile.log",
+            "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+          },
+          {
+            "argv": [
+              "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/bin/fixed-race-v4.test",
+              "-test.run=^(TestWeightedRaftSnapshot(ForwardFloor.*|ConflictFloorHTTP)|TestWeightedRaftPartitionedLeaderCannotReadAndConflictingTailReplaced|TestWeightedRaftInstallSnapshotIsNotAppendAcknowledgement|TestWeightedRaftReplicationHandoff.*|TestWeightedRaftPendingProof(RejectsInvalidACKAndRetainsCancelledIndex|DelayedACKCannotCrossTerm|StillWaitsForNativeApply)|TestWeightedRaftProposeInTermRejectsPreparedPayloadAfterReelection)$",
+              "-test.v",
+              "-test.count=1",
+              "-test.timeout=90s"
+            ],
+            "env": {
+              "CGO_ENABLED": "1",
+              "GOWORK": "off",
+              "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+            },
+            "elapsed_seconds": 14.341915099415928,
+            "exit": 0,
+            "log": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/fixed-race-v4/run.log",
+            "log_sha256": "d45a9d9cbc07217c817ba43e0a26c3c439f03970b00faa57b42d5c609720987b"
+          }
+        ],
+        "inputs_sha256": "a1423a4d7defa939a9603cbffbb232461d9b03a52b3ff24c96d001767d34c67a",
+        "elf_sha256": "305a1bfd65fe725010059798e54e1fe5ee9aa0c8e6685b06ed0314ba7476dd66"
+      },
+      "artifact": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/fixed-race-v4/RESULT.json",
+        "bytes": 2011,
+        "sha256": "46ae3c9492ad60e5518b8c25c8df312f190149d743b7e745273b6e32db73b5fc"
+      },
+      "input_manifest": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/fixed-race-v4/INPUTS.json",
+        "bytes": 391493,
+        "sha256": "a1423a4d7defa939a9603cbffbb232461d9b03a52b3ff24c96d001767d34c67a"
+      }
+    }
+  },
+  "focused_top_level_tests": [
+    "TestWeightedRaftPendingProofRejectsInvalidACKAndRetainsCancelledIndex",
+    "TestWeightedRaftPendingProofDelayedACKCannotCrossTerm",
+    "TestWeightedRaftPendingProofStillWaitsForNativeApply",
+    "TestWeightedRaftPartitionedLeaderCannotReadAndConflictingTailReplaced",
+    "TestWeightedRaftReplicationHandoffDoesNotLoseProposalKick",
+    "TestWeightedRaftReplicationHandoffCoalescesFaultsWithoutSpin",
+    "TestWeightedRaftReplicationHandoffStopsOnTermChangeOrClose",
+    "TestWeightedRaftReplicationHandoffPreservesCancelledPendingBeforeNext",
+    "TestWeightedRaftSnapshotConflictFloorHTTP",
+    "TestWeightedRaftSnapshotForwardFloorAfterLostACKHTTP",
+    "TestWeightedRaftSnapshotForwardFloorRejectsBadHintsHTTP",
+    "TestWeightedRaftInstallSnapshotIsNotAppendAcknowledgement",
+    "TestWeightedRaftProposeInTermRejectsPreparedPayloadAfterReelection"
+  ],
+  "main_validation": {
+    "parent_commit": "2760f668d935971b5316e2b0f5b306cc234e288f",
+    "source_count": 1638,
+    "manifest": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/main-qa/source-manifest.json",
+      "bytes": 276945,
+      "sha256": "72ffcfd6b4ea9af5219c1f6e2ff1ab08d668c32fa13a391428f5efcac566dc42"
+    },
+    "commands": [
+      {
+        "name": "affected",
+        "argv": [
+          "go",
+          "test",
+          "-count=1",
+          "./utils/raft",
+          "./fs/cluster/authority",
+          "./cmd/..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 97.08245767233893,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/main-qa/affected.log",
+          "bytes": 1435,
+          "sha256": "d4ef0f834f423f219a3793dc65bd4084521ec2184ae473b99e5cef7f0e32db96"
+        },
+        "source_inputs_unchanged": true
+      },
+      {
+        "name": "race",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "-count=1",
+          "./utils/raft",
+          "./fs/cluster/authority"
+        ],
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 148.53178338101134,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/main-qa/race.log",
+          "bytes": 111,
+          "sha256": "fd99e2c72159282b5113128c8789db6f3ca155df8bd034edea9e6ea320479392"
+        },
+        "source_inputs_unchanged": true
+      },
+      {
+        "name": "repository",
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 114.84934132825583,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/main-qa/repository.log",
+          "bytes": 3369,
+          "sha256": "0145a519d9d0b610f83fd2b6c7990a788aba99a4759b8738d2dfe88d697da5d2"
+        },
+        "source_inputs_unchanged": true
+      },
+      {
+        "name": "vet",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 1.7602884881198406,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/main-qa/vet.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "source_inputs_unchanged": true
+      },
+      {
+        "name": "build",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 4.562982094939798,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/main-qa/build.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "source_inputs_unchanged": true
+      }
+    ],
+    "product": {
+      "path": "bin/compactfs",
+      "bytes": 50517997,
+      "sha256": "9c431fc530eac347fced6a16dac02fd69eb10f1f4f55d4763f57c4825337439a"
+    }
+  },
+  "binary_build_provenance": {
+    "VCS_revision": "2760f668d935971b5316e2b0f5b306cc234e288f",
+    "VCS_modified": true,
+    "scope": "Precommit QA build from declared files, not a clean final-commit performance product.",
+    "module_info": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/main-qa/product-module.txt",
+      "bytes": 8052,
+      "sha256": "1121446264d93adb877f617dcce1eff8fa8d636c89a6adc0956ffe956d0ef47d"
+    }
+  },
+  "retained_attempts": [
+    "v1 old-loop/fixed-normal observations used post-Start Config timer writes; source was later reconstructed and verified against original executed INPUTS hash, explicitly recorded in archive-v1. This is not final race qualification. Original records/logs/ELFs unchanged.",
+    "v2 immutable30s ElectionTimeout could not elect within existing8s helper. Actual fixture FAIL occurred before target assertion; no production gate weakened.",
+    "v3 immutable pre-Open2s Config reproduced intended16-response failure; v4 adds the4 negative response controls.",
+    "After root integrated the3 declared exact files, agent artifact summary original BASE-unchanged assertion stopped as expected bookkeeping, not a Go/test failure; final freeze explicitly binds authorized integration and dirty main."
+  ],
+  "limits": [
+    "Recovery-path correctness and bounded per-owner search, not a measured ordinary throughput improvement. Formal old/current gap remains OPEN.",
+    "Same-host in-process Nodes, not cross-physical-host/power-loss/product rollout qualification.",
+    "HashiCorp product initdone/all-member transition/release intent/partial grants/fenced rollback, online RAID rebuild writes and remaining acceptance stay OPEN.",
+    "Stale in-flight next guard is source-reviewed and exercised with existing pending lifecycle tests, without a separate dedicated real history counterexample in this step.",
+    "Original trace external preflight remains FAILED/unqualified. No benchmark rerun or /data1/user-service/engine2 change."
+  ],
+  "artifacts": {
+    "BASE-SOURCES.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/BASE-SOURCES.json",
+      "bytes": 276802,
+      "sha256": "ac6f49bdba109b89531f8aff86d8fdc416e5ff76d311659cb4955d778dda7b2b"
+    },
+    "FINAL-FREEZE-v4.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/FINAL-FREEZE-v4.json",
+      "bytes": 15345,
+      "sha256": "8724cf9e7d4467bf562dfc9040748b49039a640b4144425f3a24a93ceed6d7e0"
+    },
+    "HANDOFF.md": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/HANDOFF.md",
+      "bytes": 3366,
+      "sha256": "48389059cadb4ccaaf8de709de7db813d6a267739c543e7d5a8fff1a6b306ffa"
+    },
+    "final-v4.patch": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/final-v4.patch",
+      "bytes": 17862,
+      "sha256": "97740976f38d51b3887100f418ed3c1f11e7148522da0cd8b553188f0082b0d9"
+    },
+    "archive-v1/ARCHIVE.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/archive-v1/ARCHIVE.json",
+      "bytes": 1541,
+      "sha256": "d3db2b1e5d5d91a50f1f5b56237fcac8c59cc72093f524720cb6272b8e4543eb"
+    },
+    "main-qa/RESULT.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/main-qa/RESULT.json",
+      "bytes": 3414,
+      "sha256": "868a9808c841343bfbd67bf9963e7614d4c45ac3807e06d7db8591de1eef8240"
+    },
+    "main-qa/source-manifest.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/main-qa/source-manifest.json",
+      "bytes": 276945,
+      "sha256": "72ffcfd6b4ea9af5219c1f6e2ff1ab08d668c32fa13a391428f5efcac566dc42"
+    },
+    "main-qa/product-module.txt": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/main-qa/product-module.txt",
+      "bytes": 8052,
+      "sha256": "1121446264d93adb877f617dcce1eff8fa8d636c89a6adc0956ffe956d0ef47d"
+    },
+    "evidence/old-normal-v1/RESULT.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/old-normal-v1/RESULT.json",
+      "bytes": 1628,
+      "sha256": "dd8f9528f298a969a4b621fe85edd760052204a38d72c1aec0ccde53f5f394c7"
+    },
+    "evidence/fixed-normal-v1/RESULT.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/fixed-normal-v1/RESULT.json",
+      "bytes": 1639,
+      "sha256": "b060480ab93d15b4ba1fc020b2a92cc68a688193be5168adf33b7dcb6dfdc64e"
+    },
+    "evidence/old-normal-v2/RESULT.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/old-normal-v2/RESULT.json",
+      "bytes": 1630,
+      "sha256": "5332bea2513a8135f705f0f48c6b5bf7ff8897f7ad078d0afee94e8fbdf3ef4f"
+    },
+    "evidence/old-normal-v3/RESULT.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-forward-floor-20261203-jarjy0av/evidence/old-normal-v3/RESULT.json",
+      "bytes": 1630,
+      "sha256": "e07cdc2678c9f95b73de963d7e660ded03a9e1bd9fbc8da40f6813c9d2e7e568"
+    }
+  },
+  "positive_observations": {
+    "fixed-normal-v4": {
+      "source": 3,
+      "original_next": 2,
+      "HTTP_responses": 2,
+      "HTTP_budget": 16
+    },
+    "fixed-race-v4": {
+      "source": 4,
+      "original_next": 3,
+      "HTTP_responses": 2,
+      "HTTP_budget": 16
+    }
+  }
+}

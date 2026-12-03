@@ -501,6 +501,9 @@ func (r *Node) replicatePeer(target string, term uint64) {
 		}
 		r.mu.Unlock()
 	}()
+	// A higher snapshot floor is only a search bound for this worker, never
+	// evidence for match, voting readiness, commit, or a future owner.
+	var forwardFloor uint64
 	for {
 		r.mu.Lock()
 		if r.availableLocked() != nil || r.role != "leader" || r.state.Term != term {
@@ -603,6 +606,7 @@ func (r *Node) replicatePeer(target string, term uint64) {
 		// Call borrows its request and may retain or modify its buffers. Keep
 		// the exact sent range independent of that borrowed request.
 		matched := q.PrevLogIndex + uint64(len(q.Entries))
+		requestNext := q.PrevLogIndex + 1
 		r.mu.Unlock()
 		ctx, cancel := context.WithTimeout(r.ctx, r.cfg.RPCTimeout)
 		resp, err := r.cfg.Call(ctx, target, q)
@@ -680,12 +684,39 @@ func (r *Node) replicatePeer(target string, term uint64) {
 				return
 			}
 		} else {
-			candidate := next - 1
-			if resp.ConflictIndex > 0 && resp.ConflictIndex < candidate {
-				candidate = resp.ConflictIndex
+			// Pending publication can advance next during this Call. A stale
+			// rejection must not replace that newer progress.
+			if r.next[target] > requestNext {
+				r.mu.Unlock()
+				return
+			}
+			hint := resp.ConflictIndex
+			if hint > requestNext {
+				// A follower may have compacted an already committed prefix
+				// whose successful ACK we lost. Probe its floor, but do not trust
+				// it as an ACK or extend the search into an uncommitted/pending
+				// index. Subtraction avoids overflowing a last+1 upper bound.
+				if hint-1 > r.state.Commit || hint-1 > r.last || resp.Commit < hint-1 || hint <= forwardFloor {
+					r.mu.Unlock()
+					return
+				}
+				forwardFloor = hint
+				r.next[target] = hint
+				r.mu.Unlock()
+				continue
+			}
+			// Build the ordinary backtrack from the request start, not next
+			// after collecting entries. Each retry must make search progress.
+			candidate := requestNext - 1
+			if hint > 0 && hint < candidate {
+				candidate = hint
 			}
 			if candidate < 1 {
 				candidate = 1
+			}
+			if candidate >= requestNext || candidate < forwardFloor {
+				r.mu.Unlock()
+				return
 			}
 			r.next[target] = candidate
 			r.mu.Unlock()

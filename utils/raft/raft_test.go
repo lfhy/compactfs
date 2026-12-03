@@ -132,6 +132,7 @@ type weightedHTTPCluster struct {
 	maxEntry, maxBatch int
 	maxSnapshotChunk   int
 	capabilities       map[string][]Capability
+	configure          func(*Config)
 	rpcDelay           time.Duration
 	batches            map[string][][]int
 	installChunks      map[string][]int
@@ -149,9 +150,18 @@ func newWeightedHTTPClusterSnapshot(t testing.TB, members []Member, maxSnapshotC
 	return newWeightedHTTPClusterLimitsSnapshot(t, members, 0, 0, maxSnapshotChunk)
 }
 func newWeightedHTTPClusterLimitsSnapshot(t testing.TB, members []Member, maxEntry, maxBatch, maxSnapshotChunk int) *weightedHTTPCluster {
+	return newWeightedHTTPClusterOptions(t, members, maxEntry, maxBatch, maxSnapshotChunk, nil)
+}
+
+// Configure each owned Node before Open/Start, including cold reopens.
+func newWeightedHTTPClusterConfigured(t testing.TB, members []Member, configure func(*Config)) *weightedHTTPCluster {
+	return newWeightedHTTPClusterOptions(t, members, 0, 0, 0, configure)
+}
+
+func newWeightedHTTPClusterOptions(t testing.TB, members []Member, maxEntry, maxBatch, maxSnapshotChunk int, configure func(*Config)) *weightedHTTPCluster {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	c := &weightedHTTPCluster{maxEntry: maxEntry, maxBatch: maxBatch, maxSnapshotChunk: maxSnapshotChunk, capabilities: map[string][]Capability{}, batches: map[string][][]int{}, installChunks: map[string][]int{}, t: t, members: members, nodes: map[string]*Node{}, machines: map[string]*weightedTestMachine{}, dirs: map[string]string{}, servers: map[string]*httptest.Server{}, blocked: map[string]bool{}, client: &http.Client{Timeout: time.Second}, ctx: ctx, cancel: cancel}
+	c := &weightedHTTPCluster{configure: configure, maxEntry: maxEntry, maxBatch: maxBatch, maxSnapshotChunk: maxSnapshotChunk, capabilities: map[string][]Capability{}, batches: map[string][][]int{}, installChunks: map[string][]int{}, t: t, members: members, nodes: map[string]*Node{}, machines: map[string]*weightedTestMachine{}, dirs: map[string]string{}, servers: map[string]*httptest.Server{}, blocked: map[string]bool{}, client: &http.Client{Timeout: time.Second}, ctx: ctx, cancel: cancel}
 	for _, m := range members {
 		id := m.ID
 		c.dirs[id] = filepath.Join(t.TempDir(), id)
@@ -268,6 +278,9 @@ func (c *weightedHTTPCluster) start(id string, fresh bool) {
 			return responseHook(ctx, id, target, req, response)
 		}
 		return response, err
+	}
+	if c.configure != nil {
+		c.configure(&cfg)
 	}
 	n, err := Open(cfg)
 	if err != nil {
