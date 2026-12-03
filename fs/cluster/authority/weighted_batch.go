@@ -94,10 +94,16 @@ func (a *Authority) TransactWALOnlyBatch(ctx context.Context, domain string, pre
 	if err := call.Err(); err != nil {
 		return nil, err
 	}
-	_, err = r.engine.ProposeBatchInTerm(call, s.Term, commands)
+	indices, err := r.engine.ProposeBatchInTerm(call, s.Term, commands)
 	if err != nil {
+		proposalErr := authorityRaftError(err)
+		// No allocated indices means this range was refused before append.
+		// An existing fatal indeterminate cause must still retire admission.
+		if len(indices) == 0 && !errors.Is(proposalErr, ErrIndeterminate) {
+			return nil, proposalErr
+		}
 		r.activeTerm.Store(0)
-		return nil, errors.Join(ErrIndeterminate, authorityRaftError(err))
+		return nil, errors.Join(ErrIndeterminate, proposalErr)
 	}
 	// The explicit primitive already waited for every local Apply and checked
 	// the original durable range. As in ordinary Transact, success also belongs

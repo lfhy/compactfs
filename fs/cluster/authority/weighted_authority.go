@@ -370,8 +370,14 @@ func (a *Authority) weightedTransactWithPostCommitProof(ctx context.Context, dom
 	}
 	proof, err := r.engine.ProposeInTermProof(call, s.Term, data)
 	if err != nil {
+		proposalErr := authorityRaftError(err)
+		// A zero index has exposed no command. Preserve any indeterminate
+		// cause carried by an earlier fatal error, rather than weakening it.
+		if proof.Index == 0 && !errors.Is(proposalErr, ErrIndeterminate) {
+			return Result{}, nil, proposalErr
+		}
 		r.activeTerm.Store(0)
-		return Result{}, nil, errors.Join(ErrIndeterminate, authorityRaftError(err))
+		return Result{}, nil, errors.Join(ErrIndeterminate, proposalErr)
 	}
 	if !bootstrap {
 		// The proposal proof is captured while the Raft proposal gate and state

@@ -1,3 +1,5 @@
+2026-12-03 Weighted Authority now preserves definite no-index preappend refusal without retiring activation; nonzero proposals and either existing unknown cause retain original ErrIndeterminate/retirement. Real old4FAIL+1positive, fixed Authority/Lease normal/race and all main gates pass on1639 frozen inputs. No API/format/Sync/quorum or throughput claim. See [record](../../docs/authority-weighted-preappend-refusal-20261203.md).
+
 2026-12-03 Fused create/prepare Gate fold NOT_ADOPTED after fixed screen. No new distributed interface/format/admission merged; all1634baseline Go/module inputs restored. See [record](../../docs/files-create-prepare-gate-screen-20261203.md).
 
 2026-12-03 Authority durable verification is a local owner API, with real quorum barrier and stable completed application frontier. It does not expose an RPC or authorize migration serving; product initdone, whole-member transition/release intent and coordinator readback remain separate work. See [record](../../docs/hashicorp-durable-state-verification-20261203.md).

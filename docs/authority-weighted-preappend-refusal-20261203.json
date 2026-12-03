@@ -1,0 +1,615 @@
+{
+  "version": 1,
+  "scope": "weighted Authority definite preappend refusal; no throughput or production rollout qualification",
+  "parent_commit": "018c85bec8c7790959863242d7346e7deecc06bb",
+  "source_count": 1639,
+  "unchanged_parent_inputs": 1636,
+  "source_changes": [
+    {
+      "path": "fs/cluster/authority/weighted_authority.go",
+      "source": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/draft/weighted_authority.go",
+      "bytes": 17241,
+      "sha256": "b6e865fab4ae178ca8d0a7a34c742a20f89d4b4dd0c1dfc4b0b0d82244a022b1"
+    },
+    {
+      "path": "fs/cluster/authority/weighted_batch.go",
+      "source": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/draft/weighted_batch.go",
+      "bytes": 8820,
+      "sha256": "a462e7baca288f6917ff751259b1d815ba6fa761a909853e8277b820e833a5fc"
+    },
+    {
+      "path": "fs/cluster/authority/weighted_preappend_test.go",
+      "source": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/draft/weighted_preappend_test.go",
+      "bytes": 7816,
+      "sha256": "7ce137b2875f94af24227a20d93bc79de06a147751c7ebcd80783af3c7d399ca"
+    }
+  ],
+  "isolated_runs": {
+    "fixed-normal": {
+      "phase": "completed run",
+      "race": false,
+      "records": [
+        {
+          "argv": [
+            "go",
+            "test",
+            "-overlay=/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/draft/fixed-overlay.json",
+            "-c",
+            "-o",
+            "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/bin/fixed-normal.test",
+            "./fs/cluster/authority"
+          ],
+          "env": {
+            "CGO_ENABLED": "0",
+            "GOWORK": "off",
+            "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+          },
+          "elapsed_seconds": 3.8326812549494207,
+          "exit": 0,
+          "log": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-normal/compile.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "argv": [
+            "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/bin/fixed-normal.test",
+            "-test.run=^(TestWeightedPreappendRefusalKeepsActivation|TestWeightedTransactRejectsCutChangedDuringReactivation|TestTransactBatchCancelledCallerDoesNotCancelOwnedCommittedApply|TestWALOnlyCallerCancellationCannotSkipCommittedPublication|TestWALOnlyStageCancellationKeepsPendingAndReleasesLock|TestWALOnlyBatchFailureOwnershipAndCommittedReplay)$",
+            "-test.v",
+            "-test.count=1",
+            "-test.timeout=90s"
+          ],
+          "env": {
+            "CGO_ENABLED": "0",
+            "GOWORK": "off",
+            "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+          },
+          "elapsed_seconds": 2.129279755987227,
+          "exit": 0,
+          "log": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-normal/run.log",
+          "log_sha256": "8e48698be77745487a6082db18c9d2796a5ed5c96d095718866f326452640115"
+        }
+      ],
+      "inputs_sha256": "c78f612d622044fd18583f6b2d4be8b9359484fe3700e7261941be6efc4538f8",
+      "elf_sha256": "610fde2075eb1fdfa8686cb473250a6922b8b6fd8cb4bab2fb34326040f564b2"
+    },
+    "fixed-race": {
+      "phase": "completed run",
+      "race": true,
+      "records": [
+        {
+          "argv": [
+            "go",
+            "test",
+            "-overlay=/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/draft/fixed-overlay.json",
+            "-c",
+            "-o",
+            "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/bin/fixed-race.test",
+            "-race",
+            "./fs/cluster/authority"
+          ],
+          "env": {
+            "CGO_ENABLED": "1",
+            "GOWORK": "off",
+            "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+          },
+          "elapsed_seconds": 10.139762334059924,
+          "exit": 0,
+          "log": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-race/compile.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "argv": [
+            "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/bin/fixed-race.test",
+            "-test.run=^(TestWeightedPreappendRefusalKeepsActivation|TestWeightedTransactRejectsCutChangedDuringReactivation|TestTransactBatchCancelledCallerDoesNotCancelOwnedCommittedApply|TestWALOnlyCallerCancellationCannotSkipCommittedPublication|TestWALOnlyStageCancellationKeepsPendingAndReleasesLock|TestWALOnlyBatchFailureOwnershipAndCommittedReplay)$",
+            "-test.v",
+            "-test.count=1",
+            "-test.timeout=90s"
+          ],
+          "env": {
+            "CGO_ENABLED": "1",
+            "GOWORK": "off",
+            "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+          },
+          "elapsed_seconds": 3.180270792916417,
+          "exit": 0,
+          "log": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-race/run.log",
+          "log_sha256": "6e73e95e4305fe2fc3f117bb928feef92c8957b9deb7eaaebbd04d4e4340e0c2"
+        }
+      ],
+      "inputs_sha256": "c78f612d622044fd18583f6b2d4be8b9359484fe3700e7261941be6efc4538f8",
+      "elf_sha256": "ada2e1d8cad3af1800e60dc4144d034d0d1c9d66c0d74bcb88e1dfe6320cbe19"
+    },
+    "fixed-writerlease-normal": {
+      "phase": "completed run",
+      "race": false,
+      "records": [
+        {
+          "argv": [
+            "go",
+            "test",
+            "-overlay=/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/draft/fixed-overlay.json",
+            "-c",
+            "-o",
+            "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/bin/fixed-writerlease-normal.test",
+            "./fs/cluster/writerlease"
+          ],
+          "env": {
+            "CGO_ENABLED": "0",
+            "GOWORK": "off",
+            "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+          },
+          "elapsed_seconds": 1.7787678549066186,
+          "exit": 0,
+          "log": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-writerlease-normal/compile.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "argv": [
+            "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/bin/fixed-writerlease-normal.test",
+            "-test.run=^(TestScalarAcquireConcurrentRangesCancelAndReplay|TestScalarAcquireCommittedCancellationFinishesAndReplays|TestAcquireAfterReleaseConflictCancellationAndClosedKeepCleanup|TestAcquireAfterReleaseUnknownReturnsExactTokenAndLateAtomicApply|TestAcquireBatchRejectsDuplicateIDsInvalidAndCanceledInputsBeforeProposal|TestAcquireBatchSelectedCancellationDuringPlanningChangesNoAppliedState|TestAcquireBatchUnknownReturnsExactCleanupRecordsAndLateApplySurvivesCancellation)$",
+            "-test.v",
+            "-test.count=1",
+            "-test.timeout=90s"
+          ],
+          "env": {
+            "CGO_ENABLED": "0",
+            "GOWORK": "off",
+            "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+          },
+          "elapsed_seconds": 2.280195348896086,
+          "exit": 0,
+          "log": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-writerlease-normal/run.log",
+          "log_sha256": "ea27f08824c0586fe788cf0290a63fa853ea07fbb683559ddc518a43da86f965"
+        }
+      ],
+      "inputs_sha256": "c78f612d622044fd18583f6b2d4be8b9359484fe3700e7261941be6efc4538f8",
+      "elf_sha256": "691661cc7a64d6856171720befbdb573c498c0c8275a33ef4f845e6ccfe6e2bd"
+    },
+    "fixed-writerlease-race": {
+      "phase": "completed run",
+      "race": true,
+      "records": [
+        {
+          "argv": [
+            "go",
+            "test",
+            "-overlay=/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/draft/fixed-overlay.json",
+            "-c",
+            "-o",
+            "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/bin/fixed-writerlease-race.test",
+            "-race",
+            "./fs/cluster/writerlease"
+          ],
+          "env": {
+            "CGO_ENABLED": "1",
+            "GOWORK": "off",
+            "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+          },
+          "elapsed_seconds": 4.0810327348299325,
+          "exit": 0,
+          "log": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-writerlease-race/compile.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "argv": [
+            "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/bin/fixed-writerlease-race.test",
+            "-test.run=^(TestScalarAcquireConcurrentRangesCancelAndReplay|TestScalarAcquireCommittedCancellationFinishesAndReplays|TestAcquireAfterReleaseConflictCancellationAndClosedKeepCleanup|TestAcquireAfterReleaseUnknownReturnsExactTokenAndLateAtomicApply|TestAcquireBatchRejectsDuplicateIDsInvalidAndCanceledInputsBeforeProposal|TestAcquireBatchSelectedCancellationDuringPlanningChangesNoAppliedState|TestAcquireBatchUnknownReturnsExactCleanupRecordsAndLateApplySurvivesCancellation)$",
+            "-test.v",
+            "-test.count=1",
+            "-test.timeout=90s"
+          ],
+          "env": {
+            "CGO_ENABLED": "1",
+            "GOWORK": "off",
+            "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+          },
+          "elapsed_seconds": 3.3295291089452803,
+          "exit": 0,
+          "log": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-writerlease-race/run.log",
+          "log_sha256": "852d8148218426edad64cb7699b48bb43af477bbc504da89e05f89e8a86b2069"
+        }
+      ],
+      "inputs_sha256": "c78f612d622044fd18583f6b2d4be8b9359484fe3700e7261941be6efc4538f8",
+      "elf_sha256": "d30fa1bb29325f37cfa55a0b0472855be490e5e0eff98429d25cfe00fb66bf1a"
+    },
+    "old-normal": {
+      "phase": "completed run",
+      "race": false,
+      "records": [
+        {
+          "argv": [
+            "go",
+            "test",
+            "-overlay=/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/draft/old-overlay.json",
+            "-c",
+            "-o",
+            "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/bin/old-normal.test",
+            "./fs/cluster/authority"
+          ],
+          "env": {
+            "CGO_ENABLED": "0",
+            "GOWORK": "off",
+            "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+          },
+          "elapsed_seconds": 3.6317621730268,
+          "exit": 0,
+          "log": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/old-normal/compile.log",
+          "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "argv": [
+            "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/bin/old-normal.test",
+            "-test.run=^TestWeightedPreappendRefusalKeepsActivation$",
+            "-test.v",
+            "-test.count=1",
+            "-test.timeout=90s"
+          ],
+          "env": {
+            "CGO_ENABLED": "0",
+            "GOWORK": "off",
+            "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa"
+          },
+          "elapsed_seconds": 1.1768471710383892,
+          "exit": 1,
+          "log": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/old-normal/run.log",
+          "log_sha256": "53acbf4356ade03907ccf612b38ab4e241ac45fc545a18021b7d9424b09b77ab"
+        }
+      ],
+      "inputs_sha256": "346ce356e4f40951c8be00113b9fb7ec411611cb1c4dc01f25d036a7c4d4580e",
+      "elf_sha256": "34daf53fad64b0a97c444a6eac81fc0b14278950f26efa44f539d98a0a786aca"
+    }
+  },
+  "main_qa": {
+    "parent_commit": "018c85bec8c7790959863242d7346e7deecc06bb",
+    "source_count": 1639,
+    "manifest": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/main-qa/source-manifest.json",
+      "bytes": 277127,
+      "sha256": "a69ac5adeedeede2a77e9f1749416ecc6e27359934ab2a491dde9d6d823936ac"
+    },
+    "commands": [
+      {
+        "name": "affected",
+        "argv": [
+          "go",
+          "test",
+          "-count=1",
+          "./fs/cluster/authority",
+          "./fs/cluster/writerlease",
+          "./cmd/..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 94.57061247108504,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/main-qa/affected.log",
+          "bytes": 1447,
+          "sha256": "deb99a446e2157de9061939bc70d2b5188ef45ba7b510d53f7671388c72bbde8"
+        },
+        "source_inputs_unchanged": true
+      },
+      {
+        "name": "race",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "-count=1",
+          "./fs/cluster/authority",
+          "./fs/cluster/writerlease"
+        ],
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 139.71956743998453,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/main-qa/race.log",
+          "bytes": 123,
+          "sha256": "fdf223b6ec6efb8698dfe3d20ca5f127072f0669f446e9745159744899729a74"
+        },
+        "source_inputs_unchanged": true
+      },
+      {
+        "name": "repository",
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 114.29749192809686,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/main-qa/repository.log",
+          "bytes": 3366,
+          "sha256": "d30657e062310fb5e3e7a1e9b54ed3d8b22f7314a662655f9fdb44444996c146"
+        },
+        "source_inputs_unchanged": true
+      },
+      {
+        "name": "vet",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 1.7078580409288406,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/main-qa/vet.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "source_inputs_unchanged": true
+      },
+      {
+        "name": "build",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 4.411114525981247,
+        "returncode": 0,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/main-qa/build.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "source_inputs_unchanged": true
+      }
+    ],
+    "product": {
+      "path": "bin/compactfs",
+      "bytes": 50518109,
+      "sha256": "c1c14dea5c8f2856aeb5d282c90e2d0f6f16920d9aaa70b42d49e94f18241590"
+    }
+  },
+  "artifacts": [
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/BASE-SOURCES.json",
+      "bytes": 276979,
+      "sha256": "d8b799c8142bc82761042701a31760334d8158354c289156d4c3db3ddbd8639c"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/SUMMARY.json",
+      "bytes": 16064,
+      "sha256": "5ddf4d2c5bcd066ec58575f3ac312414af709a7034851448fad819e01b08cdd9"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/FREEZE.json",
+      "bytes": 3752,
+      "sha256": "d342eac3ee9db728724205e612fa54025c162aefd517a38af77981cd3374356b"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/REPORT.md",
+      "bytes": 3166,
+      "sha256": "df696d5a933b07f6b45d5713df031fa47f760cfce601a934bfacf39a045c9cf3"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/authority-preappend.patch",
+      "bytes": 9803,
+      "sha256": "bed6e823cd3e288a4634dcf063b9d60f40aaa16da54fd5386c530f0739615486"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/run-focused.py",
+      "bytes": 2798,
+      "sha256": "153d0b0d9c49185d909d323c9496a7d50df8d201eb36d30c63bf9ccdbb503861"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/root-main-qa.py",
+      "bytes": 2201,
+      "sha256": "76820cf5f9aa4a934e9f766c144f66f34b352adc599b609f0158d39058680ef4"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/main-qa/RESULT.json",
+      "bytes": 3474,
+      "sha256": "c934df6c034877a39508fcda57fbf757a43474b551479074b4297d11f3c99fde"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/main-qa/source-manifest.json",
+      "bytes": 277127,
+      "sha256": "a69ac5adeedeede2a77e9f1749416ecc6e27359934ab2a491dde9d6d823936ac"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-normal/INPUTS.json",
+      "bytes": 391746,
+      "sha256": "c78f612d622044fd18583f6b2d4be8b9359484fe3700e7261941be6efc4538f8"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-normal/RESULT.json",
+      "bytes": 1946,
+      "sha256": "bc41087da1c8e01816756a9b94604b39966af6d9ae871d6b66f8b7c8babe44ba"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-normal/compile.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-normal/run.log",
+      "bytes": 17487,
+      "sha256": "8e48698be77745487a6082db18c9d2796a5ed5c96d095718866f326452640115"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-race/INPUTS.json",
+      "bytes": 391746,
+      "sha256": "c78f612d622044fd18583f6b2d4be8b9359484fe3700e7261941be6efc4538f8"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-race/RESULT.json",
+      "bytes": 1954,
+      "sha256": "4f65057eb74ca67360d0888db004f8d4cf6bd0b71d36d85d4754ba8570c7e12f"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-race/compile.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-race/run.log",
+      "bytes": 17487,
+      "sha256": "6e73e95e4305fe2fc3f117bb928feef92c8957b9deb7eaaebbd04d4e4340e0c2"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-writerlease-normal/INPUTS.json",
+      "bytes": 391746,
+      "sha256": "c78f612d622044fd18583f6b2d4be8b9359484fe3700e7261941be6efc4538f8"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-writerlease-normal/RESULT.json",
+      "bytes": 2128,
+      "sha256": "633c70f840a41c8329dbd0be88453f2aeb04e42a81337fe7676ba9039805fdf9"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-writerlease-normal/compile.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-writerlease-normal/run.log",
+      "bytes": 1129,
+      "sha256": "ea27f08824c0586fe788cf0290a63fa853ea07fbb683559ddc518a43da86f965"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-writerlease-race/INPUTS.json",
+      "bytes": 391746,
+      "sha256": "c78f612d622044fd18583f6b2d4be8b9359484fe3700e7261941be6efc4538f8"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-writerlease-race/RESULT.json",
+      "bytes": 2137,
+      "sha256": "eb9caf64c99c2ba0fc2aab3b11adcbbec1c70fcf2ef74e9e07e5aad7f593b17e"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-writerlease-race/compile.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/fixed-writerlease-race/run.log",
+      "bytes": 1129,
+      "sha256": "852d8148218426edad64cb7699b48bb43af477bbc504da89e05f89e8a86b2069"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/old-normal/INPUTS.json",
+      "bytes": 391672,
+      "sha256": "346ce356e4f40951c8be00113b9fb7ec411611cb1c4dc01f25d036a7c4d4580e"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/old-normal/RESULT.json",
+      "bytes": 1644,
+      "sha256": "065d33c0efa5dc08e91977636cdc968ba0f544307a29d8a88df9b9da11a11249"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/old-normal/compile.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/evidence/old-normal/run.log",
+      "bytes": 9163,
+      "sha256": "53acbf4356ade03907ccf612b38ab4e241ac45fc545a18021b7d9424b09b77ab"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/bin/fixed-normal.test",
+      "bytes": 36496267,
+      "sha256": "610fde2075eb1fdfa8686cb473250a6922b8b6fd8cb4bab2fb34326040f564b2"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/bin/fixed-race.test",
+      "bytes": 50334536,
+      "sha256": "ada2e1d8cad3af1800e60dc4144d034d0d1c9d66c0d74bcb88e1dfe6320cbe19"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/bin/fixed-writerlease-normal.test",
+      "bytes": 16905556,
+      "sha256": "691661cc7a64d6856171720befbdb573c498c0c8275a33ef4f845e6ccfe6e2bd"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/bin/fixed-writerlease-race.test",
+      "bytes": 22221769,
+      "sha256": "d30fa1bb29325f37cfa55a0b0472855be490e5e0eff98429d25cfe00fb66bf1a"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/bin/old-normal.test",
+      "bytes": 36495579,
+      "sha256": "34daf53fad64b0a97c444a6eac81fc0b14278950f26efa44f539d98a0a786aca"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/main-qa/affected.log",
+      "bytes": 1447,
+      "sha256": "deb99a446e2157de9061939bc70d2b5188ef45ba7b510d53f7671388c72bbde8"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/main-qa/build.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/main-qa/race.log",
+      "bytes": 123,
+      "sha256": "fdf223b6ec6efb8698dfe3d20ca5f127072f0669f446e9745159744899729a74"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/main-qa/repository.log",
+      "bytes": 3366,
+      "sha256": "d30657e062310fb5e3e7a1e9b54ed3d8b22f7314a662655f9fdb44444996c146"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/main-qa/vet.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-preappend-readonly-20261203-w0zh00op/REPORT.md",
+      "bytes": 6021,
+      "sha256": "3e2e78717b47901004df75a324c8f5f9e30fcc2514b455fcf47ca6093cda3ed9"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-preappend-readonly-20261203-w0zh00op/SOURCES.json",
+      "bytes": 1874,
+      "sha256": "5a62050acc5dae3ab3645685f89394fa528a8ddb2f818d9de2ba729cf13d8081"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-preappend-readonly-20261203-w0zh00op/CANDIDATE-REVIEW.json",
+      "bytes": 1008,
+      "sha256": "a672ae872bd07167ea0ee559e207b4a4a6f97d3d5afceebde2d1a0cda0fb25c3"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/publish-preappend.py",
+      "bytes": 9198,
+      "sha256": "90415f85abe9c91b46759dcceed80a746395dddc70260964ba3b1383bb80031d"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-authority-preappend-20261203-nndg9_21/main-qa/product-module.txt",
+      "bytes": 8052,
+      "sha256": "ae891556184d04bcbe315316a467ce7756bf72285959dbffd703d70939154896"
+    }
+  ],
+  "interfaces_added": [],
+  "format_sync_quorum_rf3_fencing_changed": false,
+  "benchmark_performed": false,
+  "negative_scope": "Real one-voter weighted runtimes; not multi-process or cross-host. Existing fatal unknown causes are source-reviewed, not separately dynamically injected. Bootstrap shares the repaired implementation and is covered by existing package tests, not a new Bootstrap cancellation fixture.",
+  "remaining_open": [
+    "ordinary/formal throughput gap",
+    "HashiCorp product initdone producer and whole-member transition consumer",
+    "durable release intent and partial-grant retry",
+    "freshly fenced started-target rollback",
+    "RAID/EC rebuild during writes",
+    "cross-physical-host and physical power-loss qualification"
+  ]
+}
