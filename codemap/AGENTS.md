@@ -1,3 +1,5 @@
+2026-12-03 Prepared cleanup-turnover is rejected performance evidence, not a main interface or flow. Fixed scalar median+2.688042% fails original+5%; exact Remove counters do not imply completed provenance or one saved range/file. Existing main scalar ownership and native/WAL suffix remain. See [record](../docs/files-prepared-turnover-screen-20261203.md).
+
 2026-12-03 Map native cut HeadHash admission to Authority's existing 32/64 compatibility contract; SHA256 and complete source-cut identity stay strict. Separate real weighted planner/executor composition from full Meta/Auth native/activation rollout. See [record](../docs/native-migration-headhash-20261203.md).
 
 2026-12-03 Map scalar create-with-lease permit/token ownership through panic: one early guard, exact asynchronous cleanup for unknown/planned work, unused-permit refund for definite no-proposal, and successful createLease handoff. The consensus/Sync/format boundary is unchanged; no throughput extrapolation. See [record](../docs/files-scalar-create-panic-ownership-20261203.md).

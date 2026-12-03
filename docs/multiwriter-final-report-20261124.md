@@ -1,4 +1,6 @@
-2026-12-03 补充：修复真实非空 weighted Authority 的32位 HeadHash 被 native迁移器64位校验拒绝的问题；旧代码实际FAIL，修复后公开planner/executor与全量normal/race/test/vet/build通过，保留64兼容、SHA256及完整cut绑定，见[记录](native-migration-headhash-20261203.md)。这是本机迁移校验修复；完整生产转换/activation/rollback、跨机与物理掉电仍OPEN，没有新增性能结论。
+2026-12-03 补充：[prepared-turnover固定实测](files-prepared-turnover-screen-20261203.md)不采纳：scalar三对中位+2.688042%低于预定5%，全部5376文件读回、RF3与唯一独审通过，完整预留口径960430/990000。候选及新增API留在隔离目录，主树无此优化，不能与31b既有百分比相加；完整生产迁移、正式当前旧/新、跨机和物理掉电仍OPEN。
+
+2026-12-03 补充：修复真实非空 weighted Authority 的32字符 HeadHash 被 native迁移器64字符校验拒绝的问题；旧代码实际FAIL，修复后公开planner/executor与全量normal/race/test/vet/build通过，保留64兼容、SHA256及完整cut绑定，见[记录](native-migration-headhash-20261203.md)。这是本机迁移校验修复；完整生产转换/activation/rollback、跨机与物理掉电仍OPEN，没有新增性能结论。
 
 2026-12-03 补充：weighted native-prefix/WAL-suffix completion 已在31b33613落地，原绑定同宿主scalar whole-file三对A/B中位+5.69246%，3/3正向，AuthorityTx3→2且nativeSync/quorum/RF3/ACK保持，见[实测与范围](authority-native-wal-suffix-screen-20261203.md)。后续[scalar create panic所有权修复](files-scalar-create-panic-ownership-20261203.md)真实复现3个泄漏窗口并通过完整normal/race/full/vet/build；它没有新增吞吐实跑。正式当前HEAD旧/新、分离导出延迟、外部迁移与跨机/物理掉电仍OPEN，不能累计局部百分比成整体资格。
 

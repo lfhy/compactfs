@@ -1,3 +1,5 @@
+2026-12-03 [Prepared-turnover screen](../docs/files-prepared-turnover-screen-20261203.md): NOT_ADOPTED after fixed three-pair scalar median+2.688042% below+5%; main has no candidate PrepareAcquireAfterRelease API or turnover path.
+
 2026-12-03 [Native migration HeadHash compatibility](../docs/native-migration-headhash-20261203.md): real weighted nonempty source heads are 32 hex; native planning now accepts this existing Authority format and legacy64, retaining strict SHA256/exact cut binding.
 
 2026-12-03 [Rollout source-fence binding](../docs/migration-rollout-source-fence-id-20261203.md): receipt-backed state reuses the durable source fence ID and rejects source identity drift before external lifecycle actions; complete conversion remains open.
