@@ -1,0 +1,222 @@
+{
+  "record_version": 1,
+  "date": "2026-12-03",
+  "scope": "Independent scalar create-with-lease panic cleanup ownership fix; focused same-host mechanism tests only. Main integration gates recorded separately below. No benchmark, object or database scan.",
+  "base_commit": "31b33613c443d4071b0020865fe47d6137d246b2",
+  "source_patch_sha256": "49beb02aefd5b9c880c3589e03b684fb6a3ae1859ee5edc9d90534f2c6e401d4",
+  "final_isolated_inputs_sha256": "f4e18b0e87a47b6bebca8c5947d46910438380ce682bf93a9a7699d3b559af27",
+  "final_isolated_input_files": 1580,
+  "source_files": [
+    "fs/cluster/files/create_with_lease_operation.go",
+    "fs/cluster/files/create_with_lease_panic_cleanup_test.go"
+  ],
+  "source_file_sha256": {
+    "fs/cluster/files/create_with_lease_operation.go": "30ad314508926d3cfff95a05607b48c2f711dac7737fa192995b643448211003",
+    "fs/cluster/files/create_with_lease_panic_cleanup_test.go": "4d9c8b8bb9f080fb6e21ee4b22171290aeed981ed841717e1cd34f0fdafdf67a"
+  },
+  "old_negative_control": "three original panic stages fail with one permit retained; after actual committed range6..7 Validate confirms the planned token is still live before missing cleanup",
+  "focused_runs": [
+    {
+      "argv": [
+        "go",
+        "test",
+        "./fs/cluster/files",
+        "-run",
+        "^TestCreateDataWithLeasePanicReturnsCleanupOwnership$",
+        "-count=1",
+        "-v",
+        "-timeout=90s"
+      ],
+      "cwd": "/srv/compactfs-xfs/disk2/cpfs-scalar-create-panic-20261203-_rgf5hfo/source",
+      "env_overrides": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/cpfs-scalar-create-panic-20261203-_rgf5hfo/test-tmp"
+      },
+      "exit_code": 1,
+      "inputs": {
+        "files": 1580,
+        "path": "01-old-inputs.json",
+        "sha256": "a0ff78915e6d3f97885ac285348ba685d8472cdab17b918bfebf9bf54d6ae595"
+      },
+      "log": "01-old-fail.log",
+      "log_sha256": "b7dcf106fb4ebf6ec9ff51ebacd633a3967944c0a83331885fb6be0e04dfb5b8"
+    },
+    {
+      "argv": [
+        "go",
+        "test",
+        "./fs/cluster/files",
+        "-run",
+        "^TestCreateDataWithLease(PanicReturnsCleanupOwnership|PanicAfterPreparePoisonsNamespace|ThreeVotersSingleRangeAndFirstWriteReuse|NameConflictProposesNothing|ResultsWithDefiniteErrorStillFailsClosed|HandleInstallFailurePoisonsNamespace|UnknownACKIsNotReplayed|LateApplyKeepsMutationBarrier)$",
+        "-count=1",
+        "-v",
+        "-timeout=120s"
+      ],
+      "cwd": "/srv/compactfs-xfs/disk2/cpfs-scalar-create-panic-20261203-_rgf5hfo/source",
+      "env_overrides": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/cpfs-scalar-create-panic-20261203-_rgf5hfo/test-tmp"
+      },
+      "exit_code": 0,
+      "inputs": {
+        "files": 1580,
+        "path": "02-first-fixed-inputs.json",
+        "sha256": "91e4a39acdf82e14f995af35265aa23568df3ee8e06cbc3abcc58806cffdbb25"
+      },
+      "log": "02-fixed-focused-normal.log",
+      "log_sha256": "c87ffe3b41aba5bb662b96170e3daa673e2bfbd03bae70553989c12715d6b7b5"
+    },
+    {
+      "argv": [
+        "go",
+        "test",
+        "./fs/cluster/files",
+        "-run",
+        "^TestCreateDataWithLease(PanicReturnsCleanupOwnership|PanicWithoutBatchReturnsCleanupOwnership|DefinitePreparedFailureReturnsOnlyPermit|PanicAfterPreparePoisonsNamespace|ThreeVotersSingleRangeAndFirstWriteReuse|NameConflictProposesNothing|ResultsWithDefiniteErrorStillFailsClosed|HandleInstallFailurePoisonsNamespace|UnknownACKIsNotReplayed|LateApplyKeepsMutationBarrier)$",
+        "-count=1",
+        "-v",
+        "-timeout=120s"
+      ],
+      "cwd": "/srv/compactfs-xfs/disk2/cpfs-scalar-create-panic-20261203-_rgf5hfo/source",
+      "env_overrides": {
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/cpfs-scalar-create-panic-20261203-_rgf5hfo/test-tmp"
+      },
+      "exit_code": 0,
+      "inputs": {
+        "files": 1580,
+        "path": "03-04-final-inputs.json",
+        "sha256": "f4e18b0e87a47b6bebca8c5947d46910438380ce682bf93a9a7699d3b559af27"
+      },
+      "log": "03-fixed-focused-normal.log",
+      "log_sha256": "dfec994f8e6672e4628135802e8cc37bd382b101d954a123f3aef8b665eceebc"
+    },
+    {
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "./fs/cluster/files",
+        "-run",
+        "^TestCreateDataWithLease(PanicReturnsCleanupOwnership|PanicWithoutBatchReturnsCleanupOwnership|DefinitePreparedFailureReturnsOnlyPermit|PanicAfterPreparePoisonsNamespace|ThreeVotersSingleRangeAndFirstWriteReuse|NameConflictProposesNothing|ResultsWithDefiniteErrorStillFailsClosed|HandleInstallFailurePoisonsNamespace|UnknownACKIsNotReplayed|LateApplyKeepsMutationBarrier)$",
+        "-count=1",
+        "-v",
+        "-timeout=120s"
+      ],
+      "cwd": "/srv/compactfs-xfs/disk2/cpfs-scalar-create-panic-20261203-_rgf5hfo/source",
+      "env_overrides": {
+        "CGO_ENABLED": "1",
+        "GOCACHE": "/srv/compactfs-xfs/disk2/cpfs-scalar-create-panic-20261203-_rgf5hfo/go-cache",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/cpfs-scalar-create-panic-20261203-_rgf5hfo/test-tmp"
+      },
+      "exit_code": 0,
+      "inputs": {
+        "files": 1580,
+        "path": "03-04-final-inputs.json",
+        "sha256": "f4e18b0e87a47b6bebca8c5947d46910438380ce682bf93a9a7699d3b559af27"
+      },
+      "log": "04-fixed-focused-race.log",
+      "log_sha256": "db0ac64c00e28158a66589bf77b7d709326c261ea38c8b8728ffe44650712a0d"
+    }
+  ],
+  "cache_and_environment_notes": [
+    "The first two manifests retain the original three-stage regression before supplemental unbatched and definite-failure guards were added. The old regression bytes are retained as old-regression.go.",
+    "Go runtime fixture and temporary directories were under disk2; the first three runs used the existing default build/dependency caches. Race used a disk2 build cache and the existing dependency cache. No global Go configuration was changed."
+  ],
+  "artifact_root": "/srv/compactfs-xfs/disk2/cpfs-scalar-create-panic-20261203-_rgf5hfo",
+  "new_public_distributed_API": null,
+  "format_change": false,
+  "throughput_claim": null,
+  "cross_host_qualification": false,
+  "power_loss_qualification": false,
+  "main_gates": {
+    "checks": [
+      {
+        "name": "affected-normal",
+        "argv": [
+          "go",
+          "test",
+          "./fs/cluster/files"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "exit_code": 0,
+        "wall_seconds": 112.56542158126831,
+        "log_sha256": "17e4ef2e041365b5d19b14f3e1e9c93488bf113d021a6a2edc9eeafa1a90da1f"
+      },
+      {
+        "name": "affected-race",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "./fs/cluster/files"
+        ],
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "exit_code": 0,
+        "wall_seconds": 160.72770929336548,
+        "log_sha256": "8a364e2011560cb9f3c78ea01f6580403a618e24c9925f7d645a3048430c1dda"
+      },
+      {
+        "name": "repository",
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "exit_code": 0,
+        "wall_seconds": 84.56478524208069,
+        "log_sha256": "cdc9494f97fb1423793fde6869971682728d071451ce4a9fa11552b2d3c2d789"
+      },
+      {
+        "name": "vet",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "exit_code": 0,
+        "wall_seconds": 1.307138204574585,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      {
+        "name": "build",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "exit_code": 0,
+        "wall_seconds": 3.0276920795440674,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      }
+    ],
+    "artifact_root": "/srv/compactfs-xfs/disk2/cpfs-scalar-create-panic-20261203-_rgf5hfo/main-gates",
+    "verified_final_Go_module_inputs": 1580,
+    "source_input_sha256": "193ad6281fbe6358e463402b9ca24e9cb38d244f4546175ce6369c95fb59efe8",
+    "source_freeze_note": "initial gate manifest1578 held Go/root module inputs; two unchanged nested go-fuse module files carried from prior frozen source, full1580 verified against isolated tested artifact before commit; initial manifest retained",
+    "results_sha256": "5dac226e5a00bfb0ba89f7b51ef0c39af9727521e717322f2818811704c818ee",
+    "ELF_sha256": "f9fe0df4fd1f4f43f783e894ffc9ac3b7a13e3b15faaaf490ae6fba7ba69c05f",
+    "ELF_VCS": "31b33613+dirty; build evidence only, no new throughput load"
+  },
+  "main_gate_status": "PASS"
+}

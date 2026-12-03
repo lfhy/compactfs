@@ -1,3 +1,5 @@
+2026-12-03 Map scalar create-with-lease permit/token ownership through panic: one early guard, exact asynchronous cleanup for unknown/planned work, unused-permit refund for definite no-proposal, and successful createLease handoff. The consensus/Sync/format boundary is unchanged; no throughput extrapolation. See [record](../docs/files-scalar-create-panic-ownership-20261203.md).
+
 2026-12-03 Map the explicit native-prefix/WAL-suffix Authority completion API and weighted Meta registration separately from NativeRange. State failure prefixes, retained native Sync, no format/wire changes, actual Tx3→2 and the precisely scoped whole-file screen; do not generalize K1 helper throughput to separated export operations.
 
 2026-12-03 Record the NOT_ADOPTED begin/prepare parallel server screen as rejected evidence, not current architecture or a new distributed interface. Main scheduling/confirmation boundaries remain unchanged; the actual three-pair median is -0.93936%.

@@ -198,6 +198,23 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 		return failure(syscall.ENOSYS), nil
 	}
 	cleanupSlot := false
+	var acquired *writerlease.PreparedAcquire
+	leaseCleanupOwned := true
+	defer func() {
+		if !leaseCleanupOwned {
+			return
+		}
+		// A panic can leave a planned acquisition before the committer has
+		// returned its outcome. Transfer only the exact token to the existing
+		// asynchronous worker while the namespace reservation is still held;
+		// never wait for Authority work from this defer. A definite pre-proposal
+		// failure owns only the unused permit, even if preparation ran.
+		if failClosed && acquired != nil && acquired.Record().ID != "" {
+			s.releaseDurableLease(acquired.Record(), cleanupSlot)
+		} else if cleanupSlot {
+			<-s.cleanupSlots
+		}
+	}()
 	if s.cleanupSlots != nil {
 		select {
 		case s.cleanupSlots <- struct{}{}:
@@ -211,7 +228,6 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 			return reply{CreateLeaseStatus: createLeaseFallback}, nil
 		}
 	}
-	var acquired *writerlease.PreparedAcquire
 	var first uint64
 	// From this point onward, a panic or an unclassified return cannot prove
 	// that the proposal did not reach Raft.
@@ -252,15 +268,7 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 			// proposal boundary, even if it labels the error differently.
 			s.enterCreateLeaseRecovery()
 			releaseCreated(true)
-			if acquired != nil && acquired.Record().ID != "" {
-				s.releaseDurableLease(acquired.Record(), cleanupSlot)
-			} else if cleanupSlot {
-				<-s.cleanupSlots
-			}
 			return nil, errors.Join(clustermeta.ErrIndeterminate, err)
-		}
-		if cleanupSlot {
-			<-s.cleanupSlots
 		}
 		// Authority guarantees this is a pre-index definite failure.
 		failClosed = false
@@ -269,11 +277,6 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 	if acquired == nil || first == 0 || len(results) != 2 || results[0].Sequence != first || results[1].Sequence != first+1 {
 		s.enterCreateLeaseRecovery()
 		releaseCreated(true)
-		if acquired != nil && acquired.Record().ID != "" {
-			s.releaseDurableLease(acquired.Record(), cleanupSlot)
-		} else if cleanupSlot {
-			<-s.cleanupSlots
-		}
 		return nil, errors.Join(clustermeta.ErrIndeterminate, errors.New("create-with-lease returned an incomplete ordered prefix"))
 	}
 	record := acquired.Record()
@@ -282,28 +285,18 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 		record.Start != 0 || record.End != q.Size || !time.Now().Before(record.Expires) {
 		s.enterCreateLeaseRecovery()
 		releaseCreated(true)
-		if record.ID != "" {
-			s.releaseDurableLease(record, cleanupSlot)
-		} else if cleanupSlot {
-			<-s.cleanupSlots
-		}
 		return nil, errors.Join(clustermeta.ErrIndeterminate, errors.New("create-with-lease record differs from prepared command"))
 	}
 	coreFile, err := created.Publish(first)
 	released = true
 	if err != nil {
 		s.enterCreateLeaseRecovery()
-		s.releaseDurableLease(record, cleanupSlot)
 		return nil, errors.Join(clustermeta.ErrIndeterminate, fmt.Errorf("publish created namespace image: %w", err))
 	}
 	owned := true
-	leaseOwned := true
 	defer func() {
 		if owned {
 			cleanupOpenedData(ctx, coreFile)
-		}
-		if leaseOwned {
-			s.releaseDurableLease(record, cleanupSlot)
 		}
 	}()
 	entry := created.Entry()
@@ -355,7 +348,7 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 		f.createLease = &createWriteLease{record: record, plan: plan, session: q.Session, handle: id, cleanupSlot: cleanupSlot}
 		s.handles[id] = remoteHandle{file: f, principal: p.ID, session: q.Session}
 		f.refs++
-		leaseOwned = false
+		leaseCleanupOwned = false
 		s.mu.Unlock()
 		if owned {
 			owned = false
