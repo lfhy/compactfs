@@ -1,3 +1,5 @@
+2026-12-03 Linked File Close now retires local references under the existing topology read lock after original successful sync/opMu ownership; orphan observation stays inside that lock, and orphan fallback preserves the original write-lock recheck/reap/retry path. Actual old Create-gate timeout and predicate-outside-lock orphan negative retained; fresh affected normal/race and full test/vet/pure build all pass. No new API/format/durability or throughput qualification. See [record](docs/core-linked-close-topology-20261203.md).
+
 2026-12-03 Fused create/prepare entry Gate fold NOT_ADOPTED: fixed3pair median+2.985007% below original5%. Candidate/failures archived, original Gate and all existing tests restored. No performance qualification. See [record](docs/files-create-prepare-gate-screen-20261203.md).
 
 2026-12-03 Weighted read retry must atomically inspect only slots skipped by that round and capture the release notification. Retired slots allow a NEW nonce/quorum round; ordinary failures keep backoff. This is local RPC lifecycle repair, not cached consensus or a throughput qualification. See [record](docs/raft-read-peer-retirement-20261203.md).

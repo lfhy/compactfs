@@ -1,3 +1,5 @@
+2026-12-03 Linked File Close now retires local references under the existing topology read lock after original successful sync/opMu ownership; orphan observation stays inside that lock, and orphan fallback preserves the original write-lock recheck/reap/retry path. Actual old Create-gate timeout and predicate-outside-lock orphan negative retained; fresh affected normal/race and full test/vet/pure build all pass. No new API/format/durability or throughput qualification. See [record](../docs/core-linked-close-topology-20261203.md).
+
 2026-12-03 Preserve frozen fused screen source/ELFs and unique audit; no additional rounds after NOT_ADOPTED. All1634baseline inputs restored to a1b527ef. Each independent matrix≤1M; historical ledgers unchanged. See [record](../docs/files-create-prepare-gate-screen-20261203.md).
 
 2026-12-03 Handoff the weighted read peer-retirement repair with its actual old timeout/new focused normal-race evidence. Keep the clean-parent SDK216 diagnostic and source-derived independent budget separate from performance improvement; full production transition remains open. See [record](../docs/raft-read-peer-retirement-20261203.md).

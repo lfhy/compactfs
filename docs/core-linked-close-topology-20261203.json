@@ -1,0 +1,344 @@
+{
+  "version": 1,
+  "parent_head": "2aa8610166bd0fb5e93bfb402ccd3dd92f134bd8",
+  "production_change": "18 added lines in fs/core/orphan.go: linked Close reference retirement under existing topology read lock; original orphan write-lock recheck/reap and retry path retained",
+  "new_distributed_interfaces": [],
+  "volume_format_change": false,
+  "durability_change": false,
+  "throughput_qualification": false,
+  "sources": {
+    "fs/core/linked_close_orphan_order_test.go": {
+      "path": "/root/compactfs/fs/core/linked_close_orphan_order_test.go",
+      "bytes": 5279,
+      "sha256": "6d9ce1531126bce1d59a713d8fe22273f1aa049c77573a16d461c970d482ed0f"
+    },
+    "fs/core/linked_close_test.go": {
+      "path": "/root/compactfs/fs/core/linked_close_test.go",
+      "bytes": 6646,
+      "sha256": "35d33a8fef8a7cff63f6ce0c4a0d09b3b2f835b393ea2c2122529953c700fb0a"
+    },
+    "fs/core/orphan.go": {
+      "path": "/root/compactfs/fs/core/orphan.go",
+      "bytes": 5106,
+      "sha256": "afdede01fa83c11cec8096a3f7d772142e5ceb3abbe2495a40836239a62ddd2a"
+    }
+  },
+  "frozen_inputs": {
+    "count": 1636,
+    "parent_unchanged": 1633,
+    "modified_existing": 1,
+    "new_tests": 2,
+    "all_modes_same_repository_inputs": true,
+    "negative_modes_override_only_orphan_go": true
+  },
+  "old_counterexample": {
+    "parent": "2aa8610166bd0fb5e93bfb402ccd3dd92f134bd8",
+    "source_count": 1636,
+    "commands": [
+      {
+        "name": "compile",
+        "argv": [
+          "go",
+          "test",
+          "-c",
+          "-overlay",
+          "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/old-counterexample/overlay.json",
+          "-o",
+          "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/old-counterexample/core.test",
+          "./fs/core"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 1.8165452387183905,
+        "returncode": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "inputs_unchanged": true
+      },
+      {
+        "name": "test",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/old-counterexample/core.test",
+          "-test.v",
+          "-test.run=^TestLinkedDurableCloseDoesNotWaitForUnrelatedCreateAdmission$",
+          "-test.timeout=40s"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 2.0162122729234397,
+        "returncode": 1,
+        "log_sha256": "8191c9e25817c8848793b6bf8578102c6cc80c7e6b9a91d8afbf35154a3393b0",
+        "inputs_unchanged": true
+      }
+    ],
+    "elf_sha256": "050da6b58a3e6bfa891842fa22a5c5e18221e980a8c1eb88434f2dedc5341042"
+  },
+  "orphan_order_negative": {
+    "parent": "2aa8610166bd0fb5e93bfb402ccd3dd92f134bd8",
+    "source_count": 1636,
+    "commands": [
+      {
+        "name": "compile",
+        "argv": [
+          "go",
+          "test",
+          "-c",
+          "-overlay",
+          "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/orphan-order-negative/overlay.json",
+          "-o",
+          "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/orphan-order-negative/core.test",
+          "./fs/core"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 1.8166687451303005,
+        "returncode": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "inputs_unchanged": true
+      },
+      {
+        "name": "test",
+        "argv": [
+          "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/orphan-order-negative/core.test",
+          "-test.v",
+          "-test.run=^TestLinkedCloseChecksOrphanInsideTopologyReadLock$",
+          "-test.timeout=40s"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 0.015704543329775333,
+        "returncode": 1,
+        "log_sha256": "9db6c702747b145b5a648c090f320590d49f6d83f4888f37d2af8a8645383855",
+        "inputs_unchanged": true
+      }
+    ],
+    "elf_sha256": "0152afc42378cd5ff489b156bfc3da0f633464911f6b6cde4263c65d356e7149"
+  },
+  "main_validation": {
+    "parent": "2aa8610166bd0fb5e93bfb402ccd3dd92f134bd8",
+    "source_count": 1636,
+    "commands": [
+      {
+        "name": "affected",
+        "argv": [
+          "go",
+          "test",
+          "-count=1",
+          "./fs/core",
+          "./fs/cluster/files",
+          "./export/..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 112.30087640089914,
+        "returncode": 0,
+        "log_sha256": "a2f5ace804447825dda6345079f3d2022caf1c6c272bcaef29ebcc09ef4f4347",
+        "inputs_unchanged": true
+      },
+      {
+        "name": "race",
+        "argv": [
+          "go",
+          "test",
+          "-race",
+          "-count=1",
+          "./fs/core",
+          "./fs/cluster/files",
+          "./export/..."
+        ],
+        "CGO_ENABLED": "1",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 162.52112360484898,
+        "returncode": 0,
+        "log_sha256": "3fad20753c790d785f2443b459d10e52a6f0952fe493ff45847d5f6a02eddc72",
+        "inputs_unchanged": true
+      },
+      {
+        "name": "repository",
+        "argv": [
+          "go",
+          "test",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 111.49974180944264,
+        "returncode": 0,
+        "log_sha256": "a195db178bda747d408859eff90116a1e911570ef7696ac028a8693ddad7f962",
+        "inputs_unchanged": true
+      },
+      {
+        "name": "vet",
+        "argv": [
+          "go",
+          "vet",
+          "./..."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 1.418533648364246,
+        "returncode": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "inputs_unchanged": true
+      },
+      {
+        "name": "build",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "bin/compactfs",
+          "."
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "TMPDIR": "/srv/compactfs-xfs/disk2/sp.ggqk5zpa",
+        "seconds": 3.2187946322374046,
+        "returncode": 0,
+        "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "inputs_unchanged": true
+      }
+    ],
+    "product_sha256": "28a591c273b32f351a714b2f8d2c841092229f10a118e19c292e4e9ba7548efb",
+    "product_build_info": "/root/compactfs/bin/compactfs: go1.26.0\n\tpath\tgithub.com/lfhy/compactfs\n\tmod\tgithub.com/lfhy/compactfs\tv0.0.0-20261203132329-2aa8610166bd+dirty\t\n\tdep\tgithub.com/RaduBerinde/axisds\tv0.1.0\th1:YItk/RmU5nvlsv/awo2Fjx97Mfpt4JfgtEVAGPrLdz8=\n\tdep\tgithub.com/RaduBerinde/btreemap\tv0.0.0-20250419174037-3d62b7205d54\th1:bsU8Tzxr/PNz75ayvCnxKZWEYdLMPDkUgticP4a4Bvk=\n\tdep\tgithub.com/aws/aws-sdk-go-v2\tv1.47.5\th1:5yA+A+BiXbDq1ZLbYwPViwhEGDMdR0MEhL8Jh2LnLS4=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/aws/protocol/eventstream\tv1.7.25\th1:MW0Iql1SOTgQPj8mCxrU/eH/K/AIDWi08ItOsXaWRLU=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/config\tv1.33.13\th1:u52x6ISQOx172tpwM0VRxhJzEsTJYpMcEYUGM2A1wrw=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/credentials\tv1.20.13\th1:j4z41OtspmQ3ftQycaDunJ26b69a9SHfaSVUPqgRv8k=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/feature/ec2/imds\tv1.20.5\th1:iXjy2SFhGYNB1jWZBhQqq8HbhsbPF23w+/zbMvPXsTg=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/configsources\tv1.5.8\th1:gzIWc3DTPfPbWKrQnmL6BV6WD7NPD1htxzgdk/bQ/Z4=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/endpoints/v2\tv2.8.8\th1:PWv+vG8aCLS8qd+HPdYhK7Vees90aKHWFFQ1AGYD/8E=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/internal/v4a\tv1.5.8\th1:WOp5De9iWdEHDPh2Kb0tBP3vGBm/dVAuRGh4a4tqduo=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/accept-encoding\tv1.13.23\th1:MCIR6iZaCKO4UE0hUvoWWLI6JVjppopV64JfAJaMjng=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/checksum\tv1.11.9\th1:GACgECI422Xt5n4Pojr3O0aocPv8lfH4PJe2Aon5Wv8=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/presigned-url\tv1.14.8\th1:+PMpWlJYOn2tm7sm6OZ/ZLd4jStl17T7wjNapd1Rczs=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/internal/s3shared\tv1.20.8\th1:RS1Wt+K0r4X0ci9Vf4JYTUfHzsQihYA2LgGJeEneKpk=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/s3\tv1.114.6\th1:to7+Vr3rLkpYRwVKJ5QRriI0eE306vrVN/6TnVHgxvY=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/signin\tv1.12.1\th1:WZLC+k/CZx11kZGQDqu9mpA8yhiXGX2I//jhuJE1FDo=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sso\tv1.39.1\th1:4VB/dnDo7pmXSLQMszSoBzWndENuc7mzwTpD6lQn77A=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/ssooidc\tv1.44.1\th1:w8yui2ZqdHmGwVBDGvazoIvKw/DnLENBLkYnN8q8iqo=\n\tdep\tgithub.com/aws/aws-sdk-go-v2/service/sts\tv1.51.6\th1:BVjKrtRUtSYKztBCCfE1oAB+d3ViKcW2cKZfserOqMQ=\n\tdep\tgithub.com/aws/smithy-go\tv1.28.7\th1:h/n1SHrwVtaDYLz8mR1/Kq4Xh4RaFbFW7bOYckg9mfE=\n\tdep\tgithub.com/beorn7/perks\tv1.0.1\th1:VlbKKnNfV8bJzeqoa4cOKqO6bYr3WgKZxO8Z16+hsOM=\n\tdep\tgithub.com/cespare/xxhash/v2\tv2.3.0\th1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=\n\tdep\tgithub.com/cockroachdb/crlib\tv0.0.0-20241112164430-1264a2edc35b\th1:SHlYZ/bMx7frnmeqCu+xm0TCxXLzX3jQIVuFbnFGtFU=\n\tdep\tgithub.com/cockroachdb/errors\tv1.11.3\th1:5bA+k2Y6r+oz/6Z/RFlNeVCesGARKuC6YymtcDrbC/I=\n\tdep\tgithub.com/cockroachdb/logtags\tv0.0.0-20230118201751-21c54148d20b\th1:r6VH0faHjZeQy818SGhaone5OnYfxFR/+AzdY3sf5aE=\n\tdep\tgithub.com/cockroachdb/pebble/v2\tv2.1.7\th1:hFQnbsniSWg9BVcNKMuaUufYPiVXY6uJvaY9grbQ9+U=\n\tdep\tgithub.com/cockroachdb/redact\tv1.1.5\th1:u1PMllDkdFfPWaNGMyLD1+so+aq3uUItthCFqzwPJ30=\n\tdep\tgithub.com/cockroachdb/swiss\tv0.0.0-20260820225851-333444432258\th1:IJ+uNItEm0qx9FE2AgIc1PMsCUtk8nbSIzhQE1t5GWw=\n\tdep\tgithub.com/cockroachdb/tokenbucket\tv0.0.0-20230807174530-cc333fc44b06\th1:zuQyyAKVxetITBuuhv3BI9cMrmStnpT18zmgmTxunpo=\n\tdep\tgithub.com/coder/websocket\tv1.8.14\th1:9L0p0iKiNOibykf283eHkKUHHrpG7f65OE3BhhO7v9g=\n\tdep\tgithub.com/fatih/color\tv1.13.0\th1:8LOYc1KYPPmyKMuN8QV2DNRWNbLo6LZ0iLs8+mlH53w=\n\tdep\tgithub.com/fsnotify/fsnotify\tv1.6.0\th1:n+5WquG0fcWoWp6xPWfHdbskMCQaFnG6PfBrh1Ky4HY=\n\tdep\tgithub.com/getsentry/sentry-go\tv0.27.0\th1:Pv98CIbtB3LkMWmXi4Joa5OOcwbmnX88sF5qbK3r3Ps=\n\tdep\tgithub.com/gogo/protobuf\tv1.3.2\th1:Ov1cvc58UF3b5XjBnZv7+opcTcQFZebYjWzi34vdm4Q=\n\tdep\tgithub.com/golang/snappy\tv0.0.5-0.20231225225746-43d5d4cd4e0e\th1:4bw4WeyTYPp0smaXiJZCNnLrvVBqirQVreixayXezGc=\n\tdep\tgithub.com/hanwen/go-fuse/v2\tv2.12.1\n\t=>\t./third_party/go-fuse\t(devel)\t\n\t\n\tdep\tgithub.com/hashicorp/go-hclog\tv1.6.3\th1:Qr2kF+eVWjTiYmU7Y31tYlP1h0q/X3Nl3tPGdaB11/k=\n\tdep\tgithub.com/hashicorp/go-immutable-radix\tv1.3.1\th1:DKHmCUm2hRBK510BaiZlwvpD40f8bJFeZnpfm2KLowc=\n\tdep\tgithub.com/hashicorp/go-metrics\tv0.7.0\th1:lLWieZTcbzZT+rY0zrqKbyryXG8RIajdUjmM0+R79eg=\n\tdep\tgithub.com/hashicorp/go-msgpack/v2\tv2.1.5\th1:Ue879bPnutj/hXfmUk6s/jtIK90XxgiUIcXRl656T44=\n\tdep\tgithub.com/hashicorp/golang-lru\tv1.0.2\th1:dV3g9Z/unq5DpblPpw+Oqcv4dU/1omnb4Ok8iPY6p1c=\n\tdep\tgithub.com/hashicorp/hcl\tv1.0.0\th1:0Anlzjpi4vEasTeNFn2mLJgTSwt0+6sfsiTG8qcWGx4=\n\tdep\tgithub.com/hashicorp/raft\tv1.8.0\th1:YbfecBcuTar/LNFEDfVTpqu9Aw+MczTk7MYczvy+62k=\n\tdep\tgithub.com/klauspost/compress\tv1.20.1\th1:T7kKElXUMXrUJ2E9QhQhxFtcK5rPyLdsGZvdbLMPdiQ=\n\tdep\tgithub.com/klauspost/cpuid/v2\tv2.2.10\th1:tBs3QSyvjDyFTq3uoc/9xFpCuOsJQFNPiAhYdw2skhE=\n\tdep\tgithub.com/klauspost/reedsolomon\tv1.12.4\th1:5aDr3ZGoJbgu/8+j45KtUJxzYm8k08JGtB9Wx1VQ4OA=\n\tdep\tgithub.com/kr/pretty\tv0.3.1\th1:flRD4NNwYAUpkphVc1HcthR4KEIFJ65n8Mw5qdRn3LE=\n\tdep\tgithub.com/kr/text\tv0.2.0\th1:5Nx0Ya0ZqY2ygV366QzturHI13Jq95ApcVaJBhpS+AY=\n\tdep\tgithub.com/lfhy/flag\tv1.1.3\th1:4RH8hQSP5ODmUVSMVcJPGQQsKIVADA/g9s2MkB1TjIM=\n\tdep\tgithub.com/lfhy/fpga-gzip\tv0.0.2\th1:pRXAuUBD7uH+xGEdMjAornWqYDGdw4l83EAFkIOgNv4=\n\tdep\tgithub.com/magiconair/properties\tv1.8.7\th1:IeQXZAiQcpL9mgcAe1Nu6cX9LLw6ExEHKjN0VQdvPDY=\n\tdep\tgithub.com/mattn/go-colorable\tv0.1.13\th1:fFA4WZxdEF4tXPZVKMLwD8oUnCTTo08duU7wxecdEvA=\n\tdep\tgithub.com/mattn/go-isatty\tv0.0.17\th1:BTarxUcIeDqL27Mc+vyvdWYSL28zpIhv3RoTdsLMPng=\n\tdep\tgithub.com/mattn/go-runewidth\tv0.0.13\th1:lTGmDsbAYt5DmK6OnoV7EuIF1wEIFAcxld6ypU4OSgU=\n\tdep\tgithub.com/minio/minlz\tv1.2.3\th1:xUNhxBd8AlRJbJIsFkVmrN96gk9as9PjheVh3f9x90s=\n\tdep\tgithub.com/mitchellh/mapstructure\tv1.5.0\th1:jeMsZIYE/09sWLaz43PL7Gy6RuMjD2eJVyuac5Z2hdY=\n\tdep\tgithub.com/munnerz/goautoneg\tv0.0.0-20191010083416-a7dc8b61c822\th1:C3w9PqII01/Oq1c1nUAm88MOHcQC9l5mIlSMApZMrHA=\n\tdep\tgithub.com/pelletier/go-toml/v2\tv2.0.8\th1:0ctb6s9mE31h0/lhu+J6OPmVeDxJn+kYnJc2jZR9tGQ=\n\tdep\tgithub.com/pierrec/lz4/v4\tv4.1.22\th1:cKFw6uJDK+/gfw5BcDL0JL5aBsAFdsIT18eRtLj7VIU=\n\tdep\tgithub.com/pkg/errors\tv0.9.1\th1:FEBLx1zS214owpjy7qsBeixbURkuhQAwrK5UwLGTwt4=\n\tdep\tgithub.com/prometheus/client_golang\tv1.24.1\th1:JnJkREXzWxUdCuPFpIWZiPispT9xVV59uiuyR2bPlnU=\n\tdep\tgithub.com/prometheus/client_model\tv0.6.3\th1:O0jaTVAYNxTHYInEPFJt5I3+sN8zqBtVMPTB1qyxiEo=\n\tdep\tgithub.com/prometheus/common\tv0.71.0\th1:9KDAKb7Mj3HEVKyFCK6Dc/HIwlBzZIN2l7/lrHl3KK8=\n\tdep\tgithub.com/prometheus/procfs\tv0.21.1\th1:GljZCt+zSTS+NZq88cyQ1LjZ+RCHp3uVuabBWA5+OJI=\n\tdep\tgithub.com/rivo/uniseg\tv0.2.0\th1:S1pD9weZBuJdFmowNwbpi7BJ8TNftyUImj/0WQi72jY=\n\tdep\tgithub.com/rogpeppe/go-internal\tv1.9.0\th1:73kH8U+JUqXU8lRuOHeVHaa/SZPifC7BkcraZVejAe8=\n\tdep\tgithub.com/spf13/afero\tv1.9.5\th1:stMpOSZFs//0Lv29HduCmli3GUfpFoF3Y1Q/aXj/wVM=\n\tdep\tgithub.com/spf13/cast\tv1.5.1\th1:R+kOtfhWQE6TVQzY+4D7wJLBgkdVasCEFxSUBYBYIlA=\n\tdep\tgithub.com/spf13/jwalterweatherman\tv1.1.0\th1:ue6voC5bR5F8YxI5S67j9i582FU4Qvo2bmqnqMYADFk=\n\tdep\tgithub.com/spf13/pflag\tv1.0.10\th1:4EBh2KAYBwaONj6b2Ye1GiHfwjqyROoF4RwYO+vPwFk=\n\tdep\tgithub.com/spf13/viper\tv1.16.0\th1:rGGH0XDZhdUOryiDWjmIvUSWpbNqisK8Wk0Vyefw8hc=\n\tdep\tgithub.com/subosito/gotenv\tv1.4.2\th1:X1TuBLAMDFbaTAChgCBLu3DU3UPyELpnF2jjJ2cz/S8=\n\tdep\tgithub.com/zeebo/xxh3\tv1.1.0\th1:s7DLGDK45Dyfg7++yxI0khrfwq9661w9EN78eP/UZVs=\n\tdep\tgo.etcd.io/bbolt\tv1.5.0\th1:S7GAl7Fxv12yohbwFfIbQCGDWbQbtDGPET4P/bD4lxU=\n\tdep\tgolang.org/x/exp\tv0.0.0-20230626212559-97b1e661b5df\th1:UA2aFVmmsIlefxMk29Dp2juaUSth8Pyn3Tq5Y5mJGME=\n\tdep\tgolang.org/x/sys\tv0.47.0\th1:o7XGOvZQCADBQQ4Y7VNq2dRWQR7JmOUW8Kxx4ZsNgWs=\n\tdep\tgolang.org/x/text\tv0.41.0\th1:vz/seA0lnX87Othu2f/0L24RcgrXD9/YFTSuGjj3rH8=\n\tdep\tgoogle.golang.org/protobuf\tv1.36.12\th1:pJOKDDOyeXErUroCihFAd5LQuwXBSpVnKGrj5o/fwxc=\n\tdep\tgopkg.in/ini.v1\tv1.67.0\th1:Dgnx+6+nfE+IfzjUEISNeydPJh9AXNNsWbGP9KzCsOA=\n\tdep\tgopkg.in/yaml.v3\tv3.0.1\th1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=\n\tbuild\t-buildmode=exe\n\tbuild\t-compiler=gc\n\tbuild\t-trimpath=true\n\tbuild\tDefaultGODEBUG=cryptocustomrand=1,tlssecpmlkem=0,urlstrictcolons=0\n\tbuild\tCGO_ENABLED=0\n\tbuild\tGOARCH=amd64\n\tbuild\tGOOS=linux\n\tbuild\tGOAMD64=v1\n\tbuild\tvcs=git\n\tbuild\tvcs.revision=2aa8610166bd0fb5e93bfb402ccd3dd92f134bd8\n\tbuild\tvcs.time=2026-12-03T13:23:29Z\n\tbuild\tvcs.modified=true\n"
+  },
+  "artifacts": {
+    "BASE.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/BASE.json",
+      "bytes": 179592,
+      "sha256": "f8f0bcd8d00ce3e0f4d3f2fdb259442b11f3525494d6f816ac5d22a6fcc1cc9a"
+    },
+    "run-checks.py": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/run-checks.py",
+      "bytes": 3296,
+      "sha256": "bd156749bebf4203bea467a36989d6ac67850b6355cab14bfa78baca113a81e9"
+    },
+    "draft/LOCK-REVIEW.md": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/draft/LOCK-REVIEW.md",
+      "bytes": 5209,
+      "sha256": "5f5fa60806edd84372e0e86c29c8b9b1fd42976790e9515b79e2488d6123a19c"
+    },
+    "original/orphan.go": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/original/orphan.go",
+      "bytes": 4394,
+      "sha256": "d8b680cb6753b67ae7f39936e4d480baf291757337e628bc70368bff0bf9dcd1"
+    },
+    "negative/orphan.go": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/negative/orphan.go",
+      "bytes": 5124,
+      "sha256": "065719c2246a042394dccc0d1d16b4cb49d7f898051f97b6abc810f6aaedd8a9"
+    },
+    "old-counterexample/overlay.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/old-counterexample/overlay.json",
+      "bytes": 146,
+      "sha256": "4ec47fc1ab9cd84ca45c751315db7b18bab017ac263027e3542223e0e7c1cf5b"
+    },
+    "old-counterexample/inputs.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/old-counterexample/inputs.json",
+      "bytes": 176452,
+      "sha256": "e8a566818a5726076157db98efeaac0f169ce6c221ffb09b6eca1d345173d43f"
+    },
+    "old-counterexample/effective-inputs.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/old-counterexample/effective-inputs.json",
+      "bytes": 176452,
+      "sha256": "e237d17b335aa2fa6c6ac157dd7c829cd5526b0d97dd1efe6989fc1c4bda030e"
+    },
+    "old-counterexample/results.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/old-counterexample/results.json",
+      "bytes": 1413,
+      "sha256": "0d9dd2cb2bf8bf43d1d665f93e61f5b13a4039f456fb4a2462aedf6d7224b9e5"
+    },
+    "old-counterexample/compile.log": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/old-counterexample/compile.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "old-counterexample/test.log": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/old-counterexample/test.log",
+      "bytes": 264,
+      "sha256": "8191c9e25817c8848793b6bf8578102c6cc80c7e6b9a91d8afbf35154a3393b0"
+    },
+    "orphan-order-negative/overlay.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/orphan-order-negative/overlay.json",
+      "bytes": 146,
+      "sha256": "40ee4b3ad8eedd6716c12e8ff71746263705e79c62aa457ad5a23fb283a5c063"
+    },
+    "orphan-order-negative/inputs.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/orphan-order-negative/inputs.json",
+      "bytes": 176452,
+      "sha256": "e8a566818a5726076157db98efeaac0f169ce6c221ffb09b6eca1d345173d43f"
+    },
+    "orphan-order-negative/effective-inputs.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/orphan-order-negative/effective-inputs.json",
+      "bytes": 176452,
+      "sha256": "6f25a188a803a46b825e04058923ec95cd866544d57451b1cad3d438e2b6fa0b"
+    },
+    "orphan-order-negative/results.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/orphan-order-negative/results.json",
+      "bytes": 1413,
+      "sha256": "019e93bc363739839daa75b7fea1d946260411035d7138662cb306db31be9472"
+    },
+    "orphan-order-negative/compile.log": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/orphan-order-negative/compile.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "orphan-order-negative/test.log": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/orphan-order-negative/test.log",
+      "bytes": 242,
+      "sha256": "9db6c702747b145b5a648c090f320590d49f6d83f4888f37d2af8a8645383855"
+    },
+    "main/inputs.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/main/inputs.json",
+      "bytes": 176452,
+      "sha256": "e8a566818a5726076157db98efeaac0f169ce6c221ffb09b6eca1d345173d43f"
+    },
+    "main/results.json": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/main/results.json",
+      "bytes": 10926,
+      "sha256": "3df1f37da1cca440dabf7a68bd83099d67a1e8cd1567c2bbc714ca29c488e27e"
+    },
+    "main/affected.log": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/main/affected.log",
+      "bytes": 253,
+      "sha256": "a2f5ace804447825dda6345079f3d2022caf1c6c272bcaef29ebcc09ef4f4347"
+    },
+    "main/race.log": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/main/race.log",
+      "bytes": 254,
+      "sha256": "3fad20753c790d785f2443b459d10e52a6f0952fe493ff45847d5f6a02eddc72"
+    },
+    "main/repository.log": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/main/repository.log",
+      "bytes": 3343,
+      "sha256": "a195db178bda747d408859eff90116a1e911570ef7696ac028a8693ddad7f962"
+    },
+    "main/vet.log": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/main/vet.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "main/build.log": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-linked-close-20261203-kmrnzb78/main/build.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  },
+  "scope": [
+    "New gate tests exercise real core writes/Sync/Unlink/Create with MemoryEngine/Memory backend for local lifecycle only.",
+    "Affected fresh normal/race cover core,Files and all three exporters, including existing native engine/staging/orphan/error/SIGKILL recovery tests. No opt-in cross-process Meta/Auth migration run added.",
+    "File.close must finish its original sync and keep h.opMu exclusive through closeReference; the private helper is not an asynchronous Release API.",
+    "Existing topology lock is local inode/reference ownership, not quorum/lease/fencing/distributed agreement.",
+    "Dirty-file Sync, orphan cleanup, queued topology writers and same-inode operations may still block.",
+    "No benchmark, performance ratio, cross-host or physical-power-loss claim.",
+    "Data/TMP/artifacts only isolated disk2; /data1, user services and engine2 untouched."
+  ]
+}

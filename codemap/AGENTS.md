@@ -1,3 +1,5 @@
+2026-12-03 Linked File Close now retires local references under the existing topology read lock after original successful sync/opMu ownership; orphan observation stays inside that lock, and orphan fallback preserves the original write-lock recheck/reap/retry path. Actual old Create-gate timeout and predicate-outside-lock orphan negative retained; fresh affected normal/race and full test/vet/pure build all pass. No new API/format/durability or throughput qualification. See [record](../docs/core-linked-close-topology-20261203.md).
+
 2026-12-03 Map fused Gate screen as rejected evidence only: median+2.985007% below5%, no candidate API/format/default/confirmation change retained. See [record](../docs/files-create-prepare-gate-screen-20261203.md).
 
 2026-12-03 Map weighted read owner retirement as local scheduling: per-round skipped slots plus atomic availability/notification capture, followed by a new authenticated nonce quorum. It does not add a distributed interface, lease cache, format or durability claim. See [record](../docs/raft-read-peer-retirement-20261203.md).

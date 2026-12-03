@@ -1,3 +1,5 @@
+2026-12-03 Linked File Close now retires local references under the existing topology read lock after original successful sync/opMu ownership; orphan observation stays inside that lock, and orphan fallback preserves the original write-lock recheck/reap/retry path. Actual old Create-gate timeout and predicate-outside-lock orphan negative retained; fresh affected normal/race and full test/vet/pure build all pass. No new API/format/durability or throughput qualification. See [record](../docs/core-linked-close-topology-20261203.md).
+
 2026-12-03 Fused create/prepare Gate fold NOT_ADOPTED: fixed1584full-read/RF3 files passed correctness, median+2.985007% failed5%. Original production Gate remains; formal gap stays OPEN. See [record](../docs/files-create-prepare-gate-screen-20261203.md).
 
 2026-12-03 The weighted read-peer retirement record covers a real lost-notification regression and fresh-round scheduling repair. Its same-host SDK216 diagnostic is not formal throughput or production cutover qualification. See [record](../docs/raft-read-peer-retirement-20261203.md).

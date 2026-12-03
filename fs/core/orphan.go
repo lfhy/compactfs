@@ -61,6 +61,24 @@ func (r *inodeReference) Close(ctx context.Context) error {
 
 func (h *Handle) closeReference(ctx context.Context) error {
 	f := h.fs
+	// File.close has completed its sync and still owns opMu exclusively. A
+	// linked inode needs only local reference cleanup; keep topology readers
+	// (including unrelated creates) concurrent while excluding unlink/reap.
+	// The read lock must cover both the orphan check and handle retirement.
+	f.topologyMu.RLock()
+	if !f.namespace.IsOrphan(h.inode) {
+		defer f.topologyMu.RUnlock()
+		f.openMu.Lock()
+		defer f.openMu.Unlock()
+		if f.openHandles[h.inode] == h && h.refs != 0 {
+			h.refs--
+			h.forgetIfIdleLocked()
+		}
+		return nil
+	}
+	f.topologyMu.RUnlock()
+	// Orphan cleanup can mutate metadata. Leave the reference untouched until
+	// the original exclusive path rechecks ownership and performs the reap.
 	f.topologyMu.Lock()
 	defer f.topologyMu.Unlock()
 	f.openMu.Lock()
