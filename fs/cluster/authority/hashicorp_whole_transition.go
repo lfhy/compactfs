@@ -748,7 +748,7 @@ func validateWholeSeed(history HashiCorpSeedHistory, tree hashicorpraft.DurableS
 
 func compareWholeLeaderWindow(a, b ProductInitializationTransitionCapture) error {
 	ac, bc := a.Product.Capture, b.Product.Capture
-	if ac.Owner != bc.Owner || !reflect.DeepEqual(ac.Binding, bc.Binding) || !reflect.DeepEqual(ac.Durable.Native.Application, bc.Durable.Native.Application) || a.Product.TailEntries != b.Product.TailEntries || a.Product.TailSHA256 != b.Product.TailSHA256 || !reflect.DeepEqual(a.Product.Domains, b.Product.Domains) {
+	if ac.Owner != bc.Owner || !reflect.DeepEqual(ac.Binding, bc.Binding) || !reflect.DeepEqual(ac.Durable.Native.Application, bc.Durable.Native.Application) || a.Product.TailEntries != b.Product.TailEntries || a.Product.TailSHA256 != b.Product.TailSHA256 || !reflect.DeepEqual(a.Product.Domains, b.Product.Domains) || !reflect.DeepEqual(a.SeedHistory, b.SeedHistory) || !reflect.DeepEqual(a.SeedTree, b.SeedTree) {
 		return ErrNotReady
 	}
 	return nil

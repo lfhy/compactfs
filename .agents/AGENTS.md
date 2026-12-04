@@ -181,3 +181,4 @@
 2026-12-04 state8 orphan activation-attempt rollback guard is recorded as local fail-closed evidence; no started fenced/operator/cross-host/power-loss qualification. 见[记录](../docs/hashicorp-transition-orphan-activation-attempt-20261204.md)。
 2026-12-04 MigrationRollout current source-fence reread is recorded as a local stale-evidence guard; operator drain, cross-host, power-loss and formal performance remain open. 见[记录](../docs/migration-rollout-current-source-fence-20261204.md)。
 2026-12-04 legacy weighted source fence ID reuse is recorded as rollout identity wiring; no operator or physical qualification. 见[记录](../docs/migration-rollout-source-fence-id-20261204.md)。
+2026-12-04 whole-transition leader-window history/tree binding recorded; cross-member local logs remain scoped, no serving or physical qualification. 见[记录](../docs/hashicorp-whole-leader-window-history-20261204.md)。

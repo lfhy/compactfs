@@ -1600,3 +1600,4 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 2026-12-04 新增 state8 orphan activation-attempt rollback guard 记录；仅本机 partial-artifact fail-closed，未闭合 started fenced rollback、operator drain/fence、跨机、掉电或性能。见 [记录](hashicorp-transition-orphan-activation-attempt-20261204.md)。
 2026-12-04 新增 rollout current source-fence gate 记录；仅消除本机 stale evidence 双写窗口，不闭合 operator drain/fence、跨机、掉电或性能。见 [记录](migration-rollout-current-source-fence-20261204.md)。
 2026-12-04 新增 weighted source fence ID 接线记录；只修 legacy rollout 身份断路，不闭合 operator drain、started rollback、跨机、掉电或性能。见 [记录](migration-rollout-source-fence-id-20261204.md)。
+2026-12-04 新增 whole-transition 同一 leader initial/final SeedHistory/SeedTree 绑定记录；跨成员 LogsSHA/FSM 差异仍按既有契约允许。未扩展为 serving、跨机、掉电或性能资格。见 [记录](hashicorp-whole-leader-window-history-20261204.md)。

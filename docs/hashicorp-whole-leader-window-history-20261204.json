@@ -1,0 +1,8 @@
+{
+  "date": "2026-12-04",
+  "scope": "whole-target initial/final leader capture comparison",
+  "checks": ["SeedHistory", "SeedTree"],
+  "cross_member_contract": "LogsSHA256, local FSM index and recovery snapshot remain independent",
+  "test": "TestCompareWholeLeaderWindowBindsSeedHistoryAndTree",
+  "boundary": "proof-set integrity only; serving, operator drain, cross-host, power-loss and formal performance remain open"
+}

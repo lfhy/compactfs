@@ -222,3 +222,4 @@
 2026-12-04 HashiCorp offline target-state transfer now checks inventory paths against both source and destination member trees before any read/write; see [record](../../docs/hashicorp-state-transfer-inventory-isolation-20261204.md).
 
 2026-12-04 HEAD `1b728f7a` real HashiCorp Authority netns/veth majority/fence/read-admission gates passed normal/race; see [evidence](../../docs/authority-hashicorp-netns-current-1b728f7a.md).
+2026-12-04 Authority whole-target proof compares same-leader initial/final seed history/tree while preserving independent follower-local log evidence. 见[记录](../../docs/hashicorp-whole-leader-window-history-20261204.md)。
