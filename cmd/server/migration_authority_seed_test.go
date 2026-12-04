@@ -83,3 +83,37 @@ func TestMigrationAuthoritySeedCLISidecarRequiresEvidence(t *testing.T) {
 		t.Fatalf("unexpected sidecar command: %+v", c.migrationAuthoritySeed)
 	}
 }
+
+func TestMigrationAuthoritySeedCLIRejectsActionScopedFlags(t *testing.T) {
+	root := t.TempDir()
+	cases := []struct {
+		name  string
+		base  []string
+		flag  string
+		value string
+	}{
+		{name: "prepare bundle", base: []string{"prepare", "--authority-source", "source", "--target-manifest", "target", "--source-fence-id", "fence", "--image-directory", "image", "--destination-state-dirs", "dest", "--quarantine", "quarantine"}, flag: "bundle", value: "bundle"},
+		{name: "rollback authority source", base: []string{"rollback", "--target-manifest", "target", "--destination-state-dirs", "dest", "--quarantine", "quarantine", "--inventory", "inventory"}, flag: "authority-source", value: "source"},
+		{name: "rollback source fence", base: []string{"rollback", "--target-manifest", "target", "--destination-state-dirs", "dest", "--quarantine", "quarantine", "--inventory", "inventory"}, flag: "source-fence-id", value: "fence"},
+		{name: "rollback source membership", base: []string{"rollback", "--target-manifest", "target", "--destination-state-dirs", "dest", "--quarantine", "quarantine", "--inventory", "inventory"}, flag: "source-membership", value: "membership"},
+		{name: "rollback source capture", base: []string{"rollback", "--target-manifest", "target", "--destination-state-dirs", "dest", "--quarantine", "quarantine", "--inventory", "inventory"}, flag: "source-capture", value: "capture"},
+		{name: "rollback receipt", base: []string{"rollback", "--target-manifest", "target", "--destination-state-dirs", "dest", "--quarantine", "quarantine", "--inventory", "inventory"}, flag: "conversion-receipt", value: "receipt"},
+		{name: "rollback image", base: []string{"rollback", "--target-manifest", "target", "--destination-state-dirs", "dest", "--quarantine", "quarantine", "--inventory", "inventory"}, flag: "image-directory", value: "image"},
+		{name: "rollback bundle", base: []string{"rollback", "--target-manifest", "target", "--destination-state-dirs", "dest", "--quarantine", "quarantine", "--inventory", "inventory"}, flag: "bundle", value: "bundle"},
+		{name: "sidecar source fence", base: []string{"sidecar", "--authority-source", "source", "--target-manifest", "target", "--conversion-receipt", "receipt", "--destination-state-dirs", "dest", "--inventory", "inventory", "--bundle", "bundle"}, flag: "source-fence-id", value: "fence"},
+		{name: "sidecar source membership", base: []string{"sidecar", "--authority-source", "source", "--target-manifest", "target", "--conversion-receipt", "receipt", "--destination-state-dirs", "dest", "--inventory", "inventory", "--bundle", "bundle"}, flag: "source-membership", value: "membership"},
+		{name: "sidecar source capture", base: []string{"sidecar", "--authority-source", "source", "--target-manifest", "target", "--conversion-receipt", "receipt", "--destination-state-dirs", "dest", "--inventory", "inventory", "--bundle", "bundle"}, flag: "source-capture", value: "capture"},
+		{name: "sidecar image", base: []string{"sidecar", "--authority-source", "source", "--target-manifest", "target", "--conversion-receipt", "receipt", "--destination-state-dirs", "dest", "--inventory", "inventory", "--bundle", "bundle"}, flag: "image-directory", value: "image"},
+		{name: "sidecar quarantine", base: []string{"sidecar", "--authority-source", "source", "--target-manifest", "target", "--conversion-receipt", "receipt", "--destination-state-dirs", "dest", "--inventory", "inventory", "--bundle", "bundle"}, flag: "quarantine", value: filepath.Join(root, "quarantine")},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			args := append([]string{"migration-authority-seed"}, tc.base...)
+			args = append(args, "--config=", "--"+tc.flag, tc.value)
+			var c Command
+			if err := c.Init(args...); err == nil {
+				t.Fatalf("accepted action-scoped --%s", tc.flag)
+			}
+		})
+	}
+}

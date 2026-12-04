@@ -1,3 +1,5 @@
+2026-12-05 `migration-authority-seed` validates action-specific flags before execution, preventing ignored source/fence/image/bundle values from being mistaken for evidence. See [record](../docs/migration-authority-seed-action-flags-20261205.md).
+
 2026-12-05 The server seed sidecar action now preflights every member artifact and coordinator bundle before the no-replace publication loop, preventing known partial sets from a bad member or drifted bundle. Publication remains per-file offline evidence. See [record](../docs/migration-authority-seed-sidecar-preflight-20261205.md).
 
 2026-12-04 Source captures have a public bounded loader with descriptor/symlink/canonical JSON checks; MigrationRollout consumption is still a separate versioned step. See[record](../docs/migration-source-capture-loader-20261204.md).

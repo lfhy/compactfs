@@ -1229,3 +1229,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-04 下一步继续真实 product-binary target/state8/started rollback；seed CLI source-capture 正例/漂移/缺失 membership 已闭合为离线输入门禁，不能替代 source operator drain、WAL/native conversion 或 Authority 原子 fenced operation。
 2026-12-04 下一步继续 product-binary target/state8/started fenced rollback；本步仅修离线 executor 双目录锁序并保留 source 复核，不能替代 Authority 原子 fenced operation 或跨目录事务。见[记录](../../docs/migration-executor-lock-order-20261204.md)。
 2026-12-05 下一步继续 source operator drain/fence、target/state8/started rollback 与 Authority 原子 fenced operation；sidecar 全集预检只修已知输入导致的 partial publication，不替代跨目录事务、WAL/native、Node.Start、跨机、掉电或正式性能资格。
+2026-12-05 下一步继续真实 source operator→target/state8/started rollback；action-scoped flag gate 只防止 CLI/TOML 静默误配，不替代 executor WAL/native、Node.Start、Authority 原子 fence→start、跨机/掉电或正式性能。

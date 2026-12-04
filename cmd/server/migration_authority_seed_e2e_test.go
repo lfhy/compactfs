@@ -45,6 +45,10 @@ func TestMigrationAuthoritySeedCLIExecutesWeightedSeedAndFailsClosedWithoutMembe
 	}
 	sidecar := *sidecarPrepare
 	sidecar.action = "sidecar"
+	sidecar.sourceFenceID = ""
+	sidecar.sourceMembership = ""
+	sidecar.sourceCapture = ""
+	sidecar.imageDirectory = ""
 	sidecar.quarantine = ""
 	sidecar.inventory = filepath.Join(fixture.root, "sidecar-inventory.json")
 	sidecar.bundle = filepath.Join(fixture.root, "first-start-bundle.json")

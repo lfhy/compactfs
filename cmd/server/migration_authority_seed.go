@@ -78,7 +78,38 @@ func (c *migrationAuthoritySeedCommand) Init(args ...string) error {
 	if c.action == "sidecar" && (c.authoritySource == "" || c.conversionReceipt == "" || c.inventory == "" || c.bundle == "") {
 		return errors.New("migration-authority-seed sidecar requires authority source, conversion receipt, seed inventory and bundle")
 	}
+	if c.action == "rollback" {
+		if value, name := firstSeedActionOption(map[string]string{
+			"authority-source": c.authoritySource, "source-fence-id": c.sourceFenceID,
+			"source-membership": c.sourceMembership, "source-capture": c.sourceCapture,
+			"conversion-receipt": c.conversionReceipt, "image-directory": c.imageDirectory,
+			"bundle": c.bundle,
+		}); value != "" {
+			return fmt.Errorf("migration-authority-seed rollback does not accept --%s", name)
+		}
+	}
+	if c.action == "sidecar" {
+		if value, name := firstSeedActionOption(map[string]string{
+			"source-fence-id": c.sourceFenceID, "source-membership": c.sourceMembership,
+			"source-capture": c.sourceCapture, "image-directory": c.imageDirectory,
+			"quarantine": c.quarantine,
+		}); value != "" {
+			return fmt.Errorf("migration-authority-seed sidecar does not accept --%s", name)
+		}
+	}
+	if c.action == "prepare" && c.bundle != "" {
+		return errors.New("migration-authority-seed prepare does not accept --bundle")
+	}
 	return nil
+}
+
+func firstSeedActionOption(options map[string]string) (string, string) {
+	for _, name := range []string{"authority-source", "source-fence-id", "source-membership", "source-capture", "conversion-receipt", "image-directory", "bundle", "quarantine"} {
+		if value := options[name]; value != "" {
+			return value, name
+		}
+	}
+	return "", ""
 }
 
 func (c *migrationAuthoritySeedCommand) Run(...string) error {

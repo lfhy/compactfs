@@ -1,3 +1,5 @@
+2026-12-05 Seed CLI action-scoped input validation rejects non-empty flags that the selected prepare/rollback/sidecar action cannot consume; this is input fail-closed behavior with no format or serving change. See [record](migration-authority-seed-action-flags-20261205.md).
+
 2026-12-05 First-start sidecar CLI publication now builds and preflights the complete member/bundle set before writes; tests cover non-directory and artifact-drift rejection. This remains offline non-serving evidence and does not provide a cross-directory transaction. See [record](migration-authority-seed-sidecar-preflight-20261205.md).
 
 2026-12-04 Added bounded source-capture artifact loader evidence: descriptor-backed regular-file read, 48MiB bound and strict JSON checks pass. Coordinator state bridge remains open. See[record](migration-source-capture-loader-20261204.md).
