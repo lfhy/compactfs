@@ -1,3 +1,5 @@
+2026-12-05 当前 HEAD `4f8fb3e8`：RPC HMAC 超大 metadata 分块 streaming 与 HashiCorp quarantine 全成员预检已落地；只提供局部 allocation/rollback fail-closed 证据，不改变 wire、确认边界或完整生产切换状态。
+
 2026-12-05 当前 HEAD 的 Meta HashiCorp iptables/netns 真实产品门禁已重绑：三 Meta/三 RF3 Data、Raft 端口隔离、fencing、恢复收敛在 disk4 通过；仅同宿主证据。见[记录](../docs/meta-iptables-network-isolation-3f94c946-20261205.md)。
 
 2026-12-05 `migration-authority-seed` validates action-specific flags before execution, preventing ignored source/fence/image/bundle values from being mistaken for evidence. See [record](../docs/migration-authority-seed-action-flags-20261205.md).
