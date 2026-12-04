@@ -1,3 +1,5 @@
+2026-12-05 当前工作树新增连接私有 RPC JSON frame encoder/buffer reuse（待提交）：标准 JSON 字节保持不变，64KiB 后释放大 buffer；仅局部分配 micro 证据，正式吞吐/生产切换边界不变。见[记录](../docs/rpc-frame-encoder-reuse-20261205.md)。
+
 2026-12-05 Map current `4f8fb3e8` RPC oversized-metadata streaming and HashiCorp quarantine all-member preflight; retain micro/same-host limits and open production conversion boundaries.
 
 2026-12-04 Map `LoadMigrationSourceCapture` as the stable bounded file boundary for CLI-published authenticated source captures; it remains read-only until coordinator wiring. See[record](../docs/migration-source-capture-loader-20261204.md).

@@ -1,6 +1,7 @@
 package cluster
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -12,6 +13,81 @@ import (
 
 	"github.com/coder/websocket"
 )
+
+func TestRPCFrameWriterMatchesMarshalAndReusesBuffer(t *testing.T) {
+	frames := []rpcFrame{
+		{Version: ProtocolVersion, Type: "hello", ClusterID: "cluster", NodeID: "meta", ConnID: "conn", Sequence: 1},
+		{Version: ProtocolVersion, Type: "request", ClusterID: "集群", NodeID: "节点", ConnID: "连接", AccessKeyID: "ak", SecurityToken: "token", Sequence: 17, RequestID: "req", Method: "namespace.create", Deadline: -9, Payload: json.RawMessage(`{"name":"<value>"}`)},
+		{Version: ProtocolVersion, Type: "response", RequestID: "req", Error: &RPCError{Code: "denied", Message: "拒绝 <now>"}, Signature: strings.Repeat("a", 64)},
+	}
+	writer := newRPCFrameWriter()
+	for index, frame := range frames {
+		want, err := json.Marshal(frame)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := writer.encode(frame)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Fatalf("frame %d differs from encoding/json: got %s want %s", index, got, want)
+		}
+	}
+}
+
+func TestRPCFrameWriterTrimsOversizedRetainedBuffer(t *testing.T) {
+	writer := newRPCFrameWriter()
+	frame := rpcFrame{Version: ProtocolVersion, Type: "response", Payload: json.RawMessage(`"` + strings.Repeat("x", 1<<20) + `"`)}
+	if _, err := writer.encode(frame); err != nil {
+		t.Fatal(err)
+	}
+	if writer.buffer.Cap() <= rpcFrameWriterRetainedLimit {
+		t.Fatalf("fixture did not grow writer buffer: %d", writer.buffer.Cap())
+	}
+	writer.trim()
+	if writer.buffer.Cap() != 0 {
+		t.Fatalf("oversized frame retained %d bytes", writer.buffer.Cap())
+	}
+	small := rpcFrame{Version: ProtocolVersion, Type: "hello"}
+	got, err := writer.encode(small)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := json.Marshal(small)
+	if err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("trimmed writer changed small frame: got %s want %s err=%v", got, want, err)
+	}
+}
+
+func BenchmarkRPCFrameEncoding(b *testing.B) {
+	frame := rpcFrame{Version: ProtocolVersion, Type: "response", ClusterID: "cluster", NodeID: "meta", ConnID: "connection", Sequence: 17, RequestID: "request", Method: "namespace.lookup", Payload: json.RawMessage(`{"name":"value"}`), Signature: strings.Repeat("a", 64)}
+	b.Run("marshal", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			data, err := json.Marshal(frame)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if len(data) == 0 {
+				b.Fatal("empty frame")
+			}
+		}
+	})
+	b.Run("reuse", func(b *testing.B) {
+		writer := newRPCFrameWriter()
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			data, err := writer.encode(frame)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if len(data) == 0 {
+				b.Fatal("empty frame")
+			}
+		}
+	})
+}
 
 const testSecret = "0123456789abcdef0123456789abcdef"
 

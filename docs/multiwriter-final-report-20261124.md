@@ -1,3 +1,5 @@
+2026-12-05 局部性能修复：`runWriter` 使用连接私有 `json.Encoder`/`bytes.Buffer` 复用响应编码存储，并在超过64KiB后释放；字段字节、HTML escaping、HMAC、长度/确认边界未变。固定 1000 次 frame micro 为 `json.Marshal` 523 B/2 alloc、复用 236 B/1 alloc，ns/op 1139→985。全仓 normal、vet、纯 Go build 以及 fs/cluster normal/race 通过；这不是端到端 old/current、quorum、RF3、Sync 或跨机性能资格，正式写入差距仍 OPEN。详见 [记录](rpc-frame-encoder-reuse-20261205.md)。
+
 2026-12-05 当前 HEAD `3f94c946` 重绑真实 Meta HashiCorp iptables/netns 三 Meta+三 RF3 Data 产品门禁，normal 6.846s/race 9.600s；保留同宿主边界，不把它写成跨机、掉电、默认 engine 切换或正式性能资格。详见 [current evidence](meta-iptables-network-isolation-3f94c946-20261205.md)。
 
 2026-12-05 增量：seed CLI 按 action 拒绝无关的 source/fence/image/bundle/quarantine 参数，消除“传入但未消费”的误导；不改变卷格式、wire、seed/rollback 或 serving 语义。完整 HashiCorp engine 切换与跨机/掉电/性能仍 OPEN。详见 [action-scoped flags](migration-authority-seed-action-flags-20261205.md)。

@@ -1,6 +1,7 @@
 package cluster
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -308,6 +309,59 @@ func readFrame(ctx context.Context, conn *websocket.Conn, max int64) (rpcFrame, 
 }
 func writeFrame(ctx context.Context, conn *websocket.Conn, max int64, f rpcFrame) error {
 	data, err := json.Marshal(f)
+	if err != nil {
+		return err
+	}
+	if int64(len(data)) > max {
+		return Error(CodeResourceExhausted, "RPC message exceeds size limit")
+	}
+	return conn.Write(ctx, websocket.MessageText, data)
+}
+
+// rpcFrameWriter owns one encoder and its backing buffer for one connection
+// writer loop. websocket.Conn.Write consumes the message before returning, so
+// the next loop iteration may safely reset and reuse the buffer. Keeping this
+// storage at the connection boundary avoids allocating a fresh JSON frame for
+// every authenticated response while preserving encoding/json's exact wire
+// escaping and field order.
+type rpcFrameWriter struct {
+	buffer  bytes.Buffer
+	encoder *json.Encoder
+}
+
+const rpcFrameWriterRetainedLimit = 64 << 10
+
+func newRPCFrameWriter() *rpcFrameWriter {
+	w := &rpcFrameWriter{}
+	w.encoder = json.NewEncoder(&w.buffer)
+	return w
+}
+
+func (w *rpcFrameWriter) encode(f rpcFrame) ([]byte, error) {
+	w.buffer.Reset()
+	if err := w.encoder.Encode(f); err != nil {
+		return nil, err
+	}
+	data := w.buffer.Bytes()
+	// Encoder.Encode appends exactly one newline; websocket frames have no
+	// trailing newline in the established wire format.
+	if len(data) != 0 && data[len(data)-1] == '\n' {
+		data = data[:len(data)-1]
+	}
+	return data, nil
+}
+
+func (w *rpcFrameWriter) trim() {
+	if w.buffer.Cap() <= rpcFrameWriterRetainedLimit {
+		return
+	}
+	w.buffer = bytes.Buffer{}
+	w.encoder = json.NewEncoder(&w.buffer)
+}
+
+func writeFrameBuffered(ctx context.Context, conn *websocket.Conn, max int64, f rpcFrame, writer *rpcFrameWriter) error {
+	defer writer.trim()
+	data, err := writer.encode(f)
 	if err != nil {
 		return err
 	}
@@ -642,6 +696,7 @@ func rpcFailure(err error) *RPCError {
 func runWriter(ctx context.Context, cancel context.CancelFunc, conn *websocket.Conn, out <-chan rpcOutbound, max int64, timeout, ping time.Duration, secret, direction, cluster, node, connID string, seq uint64) {
 	defer cancel()
 	signer := newFrameAuthenticator(secret, direction)
+	frameWriter := newRPCFrameWriter()
 	ticker := time.NewTicker(ping)
 	defer ticker.Stop()
 	for {
@@ -666,7 +721,7 @@ func runWriter(ctx context.Context, cancel context.CancelFunc, conn *websocket.C
 			if item.beforeWrite != nil {
 				item.beforeWrite()
 			}
-			err := writeFrame(writeCtx, conn, max, f)
+			err := writeFrameBuffered(writeCtx, conn, max, f, frameWriter)
 			stop()
 			if err != nil {
 				_ = conn.CloseNow()
