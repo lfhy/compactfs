@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -60,6 +61,32 @@ func TestRPCFrameWriterTrimsOversizedRetainedBuffer(t *testing.T) {
 	}
 }
 
+func TestRPCFrameSizeAdmissionReservesMaximumSequence(t *testing.T) {
+	frame := rpcFrame{Version: ProtocolVersion, Type: "request", ClusterID: "cluster", NodeID: "meta", ConnID: "connection", Sequence: 1, RequestID: "request", Method: "lookup", Payload: json.RawMessage(`{"name":"value"}`)}
+	lowSequence := frame
+	lowSequence.Signature = strings.Repeat("0", 64)
+	lowRaw, err := json.Marshal(lowSequence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	maxSequence := frame
+	maxSequence.Sequence = math.MaxUint64
+	maxSequence.Signature = strings.Repeat("0", 64)
+	maxRaw, err := json.Marshal(maxSequence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(maxRaw) <= len(lowRaw) {
+		t.Fatalf("maximum sequence did not enlarge frame: low=%d max=%d", len(lowRaw), len(maxRaw))
+	}
+	if fitsFrameKnownPayload(int64(len(lowRaw)), frame, frame.ClusterID, frame.NodeID, frame.ConnID) {
+		t.Fatalf("size admission accepted a limit that only fits the low sequence: low=%d max=%d", len(lowRaw), len(maxRaw))
+	}
+	if !fitsFrameKnownPayload(int64(len(maxRaw)), frame, frame.ClusterID, frame.NodeID, frame.ConnID) {
+		t.Fatalf("size admission rejected its conservative maximum: max=%d", len(maxRaw))
+	}
+}
+
 func BenchmarkRPCFrameEncoding(b *testing.B) {
 	frame := rpcFrame{Version: ProtocolVersion, Type: "response", ClusterID: "cluster", NodeID: "meta", ConnID: "connection", Sequence: 17, RequestID: "request", Method: "namespace.lookup", Payload: json.RawMessage(`{"name":"value"}`), Signature: strings.Repeat("a", 64)}
 	b.Run("marshal", func(b *testing.B) {
@@ -84,6 +111,27 @@ func BenchmarkRPCFrameEncoding(b *testing.B) {
 			}
 			if len(data) == 0 {
 				b.Fatal("empty frame")
+			}
+		}
+	})
+}
+
+func BenchmarkRPCFrameSizeAdmission(b *testing.B) {
+	frame := rpcFrame{Version: ProtocolVersion, Type: "request", ClusterID: "cluster", NodeID: "meta", ConnID: "connection", Sequence: 17, RequestID: "request", Method: "namespace.lookup", Payload: json.RawMessage(`{"name":"value"}`)}
+	const max = int64(4 << 20)
+	b.Run("duplicate", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			if !fitsFrameKnownPayload(max, frame, frame.ClusterID, frame.NodeID, frame.ConnID) || !fitsFrameForPayload(max, frame, frame.ClusterID, frame.NodeID, frame.ConnID, true) {
+				b.Fatal("frame rejected")
+			}
+		}
+	})
+	b.Run("validated", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			if !fitsFrameKnownPayload(max, frame, frame.ClusterID, frame.NodeID, frame.ConnID) {
+				b.Fatal("frame rejected")
 			}
 		}
 	})

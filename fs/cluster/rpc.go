@@ -197,6 +197,11 @@ func normalizedBounds(message int64, inflight, queue int, writeTimeout, ping tim
 type rpcOutbound struct {
 	frame            rpcFrame
 	payloadValidated bool
+	// sizeValidated records a conservative max-sequence/max-signature size
+	// check for this immutable connection configuration. The writer's real
+	// sequence can only make the frame smaller, so it can skip the duplicate
+	// calculation while retaining the final websocket size limit.
+	sizeValidated bool
 	// Server responses transfer the active-call slot to the writer. Retire it
 	// before exposing the response, after acquiring bounded queue capacity.
 	beforeWrite func()
@@ -671,7 +676,7 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 				response.Payload = nil
 				response.Error = Error(CodeResourceExhausted, "RPC response exceeds size limit")
 			}
-			queued = respond(rpcOutbound{frame: response, payloadValidated: err == nil, beforeWrite: retire})
+			queued = respond(rpcOutbound{frame: response, payloadValidated: err == nil, sizeValidated: fits, beforeWrite: retire})
 			if queued && s.afterResponseQueued != nil {
 				s.afterResponseQueued(f.RequestID)
 			}
@@ -713,7 +718,7 @@ func runWriter(ctx context.Context, cancel context.CancelFunc, conn *websocket.C
 			f.Sequence = seq
 			signer.sign(&f)
 			writeCtx, stop := context.WithTimeout(ctx, timeout)
-			if !fitsFrameForPayload(max, f, cluster, node, connID, item.payloadValidated) {
+			if !item.sizeValidated && !fitsFrameForPayload(max, f, cluster, node, connID, item.payloadValidated) {
 				stop()
 				_ = conn.CloseNow()
 				return
@@ -934,7 +939,7 @@ func (c *RPCClient) Call(ctx context.Context, method string, args, result any) e
 		return Error(CodeResourceExhausted, "RPC request exceeds size limit")
 	}
 	select {
-	case c.out <- rpcOutbound{frame: f, payloadValidated: true}:
+	case c.out <- rpcOutbound{frame: f, payloadValidated: true, sizeValidated: true}:
 	case <-ctx.Done():
 		return ctx.Err()
 	case <-c.ctx.Done():
