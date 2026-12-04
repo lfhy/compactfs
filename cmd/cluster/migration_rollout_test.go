@@ -1163,7 +1163,7 @@ func TestMigrationRolloutFirstStartMaterializesOnlyTargetManifest(t *testing.T) 
 			t.Fatal(err)
 		}
 		destinations[member.NodeID] = directory
-		quarantines[member.NodeID] = filepath.Join(root, "authority-quarantine", member.NodeID)
+		quarantines[member.NodeID] = filepath.Join(root, "authority-quarantine-"+member.NodeID)
 		if index == 0 {
 			quarantines[member.NodeID] = cfg.AuthorityQuarantineDirectory
 		}
@@ -1411,6 +1411,32 @@ func TestMigrationRolloutValidatesPerMemberAuthorityDestinations(t *testing.T) {
 	destinations["unknown"] = filepath.Join(root, "unknown")
 	if _, err := r.hashiCorpAuthorityDestinationDirectories(target); !errors.Is(err, ErrMigrationRollout) {
 		t.Fatalf("unknown runtime member accepted: %v", err)
+	}
+	delete(destinations, "unknown")
+	// Parent/child roots are as unsafe as exact aliases: moving the parent
+	// during per-member rollback would also move the child runtime.
+	destinations[target.Members[0].NodeID] = root
+	destinations[target.Members[1].NodeID] = filepath.Join(root, "nested")
+	if _, err := r.hashiCorpAuthorityDestinationDirectories(target); !errors.Is(err, ErrMigrationRollout) || !strings.Contains(err.Error(), "overlap") {
+		t.Fatalf("overlapping runtime directories accepted: %v", err)
+	}
+	destinations[target.Members[0].NodeID] = filepath.Join(root, target.Members[0].NodeID)
+	destinations[target.Members[1].NodeID] = filepath.Join(root, target.Members[1].NodeID)
+	r.cfg.HashiCorpAuthorityDestinationDirectories = destinations
+	r.cfg.HashiCorpAuthorityQuarantineDirectories = map[string]string{
+		target.Members[0].NodeID: filepath.Join(root, "quarantine", target.Members[0].NodeID),
+		target.Members[1].NodeID: filepath.Join(root, "quarantine", target.Members[1].NodeID),
+		target.Members[2].NodeID: filepath.Join(root, "quarantine", target.Members[2].NodeID),
+	}
+	quarantines := r.cfg.HashiCorpAuthorityQuarantineDirectories
+	quarantines[target.Members[1].NodeID] = filepath.Join(root, "quarantine")
+	if _, err := r.hashiCorpAuthorityQuarantineDirectories(target, destinations); !errors.Is(err, ErrMigrationRollout) || !strings.Contains(err.Error(), "overlap") {
+		t.Fatalf("overlapping quarantine directories accepted: %v", err)
+	}
+	quarantines[target.Members[1].NodeID] = filepath.Join(root, "quarantine", target.Members[1].NodeID)
+	quarantines[target.Members[0].NodeID] = destinations[target.Members[1].NodeID]
+	if _, err := r.hashiCorpAuthorityQuarantineDirectories(target, destinations); !errors.Is(err, ErrMigrationRollout) || !strings.Contains(err.Error(), "overlaps destination") {
+		t.Fatalf("quarantine/destination overlap accepted: %v", err)
 	}
 }
 

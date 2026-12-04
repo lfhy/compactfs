@@ -1019,3 +1019,4 @@ evidence remain outside the architecture boundary.
 boundary as strict prepare/rollback operations over canonical member maps. Its
 result is manifest/target evidence only (`wal_converted:false`); it does not
 start HashiCorp members or perform engine/native conversion.
+2026-12-05 MigrationRollout 的 HashiCorp Authority destination/quarantine map 现在在 coordinator 层拒绝父子路径重叠（含 destination↔quarantine），补齐低层 fresh-root API 已有的 disjoint boundary；任何重叠均在外部 Stop/Fence/Start 或逐成员 no-replace publication 前 fail closed。逐目录 rollback 仍非跨目录事务。

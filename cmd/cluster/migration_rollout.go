@@ -2232,6 +2232,9 @@ func (r *MigrationRollout) hashiCorpAuthorityDestinationDirectories(target clust
 			return nil, fmt.Errorf("%w: Authority destination directory has unknown member %q", ErrMigrationRollout, nodeID)
 		}
 	}
+	if err := rejectHashiCorpAuthorityPathOverlaps("destination", resolved); err != nil {
+		return nil, err
+	}
 	return resolved, nil
 }
 
@@ -2273,6 +2276,16 @@ func (r *MigrationRollout) hashiCorpAuthorityQuarantineDirectories(target cluste
 	for nodeID := range configured {
 		if _, ok := want[nodeID]; !ok {
 			return nil, fmt.Errorf("%w: Authority quarantine directory has unknown member %q", ErrMigrationRollout, nodeID)
+		}
+	}
+	if err := rejectHashiCorpAuthorityPathOverlaps("quarantine", resolved); err != nil {
+		return nil, err
+	}
+	for quarantineNode, quarantinePath := range resolved {
+		for destinationNode, destinationPath := range destinations {
+			if pathsOverlapEither(quarantinePath, destinationPath) {
+				return nil, fmt.Errorf("%w: HashiCorp Authority quarantine path for %q overlaps destination path for %q", ErrMigrationRollout, quarantineNode, destinationNode)
+			}
 		}
 	}
 	if r.hashiCorpFreshAuthorityRootSetConfigured() {
@@ -2633,6 +2646,7 @@ func hashicorpAuthorityDestinationDirectoriesDigest(directories map[string]strin
 
 func validateHashiCorpAuthorityDestinationPaths(configured map[string]string) error {
 	seen := make(map[string]string, len(configured))
+	resolved := make(map[string]string, len(configured))
 	for nodeID, directory := range configured {
 		if strings.TrimSpace(nodeID) == "" || strings.TrimSpace(directory) == "" {
 			return fmt.Errorf("%w: Authority destination map contains an empty member or path", ErrMigrationRollout)
@@ -2645,11 +2659,45 @@ func validateHashiCorpAuthorityDestinationPaths(configured map[string]string) er
 			return fmt.Errorf("%w: Authority destination directories for %q and %q alias %s", ErrMigrationRollout, previous, nodeID, absolute)
 		}
 		seen[absolute] = nodeID
+		resolved[nodeID] = absolute
 		if err := validateMigrationRolloutPath("HashiCorp Authority destination "+nodeID, absolute); err != nil {
 			return err
 		}
 	}
+	if err := rejectHashiCorpAuthorityPathOverlaps("destination", resolved); err != nil {
+		return err
+	}
 	return nil
+}
+
+// rejectHashiCorpAuthorityPathOverlaps keeps independently configured member
+// roots disjoint. Exact aliases are checked above, but a parent/child pair is
+// equally unsafe: publishing or quarantining one member would then mutate the
+// other member's root. The low-level Authority root APIs enforce the same
+// boundary; keep the rollout preflight fail-closed before any external command
+// or per-member publication runs.
+func rejectHashiCorpAuthorityPathOverlaps(kind string, paths map[string]string) error {
+	nodes := make([]string, 0, len(paths))
+	for nodeID := range paths {
+		nodes = append(nodes, nodeID)
+	}
+	sort.Strings(nodes)
+	for i, left := range nodes {
+		for _, right := range nodes[i+1:] {
+			if pathsOverlapEither(paths[left], paths[right]) {
+				return fmt.Errorf("%w: HashiCorp Authority %s paths for %q and %q overlap", ErrMigrationRollout, kind, left, right)
+			}
+		}
+	}
+	return nil
+}
+
+func pathsOverlapEither(left, right string) bool {
+	left, right = filepath.Clean(left), filepath.Clean(right)
+	leftToRight, leftErr := filepath.Rel(left, right)
+	rightToLeft, rightErr := filepath.Rel(right, left)
+	return (leftErr == nil && (leftToRight == "." || (leftToRight != ".." && !strings.HasPrefix(leftToRight, ".."+string(filepath.Separator))))) ||
+		(rightErr == nil && (rightToLeft == "." || (rightToLeft != ".." && !strings.HasPrefix(rightToLeft, ".."+string(filepath.Separator)))))
 }
 
 func (r *MigrationRollout) validateManagedPaths() error {

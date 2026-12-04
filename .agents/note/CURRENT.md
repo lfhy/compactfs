@@ -1560,3 +1560,4 @@ passed on disk4; evidence remains same-host local operator-gate only.
 2026-12-05 RPC HMAC streaming fallback 已改为连接私有1KiB分块写超限 metadata；2MiB metadata sign/verify 从约2.36MiB临时分配降至64/0 B、1/0 alloc，legacy oracle/边界通过。待完整根门禁后独立提交，不把 micro 结果写成端到端提速。
 
 2026-12-05 大帧 HMAC streaming fallback 已改为1KiB连接私有分块写超限 metadata，避免多MiB临时 []byte；legacy oracle、normal/race与固定100x oversized-metadata benchmark通过，2.25MiB reuse sign/verify 为64/0 B、1/0 alloc。待完整根门禁后独立提交，仍仅局部 micro 证据。
+2026-12-05 MigrationRollout HashiCorp multi-member runtime maps now reject parent/child path overlap across destination and quarantine maps before external commands/publication; exact aliases remain rejected and per-directory rollback is still non-atomic. Focused cmd/cluster normal test passes. See `docs/migration-rollout-runtime-map-overlap-20261205.md`.

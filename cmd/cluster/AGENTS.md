@@ -1,3 +1,5 @@
+2026-12-05 HashiCorp receipt/first-start runtime maps now reject parent/child path overlap across member destinations, quarantine roots, and destination↔quarantine pairs before any external lifecycle command or per-member publication. Exact aliases were already rejected; the new guard prevents one member's rename/publish from enclosing another member's root. See [runtime map overlap](../../docs/migration-rollout-runtime-map-overlap-20261205.md).
+
 2026-12-04 Target confirmation now rereads the durable weighted/HashiCorp source fence before legacy Confirm or state8 transition; release_pending resumes use the same gate. The weighted negative regression proves a cleared fence leaves state and Confirm log unchanged. See [target source-fence recheck](../../docs/migration-rollout-target-source-fence-20261204.md).
 
 2026-12-04 state8/proof5 明确 opt-in；原 source/fence/evidence→固定activation intent→直接认证whole proof→固定plan→release_pending→下次Step grant/serving。已有原件优先恢复，禁止live inventory重扫/Confirm stdout认证；Status检查静态链与完成，started旧rollback拒绝。 见[实现与验证范围](../../docs/hashicorp-rollout-initialization-transition-20261204.md)。
