@@ -23,9 +23,10 @@ import (
 )
 
 const (
-	migrationRolloutInitializationTransitionVersion = uint32(8)
-	migrationInitializationTransitionProofVersion   = uint32(5)
-	migrationRolloutPhaseReleasePending             = "release_pending"
+	migrationRolloutInitializationTransitionVersion      = uint32(8)
+	migrationInitializationTransitionConfigDigestVersion = uint32(2)
+	migrationInitializationTransitionProofVersion        = uint32(5)
+	migrationRolloutPhaseReleasePending                  = "release_pending"
 )
 
 // MigrationHashiCorpInitializationTransitionConfig explicitly enables the
@@ -46,6 +47,7 @@ type MigrationHashiCorpInitializationTransitionConfig struct {
 // metadata. The immutable files retain original bytes; a partial phase never
 // proves that no target grant or business mutation exists.
 type MigrationHashiCorpInitializationTransitionState struct {
+	ConfigDigestVersion      uint32                    `json:"config_digest_version"`
 	ConfigSHA256             string                    `json:"config_sha256"`
 	Evidence                 *MigrationEvidenceDigests `json:"evidence,omitempty"`
 	ActivationIntentSHA256   string                    `json:"activation_intent_sha256,omitempty"`
@@ -281,10 +283,26 @@ func migrationInitializationTransitionConfigDigest(cfg MigrationRolloutConfig) (
 		return "", err
 	}
 	public := struct {
-		SourceImageDirectory, ActivationIntentPath, ProofPath, ServingReleasePlanPath string
-		Endpoints                                                                     map[string]string
-		RPCIdentitySHA256, SourceArtifactSHA256                                       string
-	}{c.SourceImageDirectory, c.ActivationIntentPath, c.ProofPath, c.ServingReleasePlanPath, c.Endpoints, migrationTransitionSHA(authIdentity), migrationTransitionSHA(raw)}
+		Version                                                                                                            uint32
+		SourceImageDirectory, ActivationIntentPath, ProofPath, ServingReleasePlanPath                                      string
+		StatePath, AuthoritySourceDirectory, AuthorityDestinationDirectory, AuthorityQuarantineDirectory                   string
+		NativeManifestPath, NativeDestinationDirectory, NativeQuarantineDirectory                                          string
+		NativeDrainEvidencePath, MetaQuiesceEvidencePath, AuthQuiesceEvidencePath                                          string
+		HashiCorpTargetManifestPath, HashiCorpTargetInventoryPath, HashiCorpTargetRollbackInventoryPath                    string
+		HashiCorpConversionReceiptPath, HashiCorpFirstStartRestoreBundlePath, HashiCorpFirstStartSeedInventoryPath         string
+		HashiCorpSourceMembershipEvidencePath, HashiCorpTargetQuarantineDirectory                                          string
+		HashiCorpAuthorityDestinationDirectories, HashiCorpAuthorityQuarantineDirectories, HashiCorpTargetStateDirectories map[string]string
+		Endpoints                                                                                                          map[string]string
+		RPCIdentitySHA256, SourceArtifactSHA256                                                                            string
+	}{migrationInitializationTransitionConfigDigestVersion, c.SourceImageDirectory, c.ActivationIntentPath, c.ProofPath, c.ServingReleasePlanPath,
+		cfg.StatePath, cfg.AuthoritySourceDirectory, cfg.AuthorityDestinationDirectory, cfg.AuthorityQuarantineDirectory,
+		cfg.NativeManifestPath, cfg.NativeDestinationDirectory, cfg.NativeQuarantineDirectory,
+		cfg.NativeDrainEvidencePath, cfg.MetaQuiesceEvidencePath, cfg.AuthQuiesceEvidencePath,
+		cfg.HashiCorpTargetManifestPath, cfg.HashiCorpTargetInventoryPath, cfg.HashiCorpTargetRollbackInventoryPath,
+		cfg.HashiCorpConversionReceiptPath, cfg.HashiCorpFirstStartRestoreBundlePath, cfg.HashiCorpFirstStartSeedInventoryPath,
+		cfg.HashiCorpSourceMembershipEvidencePath, cfg.HashiCorpTargetQuarantineDirectory,
+		cfg.HashiCorpAuthorityDestinationDirectories, cfg.HashiCorpAuthorityQuarantineDirectories, cfg.HashiCorpTargetStateDirectories,
+		c.Endpoints, migrationTransitionSHA(authIdentity), migrationTransitionSHA(raw)}
 	data, err := json.Marshal(public)
 	if err != nil {
 		return "", err
@@ -307,6 +325,9 @@ func validateMigrationInitializationTransitionState(state migrationRolloutState)
 	}
 	if tr == nil || !state.HashiCorpFirstStartServingHold || !state.HashiCorpFirstStartServingHistory || state.AuthorityService == "" || !state.HashiCorpConversionReceiptRequired || state.HashiCorpFirstStartBundleSHA256 == "" || state.HashiCorpFirstStartSeedSHA256 == "" {
 		return ErrMigrationRolloutState
+	}
+	if tr.ConfigDigestVersion != migrationInitializationTransitionConfigDigestVersion {
+		return fmt.Errorf("%w: unsupported initialization transition config digest version %d", ErrMigrationRolloutState, tr.ConfigDigestVersion)
 	}
 	if err := validateSHA256Digest("transition config", tr.ConfigSHA256); err != nil {
 		return err

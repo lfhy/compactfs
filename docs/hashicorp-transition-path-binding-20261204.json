@@ -1,0 +1,38 @@
+{
+  "version": 2,
+  "parent_commit": "9191f55c",
+  "scope": "state8 local recovery configuration binding; no cross-host, power-loss, or formal performance qualification",
+  "config_digest_version": 2,
+  "bound_paths": [
+    "state",
+    "authority source/destination/quarantine",
+    "native manifest/destination/quarantine",
+    "native/meta/auth evidence",
+    "HashiCorp target manifest/inventory/rollback inventory",
+    "conversion receipt",
+    "first-start restore bundle/seed inventory",
+    "source membership",
+    "target quarantine",
+    "per-member authority destination/quarantine/target-state maps"
+  ],
+  "compatibility": {
+    "state1_to_state7": "unchanged",
+    "state8_without_config_digest_version": "fail_closed_before_reads_or_writes",
+    "automatic_rebinding": false,
+    "operator_migration": "re-prepare after inspecting any prior external state"
+  },
+  "tests": {
+    "path_replacement_cases": 14,
+    "unversioned_state8": "pass",
+    "affected_normal": "pass",
+    "affected_race": "pass",
+    "repository": "pass",
+    "vet": "pass",
+    "pure_go_build": "pass"
+  },
+  "artifacts": {
+    "runtime_root": "/srv/compactfs-xfs/disk4",
+    "data1_touched": false,
+    "authority_engine2_modified": false
+  }
+}

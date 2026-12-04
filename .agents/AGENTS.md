@@ -1,3 +1,5 @@
+2026-12-04 state8 初始化转换的 ConfigDigest v2 现在绑定恢复/回滚所用静态路径与 per-member maps；旧无版本 state8 在读写前 fail closed，旧 state1..7 不变。见 [记录](../docs/hashicorp-transition-path-binding-20261204.md)。
+
 2026-12-04 Auth checkpoint preflight只读核对source capture、停止源和checkpoint的sequence/ReplicationDigest，真实normal/race三进程回归通过；不扩展为分布式fence或serving权限。见[记录](../docs/auth-checkpoint-stopped-source-preflight-20261204.md)。
 
 2026-12-04 `alignRaftNodeRegistration` reuses validated aligned-heartbeat bytes, while register and epoch/incarnation drift still install the gate and re-encode. Package normal/race tests passed; no end-to-end throughput claim. See [record](../docs/meta-registration-heartbeat-reuse-20261204.md).

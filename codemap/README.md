@@ -1026,3 +1026,4 @@ qualification.
 2026-12-03 `server migration-authority-root-set prepare|rollback` exposes that
 staging/recovery boundary with bounded canonical map files and digest output;
 `wal_converted:false` remains explicit and no service is started.
+2026-12-04 state8 初始化转换的配置摘要现在绑定恢复/回滚静态路径和成员 map；旧无版本 state8 在状态读写前拒绝。见 [`hashicorp-transition-path-binding-20261204.md`](../docs/hashicorp-transition-path-binding-20261204.md)。

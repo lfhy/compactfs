@@ -238,3 +238,4 @@
 继承[研发交接约定](../AGENTS.md)。每个独立提交更新阶段、验证范围和剩余边界。环境和可复现实验放在 docs，未通过和未执行分开记录。
 2026-11-29 交接记录 Authority live stale rejoin 的真实 veth 负控与当前 source tree normal/race 时间；不把同宿主网络证据写成跨机/掉电/生产切换或性能结论。
 2026-11-29 current-head netns evidence rebinding records both normal/race Authority-only gates and preserves the same-host-only scope; do not promote it to cross-host, power-loss, operator fence, WAL/native or performance qualification.
+2026-12-04 state8 初始化转换的 ConfigDigest v2 绑定恢复/回滚静态路径与 per-member maps；旧无版本 state8 在读写前 fail closed，旧 state1..7 不变。见 `../../docs/hashicorp-transition-path-binding-20261204.md`。

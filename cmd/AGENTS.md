@@ -108,3 +108,4 @@
 
 验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/...`；涉及并发或关闭，追加 `CGO_ENABLED=1 GOWORK=off go test -race ./cmd/...`。
 2026-12-01 MigrationRollout first-start completion now has a second target readback after the leader-only activation marker. The original proof predates release; digest or static identity/bootstrap/snapshot drift keeps the phase `target_confirming`. See [readback recheck](../docs/migration-rollout-first-start-readback-recheck-20261201.md).
+2026-12-04 state8 初始化转换的 ConfigDigest v2 绑定恢复/回滚静态路径与 per-member maps；旧无版本 state8 在读写前 fail closed，旧 state1..7 不变。见 `../docs/hashicorp-transition-path-binding-20261204.md`。

@@ -413,3 +413,4 @@ cross-directory transaction or production cutover proof.
 strict operator wrapper around these APIs: canonical bounded maps and JSON
 digests are exposed, while service start, WAL/native conversion, fencing and
 physical-failure qualification stay outside the command.
+2026-12-04 state8 初始化转换的 ConfigDigest v2 绑定恢复/回滚静态路径与 per-member maps；旧无版本 state8 在读写前 fail closed，旧 state1..7 不变。见 `../docs/hashicorp-transition-path-binding-20261204.md`。

@@ -607,7 +607,7 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 				return false, err
 			}
 			state.FormatVersion = migrationRolloutInitializationTransitionVersion
-			state.HashiCorpInitializationTransition = &MigrationHashiCorpInitializationTransitionState{ConfigSHA256: digest}
+			state.HashiCorpInitializationTransition = &MigrationHashiCorpInitializationTransitionState{ConfigDigestVersion: migrationInitializationTransitionConfigDigestVersion, ConfigSHA256: digest}
 		}
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 			return false, err

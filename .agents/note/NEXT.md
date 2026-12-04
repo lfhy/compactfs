@@ -1,3 +1,5 @@
+2026-12-04 state8 path binding 已实现：ConfigDigestVersion=2 覆盖恢复/回滚静态路径与三张 per-member map；旧无版本 state8 fail closed 且不自动重绑。见 [记录](../../docs/hashicorp-transition-path-binding-20261204.md)。
+
 下一步继续将真实source operator artifact sidecar接入HashiCorp target/state8，或补完整started fenced rollback；本步preflight只读且不授serving，正式性能/在线RAID/跨机掉电仍OPEN。
 
 下一步继续完整source operator→HashiCorp target/state8/started fenced rollback或远端FSM繁忙窗口；本步heartbeat优化不改变确认边界，也不构成正式性能资格。

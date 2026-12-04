@@ -1,3 +1,5 @@
+2026-12-04 state8 path binding 已实现：ConfigDigestVersion=2 覆盖恢复/回滚静态路径与三张 per-member map；旧无版本 state8 fail closed 且不自动重绑。见 [记录](../../docs/hashicorp-transition-path-binding-20261204.md)。
+
 CLOSED scoped：Auth checkpoint可用authenticated capture与停止源只读比对 sequence/ReplicationDigest，真实三进程 normal/race通过。OPEN：完整source operator sidecar/target state8/started fenced rollback、正式每矩阵≤1M性能、在线RAID/EC、跨机/掉电。
 
 CLOSED scoped：Meta aligned heartbeat复用已校验原始JSON，漂移/注册仍gate ACK并重编码；normal/race package通过。OPEN：完整source operator/target/rollback、正式每矩阵≤1M性能、在线RAID/EC、跨机/掉电。

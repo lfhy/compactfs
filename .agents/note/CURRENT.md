@@ -1,3 +1,5 @@
+2026-12-04 state8 path binding 已实现：ConfigDigestVersion=2 覆盖恢复/回滚静态路径与三张 per-member map；旧无版本 state8 fail closed 且不自动重绑。见 [记录](../../docs/hashicorp-transition-path-binding-20261204.md)。
+
 父f6171dff后新增Auth stopped-source artifact preflight：capture canonical/稳定auth watermark→exact generation只读源DB→checkpoint DB，sequence和ReplicationDigest必须完全相等；真实三Auth fresh fence→Stop/Wait normal1.893s、race6.718s通过。仍不证明进程停止、分布式fence或serving。见[记录](../../docs/auth-checkpoint-stopped-source-preflight-20261204.md)。
 
 父a3f297da后优化Meta aligned node.heartbeat：已校验且同epoch/incarnation直接返回原JSON，避免重复marshal；register/漂移仍安装gate并canonical重编码。新增字节复用/零gate请求与漂移更新测试；cmd/server normal 40.454s、race48.475s通过。只记录CPU/allocation微优化，不宣称端到端吞吐。见[记录](../../docs/meta-registration-heartbeat-reuse-20261204.md)。

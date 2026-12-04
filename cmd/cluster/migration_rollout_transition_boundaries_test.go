@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
 
 // These are local schema/configuration refusal tests. The inherited target
@@ -20,7 +21,7 @@ func initializationTransitionBoundaryState(t *testing.T, service, phase string) 
 	t.Helper()
 	_, _, state := servingHistoryRolloutFixture(t, service)
 	state.FormatVersion = migrationRolloutInitializationTransitionVersion
-	state.HashiCorpInitializationTransition = &MigrationHashiCorpInitializationTransitionState{ConfigSHA256: strings.Repeat("1", 64)}
+	state.HashiCorpInitializationTransition = &MigrationHashiCorpInitializationTransitionState{ConfigDigestVersion: migrationInitializationTransitionConfigDigestVersion, ConfigSHA256: strings.Repeat("1", 64)}
 	state.Phase = phase
 	if phase == migrationRolloutPhaseReady {
 		return state
@@ -151,6 +152,125 @@ func TestMigrationInitializationTransitionLegacyCannotCarryNewEvidence(t *testin
 			}
 			if !bytes.Equal(after, mustReadMigrationTransitionBoundary(t, f.cfg.StatePath)) {
 				t.Fatal("schema refusal changed state")
+			}
+		})
+	}
+}
+
+func TestMigrationInitializationTransitionBindsProtectedTargetPaths(t *testing.T) {
+	f, _, state := servingHistoryRolloutFixture(t, "meta")
+	root := filepath.Dir(f.cfg.StatePath)
+	image := filepath.Join(root, "transition-source-image")
+	if err := os.Mkdir(image, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cm.AuthoritySnapshotImageArtifactPath(image), []byte(`{"fixture":true}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	transition := &MigrationHashiCorpInitializationTransitionConfig{
+		SourceImageDirectory:   image,
+		ActivationIntentPath:   filepath.Join(root, "activation-intent.json"),
+		ProofPath:              filepath.Join(root, "whole-proof.json"),
+		ServingReleasePlanPath: filepath.Join(root, "serving-plan.json"),
+	}
+	cfg := f.cfg
+	cfg.HashiCorpInitializationTransition = transition
+	state.FormatVersion = migrationRolloutInitializationTransitionVersion
+	state.HashiCorpInitializationTransition = &MigrationHashiCorpInitializationTransitionState{ConfigDigestVersion: migrationInitializationTransitionConfigDigestVersion}
+	base, err := migrationInitializationTransitionConfigDigest(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.HashiCorpInitializationTransition.ConfigSHA256 = base
+	before, err := os.ReadFile(cfg.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mapWithReplacement := func(original map[string]string, replacement string) map[string]string {
+		copy := make(map[string]string, len(original))
+		for id, path := range original {
+			copy[id] = path
+		}
+		for id := range copy {
+			copy[id] = replacement
+			break
+		}
+		return copy
+	}
+	mutations := map[string]func(*MigrationRolloutConfig){
+		"authority-destination": func(cfg *MigrationRolloutConfig) {
+			cfg.AuthorityDestinationDirectory = filepath.Join(filepath.Dir(cfg.StatePath), "replacement-authority")
+		},
+		"authority-quarantine": func(cfg *MigrationRolloutConfig) {
+			cfg.AuthorityQuarantineDirectory = filepath.Join(filepath.Dir(cfg.StatePath), "replacement-authority-quarantine")
+		},
+		"native-quarantine": func(cfg *MigrationRolloutConfig) {
+			cfg.NativeQuarantineDirectory = filepath.Join(filepath.Dir(cfg.StatePath), "replacement-native-quarantine")
+		},
+		"target-manifest": func(cfg *MigrationRolloutConfig) {
+			cfg.HashiCorpTargetManifestPath = filepath.Join(filepath.Dir(cfg.StatePath), "replacement-target.json")
+		},
+		"target-inventory": func(cfg *MigrationRolloutConfig) {
+			cfg.HashiCorpTargetInventoryPath = filepath.Join(filepath.Dir(cfg.StatePath), "replacement-inventory.json")
+		},
+		"rollback-inventory": func(cfg *MigrationRolloutConfig) {
+			cfg.HashiCorpTargetRollbackInventoryPath = filepath.Join(filepath.Dir(cfg.StatePath), "replacement-rollback.json")
+		},
+		"target-quarantine": func(cfg *MigrationRolloutConfig) {
+			cfg.HashiCorpTargetQuarantineDirectory = filepath.Join(filepath.Dir(cfg.StatePath), "replacement-quarantine")
+		},
+		"receipt": func(cfg *MigrationRolloutConfig) {
+			cfg.HashiCorpConversionReceiptPath = filepath.Join(filepath.Dir(cfg.StatePath), "replacement-receipt.json")
+		},
+		"seed": func(cfg *MigrationRolloutConfig) {
+			cfg.HashiCorpFirstStartSeedInventoryPath = filepath.Join(filepath.Dir(cfg.StatePath), "replacement-seed.json")
+		},
+		"bundle": func(cfg *MigrationRolloutConfig) {
+			cfg.HashiCorpFirstStartRestoreBundlePath = filepath.Join(filepath.Dir(cfg.StatePath), "replacement-bundle.json")
+		},
+		"source-membership": func(cfg *MigrationRolloutConfig) {
+			cfg.HashiCorpSourceMembershipEvidencePath = filepath.Join(filepath.Dir(cfg.StatePath), "replacement-membership.json")
+		},
+		"authority-destination-map": func(cfg *MigrationRolloutConfig) {
+			cfg.HashiCorpAuthorityDestinationDirectories = mapWithReplacement(cfg.HashiCorpAuthorityDestinationDirectories, filepath.Join(filepath.Dir(cfg.StatePath), "replacement-authority-map"))
+		},
+		"authority-quarantine-map": func(cfg *MigrationRolloutConfig) {
+			cfg.HashiCorpAuthorityQuarantineDirectories = mapWithReplacement(cfg.HashiCorpAuthorityQuarantineDirectories, filepath.Join(filepath.Dir(cfg.StatePath), "replacement-quarantine-map"))
+		},
+		"target-state-map": func(cfg *MigrationRolloutConfig) {
+			cfg.HashiCorpTargetStateDirectories = mapWithReplacement(cfg.HashiCorpTargetStateDirectories, filepath.Join(filepath.Dir(cfg.StatePath), "replacement-state-map"))
+		},
+	}
+	for name, mutate := range mutations {
+		t.Run(name, func(t *testing.T) {
+			cfg := cfg
+			mutate(&cfg)
+			got, err := migrationInitializationTransitionConfigDigest(cfg)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got == base {
+				t.Fatal("protected path replacement did not change transition digest")
+			}
+			changed := &MigrationRollout{cfg: cfg}
+			if err := changed.validateInitializationTransitionConfigBinding(state); !errors.Is(err, ErrMigrationRolloutState) {
+				t.Fatalf("protected path replacement was accepted: %v", err)
+			}
+		})
+	}
+	after, err := os.ReadFile(cfg.StatePath)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("original state changed after path refusal: err=%v", err)
+	}
+}
+
+func TestMigrationInitializationTransitionRejectsUnversionedState8(t *testing.T) {
+	for _, service := range []string{"meta", "auth"} {
+		t.Run(service, func(t *testing.T) {
+			state := initializationTransitionBoundaryState(t, service, migrationRolloutPhaseReady)
+			state.HashiCorpInitializationTransition.ConfigDigestVersion = 0
+			if err := validateMigrationRolloutState(state); !errors.Is(err, ErrMigrationRolloutState) {
+				t.Fatalf("unversioned state8 was accepted: %v", err)
 			}
 		})
 	}
