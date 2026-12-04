@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-04",
+  "scope": "initialization transition leader hint",
+  "gate": "migration status Consensus must equal hashicorp-raft before whole-proof capture",
+  "failure": "ErrMigrationRolloutProof before proof/capture writes",
+  "boundary": "local fail-fast validation; no product rollout, cross-host, operator-fence, or power-loss qualification"
+}

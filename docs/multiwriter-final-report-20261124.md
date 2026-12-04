@@ -293,3 +293,5 @@ loop/dm/ext4 证据，仍不等同物理市电掉电或 torn write。
 2026-12-04 Update: `direct.publish_commit_close_batch` now reuses the inode-sorted file lock order for reverse unlock, removing a local copy/sort. Full normal/race/vet/pure-build gates pass; no new performance matrix or end-to-end throughput claim.
 
 2026-12-04 HashiCorp mTLS `CPFS-RFT1` now exact-matches peer Authority incarnation before Raft handoff; foreign-generation same-CA peers fail closed. Real socket and three-process same-host regressions pass; cross-host, power-loss and production default-engine qualification remain open. See [record](hashicorp-transport-incarnation-binding-20261204.md).
+
+2026-12-04 HashiCorp 首启 transition leader hint 现在在 proof/capture 前精确校验 `Consensus=hashicorp-raft`；错误 engine fail closed。该项仍是本机 rollout 前置证据，不扩大为跨机、operator fence、掉电或默认 engine 切换资格。见 [记录](hashicorp-transition-leader-consensus-gate-20261204.md)。

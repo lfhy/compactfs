@@ -669,14 +669,21 @@ func (r *MigrationRollout) initializationTransitionLeaderHint(ctx context.Contex
 			continue
 		}
 		status := result.Status
-		if status.ClusterID != target.ClusterID || status.NodeID != member.NodeID || status.PeerNodeID != member.PeerNodeID || status.Incarnation != member.Incarnation || status.Epoch != member.Epoch || status.Term == 0 || (status.Role != cm.Leader && status.Role != cm.Follower) {
-			return "", fmt.Errorf("%w: initialization status identity differs from endpoint target", ErrMigrationRolloutProof)
+		if err := validateInitializationTransitionLeaderStatus(status, target, member); err != nil {
+			return "", err
 		}
 		if status.Role == cm.Leader && status.Ready && status.Active && status.VotingReady && !status.Pending {
 			return member.NodeID, nil
 		}
 	}
 	return "", errors.Join(append([]error{fmt.Errorf("%w: no current initialization leader hint", ErrMigrationRolloutProof)}, failures...)...)
+}
+
+func validateInitializationTransitionLeaderStatus(status cm.Status, target cm.HashiCorpTargetManifest, member cm.HashiCorpTargetMember) error {
+	if status.ClusterID != target.ClusterID || status.NodeID != member.NodeID || status.PeerNodeID != member.PeerNodeID || status.Incarnation != member.Incarnation || status.Epoch != member.Epoch || status.Consensus != string(cm.EngineHashiCorpRaft) || status.Term == 0 || (status.Role != cm.Leader && status.Role != cm.Follower) {
+		return fmt.Errorf("%w: initialization status identity or consensus differs from endpoint target", ErrMigrationRolloutProof)
+	}
+	return nil
 }
 
 func (r *MigrationRollout) validateInitializationTransitionStatus(ctx context.Context, state migrationRolloutState) error {

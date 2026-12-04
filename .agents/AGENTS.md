@@ -168,3 +168,5 @@
 2026-12-04 Files batch close reuses the already sorted inode lock order for reverse unlock; focused/full normal and race pass, no new throughput qualification. See [record](../docs/files-publish-close-lock-order-reuse-20261204.md).
 
 2026-12-04 HashiCorp mTLS `verifyPeer` now rejects a non-matching peer incarnation before Raft payload delivery; same-host socket and three-process evidence is recorded in [transport incarnation binding](../docs/hashicorp-transport-incarnation-binding-20261204.md).
+
+2026-12-04 首启 transition leader hint 增加 `Consensus=hashicorp-raft` 预检，错误 weighted/paired endpoint 在 proof/capture 前拒绝；见 [记录](../docs/hashicorp-transition-leader-consensus-gate-20261204.md)。

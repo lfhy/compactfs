@@ -417,3 +417,5 @@ physical-failure qualification stay outside the command.
 2026-12-04 Files batch close now reuses the inode-sorted lock order for reverse unlock; this is a local allocation/sort reduction without a new throughput claim. See `../docs/files-publish-close-lock-order-reuse-20261204.md`.
 
 2026-12-04 HashiCorp `CPFS-RFT1` transport identity now includes exact peer incarnation equality before Raft handoff; see [record](../docs/hashicorp-transport-incarnation-binding-20261204.md).
+
+2026-12-04 首启 transition leader hint 在 proof 前精确绑定 HashiCorp consensus engine；见 [记录](../docs/hashicorp-transition-leader-consensus-gate-20261204.md)。
