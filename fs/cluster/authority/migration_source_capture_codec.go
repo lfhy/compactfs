@@ -181,6 +181,26 @@ func MarshalMigrationSourceCapture(capture MigrationSourceCapture) ([]byte, erro
 	return raw, nil
 }
 
+// LoadMigrationSourceCapture reads one operator-published capture artifact
+// through the bounded, descriptor-bound regular-file reader. It rejects
+// symlinked paths, duplicate keys, trailing data and noncanonical JSON before
+// validating the linked image, manifest, membership and digest fields.
+func LoadMigrationSourceCapture(path string) (MigrationSourceCapture, error) {
+	var zero MigrationSourceCapture
+	normalized, err := normalizeHashiCorpInventoryPath(path)
+	if err != nil {
+		return zero, err
+	}
+	raw, err := readHashiCorpRegularFile(normalized, SourceCaptureMaxJSONBytes)
+	if err != nil {
+		return zero, fmt.Errorf("%w: read migration source capture: %v", ErrMigrationMismatch, err)
+	}
+	if err := rejectDuplicateJSONKeys(raw); err != nil {
+		return zero, fmt.Errorf("%w: migration source capture: %v", ErrMigrationMismatch, err)
+	}
+	return DecodeMigrationSourceCapture(raw)
+}
+
 // DecodeMigrationSourceCapture applies the total JSON bound before decoding,
 // then validates all linked image/manifest/membership/status fields and SHA.
 func DecodeMigrationSourceCapture(raw []byte) (MigrationSourceCapture, error) {

@@ -1,3 +1,5 @@
+2026-12-04 Added bounded source-capture artifact loader evidence: descriptor-backed regular-file read, 48MiB bound and strict JSON checks pass. Coordinator state bridge remains open. See[record](migration-source-capture-loader-20261204.md).
+
 2026-12-04 新增 authenticated source-capture source-side binding 记录：exact manifest/cut、durable membership/fence 和 native migration ID 的只读校验已通过 normal/race；coordinator 消费 capture 文件仍待版本化接线。见[记录](migration-source-capture-source-binding-20261204.md)。
 
 2026-12-04 Added target proof source-fence recheck evidence: weighted durable fence clear is rejected before Confirm, and state8 release_pending uses the same ordering. Same-host coordinator evidence only; cross-host, power-loss and formal performance remain open. See [record](migration-rollout-target-source-fence-20261204.md).

@@ -1,3 +1,5 @@
+2026-12-04 `LoadMigrationSourceCapture` reads CLI-published capture artifacts through bounded descriptor-backed regular files, rejecting symlinks, duplicate/noncanonical JSON and over-limit documents before full codec validation. It is read-only and does not authorize rollout. See[record](../../../docs/migration-source-capture-loader-20261204.md).
+
 2026-12-04 新增 `ValidateMigrationSourceCaptureAtSource`：只读绑定 canonical source capture、exact Authority manifest/source cut、weighted durable membership/fence 与独立 native migration ID；不安装 fence、不停源、不执行迁移、不授 serving。见[记录](../../../docs/migration-source-capture-source-binding-20261204.md)。
 
 2026-12-04 public InstallMigrationFence采用try gate/Apply；仅CaptureMigrationSource选weightedViewWithNativeQuiesce(true)。普通View/acquire、FSM及Clear保持原阻塞所有权；成功仍需原fresh quorum/exact cut/native/capability/持久化。支持的native-held重入仅这两条迁移路径，不泛化为普通Check/View/capture可重入。 见[修复与实测](../../../docs/authority-migration-quiesce-lock-order-20261204.md)。

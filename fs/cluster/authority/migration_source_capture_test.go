@@ -294,6 +294,14 @@ func TestMigrationSourceCaptureOwnedAndStrictCodecs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	path := filepath.Join(t.TempDir(), "source-capture.json")
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadMigrationSourceCapture(path)
+	if err != nil || !reflect.DeepEqual(loaded, capture) {
+		t.Fatalf("published source capture load differs: %v", err)
+	}
 	decoded, err := DecodeMigrationSourceCapture(raw)
 	if err != nil || !reflect.DeepEqual(decoded, capture) {
 		t.Fatalf("capture round trip differs: %v", err)

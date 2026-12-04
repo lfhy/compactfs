@@ -1,3 +1,5 @@
+2026-12-04 Next bridge can consume `LoadMigrationSourceCapture` from a versioned MigrationRollout config/state field, preserving old states and exact native/fence binding. Keep loader evidence separate from operator drain, WAL/native conversion, serving, cross-host and power-loss claims. See[record](../../docs/migration-source-capture-loader-20261204.md).
+
 2026-12-04 Next: add a versioned MigrationRollout config/state bridge for the validated source-capture artifact, preserving old states and requiring exact native manifest/fence binding before Stop/Fence/Start. Do not treat the new read-only validator as operator drain, WAL/native conversion, serving authorization, cross-host or power-loss proof. See [record](../../docs/migration-source-capture-source-binding-20261204.md).
 
 2026-12-04 Next: retain the target/release_pending source-fence gate while continuing HashiCorp production cutover and real transition readback work; do not infer cross-host, power-loss, operator-drain or formal performance qualification from this local negative test. See [target fence record](../../docs/migration-rollout-target-source-fence-20261204.md).

@@ -1,3 +1,5 @@
+2026-12-04 Authority exposes a bounded stable artifact loader for source captures; later coordinator wiring can reuse the exact codec without path or JSON drift. No state format change. See[record](../../docs/migration-source-capture-loader-20261204.md).
+
 2026-12-04 Authority source capture 增加 source-side offline validator，复读 durable weighted membership/fence 并绑定 native plan ID；后续 MigrationRollout config/state bridge 仍需版本化接线。见[记录](../../docs/migration-source-capture-source-binding-20261204.md)。
 
 2026-12-04 Auth checkpoint 增加 capture-bound stopped-source preflight，复用只读 exact-generation inspection；不改变CPFSANS、fence、Stop/Wait或target serving语义。见[记录](../../docs/auth-checkpoint-stopped-source-preflight-20261204.md)。

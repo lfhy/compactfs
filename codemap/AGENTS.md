@@ -1,3 +1,5 @@
+2026-12-04 Map `LoadMigrationSourceCapture` as the stable bounded file boundary for CLI-published authenticated source captures; it remains read-only until coordinator wiring. See[record](../docs/migration-source-capture-loader-20261204.md).
+
 2026-12-04 Map `ValidateMigrationSourceCaptureAtSource` as the read-only bridge from authenticated weighted capture to exact offline manifest, durable fence/membership and native plan identity; no serving or operator lifecycle claim. See [record](../docs/migration-source-capture-source-binding-20261204.md).
 
 2026-12-04 Map MigrationRollout target confirmation and state8 release_pending as consensus-owned source-fence gates; serving is the post-proof boundary. See [target source-fence recheck](../docs/migration-rollout-target-source-fence-20261204.md).

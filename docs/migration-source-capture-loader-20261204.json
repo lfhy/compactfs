@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-04",
+  "head_before_commit": "542ba151",
+  "api": "authority.LoadMigrationSourceCapture",
+  "test": "TestMigrationSourceCaptureOwnedAndStrictCodecs",
+  "focused_normal": "PASS",
+  "bounds": {
+    "max_json_bytes": 50331648,
+    "symlink_paths": "rejected",
+    "duplicate_or_noncanonical_json": "rejected"
+  },
+  "claims": {
+    "read_only": true,
+    "fence_or_serving_authorization": false,
+    "state_format_change": false
+  }
+}

@@ -1,3 +1,5 @@
+2026-12-04 Source captures have a public bounded loader with descriptor/symlink/canonical JSON checks; MigrationRollout consumption is still a separate versioned step. See[record](../docs/migration-source-capture-loader-20261204.md).
+
 2026-12-04 Authority source capture now has an exact source-side validator for manifest/cut, durable weighted fence/membership and separate native migration ID; the later coordinator config/state bridge remains planned. See [record](../docs/migration-source-capture-source-binding-20261204.md).
 
 2026-12-04 Target proof/release_pending reread the durable weighted or HashiCorp source fence before Confirm, activation, or serving resume; the local negative regression is recorded in [migration-rollout-target-source-fence](../docs/migration-rollout-target-source-fence-20261204.md).
