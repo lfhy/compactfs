@@ -1,3 +1,5 @@
+2026-12-04 Quiesce/QuiesceForAuthorityMigration保留mutationMu→原Gate→applyMu全callback与proof v1。迁移callback遇Authority本地争用须返回并释放native，再独立重试。真实singleton HashiCorp/native Verify观察器继续原完整校验，不冒充AuthServer.Run或远端FSM/换主资格。 见[修复与实测](../../../docs/authority-migration-quiesce-lock-order-20261204.md)。
+
 2026-12-04 ReadInitializationCaptureState现也由member-local observer使用：原不可变native快照内精确admin/revision/generation与auth domain水位校验，无Gate/锁/DB/网络；该分支不借用fresh leader barrier，不能据此宣称quorum/freshness。 见[接口与实测记录](../../../docs/hashicorp-member-state-capture-20261204.md)。
 
 2026-12-04 auth_unchanged 只允许 global 应用 tail 为空；原完整四表验证先行，不能从不追加日志推断没有 Issue、已有 grant 或历史 serving。 见[实测记录](../../../docs/hashicorp-initialization-application-effects-20261204.md)。

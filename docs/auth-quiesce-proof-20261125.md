@@ -6,12 +6,14 @@
 执行期间先读取 `QuiesceProof`，再安装同一 migration ID 的 Authority durable fence。
 
 Proof 包含版本、Auth cluster/node、epoch、incarnation 和 callback 开始时的 native
-applied sequence。它只说明本进程的 catalog mutation admission 已被本地 barrier
-排空；Authority 的 quorum barrier、term-bound proposal 和 registered native
+applied sequence。它说明本进程在完整 callback 内持有原 mutation/Apply barrier，排空此前本地 mutation 与 Apply；
+它仍只是本地证明；Authority 的 quorum barrier、term-bound proposal 和 registered native
 watermark 校验仍是分布式 fence 的唯一确认边界。proof 不覆盖其他 Auth/Meta 成员、
 旧 writer 的外部网络隔离、跨物理机、宿主掉电或 target service start。
 
 `authority.migration.clear|status` 不依赖 Auth quiesce callback，因 fence 后服务可能
 已经退休。已有 migration RPC 的 admin reauthentication 和 physical/meta/client
-权限隔离保持不变。若 callback 失败，fence 不会落盘；本地 mutex 也不会被当作跨节点
-一致性机制或 TTL。
+权限隔离保持不变。仅在 proposal 前因本地所有权争用拒绝时，本次不会安装 fence；
+其他失败、回包丢失或后续证据错误不能排除已经持久化的 fence。
+本地 mutex 不提供跨节点一致性或 TTL。后续争用语义见
+[迁移锁序修复](authority-migration-quiesce-lock-order-20261204.md)。

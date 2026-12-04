@@ -1,3 +1,5 @@
+2026-12-04 增量修复native-held migration反序等待Authority所有权；本地争用返回原NotReady/Unavailable，独立重试仍需原fresh quorum/exact cut/native/Sync。完整操作链、当前正式性能及物理验收保持OPEN。 见[修复与实测](authority-migration-quiesce-lock-order-20261204.md)。
+
 2026-12-04 持续实现新增源端认证联合capture、membership v2实际group绑定和私有CLI工件发布；本步资格范围与最终实测见新增报告。完整切换、source operator/native drain/raw Auth checkpoint、并发锁序与正式性能/物理阻塞继续OPEN。 见[实现与实测](weighted-source-capture-20261204.md)。
 
 2026-12-04 增量修复Files迁移quiesce proof在排队namespace writer下的真实锁死，改为实际callback固定范围并保留v1/Sync/确认语义。完整source operator、membership groupID、owner drain、正式性能和物理验收仍OPEN。见[记录](files-quiesce-proof-writer-lock-20261204.md)。

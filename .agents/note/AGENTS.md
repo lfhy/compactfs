@@ -1,3 +1,5 @@
+2026-12-04 迁移quiesce争用修复必须绑定旧新同字节测试、原native Verify、typed-zero proof、独立exact-cut及同canonical重试；所有未覆盖远端FSM/换主/完整source operator保持OPEN。 见[修复与实测](../../docs/authority-migration-quiesce-lock-order-20261204.md)。
+
 2026-12-04 source capture交接必须记录真实3Meta/RF3与3Auth、production CLI私有工件/StopWait/AtSource，以及Auth并发quiesce锁序尚未资格；不再沿用“仅未编译草稿”作为当前状态。 见[实现与实测](../../docs/weighted-source-capture-20261204.md)。
 
 2026-12-04 交接须区分实际旧源死锁与最终门禁；新 callback scope 仅本地生命周期，source capture/membership v2 仍为独立未验证草稿。见[记录](../../docs/files-quiesce-proof-writer-lock-20261204.md)。

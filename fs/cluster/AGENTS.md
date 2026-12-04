@@ -1,3 +1,5 @@
+2026-12-04 migration fence/source capture争用复用ErrNotReady及admin Unavailable，无新RPC。仅本地proposal前争用拒绝不会由本次安装fence；不能从任意RPC错误推断未提交，未知proposal仍按原语义退休。 见[修复与实测](../../docs/authority-migration-quiesce-lock-order-20261204.md)。
+
 2026-12-04 认证 capture_source 精确路由由 Meta/Auth 组装，Authority 不反向依赖 Files/Auth；同一窗口绑定 native image/manifest/membership v2，实际 group 与全局 cluster 分开。外部证据认证、原cut fence、完整operator另验。 见[实现与实测](../../docs/weighted-source-capture-20261204.md)。
 
 2026-12-04 Files.QuiesceProof consumes only its actual callback scope, avoiding namespace RLock recursion with queued AddNamespace/Close. Original v1/barriers/Sync stay; source migration remains separate. See [record](../../docs/files-quiesce-proof-writer-lock-20261204.md).

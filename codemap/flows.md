@@ -1,3 +1,5 @@
+2026-12-04 迁移callback：原native quiesce→try Authority gate→原fresh quorum→try Apply→原cut/native检查；fence再走原capability/持久化。争用无proof返回并释放native；独立请求重试原canonical fence，不刷新原cut/ID/time，不在native-held窗口循环等待。 见[修复与实测](../docs/authority-migration-quiesce-lock-order-20261204.md)。
+
 2026-12-04 source流程：固定request/service/time→adminRPC→实际local quiesce→fresh weighted/native窗口→首末原cut/term/activation/config复验→新0600文件Sync+no-replace+parentSync。中间业务推进使原cut fence拒绝；不得自动刷新原尝试。已发布工件在后续错误时保留。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。
 
 2026-12-04 Quiesce flow: pin namespace set → original child/root barriers and flush → publish callback scope → proof state checks and scope recheck → defer clear scope → release barriers and namespace RLock → queued AddNamespace/Close continues. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).

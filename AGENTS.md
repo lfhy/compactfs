@@ -1,3 +1,5 @@
+2026-12-04 native-held迁移callback不得等待Authority反序gate/Apply所有权；public InstallMigrationFence与weighted source capture在本地争用时明确ErrNotReady，退出native窗口后由独立请求重试。原quorum、exact cut、水位、Sync与普通/FSM/Clear保持；本地TryLock不是分布式一致性。 本会话测试/基准数据仅写disk2/disk4隔离目录，不写/data1；100万上限按每个独立基准矩阵计，历史累计账本不改。 见[修复与实测](docs/authority-migration-quiesce-lock-order-20261204.md)。
+
 2026-12-04 显式 weighted source capture 在产品本地 quiesce 和单次 fresh Authority window 中联合捕获原镜像/manifest/成员；membership v2 必须绑定实际 RaftGroupID，保留 v1 字节。CLI 敏感原件只发布新0600文件，输出摘要；不授 fence/serving，后续必须验证原 exact cut。本轮数据仅 disk2/disk4，/data1 活负载不得触碰；基准上限按每个独立矩阵100万，不重写历史账本。 见[实现与实测](docs/weighted-source-capture-20261204.md)。
 
 2026-12-04 Files.QuiesceProof 不得重入 Quiesce 已持有的 namespace RLock：排队 AddNamespace/Close 写锁会使内层读锁死锁。proof 只消费本次实际 callback 的固定 service scope，保留原 mutation/flush/错误优先级；defer 撤销范围，v1 与确认边界不变。见[修复与实测](docs/files-quiesce-proof-writer-lock-20261204.md)。

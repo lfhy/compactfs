@@ -1,3 +1,5 @@
+2026-12-04 交接分别记录旧gate deadline、raw Apply受控负例、实际native Verify及串行产品范围；保留冻结源码/ELF/所有失败，不把未覆盖的远端FSM/换主列为闭合。 见[修复与实测](../docs/authority-migration-quiesce-lock-order-20261204.md)。
+
 2026-12-04 source capture与membership v2已进入主树集成/真实产品验证；原CLI TOML及新bounds夹具失败保留。交接按最终冻结输入和完整门禁记录，不能提升为全源operator或性能/物理完成。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。
 
 2026-12-04 记录 Files proof 真实排队写锁死锁、原源码负控与 callback 范围修复；source capture 草稿保持未集成/未执行，不冒充完整源切换。见[记录](../docs/files-quiesce-proof-writer-lock-20261204.md)。

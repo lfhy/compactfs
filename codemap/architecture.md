@@ -1,3 +1,5 @@
+2026-12-04 Auth quiesce保持native applyMu到callback结束；迁移fence/source capture通过try现有Authority gate/Apply拒绝反序争用。Authority不反向依赖Auth/Files；原分布式准入/持久化与普通/FSM/Clear路径保持。 见[修复与实测](../docs/authority-migration-quiesce-lock-order-20261204.md)。
+
 2026-12-04 Source capture复用Authority原gate→fresh quorum→raftApplyMu→native participant，产品持本地quiesce并精确路由；Authority无Files/Auth反向依赖。RaftGroupID是实际runtime配置身份，独立于产品ClusterID；观察不给fence或serving授权。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。
 
 2026-12-04 Files owns namespace RLock across Quiesce, then publishes immutable callback scope under existing Server.mu; proof reads the scope instead of recursively locking namespaceMu. No new distributed gate/API. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).

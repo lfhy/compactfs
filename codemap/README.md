@@ -1,3 +1,5 @@
+2026-12-04 Authority migration callback已持native锁时try现有gate/Apply；争用返回原NotReady/Unavailable并退出native窗口。原quorum/native/Sync及普通/FSM/Clear保持，本步是局部活性修复。 见[修复与实测](../docs/authority-migration-quiesce-lock-order-20261204.md)。
+
 2026-12-04 新增显式认证weighted source capture和membership v2；实际生产源捕获与后续完整迁移operator分层验收。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。
 
 2026-12-04 Files.QuiesceProof queued-writer deadlock is repaired by a fixed callback namespace scope; original mutation/flush and v1 semantics retained. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).

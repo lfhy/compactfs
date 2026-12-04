@@ -1,3 +1,5 @@
+2026-12-04 后续局部quiesce争用修复见[锁序修复](authority-migration-quiesce-lock-order-20261204.md)。本历史记录的串行产品范围保持；新增实际native API与受控Authority争用不自动闭合远端FSM/换主繁忙窗口。
+
 本步基于 `15d10dbdc38e313e3dec2d328669cb63e81d8162`，实现显式源端捕获，不改变默认 weighted engine、原确认/Sync 边界或卷格式。源码：`fs/cluster/authority/migration_source_capture.go`、`migration_source_capture_codec.go`、`admin_migration_source_capture.go`、`weighted_source_membership_evidence.go`；产品接线位于 `cmd/server/meta_migration.go` 与 `cmd/auth/{migration_admin,raft,ha}.go`，CLI 位于 `cmd/server/migration_source_capture.go`。
 
 公开接口包括 `(*Authority).CaptureMigrationSource`、`MigrationSourceCaptureRequest`/`MigrationSourceCapture`、两组 `Marshal`/`Decode`、`AdminMigrationSourceCaptureHandler` 和 exact RPC `authority.migration.capture_source`。Authority 继续依赖通用 Raft/native participant，不反向导入业务服务。旧 public membership capture 继续产生v1，新联合捕获产生v2；v1 canonical bytes及 group=cluster 规则不放宽，v2缺group拒绝，AtSource读取真实hard-state group/hash及原fence。

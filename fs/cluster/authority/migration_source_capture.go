@@ -87,7 +87,7 @@ func (a *Authority) CaptureMigrationSource(ctx context.Context, request Migratio
 		if invoked.Add(1) != 1 {
 			return fmt.Errorf("%w: source capture callback repeated", ErrMigrationMismatch)
 		}
-		err := a.weightedView(ctx, func(first Status) error {
+		err := a.weightedViewWithNativeQuiesce(ctx, func(first Status) error {
 			if err := validateMigrationSourceLive(first); err != nil {
 				return err
 			}
@@ -156,7 +156,7 @@ func (a *Authority) CaptureMigrationSource(ctx context.Context, request Migratio
 				SourceImage: payload, SourceImageSHA256: AuthoritySnapshotImageSHA256(payload),
 			}
 			return nil
-		})
+		}, true)
 		completed.Store(true)
 		return err
 	})

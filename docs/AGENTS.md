@@ -1,3 +1,5 @@
+2026-12-04 迁移quiesce记录区分可取消gate等待、ctx不能中断的raw Apply.Lock、singleton实际native API与实际产品Run串行回归；保留旧失败与最终输入/门禁，不把拒绝耗时写成吞吐提升或完整迁移资格。 见[修复与实测](authority-migration-quiesce-lock-order-20261204.md)。
+
 2026-12-04 新增认证weighted source联合捕获记录，区分真实Meta/Auth产品、synthetic native单测、原失败与完整operator/native drain/raw Auth checkpoint未完成项；不生成性能或物理资格结论。 见[实现与实测](weighted-source-capture-20261204.md)。
 
 2026-12-04 Added exact queued-writer QuiesceProof deadlock and callback-scope repair record; preserve original failure and evidence boundaries. See [record](files-quiesce-proof-writer-lock-20261204.md).

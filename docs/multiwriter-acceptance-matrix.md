@@ -1,3 +1,5 @@
+2026-12-04 新增migration quiesce本地争用拒绝；资格按本步core/native API/串行产品Run实测分层记账，不关闭完整source operator、远端FSM/换主繁忙窗口、正式性能或跨机/掉电。 见[修复与实测](authority-migration-quiesce-lock-order-20261204.md)。
+
 2026-12-04 新增认证weighted源端capture与实际group identity接线，真实Meta/RF3/Auth与原cut fence验证按本步报告验收。完整source operator、全员native drain/raw Auth checkpoint、Auth并发quiesce锁序、正式性能和跨机掉电仍OPEN。 见[实现与实测](weighted-source-capture-20261204.md)。
 
 2026-12-04 新增Files.QuiesceProof真实queued writer死锁负控与callback scope修复；仅本地迁移proof活性，完整门禁实值见报告，不提升source operator/owner drain、正式性能或跨机掉电资格。见[记录](files-quiesce-proof-writer-lock-20261204.md)。

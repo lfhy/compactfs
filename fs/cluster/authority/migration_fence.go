@@ -112,11 +112,14 @@ func (a *Authority) migrationFenced() bool {
 // InstallMigrationFence drains the Authority gate, verifies the exact stable
 // source cut, durably records the fence and disables the current runtime. It
 // is idempotent for the same canonical fence and rejects a different one.
+// Authority gate/Apply contention returns ErrNotReady without waiting, because
+// a caller may already own native quiesce barriers. Retry explicitly with the
+// original fence; this refusal installs nothing and does not retire the term.
 func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFence) error {
 	if err := fence.validate(); err != nil {
 		return err
 	}
-	if err := a.acquire(ctx); err != nil {
+	if err := a.acquireMigrationQuiesce(ctx); err != nil {
 		return err
 	}
 	defer a.release()
@@ -188,7 +191,7 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 	if !migrationFenceForCut(fence, status) {
 		return fmt.Errorf("%w: fence source cut changed during quorum barrier", ErrMigrationMismatch)
 	}
-	if err := a.validateMigrationWatermarks(ctx); err != nil {
+	if err := a.validateMigrationWatermarksWithQuiesce(ctx, true); err != nil {
 		return err
 	}
 	status = a.Status()
@@ -331,9 +334,15 @@ func (a *Authority) migrationFenceClearBarrier(ctx context.Context) (Status, err
 }
 
 func (a *Authority) validateMigrationWatermarks(ctx context.Context) error {
+	return a.validateMigrationWatermarksWithQuiesce(ctx, false)
+}
+
+func (a *Authority) validateMigrationWatermarksWithQuiesce(ctx context.Context, nativeQuiesced bool) error {
 	check, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	defer stop()
-	a.raftApplyMu.Lock()
+	if err := a.lockMigrationApply(check, nativeQuiesced); err != nil {
+		return err
+	}
 	err := a.validateWatermarks(check)
 	a.raftApplyMu.Unlock()
 	if err != nil {

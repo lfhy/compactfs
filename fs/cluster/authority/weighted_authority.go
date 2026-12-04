@@ -246,10 +246,22 @@ func (a *Authority) LeaderBarrier(ctx context.Context) error {
 }
 
 func (a *Authority) weightedView(ctx context.Context, fn func(Status) error) error {
+	return a.weightedViewWithNativeQuiesce(ctx, fn, false)
+}
+
+// nativeQuiesced is selected only by the source-capture callback while its
+// product adapter owns native barriers. It cannot relax any read admission.
+func (a *Authority) weightedViewWithNativeQuiesce(ctx context.Context, fn func(Status) error, nativeQuiesced bool) error {
 	if fn == nil {
 		return errors.New("authority view callback required")
 	}
-	if err := a.acquire(ctx); err != nil {
+	var err error
+	if nativeQuiesced {
+		err = a.acquireMigrationQuiesce(ctx)
+	} else {
+		err = a.acquire(ctx)
+	}
+	if err != nil {
 		return err
 	}
 	defer a.release()
@@ -277,7 +289,9 @@ func (a *Authority) weightedView(ctx context.Context, fn func(Status) error) err
 	}
 	// The local transaction/view belongs to this barrier. Serialize it with FSM
 	// replay, including restart/rebuild, to capture one complete applied prefix.
-	a.raftApplyMu.Lock()
+	if err := a.lockMigrationApply(ctx, nativeQuiesced); err != nil {
+		return err
+	}
 	defer a.raftApplyMu.Unlock()
 	s := a.Status()
 	if !s.Active {
