@@ -24,6 +24,7 @@ class FileRecordFloorTest(unittest.TestCase):
     def args(self, *, rounds=3, scales=(1000, 10000), verify_every=64):
         return types.SimpleNamespace(
             rounds=rounds, scales=scales, verify_every=verify_every,
+            work_root=Path("/srv/compactfs-xfs/disk2"),
         )
 
     def test_declared_3_by_1k_10k_already_exceeds_limit_without_other_storage(self):
@@ -60,6 +61,51 @@ class FileRecordFloorTest(unittest.TestCase):
                 patch.object(COMPARE, "run", side_effect=AssertionError("started child")):
             with self.assertRaisesRegex(COMPARE.CompareError, "cumulative 1,000,000"):
                 COMPARE.execute(self.args(), {})
+
+    def test_execute_rejects_broad_root_before_floor_build_or_process(self):
+        args = self.args()
+        args.work_root = Path("/srv/compactfs-xfs")
+        args.allow_any_work_root = True
+        with patch.object(COMPARE, "require_file_record_floor", side_effect=AssertionError("floor after root")), \
+                patch.object(COMPARE.tempfile, "mkdtemp", side_effect=AssertionError("created run")), \
+                patch.object(COMPARE, "build_legacy", side_effect=AssertionError("built ELF")), \
+                patch.object(COMPARE, "run", side_effect=AssertionError("started child")):
+            with self.assertRaisesRegex(COMPARE.CompareError, "disk2 or disk4"):
+                COMPARE.execute(args, {})
+
+    def test_execute_rejects_symlink_escape_before_floor_build_or_process(self):
+        with tempfile.TemporaryDirectory(dir="/srv/compactfs-xfs/disk2") as temporary:
+            link = Path(temporary) / "escape"
+            link.symlink_to(Path("/root"), target_is_directory=True)
+            args = self.args()
+            args.work_root = link
+            args.allow_any_work_root = True
+            with patch.object(COMPARE, "require_file_record_floor", side_effect=AssertionError("floor after root")), \
+                    patch.object(COMPARE.tempfile, "mkdtemp", side_effect=AssertionError("created run")):
+                with self.assertRaisesRegex(COMPARE.CompareError, "resolves outside"):
+                    COMPARE.execute(args, {})
+
+    def test_execute_accepts_owned_disk_root_before_existing_floor_guard(self):
+        args = self.args()
+        args.work_root = Path("/srv/compactfs-xfs/disk4")
+        with patch.object(COMPARE, "require_file_record_floor", return_value={}) as floor, \
+                patch.object(COMPARE.tempfile, "mkdtemp", side_effect=AssertionError("created run")):
+            with self.assertRaises(AssertionError, msg="owned root reached work creation"):
+                COMPARE.execute(args, {})
+            floor.assert_called_once_with(args)
+
+    def test_execute_rejects_symlink_loop_before_floor_build_or_process(self):
+        with tempfile.TemporaryDirectory(dir="/srv/compactfs-xfs/disk2") as temporary:
+            first = Path(temporary) / "first"
+            second = Path(temporary) / "second"
+            first.symlink_to(second)
+            second.symlink_to(first)
+            args = self.args()
+            args.work_root = first
+            with patch.object(COMPARE, "require_file_record_floor", side_effect=AssertionError("floor after root")), \
+                    patch.object(COMPARE.tempfile, "mkdtemp", side_effect=AssertionError("created run")):
+                with self.assertRaisesRegex(COMPARE.CompareError, "cannot be resolved"):
+                    COMPARE.execute(args, {})
 
 
 class StageNormalizationTest(unittest.TestCase):

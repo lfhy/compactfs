@@ -1,3 +1,5 @@
+下一步继续 HashiCorp target 首启/完整 state8 与 started fenced rollback，或补实际网络隔离多数派丢失；性能脚本 root guard 已闭合，但完整1M per-matrix budget仍未证明，不能直接跑正式old/current。
+
 2026-12-04 继续完整Meta/Auth source operator和全部mutable owner drain，将本步真实native checkpoint/计划ID串入HashiCorp target启动/state8与started fenced rollback，并验证实际远端FSM/换主繁忙窗口。纠正旧条目：scripts/verify-old-singlewriter-formal.py的矩阵/expected-current commit+tree已参数化，不要重做；剩余是每独立矩阵≤100万的完整预算与执行计数。3×(1k,10k)已知floor1,031,097超限，3×1k的96,414只是floor非完整cap；保留默认、声明矩阵和历史账本，不为PASS缩减实跑。 见[实现与实测](../../docs/auth-authority-source-checkpoint-20261204.md)。
 
 2026-12-04 局部migration本地争用修复已通过本步资格，下一步继续真正Auth远端FSM/换主繁忙窗口及完整source operator：有效native/raw Auth checkpoint、所有mutable owner drain、原cut fence、全员Stop/Wait、离线executor与started fenced rollback。普通Check/View/public image或membership capture不可泛化为native-held可重入。正式旧新verifier参数化/固定矩阵与RAID/EC剩余项继续推进；每独立矩阵≤100万，历史账本不改。 见[修复与实测](../../docs/authority-migration-quiesce-lock-order-20261204.md)。

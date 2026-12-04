@@ -1,3 +1,5 @@
+2026-12-04 old/current coordinator work-root 预检拒绝宽根与 symlink escape，避免 legacy 先启动后 current 子 runner 拒绝；本步只修证据/清理顺序，不提供性能资格。见[记录](old-singlewriter-root-guard-20261204.md)。
+
 2026-12-04 新增Auth离线checkpoint与真实三产品源侧闭环报告；区分native/Authority代数、发布后失败保留、实际Go验证与Python工件关联，以及未启动目标/外部drain/rollback/性能/物理边界。 见[实现与实测](auth-authority-source-checkpoint-20261204.md)。
 
 2026-12-04 迁移quiesce记录区分可取消gate等待、ctx不能中断的raw Apply.Lock、singleton实际native API与实际产品Run串行回归；保留旧失败与最终输入/门禁，不把拒绝耗时写成吞吐提升或完整迁移资格。 见[修复与实测](authority-migration-quiesce-lock-order-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 old/current coordinator 新增 resolved disk2/disk4 root guard，宽根和 symlink escape 在 legacy/current 任何启动前拒绝；仅证据完整性，不提升正式性能资格。见[记录](old-singlewriter-root-guard-20261204.md)。
+
 2026-12-04 CLOSED scoped：原Auth native image→raw DB、真实native ID绑定fence、停止全部三源→既有native executor/bundle，同宿主normal/race与全门禁/资源审计通过。完整Meta/Auth source operator、外部全owner drain、目标启动/started rollback、正式性能及物理资格仍OPEN。 见[实现与实测](auth-authority-source-checkpoint-20261204.md)。
 
 2026-12-04 新增migration quiesce本地争用拒绝；资格按本步core/native API/串行产品Run实测分层记账，不关闭完整source operator、远端FSM/换主繁忙窗口、正式性能或跨机/掉电。 见[修复与实测](authority-migration-quiesce-lock-order-20261204.md)。

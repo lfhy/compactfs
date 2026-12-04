@@ -51,6 +51,30 @@ CURRENT_ACTION_ALIASES = {"sync_reopen": "sync"}
 REPORT_VERSION = 1
 NANOSECONDS_PER_SECOND = 1_000_000_000
 FILE_RECORD_LIMIT = 1_000_000
+EXECUTE_WORK_ROOTS = (
+    Path("/srv/compactfs-xfs/disk2"),
+    Path("/srv/compactfs-xfs/disk4"),
+)
+
+
+def validate_execute_work_root(value):
+    """Apply the child benchmark's strict disk2/disk4 admission before work."""
+    candidate = Path(value).absolute()
+    if not any(candidate.is_relative_to(root) for root in EXECUTE_WORK_ROOTS):
+        raise CompareError(
+            "execute work root must be inside /srv/compactfs-xfs/disk2 or disk4"
+        )
+    try:
+        resolved = candidate.resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise CompareError(f"execute work root cannot be resolved: {candidate}") from exc
+    if not any(resolved.is_relative_to(root) for root in EXECUTE_WORK_ROOTS):
+        raise CompareError(
+            "execute work root resolves outside /srv/compactfs-xfs/disk2 or disk4"
+        )
+    if not resolved.is_dir():
+        raise CompareError("execute work root must be an existing directory")
+    return resolved
 
 
 def file_record_floor(args):
@@ -308,7 +332,7 @@ def parse_args(argv=None):
     parser.add_argument("--allow-nondetached", action="store_true",
                         help="allow clean branch checkouts instead of requiring detached HEAD")
     parser.add_argument("--allow-any-work-root", action="store_true",
-                        help="permit work roots outside /srv/compactfs-xfs (still refuses /data1)")
+                        help="permit broad roots for dry-run provenance checks; --execute still requires disk2/disk4")
     parser.add_argument("--keep-current-work", action="store_true",
                         help="retain each benchmark's raw current-cluster directory after extracting evidence")
     args = parser.parse_args(argv)
@@ -1391,6 +1415,7 @@ def preflight(args):
 def execute(args, report):
     # Keep this before creating a run directory, building either ELF or starting
     # a workload, including callers which invoke execute without main/preflight.
+    args.work_root = validate_execute_work_root(args.work_root)
     require_file_record_floor(args)
     run_root = Path(tempfile.mkdtemp(prefix="cpfs-oldcmp-", dir=args.work_root))
     report["run_root"] = str(run_root)

@@ -1,3 +1,5 @@
+2026-12-04 增量修复 old/current coordinator 宽 work-root 的部分运行风险；真实 execute 现在先做 disk2/disk4 resolved root guard。正式性能与完整1M预算仍OPEN。见[记录](old-singlewriter-root-guard-20261204.md)。
+
 2026-12-04 增量新增Auth原CPFSANS四表离线checkpoint API/CLI，真实3Auth capture→真实nativeID fence→全员停止→原native executor/bundle已通过本步资格。无默认engine/格式变化，不把源侧材料闭合提升为完整切换或性能/物理通过。 见[实现与实测](auth-authority-source-checkpoint-20261204.md)。
 
 2026-12-04 增量修复native-held migration反序等待Authority所有权；本地争用返回原NotReady/Unavailable，独立重试仍需原fresh quorum/exact cut/native/Sync。完整操作链、当前正式性能及物理验收保持OPEN。 见[修复与实测](authority-migration-quiesce-lock-order-20261204.md)。

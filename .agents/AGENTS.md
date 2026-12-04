@@ -1,3 +1,5 @@
+2026-12-04 old/current coordinator 现在在任何 legacy/current 启动前执行严格 disk2/disk4 root admission；保留原 floor/实际矩阵边界，不把 harness 修复写成性能通过。见[记录](../docs/old-singlewriter-root-guard-20261204.md)。
+
 2026-12-04 交接更新Auth captured source/raw checkpoint/真实native ID及停止源executor链路与1739输入最终门禁；保留外部drain/目标启动/started rollback及性能物理OPEN，不重复实现已参数化verifier。 见[实现与实测](../docs/auth-authority-source-checkpoint-20261204.md)。
 
 2026-12-04 交接分别记录旧gate deadline、raw Apply受控负例、实际native Verify及串行产品范围；保留冻结源码/ELF/所有失败，不把未覆盖的远端FSM/换主列为闭合。 见[修复与实测](../docs/authority-migration-quiesce-lock-order-20261204.md)。

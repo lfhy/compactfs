@@ -1,3 +1,5 @@
+CLOSED scoped：old/current coordinator execute 的宽根/allow-any/symlink escape 会在任何 build/workload 前拒绝，57项脚本测试通过。OPEN：完整矩阵预算、正式性能、HashiCorp target/rollback、在线RAID/EC、跨机与掉电。
+
 2026-12-04 CLOSED scoped：Auth原native snapshot→raw checkpoint、实际native ID绑定原cut fence、全三源停止后的native executor/bundle；normal/race/全门禁及资源审计通过。OPEN：完整Meta/Auth source operator/外部全owner drain/此capture启动Hashi目标和state8/started fenced rollback、实际remote FSM换主窗口、正式当前旧新性能完整预算、RAID/EC并发重建/剩余direct/session、跨机掉电。verifier参数化已存在，旧NEXT待办过时；矩阵下限小于100万不证明完整cap。 见[实现与实测](../../docs/auth-authority-source-checkpoint-20261204.md)。
 
 2026-12-04 CLOSED scoped：native-held supported migration public fence/source capture对本地gate/Apply争用明确ErrNotReady/Unavailable，原Auth全callback Apply排空与proof保持；旧同字节5失败、新普通/race各9叶及完整门禁/实际串行产品通过。OPEN：真正远端FSM/换主繁忙窗口、完整source operator/全员native owner drain/raw Auth checkpoint/离线native计划、started fenced rollback、正式当前旧新性能、RAID/EC重建/剩余direct/session、跨物理机/物理掉电。generic RPC失败不能推断fence未提交；本步无性能矩阵。 见[修复与实测](../../docs/authority-migration-quiesce-lock-order-20261204.md)。

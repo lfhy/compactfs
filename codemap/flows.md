@@ -1,3 +1,5 @@
+2026-12-04 old/current compare flow 先校验 resolved work-root→file-record floor→mkdtemp/build→legacy/current，宽根和 symlink escape 在首个 workload 前拒绝；不改变产品确认边界。见[记录](../docs/old-singlewriter-root-guard-20261204.md)。
+
 2026-12-04 认证source capture原cut→离线CPFSANS四表原字节checkpoint→原PlanNativeMigration真实ID→同cut RPC fence→全三源Stop/Wait→Inspect/AtSource→原ExecuteNativeMigration与bundle preflight。中间源有新业务则原cut拒绝，须独立重新捕获/重新规划；不自动授serving。 见[实现与实测](../docs/auth-authority-source-checkpoint-20261204.md)。
 
 2026-12-04 迁移callback：原native quiesce→try Authority gate→原fresh quorum→try Apply→原cut/native检查；fence再走原capability/持久化。争用无proof返回并释放native；独立请求重试原canonical fence，不刷新原cut/ID/time，不在native-held窗口循环等待。 见[修复与实测](../docs/authority-migration-quiesce-lock-order-20261204.md)。
