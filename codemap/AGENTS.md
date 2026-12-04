@@ -1,5 +1,5 @@
 2026-12-05 `f4a764f2` 新增连接私有 RPC JSON frame encoder/buffer reuse：标准 JSON 字节保持不变，64KiB 后释放大 buffer；仅局部分配 micro 证据，正式吞吐/生产切换边界不变。见[记录](../docs/rpc-frame-encoder-reuse-20261205.md)。
-2026-12-05 `6668b50d` 绑定 disk4-only 3×1,000 old/current c=1 独立 verifier PASS；它是同宿主结构性基线，不能写成局部 encoder 的端到端收益。见[资格](../docs/old-singlewriter-f4a764f2-3x1-qualification-20261205.md)。
+2026-12-05 当前 HEAD `115a7b5d` 的 docs 记录绑定源码 `6668b50d` 完成 disk4-only 3×1,000 old/current c=1 独立 verifier PASS；它是同宿主结构性基线，不能写成局部 encoder 的端到端收益。见[资格](../docs/old-singlewriter-f4a764f2-3x1-qualification-20261205.md)。
 
 2026-12-05 Map current `4f8fb3e8` RPC oversized-metadata streaming and HashiCorp quarantine all-member preflight; retain micro/same-host limits and open production conversion boundaries.
 

@@ -1,7 +1,7 @@
 2026-12-05 `f4a764f2` 已提交并绑定 RPC frame encoder reuse 局部优化；下一步继续 HashiCorp 多成员 WAL/native executor、Node.Start/started fenced rollback、operator drain/fence。source-capture 接 state8 仍需新版本协议；正式 old/current、在线 RAID/EC、跨机、掉电保持 OPEN。
 
 2026-12-05 netns 多数派/leader-kill 回归已在 f4a764f2 后串行通过；下一步仍是 HashiCorp 多成员 WAL/native executor、Node.Start/started fenced rollback 和 operator drain/fence，不把同宿主证据外推跨机/掉电。
-2026-12-05 old/current 3×1,000 基线已绑定 6668b50d；下一步继续 HashiCorp 多成员 WAL/native executor、Node.Start/started fenced rollback 和 operator drain/fence，正式大矩阵仍按每矩阵≤1M单独声明。
+2026-12-05 old/current 3×1,000 基线绑定源码 `6668b50d`，当前 HEAD 为 `115a7b5d`（仅 docs）；下一步继续 HashiCorp 多成员 WAL/native executor、Node.Start/started fenced rollback 和 operator drain/fence，正式大矩阵仍按每矩阵≤1M单独声明。
 
 2026-12-05 下一步继续 HashiCorp 多成员 WAL/native executor、Node.Start/started fenced rollback、operator drain/fence；source-capture 接 state8 需新版本协议，保持 fail-closed。正式 old/current、在线 RAID/EC、跨机、掉电仍 OPEN。
 
