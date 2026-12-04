@@ -10,7 +10,12 @@ still signs with the real sequence and writes through the existing maximum
 message limit. Frames that are transformed into an oversize error are not
 marked validated.
 
-Normal `fs/cluster` tests pass. This is a local CPU-path optimization; it does
+Normal and race `fs/cluster` tests pass. After the implementation commit,
+real same-host product regressions also passed from disk4-only roots: Auth
+HashiCorp+weighted veth/netns normal/race in 9.155s/10.032s, and Meta
+HashiCorp three-Meta/three-Data product veth/netns normal/race in 15.663s/
+17.701s. These runs exercise the unchanged RPC path in real processes but are
+not cross-host or power-loss evidence. This is a local CPU-path optimization; it does
 not change JSON/HMAC bytes, sequence ordering, cancellation, quorum, Sync or
 RF3 confirmation boundaries, and no end-to-end throughput qualification is
 claimed.
