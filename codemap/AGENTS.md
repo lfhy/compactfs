@@ -445,3 +445,6 @@ physical-failure qualification stay outside the command.
 2026-12-05 Map the post-`28d3016e` Auth HashiCorp namespace/veth regression, including majority loss, replacement, stale-write rejection and catch-up; retain same-host limits. See [record](../docs/auth-hashicorp-netns-current-28d3016e.md).
 2026-12-05 Map the HashiCorp quarantine all-member preflight: member digests and target paths are checked before any rename, while the per-member filesystem boundary remains non-atomic. See [record](../docs/hashicorp-quarantine-preflight-20261205.md).
 2026-12-05 Map the `c1047598` Meta HashiCorp iptables/netns rerun: three Meta plus three RF3 Data processes pass majority loss, fencing, stale-write rejection and catch-up with same-host limits. See [record](../docs/meta-iptables-network-isolation-c1047598-20261205.md).
+2026-12-05 Map oversized RPC metadata streaming through the authenticator's owner-local 1 KiB buffer; no wire, confirmation, or retention-bound change. See [record](../docs/rpc-frame-authenticator-streaming-metadata-20261205.md).
+
+2026-12-05 Map streaming HMAC metadata chunking: strings over the complete-input bound are written through a 1 KiB connection-local buffer, retaining exact length-prefixed bytes and the 64 KiB scratch cap. See [record](../docs/rpc-frame-authenticator-large-payload-20261205.md).

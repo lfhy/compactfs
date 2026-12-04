@@ -23,6 +23,11 @@ and 1 alloc/op for signing versus the legacy baseline's 230,631 ns/op,
 1,008 B/op, and 39 alloc/op. Verification measured 229,583 ns/op, 0 B/op,
 and 0 alloc/op versus 232,300 ns/op, 912 B/op, and 38 alloc/op. The 64 KiB
 reuse path measured 57,838 ns/op and 64 B/op for signing and 57,897 ns/op and
-0 B/op for verification. These are bounded authenticator microbenchmarks, not
-end-to-end Multi-Writer throughput or durability qualification; payload hashing
-dominates the large-frame wall time.
+0 B/op for verification. Oversized metadata now streams through a 1 KiB
+connection-private chunk buffer: the 2.25 MiB error fixture measured 2,218,175
+ns/op, 64 B/op, and 1 alloc/op for reuse signing versus 2,311,585 ns/op,
+2,360,381 B/op, and 39 alloc/op for the legacy baseline. Reuse verification
+measured 2,163,117 ns/op, 0 B/op, and 0 alloc/op versus 2,302,991 ns/op,
+2,360,178 B/op, and 38 alloc/op. These are bounded authenticator
+microbenchmarks, not end-to-end Multi-Writer throughput or durability
+qualification; payload hashing dominates the large-frame wall time.

@@ -300,3 +300,49 @@ func BenchmarkFrameAuthenticatorFixedWork(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkFrameAuthenticatorOversizedMetadata(b *testing.B) {
+	frame := frameOracleFixture()
+	frame.Error = &RPCError{Code: strings.Repeat("c", 256<<10), Message: strings.Repeat("m", 2<<20)}
+	const secret, direction = "oracle-secret", "server"
+	wantSignature := frameOracleSignature(secret, direction, frame)
+	for _, method := range []string{"baseline-sign", "reuse-sign", "baseline-verify", "reuse-verify"} {
+		b.Run(method, func(b *testing.B) {
+			if b.N > 1000 {
+				b.Fatal("bounded diagnostic benchmark requires explicit -benchtime=100x (maximum 1000x)")
+			}
+			auth := newFrameAuthenticator(secret, direction)
+			input := frame
+			input.Signature = wantSignature
+			auth.sign(&input)
+			if input.Signature != wantSignature || !auth.valid(input) {
+				b.Fatal("benchmark warmup changed the legacy signature")
+			}
+			b.ReportAllocs()
+			b.SetBytes(int64(len(frame.Error.Code) + len(frame.Error.Message)))
+			b.ResetTimer()
+			for i := 0; i < b.N; i++ {
+				switch method {
+				case "baseline-sign":
+					frameOracleBenchmarkString = frameOracleSignature(secret, direction, input)
+				case "reuse-sign":
+					auth.sign(&input)
+					frameOracleBenchmarkString = input.Signature
+				case "baseline-verify":
+					provided, err := hex.DecodeString(input.Signature)
+					frameOracleBenchmarkBool = err == nil && hmac.Equal(provided, legacyFrameMAC(secret, direction, input))
+				case "reuse-verify":
+					frameOracleBenchmarkBool = auth.valid(input)
+				}
+			}
+			b.StopTimer()
+			if strings.HasSuffix(method, "verify") {
+				if !frameOracleBenchmarkBool {
+					b.Fatal("benchmark verification rejected the authentic frame")
+				}
+			} else if frameOracleBenchmarkString != wantSignature {
+				b.Fatal("benchmark signing changed the independently verified signature")
+			}
+		})
+	}
+}

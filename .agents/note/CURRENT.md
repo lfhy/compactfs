@@ -1550,3 +1550,6 @@ passed on disk4; evidence remains same-host local operator-gate only.
 2026-12-05 `28d3016e` 后 Auth HashiCorp 三进程 netns/veth normal 5.834s、race 4.930s 通过，RPC 小帧扫描 follow-up 后的真实换主、旧 writer 拒绝和恢复追赶已绑定 disk4 工件。仅同宿主证据，见 [记录](../../docs/auth-hashicorp-netns-current-28d3016e.md)。
 2026-12-05 修复 HashiCorp offline target rollback 的 partial-move 窗口：先完整预检所有仍在 destination 的 member、inventory 和 quarantine 路径，再创建 quarantine root/rename；tampered 后续成员不会导致前序成员已移动。新增真实 tamper negative，待 authority 全包 normal/race/root 门禁后单独提交。见 [记录](../../docs/hashicorp-quarantine-preflight-20261205.md)。
 2026-12-05 当前 `c1047598` 的 Meta HashiCorp iptables/netns 三 Meta+三 RF3 Data normal 8.337s、race 9.231s 通过；旧 writer fencing、stale write 拒绝、重启追赶和 Last=Committed=Applied=50 已绑定 disk4。仅同宿主，见 [记录](../../docs/meta-iptables-network-isolation-c1047598-20261205.md)。
+2026-12-05 RPC HMAC streaming fallback 已改为连接私有1KiB分块写超限 metadata；2MiB metadata sign/verify 从约2.36MiB临时分配降至64/0 B、1/0 alloc，legacy oracle/边界通过。待完整根门禁后独立提交，不把 micro 结果写成端到端提速。
+
+2026-12-05 大帧 HMAC streaming fallback 已改为1KiB连接私有分块写超限 metadata，避免多MiB临时 []byte；legacy oracle、normal/race与固定100x oversized-metadata benchmark通过，2.25MiB reuse sign/verify 为64/0 B、1/0 alloc。待完整根门禁后独立提交，仍仅局部 micro 证据。

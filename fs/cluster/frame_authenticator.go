@@ -10,15 +10,19 @@ import (
 )
 
 const frameAuthenticatorScratchLimit = 64 << 10
+const frameAuthenticatorStreamChunk = 1024
 
 // frameAuthenticator belongs to exactly one connection direction and one loop.
 // It must not be shared between the reader and writer, or between connections.
 // A loop releases its keyed state and bounded scratch when it exits; there is
 // no credential cache or pool. Handshake authentication uses the original path.
 type frameAuthenticator struct {
-	mac      hash.Hash
-	label    string
-	scratch  []byte
+	mac     hash.Hash
+	label   string
+	scratch []byte
+	// stream is used only by this authenticator's owning read/write loop when
+	// a metadata string exceeds the bounded scratch budget.
+	stream   [frameAuthenticatorStreamChunk]byte
 	prefix   [8]byte
 	numbers  [3][20]byte
 	digest   [sha256.Size]byte
@@ -156,7 +160,13 @@ func appendMACFieldLength(dst []byte, size int) []byte {
 }
 
 func (a *frameAuthenticator) writeString(field string) {
-	a.writeBytes([]byte(field))
+	binary.BigEndian.PutUint64(a.prefix[:], uint64(len(field)))
+	_, _ = a.mac.Write(a.prefix[:])
+	for len(field) != 0 {
+		n := copy(a.stream[:], field)
+		_, _ = a.mac.Write(a.stream[:n])
+		field = field[n:]
+	}
 }
 
 func (a *frameAuthenticator) sign(f *rpcFrame) {

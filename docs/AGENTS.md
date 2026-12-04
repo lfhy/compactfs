@@ -1629,3 +1629,7 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 2026-12-05 [HashiCorp quarantine preflight](hashicorp-quarantine-preflight-20261205.md) closes the partial rollback window where an early member moved before a later member failed validation; full multi-directory atomicity and production migration remain open.
 2026-12-05 验收矩阵与 final report 已绑定 `7c931129` 的 HashiCorp quarantine 全员预检、`28d3016e` 的 RPC 大帧 HMAC follow-up 及 Auth netns normal/race；局部性能与同宿主网络证据不提升完整生产切换验收。见[matrix](multiwriter-acceptance-matrix.md)与[report](multiwriter-final-report-20261124.md)。
 2026-12-05 当前 `c1047598` 的 Meta HashiCorp iptables/netns 三 Meta+三 RF3 Data normal 8.337s、race 9.231s 通过，绑定 disk4 根和纯 Go ELF SHA；仍限同宿主网络证据。见[记录](meta-iptables-network-isolation-c1047598-20261205.md)。
+2026-12-05 RPC 超大 metadata streaming 优化已通过 legacy oracle、normal/race 和固定 micro benchmark；只减少临时分配，不构成端到端性能或持久性资格。见[记录](rpc-frame-authenticator-streaming-metadata-20261205.md)。
+
+2026-12-05 RPC 大帧认证再收紧超限 metadata 的 streaming 分配：1KiB 分块写 HMAC，保留完整字段字节序和错误边界；2.25MiB fixture 的 reuse sign/verify 为64/0 B、1/0 alloc，仍非端到端资格。见[记录](rpc-frame-authenticator-large-payload-20261205.md)。
+2026-12-05 acceptance matrix/final report 增加超大 metadata streaming 候选的明确局部范围；完整性能与生产切换状态保持 OPEN。见[matrix](multiwriter-acceptance-matrix.md)与[report](multiwriter-final-report-20261124.md)。

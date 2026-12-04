@@ -1234,3 +1234,6 @@ qualification is claimed.
 2026-12-05 CLOSED regression：`28d3016e` 后 Auth HashiCorp netns normal/race 通过；OPEN 仍为跨机、掉电、WAL/native executor、operator drain/fence、started rollback 与正式性能。
 2026-12-05 CLOSED scoped partial offline quarantine move：HashiCorp target rollback 现在在首个 rename 前预检完整 member set；OPEN 仍为跨目录原子事务、WAL/native executor、operator drain/fence、started rollback、跨机、掉电与正式性能。
 2026-12-05 CLOSED regression：`c1047598` Meta HashiCorp iptables/netns normal/race 通过；OPEN 仍为同宿主之外的跨机、掉电、完整 WAL/native executor/operator rollout、started rollback 和正式性能。
+2026-12-05 RPC 超大 metadata 优化只消除认证临时复制，HMAC payload、Raft/RPC/JSON 和 durable I/O 主导的正式性能差距未关闭；远端 FSM busy 与完整 production rollout 仍 OPEN。
+
+2026-12-05 大帧 metadata chunking 只消除超限字符串的临时副本；HMAC payload、Raft/RPC/JSON 与 durable I/O 仍是产品写路径主成本，正式性能差距保持 OPEN。

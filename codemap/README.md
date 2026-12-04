@@ -1072,3 +1072,6 @@ staging/recovery boundary with bounded canonical map files and digest output;
 2026-12-05 `28d3016e` 后 Auth HashiCorp 三进程 netns/veth normal/race 回归通过，RPC 小帧扫描 follow-up 未破坏换主和 fencing；证据仍限定同宿主。见[记录](../docs/auth-hashicorp-netns-current-28d3016e.md)。
 2026-12-05 HashiCorp offline target rollback now validates the complete member set before the first quarantine rename; later tamper cannot produce a partially moved set. Per-member publication remains non-atomic and is not WAL/native or cross-host evidence. See [record](../docs/hashicorp-quarantine-preflight-20261205.md).
 2026-12-05 `c1047598` 后 Meta HashiCorp iptables/netns 产品 normal/race 重新通过，覆盖三 Meta+三 RF3 Data 的多数派、旧 writer fencing、stale write 拒绝和重启收敛；仍是同宿主证据。见[记录](../docs/meta-iptables-network-isolation-c1047598-20261205.md)。
+2026-12-05 RPC HMAC 对超限 metadata 使用连接私有1KiB分块缓冲，避免大 string 临时复制；wire、确认和安全上限不变，证据限 micro benchmark。见[记录](../docs/rpc-frame-authenticator-streaming-metadata-20261205.md)。
+
+2026-12-05 RPC frame authenticator 的超限 metadata fallback 改为连接私有1KiB分块，避免多MiB临时副本；payload/metadata仍流式HMAC，wire和确认边界不变。见[记录](../docs/rpc-frame-authenticator-large-payload-20261205.md)。

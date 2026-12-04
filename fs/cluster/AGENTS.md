@@ -229,3 +229,6 @@
 2026-12-04 Authority whole-target proof compares same-leader initial/final seed history/tree while preserving independent follower-local log evidence. 见[记录](../../docs/hashicorp-whole-leader-window-history-20261204.md)。
 2026-12-05 RPC 大帧认证继续保持完整 HMAC 输入与 64 KiB retention 上限；大 payload 分支只把有限 metadata prefix/suffix 放入连接私有 scratch，metadata 自身超限仍流式写入。字段顺序、签名、资源限制和确认边界不变。独立 oracle 与 2 MiB metadata 负控覆盖；256 KiB reuse sign/verify 分别为 64/0 B、1/0 alloc，属于微基准，不是端到端性能资格。见 [记录](../../docs/rpc-frame-authenticator-large-payload-20261205.md)。
 2026-12-05 follow-up 将大帧 metadata 预算计算移入 streaming 分支，避免普通小帧增加第二次字段扫描；legacy HMAC、64 KiB retention 和大 metadata 负控不变。见 [记录](../../docs/rpc-frame-authenticator-large-payload-20261205.md)。
+2026-12-05 大帧 HMAC streaming fallback 用连接私有1KiB数组分块写超限 metadata，避免将2MiB字符串转换为临时整块 `[]byte`；字段顺序、长度前缀、owner-loop与64KiB retention不变。2MiB metadata sign/verify为64/0 B、1/0 alloc，仅局部 micro 证据。见[记录](../../docs/rpc-frame-authenticator-streaming-metadata-20261205.md)。
+
+2026-12-05 大帧 HMAC 的 streaming fallback 对超限 metadata 使用连接私有 1KiB 分块，避免把多MiB字符串转换为临时 []byte；wire字节、长度前缀、64KiB retention 和 oracle 不变。2.25MiB metadata reuse sign/verify 为64/0 B、1/0 alloc，仅局部 micro 证据。见 [记录](../../docs/rpc-frame-authenticator-large-payload-20261205.md)。
