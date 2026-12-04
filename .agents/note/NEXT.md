@@ -1236,3 +1236,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-05 下一步完成大帧认证 follow-up 的完整 root/vet/race/build 门禁并提交；之后回到 HashiCorp 多成员 WAL/native executor 与 operator rollout，不能把局部 RPC micro 结果写成端到端提速。
 2026-12-05 当前 HEAD `28d3016e` 的 Auth netns 回归已重绑；下一步继续 HashiCorp 多成员 WAL/native executor、operator drain/fence、started rollback 和每矩阵≤1M正式性能。
 2026-12-05 下一步完成 HashiCorp quarantine preflight 的 authority normal/race/full/vet/build 门禁并提交；随后继续多成员 WAL/native executor、operator drain/fence 与 started rollback，保持跨机/掉电/正式性能 OPEN。
+2026-12-05 当前 Meta 网络门禁已绑定 `c1047598`；继续 HashiCorp 多成员 WAL/native executor、operator drain/fence、started rollback，正式 old/current、跨机、掉电和在线 RAID/EC 仍 OPEN。

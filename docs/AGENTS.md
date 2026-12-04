@@ -1628,3 +1628,4 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 2026-12-05 当前 `28d3016e` 的 Auth HashiCorp 三进程 netns/veth normal 5.834s、race 4.930s 回归通过，绑定 disk4 工件与纯 Go ELF SHA；同宿主边界保持不变。见[记录](auth-hashicorp-netns-current-28d3016e.md)。
 2026-12-05 [HashiCorp quarantine preflight](hashicorp-quarantine-preflight-20261205.md) closes the partial rollback window where an early member moved before a later member failed validation; full multi-directory atomicity and production migration remain open.
 2026-12-05 验收矩阵与 final report 已绑定 `7c931129` 的 HashiCorp quarantine 全员预检、`28d3016e` 的 RPC 大帧 HMAC follow-up 及 Auth netns normal/race；局部性能与同宿主网络证据不提升完整生产切换验收。见[matrix](multiwriter-acceptance-matrix.md)与[report](multiwriter-final-report-20261124.md)。
+2026-12-05 当前 `c1047598` 的 Meta HashiCorp iptables/netns 三 Meta+三 RF3 Data normal 8.337s、race 9.231s 通过，绑定 disk4 根和纯 Go ELF SHA；仍限同宿主网络证据。见[记录](meta-iptables-network-isolation-c1047598-20261205.md)。
