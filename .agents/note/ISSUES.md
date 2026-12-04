@@ -1,3 +1,5 @@
+2026-12-04 已新增phase-boundary真实coordinator OS SIGKILL回归，测试范围仅public Step/Status返回及磁盘phase核对之后，不能闭合Step内/Sync/grant中途或物理故障。source真实operator仍OPEN：现Step先需prefenced receipt/seed再Stop/Fence；planner不能抢live bbolt/native锁，fence需预绑定最终native ID，Files.Quiesce不关闭所有session/handle。需实际认证capture→原cut fence→Stop/Wait的完整producer/consumer。started fenced rollback、busy capture、当前正式性能、跨物理机/掉电仍OPEN。 见[进程恢复与实测](../../docs/hashicorp-coordinator-process-recovery-20261204.md)。
+
 2026-12-04 state8显式lane已用真实目标Meta/Auth公开Step越过原post-activation live inventory冲突，旧1..7不自动迁移；focused正常已通过，主门禁结果见本步记录。OPEN：Meta源service-quiesce夹具、stopped-source native drain、单leader grant前缀并非发布SIGKILL、coordinator未做进程kill、繁忙Meta采集、started fenced rollback、closed后源推进Status、正式当前ELF性能、跨物理机/物理掉电。 见[实现与实测范围](../../docs/hashicorp-rollout-initialization-transition-20261204.md)。
 
 2026-12-04 CLOSED仅本地activation intent缺失：原inventory raw/semantic/hold时间固定、可见Sync失败/部分release原字节恢复及合法业务/换主/冷恢复。OPEN原MigrationRollout激活后全inventory读回冲突：本步未接state8/whole-proof serving/release_pending/fresh-fenced rollback，旧coordinator不能因此宣称已修复。正式性能、在线RAID故障、跨物理机/掉电仍OPEN。 见[实现与实测记录](../../docs/hashicorp-activation-transition-intent-20261204.md)。

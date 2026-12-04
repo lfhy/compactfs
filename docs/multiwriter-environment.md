@@ -1,3 +1,5 @@
+2026-12-04 本步单宿主linux/amd64、Go1.26/min1.25、CGO0/GOWORKoff（raceCGO1）；disk2 owned cpfs-coordinator-kill-20261204-0cedkrmw与短TMPDIR ck.yvzmwhcf。1717输入冻结，原产品多进程另加每Step owned coordinator OShelper，仅checkpoints后kill；Meta原owned-Data静止窗口及源夹具范围保留，无/data1/用户服务/engine2/性能矩阵操作。 见[进程恢复与实测](hashicorp-coordinator-process-recovery-20261204.md)。
+
 2026-12-04 本步单宿主linux/amd64、Go1.26/min1.25，disk2 owned cpfs-rollout-transition-20261204-ij9keppa、短TMPDIR rt.vj1w6w9l；CGO0/GOWORKoff（raceCGO1），1715 Go/module输入冻结。新旧Meta3/RF3Data3与Auth3公开Step回归分开，Meta原静止owned-Data窗口保留；无性能矩阵、/data1/用户服务/engine2改动，非跨机/掉电。 见[实现与实测范围](hashicorp-rollout-initialization-transition-20261204.md)。
 
 2026-12-04 本步使用单宿主linux/amd64、Go1.26/min1.25，disk2自有cpfs-activation-intent-20261204-85oz7846和短TMPDIR ai.qltejebc，CGO0/GOWORKoff（raceCGO1）。1704 Go/module输入冻结；实际Meta3/RF3Data3与Auth3仍仅同宿主证据，无性能矩阵、/data1或engine2改动。 见[实现与实测记录](hashicorp-activation-transition-intent-20261204.md)。

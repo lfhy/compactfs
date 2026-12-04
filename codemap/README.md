@@ -1,3 +1,5 @@
+2026-12-04 actual state8 Meta/Auth public Step now has owned coordinator OS-process recovery qualification; parent owns products/lifecycle, coordinator phases and exact SIGKILL Wait are separately recorded. 见[record](../docs/hashicorp-coordinator-process-recovery-20261204.md)。
+
 2026-12-04 显式state8/proof5消费者连接固定activation、认证whole proof、固定serving plan与release_pending；下一次Step授权，旧lane不升级。 见[record](../docs/hashicorp-rollout-initialization-transition-20261204.md)。
 
 2026-12-04 新增Authority activation intent：固定原清单与激活时间，Prepare仅intent，Resume先全员evidence后release并补Sync；已有intent不重扫live Raft。当前仅独立API/真实产品测试接线，生产coordinator/state8仍OPEN。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。

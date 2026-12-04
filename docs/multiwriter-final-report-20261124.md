@@ -1,3 +1,5 @@
+2026-12-04 增量：实际state8 coordinator每Step独立OS进程，pending/首次serving检查点SIGKILL及后续新PID恢复；没有生产协议/格式/API变化。原四工件/plan/time保持，完整源operator、Step内/Sync/grant中途kill、started fenced rollback、正式性能与物理仍OPEN。 见[进程恢复与实测](hashicorp-coordinator-process-recovery-20261204.md)。
+
 2026-12-04 增量：显式state8/proof5把原activation intent、认证whole proof、固定serving plan接公开Step；release_pending后独立Step才grant。旧1..7与默认engine不升级，原source/operator和started fenced rollback及正式当前版本/物理资格仍OPEN，本报告不宣称整体完成。 见[实现与实测范围](hashicorp-rollout-initialization-transition-20261204.md)。
 
 2026-12-04 增量完成独立activation transition intent：固定原inventory raw/semantic/time与静态/source链，精确恢复file/parent Sync和部分释放；实际产品业务/换主/冷恢复保留原字节。旧卷/共识确认/默认/导出不变；coordinator状态接线、whole-proof serving/release_pending/fenced rollback及正式性能/物理验收仍OPEN。 见[实现与实测记录](hashicorp-activation-transition-intent-20261204.md)。

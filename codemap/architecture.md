@@ -1,3 +1,5 @@
+2026-12-04 Test ownership: parent test → owned per-Step coordinator → external lifecycle request → parent-owned product startup. FD checkpoint follows public Step/Status; only then may coordinator PID receive expected SIGKILL. Product lifetimes remain parent-owned. 见[record](../docs/hashicorp-coordinator-process-recovery-20261204.md)。
+
 2026-12-04 cmd/cluster owns versioned initialization transition coordinator; authority owns original intent, authenticated collector and exact release plan. RPC credentials are runtime-only, source/native/fence binding persists, no reverse command imports. 见[record](../docs/hashicorp-rollout-initialization-transition-20261204.md)。
 
 2026-12-04 authority提供独立v1 activation intent与call-owned IO失败缝；没有进程内锁/TTL充当分布式协议。Prepare仅在无intent时读mutable Raft，后续strict静态/source链验证和原字节重放允许合法term/业务推进；旧coordinator及whole-proof serving消费者仍未接线。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。

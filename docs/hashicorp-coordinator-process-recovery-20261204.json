@@ -1,0 +1,789 @@
+{
+  "format": "compactfs-hashicorp-coordinator-process-recovery-report",
+  "version": 1,
+  "date": "2026-12-04",
+  "status": "LOCAL_PHASE_BOUNDARY_OS_SIGKILL_MAIN_GATES_AND_INDEPENDENT_AUDIT_COMPLETE",
+  "parent_commit": "bb8b6673532db0a861f2a59c9180263555fd8189",
+  "evidence_root": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw",
+  "source_binding": {
+    "frozen_go_module_inputs": 1717,
+    "baseline_go_module_inputs": 1715,
+    "manifest": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/INPUTS.json",
+      "bytes": 291853,
+      "sha256": "5458ecdeefdb28bd8a9f7fc2e18dcf7edb2cb972b58aae49d3f9a3f97cc851ed"
+    },
+    "same_before_after_all_gates": true,
+    "all_production_go_unchanged_from_parent": true,
+    "changed_or_added_test_go": [
+      {
+        "path": "cmd/auth/initialization_transition_coordinator_process_linux_test.go",
+        "bytes": 15264,
+        "sha256": "ead71efd2b281390da20fd20f23358618b25723bbf5c98c0510b6a4311b5d33e"
+      },
+      {
+        "path": "cmd/auth/initialization_transition_rollout_process_linux_test.go",
+        "bytes": 21873,
+        "sha256": "59d1ec2727a204554a465c2b661d12ba3b529ca627d0be5a7bf9fe4c198a4592"
+      },
+      {
+        "path": "cmd/server/initialization_transition_coordinator_process_linux_test.go",
+        "bytes": 15266,
+        "sha256": "b2a68ecad5d12fc8c4b192093d479e11101047e2e3f1bea344aea7936407ba91"
+      },
+      {
+        "path": "cmd/server/initialization_transition_rollout_process_linux_test.go",
+        "bytes": 24204,
+        "sha256": "f10e7ec2276c9300642835d116bcf4da377694fa323316ec4405e0ebf661d98c"
+      }
+    ]
+  },
+  "environment": {
+    "go_actual": "go1.26.0",
+    "go_mod_minimum": "1.25.0",
+    "os_arch": "linux/amd64",
+    "topology": "Same-host loopback actual Meta/Auth/Data products and original mTLS Raft; coordinator is an owned test-ELF subprocess calling actual public API.",
+    "data_roots": [
+      "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw",
+      "/srv/compactfs-xfs/disk2/ck.yvzmwhcf"
+    ],
+    "normal_env": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off"
+    },
+    "race_env": {
+      "CGO_ENABLED": "1",
+      "GOWORK": "off"
+    },
+    "data1_operated": false,
+    "user_services_operated": false,
+    "engine2_modified": false,
+    "performance_matrix_run": false,
+    "benchmark_limit_scope": "At most 1,000,000 file objects/operation records per independent benchmark matrix; preserve historical aggregate."
+  },
+  "contract": {
+    "production_api_changed": false,
+    "wire_rpc_changed": false,
+    "volume_format_changed": false,
+    "default_engine_changed": false,
+    "sync_or_ack_boundary_changed": false,
+    "actual_public_calls": [
+      "NewMigrationRollout",
+      "Step",
+      "Status"
+    ],
+    "one_step_per_owned_os_process": true,
+    "phases_per_new_variant": [
+      "prepared",
+      "fencing",
+      "starting",
+      "target_confirming",
+      "target_confirming",
+      "release_pending",
+      "serving",
+      "serving",
+      "serving"
+    ],
+    "kill_ordinals": [
+      6,
+      7
+    ],
+    "kill_boundary": "Only after Step and Status return and parent verifies persisted state8/proof5 phase.",
+    "credentials_transport": "Owned deadline-bounded stdin; explicit narrow DTO; not argv, disk or runtime logs.",
+    "child_result_transport": "Owned FD3 checkpoint pipe, close-on-exec for nested lifecycle commands.",
+    "cleanup": "Unique Wait owner; bounded reader and pipe joins; unexpected cleanup first SIGTERM/cancel plus stdin/pipe close; forced cleanup reports failure.",
+    "products_owned_by_parent": true,
+    "all_external_lifecycle_commands_waited_before_deliberate_kill": true
+  },
+  "scope_limits": {
+    "source_meta": "Actual weighted/native helper; source Meta service quiesce and stopped native-drain evidence remain explicit fixtures.",
+    "source_auth": "Actual weighted/native helper and real Auth quiesce adapter; not full source product/operator lifecycle.",
+    "partial_grant": "Original one-leader grant prefix is an exact publication fixture, not SIGKILL during publication.",
+    "coordinator": "Actual test-ELF public API OS helpers, not production CLI binary execution or interruption within Step.",
+    "meta_capture": "Owned Data heartbeat static window retained; no busy-cluster availability qualification.",
+    "artifact_hook_tests": "Returned-error seams over retained completed artifacts, not actual Sync failure or physical crash."
+  },
+  "focused_result": {
+    "argv": [
+      "go",
+      "test",
+      "-exec=/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/archive-test-exec.py",
+      "./cmd/server",
+      "./cmd/auth",
+      "-run",
+      "^Test(Meta|Auth)(FirstStartServingWeightedToHashiCorpProcesses|InitializationTransitionRolloutProcesses)$",
+      "-count=1",
+      "-v"
+    ],
+    "CGO_ENABLED": "0",
+    "GOWORK": "off",
+    "seconds": 20.728229586035013,
+    "returncode": 0,
+    "source_count": 1717,
+    "source_inputs_unchanged": true,
+    "log": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/focused-v1/focused.log",
+      "bytes": 10945,
+      "sha256": "ef79b8e430670ba4c2170c95ea458e4eb9b294b6bf1434a4cc1aee7d39cb6957"
+    }
+  },
+  "focused_record": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/focused-v1/RESULT.json",
+    "bytes": 701,
+    "sha256": "319d895c11344213235c136a9ab0c5f53bfb8b141310a363e4b11897f9973c1c"
+  },
+  "main_gates": [
+    {
+      "name": "affected",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/ck.yvzmwhcf",
+      "argv": [
+        "go",
+        "test",
+        "-exec=/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/archive-test-exec.py",
+        "-count=1",
+        "./utils/hashicorpraft",
+        "./fs/cluster/authority",
+        "./cmd/auth",
+        "./cmd/server",
+        "./cmd/cluster",
+        "./fs/cluster/auth",
+        "./cmd/gw"
+      ],
+      "returncode": 0,
+      "seconds": 102.94096231367439,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/affected.log",
+        "bytes": 368,
+        "sha256": "4ee7650e3520acd04077d93c9cc23e06eb367cdcc098753005ab23b4ed6c7deb"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {
+        "COMPACTFS_META_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/affected-meta-old",
+        "COMPACTFS_META_INITIALIZATION_ROLLOUT_ROOT": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/affected-meta-coordinator",
+        "COMPACTFS_AUTH_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/affected-auth-old",
+        "COMPACTFS_AUTH_INITIALIZATION_ROLLOUT_ROOT": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/affected-auth-coordinator"
+      },
+      "artifact_semantic_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/archive-test-exec.py",
+          "./fs/cluster/authority",
+          "-run",
+          "^(TestInitializationTransitionArtifacts|TestHashiCorpWholeTransitionArtifacts)$",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 1.314393556676805,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/affected-artifact.log",
+          "bytes": 29086,
+          "sha256": "5c1c55695fd218ec333b6b468187461c2698f9cb79ed9b41a82820fbfb25b1d3"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/affected-artifacts/initialization-transition-artifacts.json",
+          "bytes": 301,
+          "sha256": "65855a50dd016a2137fbb67d81922b243e07925ef0be3fd17e25f4199ed2c17c"
+        }
+      },
+      "coordinator_artifact_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/archive-test-exec.py",
+          "./cmd/cluster",
+          "-run",
+          "^TestMigrationInitializationTransitionActualArtifactRecovery$",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 1.3151413449086249,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/affected-coordinator-artifacts.log",
+          "bytes": 3351,
+          "sha256": "6c85ad675cf684da404c977e63bf6333bf825aff9076911bc138f91de2a6679a"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/affected-coordinator-artifacts/initialization-transition-artifacts.json",
+          "bytes": 322,
+          "sha256": "3765c9ea2627e33c52318fc05c3e28b91f6c561e9f77e786307778912d8042f9"
+        }
+      }
+    },
+    {
+      "name": "race",
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/ck.yvzmwhcf",
+      "argv": [
+        "go",
+        "test",
+        "-exec=/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/archive-test-exec.py",
+        "-race",
+        "-count=1",
+        "./utils/hashicorpraft",
+        "./fs/cluster/authority",
+        "./cmd/auth",
+        "./cmd/server",
+        "./cmd/cluster",
+        "./fs/cluster/auth",
+        "./cmd/gw"
+      ],
+      "returncode": 0,
+      "seconds": 210.6817292170599,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/race.log",
+        "bytes": 369,
+        "sha256": "368e13ea2131e6057987db29ac612b971f1d462fb703baa01e37f1eab31a964a"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {
+        "COMPACTFS_META_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/race-meta-old",
+        "COMPACTFS_META_INITIALIZATION_ROLLOUT_ROOT": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/race-meta-coordinator",
+        "COMPACTFS_AUTH_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/race-auth-old",
+        "COMPACTFS_AUTH_INITIALIZATION_ROLLOUT_ROOT": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/race-auth-coordinator"
+      },
+      "artifact_semantic_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/archive-test-exec.py",
+          "-race",
+          "./fs/cluster/authority",
+          "-run",
+          "^(TestInitializationTransitionArtifacts|TestHashiCorpWholeTransitionArtifacts)$",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 6.022180738858879,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/race-artifact.log",
+          "bytes": 29086,
+          "sha256": "fa08753bf8829a24e1702918c4182646a1b73977d481360e5bca4202558f9c4a"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/race-artifacts/initialization-transition-artifacts.json",
+          "bytes": 291,
+          "sha256": "c999612f116c33a11fc2ab03e74a0e3c3433f4d808b9a88066c93464a93caff0"
+        }
+      },
+      "coordinator_artifact_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/archive-test-exec.py",
+          "-race",
+          "./cmd/cluster",
+          "-run",
+          "^TestMigrationInitializationTransitionActualArtifactRecovery$",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 6.271154989022762,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/race-coordinator-artifacts.log",
+          "bytes": 3351,
+          "sha256": "003c7f5a324be68ba281ab0a1780072eb5600c7b6b2d52eb37f6f0b1d764a912"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/race-coordinator-artifacts/initialization-transition-artifacts.json",
+          "bytes": 314,
+          "sha256": "c5a31ea2533454f4bff0fef1d18ab6f3443d7fb73d940e80df82027bc56ab9e5"
+        }
+      }
+    },
+    {
+      "name": "repository",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/ck.yvzmwhcf",
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "returncode": 0,
+      "seconds": 114.8114303201437,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/repository.log",
+        "bytes": 3299,
+        "sha256": "62f8853f115ca3e22bb704dfc627bb75f1a9175c15e1aeee756508790df2e8de"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    },
+    {
+      "name": "vet",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/ck.yvzmwhcf",
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "returncode": 0,
+      "seconds": 1.0168229029513896,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/vet.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    },
+    {
+      "name": "build",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/ck.yvzmwhcf",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "returncode": 0,
+      "seconds": 1.4151659961789846,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/build.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    }
+  ],
+  "main_result_record": {
+    "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/RESULT.json",
+    "bytes": 9419,
+    "sha256": "127d114d295e1abdfb37f5b7d34122d3b05d4c3135b3edc7109f2f2e03e8e68f"
+  },
+  "product": {
+    "path": "bin/compactfs",
+    "bytes": 51691722,
+    "sha256": "7f1233bccd4cf9baff25e440ceddeec8f7ca7331790f5dc5f1337b4fc5405ed1"
+  },
+  "binary_version_scope": "Pure trimpath product built with parent HEAD and frozen test-only dirty source. All production Go equals parent; binary metadata may differ. No clean-new-HEAD performance claim.",
+  "artifact_leaf_checks": {
+    "affected-artifact": {
+      "leaf_pass": 148,
+      "fail": 0,
+      "skip": 0,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/affected-artifact.log",
+        "bytes": 29086,
+        "sha256": "5c1c55695fd218ec333b6b468187461c2698f9cb79ed9b41a82820fbfb25b1d3"
+      }
+    },
+    "race-artifact": {
+      "leaf_pass": 148,
+      "fail": 0,
+      "skip": 0,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/race-artifact.log",
+        "bytes": 29086,
+        "sha256": "fa08753bf8829a24e1702918c4182646a1b73977d481360e5bca4202558f9c4a"
+      }
+    },
+    "affected-coordinator-artifacts": {
+      "leaf_pass": 14,
+      "fail": 0,
+      "skip": 0,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/affected-coordinator-artifacts.log",
+        "bytes": 3351,
+        "sha256": "6c85ad675cf684da404c977e63bf6333bf825aff9076911bc138f91de2a6679a"
+      }
+    },
+    "race-coordinator-artifacts": {
+      "leaf_pass": 14,
+      "fail": 0,
+      "skip": 0,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/main-qa-v1/race-coordinator-artifacts.log",
+        "bytes": 3351,
+        "sha256": "003c7f5a324be68ba281ab0a1780072eb5600c7b6b2d52eb37f6f0b1d764a912"
+      }
+    }
+  },
+  "independent_audit": {
+    "summary": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/review-owned/AUDIT-SUMMARY-v1.json",
+      "bytes": 4244,
+      "sha256": "3325e16cf6e33185ae5c40e372863c9f9d200251e0e3bae24a0e6a79166270a1"
+    },
+    "frozen_manifest": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/review-owned/FROZEN-AUDITOR-MANIFEST-v1.json",
+      "bytes": 995,
+      "sha256": "e88634a45ce658abe8292644dffd6f9d112e02d7f32d6ed3eccf90e880b699d3"
+    },
+    "static_review": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/review-owned/static-main-ownership-v1.json",
+      "bytes": 4718,
+      "sha256": "a14c7e9e056b341d68ed8a321c1cbc2def1cfba177ee048d4974937093e2cd2e"
+    },
+    "baseline": {
+      "name": "baseline-eight-v1",
+      "returncode": 0,
+      "pass": true,
+      "output": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/review-owned/baseline-eight-v1.json",
+        "bytes": 33842,
+        "sha256": "dacc3d515b54c397f4ad9517a5d16b48a624acb968b57c8690129dab0824339e"
+      },
+      "stderr": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/review-owned/baseline-eight-v1.stderr",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "independent_checks": 464,
+      "product_resource_counts": {
+        "target_data_launch_specs": 52,
+        "unique_product_listeners": 60,
+        "source_helper_launch_specs": 8,
+        "control_listeners": 4,
+        "external_lifecycle_commands": 16,
+        "external_lifecycle_commands_joined": 16
+      },
+      "coordinator_resource_counts": null,
+      "errors": null,
+      "failed_checks": []
+    },
+    "extended": {
+      "name": "coordinator-eight-v1",
+      "returncode": 0,
+      "pass": true,
+      "output": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/review-owned/coordinator-eight-v1.json",
+        "bytes": 100245,
+        "sha256": "f1484ebd2d58d22fb1ecf6cf5f3cc990083d2bb009c6c471e30663a71a7436a4"
+      },
+      "stderr": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-coordinator-kill-20261204-0cedkrmw/review-owned/coordinator-eight-v1.stderr",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "independent_checks": 1008,
+      "product_resource_counts": {
+        "target_data_launch_specs": 52,
+        "unique_product_listeners": 60,
+        "source_helper_launch_specs": 8,
+        "control_listeners": 4,
+        "external_lifecycle_commands": 16,
+        "external_lifecycle_commands_joined": 16
+      },
+      "coordinator_resource_counts": {
+        "coordinator_starts": 36,
+        "coordinator_sigkill": 8,
+        "coordinator_clean_exit": 28,
+        "coordinator_waits": 36
+      },
+      "errors": [],
+      "failed_checks": []
+    },
+    "count_scope": "Extended 1008 includes baseline checks; do not add 464 and 1008.",
+    "product_resources": {
+      "target_data_launch_specs": 52,
+      "unique_product_listeners": 60,
+      "source_helper_launch_specs": 8,
+      "control_listeners": 4,
+      "external_lifecycle_commands": 16,
+      "external_lifecycle_commands_joined": 16
+    },
+    "coordinator_resources": {
+      "coordinator_starts": 36,
+      "coordinator_sigkill": 8,
+      "coordinator_clean_exit": 28,
+      "coordinator_waits": 36
+    },
+    "elf_execution_records": 18,
+    "unique_archived_elf_sha256_count": 14,
+    "owned_residuals": {
+      "pass": true,
+      "exact_owned_executable_paths": 32,
+      "explicit_owned_pids": 64,
+      "retained_pid_status": [
+        {
+          "pid": 1578636,
+          "status": "absent"
+        },
+        {
+          "pid": 1578637,
+          "status": "absent"
+        },
+        {
+          "pid": 1578638,
+          "status": "absent"
+        },
+        {
+          "pid": 1578831,
+          "status": "absent"
+        },
+        {
+          "pid": 1578838,
+          "status": "absent"
+        },
+        {
+          "pid": 1578847,
+          "status": "absent"
+        },
+        {
+          "pid": 1578851,
+          "status": "absent"
+        },
+        {
+          "pid": 1578860,
+          "status": "absent"
+        },
+        {
+          "pid": 1578864,
+          "status": "absent"
+        },
+        {
+          "pid": 1578878,
+          "status": "absent"
+        },
+        {
+          "pid": 1578956,
+          "status": "absent"
+        },
+        {
+          "pid": 1578964,
+          "status": "absent"
+        },
+        {
+          "pid": 1578976,
+          "status": "absent"
+        },
+        {
+          "pid": 1578980,
+          "status": "absent"
+        },
+        {
+          "pid": 1578989,
+          "status": "absent"
+        },
+        {
+          "pid": 1578993,
+          "status": "absent"
+        },
+        {
+          "pid": 1578999,
+          "status": "absent"
+        },
+        {
+          "pid": 1579008,
+          "status": "absent"
+        },
+        {
+          "pid": 1579014,
+          "status": "absent"
+        },
+        {
+          "pid": 1579022,
+          "status": "absent"
+        },
+        {
+          "pid": 1579023,
+          "status": "absent"
+        },
+        {
+          "pid": 1579027,
+          "status": "absent"
+        },
+        {
+          "pid": 1579069,
+          "status": "absent"
+        },
+        {
+          "pid": 1579085,
+          "status": "absent"
+        },
+        {
+          "pid": 1579093,
+          "status": "absent"
+        },
+        {
+          "pid": 1579101,
+          "status": "absent"
+        },
+        {
+          "pid": 1579107,
+          "status": "absent"
+        },
+        {
+          "pid": 1579115,
+          "status": "absent"
+        },
+        {
+          "pid": 1579124,
+          "status": "absent"
+        },
+        {
+          "pid": 1579572,
+          "status": "absent"
+        },
+        {
+          "pid": 1579579,
+          "status": "absent"
+        },
+        {
+          "pid": 1579662,
+          "status": "absent"
+        },
+        {
+          "pid": 1584178,
+          "status": "absent"
+        },
+        {
+          "pid": 1584179,
+          "status": "absent"
+        },
+        {
+          "pid": 1584181,
+          "status": "absent"
+        },
+        {
+          "pid": 1584492,
+          "status": "absent"
+        },
+        {
+          "pid": 1584535,
+          "status": "absent"
+        },
+        {
+          "pid": 1584543,
+          "status": "absent"
+        },
+        {
+          "pid": 1584585,
+          "status": "absent"
+        },
+        {
+          "pid": 1584593,
+          "status": "absent"
+        },
+        {
+          "pid": 1584628,
+          "status": "absent"
+        },
+        {
+          "pid": 1584636,
+          "status": "absent"
+        },
+        {
+          "pid": 1584719,
+          "status": "absent"
+        },
+        {
+          "pid": 1584727,
+          "status": "absent"
+        },
+        {
+          "pid": 1584762,
+          "status": "absent"
+        },
+        {
+          "pid": 1584770,
+          "status": "absent"
+        },
+        {
+          "pid": 1584778,
+          "status": "absent"
+        },
+        {
+          "pid": 1584783,
+          "status": "absent"
+        },
+        {
+          "pid": 1584822,
+          "status": "absent"
+        },
+        {
+          "pid": 1584830,
+          "status": "absent"
+        },
+        {
+          "pid": 1584836,
+          "status": "absent"
+        },
+        {
+          "pid": 1584873,
+          "status": "absent"
+        },
+        {
+          "pid": 1584881,
+          "status": "absent"
+        },
+        {
+          "pid": 1584889,
+          "status": "absent"
+        },
+        {
+          "pid": 1584890,
+          "status": "absent"
+        },
+        {
+          "pid": 1584891,
+          "status": "absent"
+        },
+        {
+          "pid": 1584929,
+          "status": "absent"
+        },
+        {
+          "pid": 1584936,
+          "status": "absent"
+        },
+        {
+          "pid": 1584944,
+          "status": "absent"
+        },
+        {
+          "pid": 1585175,
+          "status": "absent"
+        },
+        {
+          "pid": 1585242,
+          "status": "absent"
+        },
+        {
+          "pid": 1585634,
+          "status": "absent"
+        },
+        {
+          "pid": 1585862,
+          "status": "absent"
+        },
+        {
+          "pid": 1586054,
+          "status": "absent"
+        }
+      ],
+      "surviving_owned_processes": [],
+      "unobservable_executable_links": 0,
+      "unmatched_executables_not_inspected_further": 117
+    },
+    "source_helper_pid_limit": "The 8 source-helper launch specifications do not retain source PIDs. Their original Stop/Wait assertions and successful test exit remain required; the 64 explicit retained PIDs exclude those source specifications."
+  },
+  "failed_attempts_this_step": [],
+  "open_items": [
+    "Full authenticated source product capture and drain/fence operator workflow; no fresh cut on retry.",
+    "Mutable owner/session/handle and lease-cleanup drain evidence.",
+    "SIGKILL inside Step, file/parent Sync, or actual grant-publication prefix.",
+    "Started-target all-member fresh-fenced rollback and closed source-advanced status.",
+    "Busy Meta capture availability.",
+    "Formal old/current file performance bound to current clean ELF; remaining RAID/EC online reconstruction and direct/session acceptance.",
+    "Cross-physical-host and physical power-loss qualification."
+  ],
+  "overall_multiwriter_acceptance": "OPEN"
+}

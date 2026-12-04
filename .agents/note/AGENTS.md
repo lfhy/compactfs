@@ -1,3 +1,5 @@
+2026-12-04 协调器phase-boundary OS SIGKILL记录须含PID/phase/exactsignal/Wait/pipe reader回收，恢复继续原四工件/plan/time/completion；不能从此推导中途grant、完整source operator或物理资格。 见[进程恢复与验证](../../docs/hashicorp-coordinator-process-recovery-20261204.md)。
+
 2026-12-04 state8恢复必须保留原intent/inventory/whole proof/plan/AuthorizedAt/completion；release_pending有业务可能，缺grant不可作零写判断。独立性能矩阵上限1M，不沿用累计账本阻断后续新矩阵。 见[实现与验证范围](../../docs/hashicorp-rollout-initialization-transition-20261204.md)。
 
 2026-12-04 交接应先恢复原activation intent/raw inventory/time，已存在intent不能重新Inspect；之后仍需原authenticated whole proof、fixed AuthorizedAt/serving plan与release_pending。部分释放错误不能推断零mutation；独立基准矩阵上限1M，本步未跑性能矩阵。 见[实现与实测记录](../../docs/hashicorp-activation-transition-intent-20261204.md)。

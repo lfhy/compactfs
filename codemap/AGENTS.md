@@ -1,3 +1,5 @@
+2026-12-04 地图记录test-only coordinator OShelper的stdin/FD结果管道、父产品所有权、signal cancellation与唯一Wait；无生产RPC/配置/卷格式变化，跨物理机/掉电不由该图推导。 见[进程恢复与验证](../docs/hashicorp-coordinator-process-recovery-20261204.md)。
+
 2026-12-04 地图记录cmd/cluster state8/proof5消费者与cmd/server显式配置；原authority API继续拥有activation/collector/plan。已有文件接缝不是跨目录事务、selfSHA不是外部认证；旧默认保持。 见[实现与验证范围](../docs/hashicorp-rollout-initialization-transition-20261204.md)。
 
 2026-12-04 地图新增activation intent的Prepare-only与全员evidence→release重放、严格原raw/time/identity/source绑定和64MiB预算。原serving proof消费者与state8仍计划能力；不得把离线selfSHA当认证或跨目录事务。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。

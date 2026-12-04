@@ -96,6 +96,8 @@ type metaInitializationTransitionRollout struct {
 	controlJoined, controlRebound bool
 	commandPIDs                   []int
 	completedCommands             int
+	coordinatorProcesses          []metaInitializationCoordinatorRecord
+	servingCoordinatorKilled      bool
 }
 
 // The source is the real weighted/native fixture, already stopped and fenced.
@@ -302,69 +304,32 @@ func metaInitializationTransitionWriteNew(path string, raw []byte) error {
 	return parent.Sync()
 }
 
-// Every call reconstructs the public handle. The helper has no private-state
-// writer and never manufactures Complete, an activation release or a grant.
+// Every call executes public Step+Status in a separate owned coordinator OS
+// process. It has no private-state writer and never fabricates activation or
+// serving records. The parent still owns product launches and all cleanup.
 func (r *metaInitializationTransitionRollout) step(t *testing.T, want string, done bool) {
 	t.Helper()
-	rollout, err := cr.NewMigrationRollout(r.cfg)
+	status := r.stepProcess(t, want, done)
+	raw, err := os.ReadFile(r.cfg.StatePath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	type result struct {
-		Done bool
-		Err  error
+	var header struct {
+		Version uint32 `json:"format_version"`
+		Proof   struct {
+			Version uint32 `json:"format_version"`
+		} `json:"proof"`
 	}
-	finished := make(chan result, 1)
-	stepContext, cancelStep := context.WithCancel(t.Context())
-	consumed := false
-	defer func() {
-		cancelStep()
-		if !consumed {
-			select {
-			case <-finished:
-			case <-time.After(10 * time.Second):
-				t.Errorf("owned public Step did not join after cancellation")
-			}
-		}
-	}()
-	go func() { got, err := rollout.Step(stepContext); finished <- result{got, err} }()
-	for {
-		select {
-		case event := <-r.events:
-			event.Reply <- r.handle(event.Request)
-		case result := <-finished:
-			consumed = true
-			if result.Err != nil || result.Done != done {
-				t.Fatalf("public Step want phase=%s done=%t got done=%t err=%v", want, done, result.Done, result.Err)
-			}
-			status, exists, err := rollout.Status()
-			if err != nil || !exists || status.Phase != want {
-				t.Fatalf("public Step phase want=%s status=%+v exists=%t err=%v", want, status, exists, err)
-			}
-			raw, err := os.ReadFile(r.cfg.StatePath)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var header struct {
-				Version uint32 `json:"format_version"`
-				Proof   struct {
-					Version uint32 `json:"format_version"`
-				} `json:"proof"`
-			}
-			if json.Unmarshal(raw, &header) != nil || header.Version != 8 {
-				t.Fatalf("new explicit public lane did not persist state8: %s", raw)
-			}
-			if done && header.Proof.Version != 5 {
-				t.Fatalf("new public serving state did not retain proof5: %s", raw)
-			}
-			r.completedCommands = len(r.calls) // Step returns after exec.CommandContext's Wait.
-			r.stages = append(r.stages, status)
-			r.recordRuntime(t)
-			return
-		case <-t.Context().Done():
-			t.Fatal(t.Context().Err())
-		}
+	if json.Unmarshal(raw, &header) != nil || header.Version != 8 {
+		t.Fatalf("new explicit public lane did not persist state8: %s", raw)
 	}
+	if done && header.Proof.Version != 5 {
+		t.Fatalf("new public serving state did not retain proof5: %s", raw)
+	}
+	r.completedCommands = len(r.calls) // Step returns after exec.CommandContext's Wait.
+	r.stages = append(r.stages, status)
+	r.recordRuntime(t)
+	return
 }
 
 func (r *metaInitializationTransitionRollout) start(t *testing.T) cm.HashiCorpFirstStartActivationHold {
@@ -521,25 +486,26 @@ func (r *metaInitializationTransitionRollout) recordRuntime(t *testing.T) {
 		t.Fatal(err)
 	}
 	record := struct {
-		Version                uint32                      `json:"version"`
-		Service                string                      `json:"service"`
-		SourceScope            string                      `json:"source_scope"`
-		PrefixScope            string                      `json:"partial_publication_scope"`
-		SourceCut              cm.MigrationCut             `json:"source_cut"`
-		Calls                  []string                    `json:"external_lifecycle_calls"`
-		ExternalCommandPIDs    []int                       `json:"external_command_pids"`
-		ExternalCommandsJoined int                         `json:"external_commands_joined"`
-		ControlAddress         string                      `json:"owned_control_address"`
-		ControlServerJoined    bool                        `json:"owned_control_server_joined"`
-		ControlPortRebound     bool                        `json:"owned_control_port_rebound"`
-		Stages                 []cr.MigrationRolloutStatus `json:"public_step_stages"`
-		ArtifactRawSHA256      map[string]string           `json:"fixed_artifact_raw_sha256"`
-		PlanSHA256             string                      `json:"plan_sha256,omitempty"`
-		ProofSHA256            string                      `json:"proof_sha256,omitempty"`
-		AuthorizedAt           string                      `json:"authorized_at,omitempty"`
-		CompletionNodeID       string                      `json:"completion_node_id,omitempty"`
-		Configuration          cr.MigrationRolloutConfig   `json:"public_configuration"`
-	}{1, "meta", "actual weighted/native helper; EXPLICIT Meta selected-service quiesce fixture and stopped-source native drain fixture; no source product/operator lifecycle or authentication", "exact one-leader grant prefix fixture; not a process kill at publication", r.sourceCut, r.calls, r.commandPIDs, r.completedCommands, r.controlAddress, r.controlJoined, r.controlRebound, r.stages, artifacts, planSHA, proofSHA, authorizedAt, completionNode, r.cfg}
+		Version                uint32                                `json:"version"`
+		Service                string                                `json:"service"`
+		SourceScope            string                                `json:"source_scope"`
+		PrefixScope            string                                `json:"partial_publication_scope"`
+		SourceCut              cm.MigrationCut                       `json:"source_cut"`
+		Calls                  []string                              `json:"external_lifecycle_calls"`
+		ExternalCommandPIDs    []int                                 `json:"external_command_pids"`
+		ExternalCommandsJoined int                                   `json:"external_commands_joined"`
+		ControlAddress         string                                `json:"owned_control_address"`
+		ControlServerJoined    bool                                  `json:"owned_control_server_joined"`
+		ControlPortRebound     bool                                  `json:"owned_control_port_rebound"`
+		Stages                 []cr.MigrationRolloutStatus           `json:"public_step_stages"`
+		ArtifactRawSHA256      map[string]string                     `json:"fixed_artifact_raw_sha256"`
+		PlanSHA256             string                                `json:"plan_sha256,omitempty"`
+		ProofSHA256            string                                `json:"proof_sha256,omitempty"`
+		AuthorizedAt           string                                `json:"authorized_at,omitempty"`
+		CompletionNodeID       string                                `json:"completion_node_id,omitempty"`
+		Configuration          cr.MigrationRolloutConfig             `json:"public_configuration"`
+		CoordinatorProcesses   []metaInitializationCoordinatorRecord `json:"coordinator_processes"`
+	}{1, "meta", "actual weighted/native helper; EXPLICIT Meta selected-service quiesce fixture and stopped-source native drain fixture; no source product/operator lifecycle or authentication", "exact one-leader grant prefix fixture; not a process kill at publication", r.sourceCut, r.calls, r.commandPIDs, r.completedCommands, r.controlAddress, r.controlJoined, r.controlRebound, r.stages, artifacts, planSHA, proofSHA, authorizedAt, completionNode, r.cfg, r.coordinatorProcesses}
 	raw, err := json.Marshal(record)
 	if err != nil {
 		t.Fatal(err)

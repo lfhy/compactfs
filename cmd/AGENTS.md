@@ -1,3 +1,5 @@
+2026-12-04 实际Meta/Auth coordinator回归改为独立OShelper，测试父进程继续拥有产品启动/Wait与lifecycle事件，协调器PID与产品/源/外部命令分开计数；命令包不互相导入。 见[进程恢复与验证](../docs/hashicorp-coordinator-process-recovery-20261204.md)。
+
 2026-12-04 显式初始化转换接线归 cmd/cluster，CLI/TOML 归 cmd/server；真实 Meta/Auth 公开 Step 回归各在原产品包，命令包不互相导入。新配置不改默认引擎或确认边界。 见[实现与验证范围](../docs/hashicorp-rollout-initialization-transition-20261204.md)。
 
 2026-12-04 实际Meta/Auth首启测试新增固定activation intent→exact release，保留原转换发布断言及业务/换主/冷恢复并精确重试。命令生产配置、rollout状态1..7与原coordinator读回门禁保持；state8完整接线仍OPEN。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。

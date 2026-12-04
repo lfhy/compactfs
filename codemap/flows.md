@@ -1,3 +1,5 @@
+2026-12-04 Test recovery flow: bounded stdin config → actual public Step/Status → typed PID/phase checkpoint → disk phase check → pending/first-serving SIGKILL + exact Wait → new coordinator PID consumes original state/intent/inventory/proof/plan. Ordinary steps exit via typed handshake. 见[record](../docs/hashicorp-coordinator-process-recovery-20261204.md)。
+
 2026-12-04 scoped fresh-root state8: durable source evidence → original activation intent/inventory/time → genuine Complete → authenticated whole proof → original plan/time/member → durable release_pending → next Step exact grants → proof5/serving. Existing original files precede RPC; business/failover recovery never replaces evidence. 见[record](../docs/hashicorp-rollout-initialization-transition-20261204.md)。
 
 2026-12-04 显式activation流程为首次completed Inspect→固定source/static/member/raw inventory/hold time→durable no-replace intent；Resume先重Sync intent→外部inventory→全员receipt/inventory/target→逐员release，每份file+parent Sync。partial错误保留原intent/已发release，恢复不重扫liveRaft、不生成Complete或serving grant。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。
