@@ -1,3 +1,5 @@
+2026-12-04 补充：Auth source checkpoint新增capture-bound stopped-source只读preflight；真实三Auth fresh fence→Stop/Wait→逐源sequence+ReplicationDigest normal/race通过。该接口不替代外部fence/进程Wait或serving授权。详见[记录](auth-checkpoint-stopped-source-preflight-20261204.md)。
+
 2026-12-04 补充：Meta aligned node.heartbeat 复用已验证JSON，register/epoch漂移仍执行gate ACK和canonical marshal；normal/race cmd/server包测试全通过。该步仅减少编解码分配，不提供端到端吞吐资格。详见[记录](meta-registration-heartbeat-reuse-20261204.md)。
 
 2026-12-04 增量闭合 weighted Auth 同宿主 live-stale replacement-cut 窗口；不宣称跨机、掉电、完整迁移或正式性能完成。见[记录](auth-weighted-live-stale-netns-20261204.md)。

@@ -1,3 +1,5 @@
+下一步继续将真实source operator artifact sidecar接入HashiCorp target/state8，或补完整started fenced rollback；本步preflight只读且不授serving，正式性能/在线RAID/跨机掉电仍OPEN。
+
 下一步继续完整source operator→HashiCorp target/state8/started fenced rollback或远端FSM繁忙窗口；本步heartbeat优化不改变确认边界，也不构成正式性能资格。
 
 下一步继续 source operator→HashiCorp target/state8/started rollback 的真实串接，或验证远端FSM繁忙窗口；Meta与Auth同宿主网络门禁已分别记录。正式性能仍需完整每矩阵≤1M预算，跨机/掉电保持OPEN。

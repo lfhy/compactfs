@@ -1,3 +1,5 @@
+2026-12-04 记录 Auth stopped-source checkpoint preflight 的真实三进程 normal/race 证据，并明确其本地只读范围。见[记录](auth-checkpoint-stopped-source-preflight-20261204.md)。
+
 2026-12-04 Meta aligned-heartbeat byte reuse is documented as a micro-optimization; normal/race package evidence is retained and no throughput or durability qualification is inferred. See [record](meta-registration-heartbeat-reuse-20261204.md).
 
 2026-12-04 weighted Auth live-stale veth 窗口已用真实三进程 normal/race 补测，首个恢复后 mutation 拒绝且水位不越 replacement cut；不构成跨机/掉电/性能资格。见[记录](auth-weighted-live-stale-netns-20261204.md)。

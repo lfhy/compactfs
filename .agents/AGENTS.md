@@ -1,3 +1,5 @@
+2026-12-04 Auth checkpoint preflight只读核对source capture、停止源和checkpoint的sequence/ReplicationDigest，真实normal/race三进程回归通过；不扩展为分布式fence或serving权限。见[记录](../docs/auth-checkpoint-stopped-source-preflight-20261204.md)。
+
 2026-12-04 `alignRaftNodeRegistration` reuses validated aligned-heartbeat bytes, while register and epoch/incarnation drift still install the gate and re-encode. Package normal/race tests passed; no end-to-end throughput claim. See [record](../docs/meta-registration-heartbeat-reuse-20261204.md).
 
 2026-12-04 weighted Auth live-stale veth 窗口 normal/race 已真实验证；记录为同宿主网络门禁，不提升跨机、掉电或正式性能。见[记录](../docs/auth-weighted-live-stale-netns-20261204.md)。

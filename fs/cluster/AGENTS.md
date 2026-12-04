@@ -1,3 +1,5 @@
+2026-12-04 Auth checkpoint 增加 capture-bound stopped-source preflight，复用只读 exact-generation inspection；不改变CPFSANS、fence、Stop/Wait或target serving语义。见[记录](../../docs/auth-checkpoint-stopped-source-preflight-20261204.md)。
+
 2026-12-04 Auth子包拥有MaterializeAuthorityCheckpoint，不在cluster父包反向导入业务；本地工件完整性不提供分布式fence或serving权。 见[实现与实测](../../docs/auth-authority-source-checkpoint-20261204.md)。
 
 2026-12-04 migration fence/source capture争用复用ErrNotReady及admin Unavailable，无新RPC。仅本地proposal前争用拒绝不会由本次安装fence；不能从任意RPC错误推断未提交，未知proposal仍按原语义退休。 见[修复与实测](../../docs/authority-migration-quiesce-lock-order-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 Auth source checkpoint流程增加停止源 artifact preflight，绑定认证capture与exact-generation本地读回；仍不替代外部operator fence/Stop/Wait。见[记录](../docs/auth-checkpoint-stopped-source-preflight-20261204.md)。
+
 2026-12-04 Meta registration heartbeat fast path preserves validated JSON bytes when authority gate is already current; gate update and registration paths remain canonical. This saves one marshal allocation per aligned heartbeat only. See [record](../docs/meta-registration-heartbeat-reuse-20261204.md).
 
 2026-12-04 Auth weighted netns 实际产品测试补齐 live-stale leader 窗口，normal/race 通过；不改变命令/默认 engine。见[记录](../docs/auth-weighted-live-stale-netns-20261204.md)。

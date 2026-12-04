@@ -1,3 +1,5 @@
+2026-12-04 新增只读 `ValidateCheckpointAgainstStoppedSource`：认证 capture 的 Auth watermark/代数与停止源、checkpoint 的 sequence+ReplicationDigest 必须一致；调用者仍须提供真实 fence/Stop/Wait，不授予 serving。见[记录](../../../docs/auth-checkpoint-stopped-source-preflight-20261204.md)。
+
 2026-12-04 MaterializeAuthorityCheckpoint保持原Gob记录与四表schema/revocation/原journal payload marker；精确核Auth header signing generation/MetaNodeID/NodeKeys，不能比较Authority共识代数。无NewServer/seed/退休或升代；no-replace出版后错误保留final并返回零info。 见[实现与实测](../../../docs/auth-authority-source-checkpoint-20261204.md)。
 
 2026-12-04 Quiesce/QuiesceForAuthorityMigration保留mutationMu→原Gate→applyMu全callback与proof v1。迁移callback遇Authority本地争用须返回并释放native，再独立重试。真实singleton HashiCorp/native Verify观察器继续原完整校验，不冒充AuthServer.Run或远端FSM/换主资格。 见[修复与实测](../../../docs/authority-migration-quiesce-lock-order-20261204.md)。

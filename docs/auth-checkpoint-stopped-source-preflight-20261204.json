@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "scope": "Auth authenticated capture-bound stopped-source checkpoint preflight",
+  "normal": {"test": "TestAuthMigrationSourceCheckpointProcesses", "seconds": 1.893, "log_sha256": "953ddfde06b68b68a38177122dcdb6236e18cf4c416d7d60a9b439cb542516d1"},
+  "race": {"test": "TestAuthMigrationSourceCheckpointProcesses", "seconds": 6.718, "log_sha256": "4b76ce08a39fa9fa9f3ae9a27683dfa74fe19b96a89c3363cd0c736206f23afe"},
+  "checks": ["canonical Auth source capture", "stable Auth native watermark", "exact signing generation", "stopped source and checkpoint sequence equality", "stopped source and checkpoint ReplicationDigest equality"],
+  "data_root": "/srv/compactfs-xfs/disk4",
+  "data1_touched": false,
+  "does_not_prove": ["process Stop/Wait ownership", "distributed fencing", "target serving", "cross-host or power loss", "formal performance"]
+}

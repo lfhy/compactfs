@@ -1,3 +1,5 @@
+2026-12-04 Auth source capture → checkpoint → stopped-source preflight现在有公共只读校验入口，绑定Auth watermark和逻辑digest；operator fence/Stop/Wait仍是调用者责任。见[记录](../docs/auth-checkpoint-stopped-source-preflight-20261204.md)。
+
 2026-12-04 Meta node registration在同代heartbeat直接复用已校验请求字节；仅gate变化时重新编码，避免无意义marshal。见[记录](../docs/meta-registration-heartbeat-reuse-20261204.md)。
 
 2026-12-04 weighted Auth veth live-stale replacement-cut 窗口已记录，旧 leader 水位和重启追赶与原多数派路径分层。见[记录](../docs/auth-weighted-live-stale-netns-20261204.md)。

@@ -7,6 +7,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/lfhy/compactfs/fs/cluster/authority"
 )
 
 func TestInspectCheckpointIsReadOnlyAndRequiresExactSigningGeneration(t *testing.T) {
@@ -54,5 +56,26 @@ func TestInspectCheckpointIsReadOnlyAndRequiresExactSigningGeneration(t *testing
 	}
 	if _, err = os.Stat(missing); !errors.Is(err, os.ErrNotExist) {
 		t.Fatal("inspector created a database")
+	}
+}
+
+func TestValidateCheckpointAgainstStoppedSourceRejectsUnboundCapture(t *testing.T) {
+	ctx := context.Background()
+	cfg := adminConfig(t)
+	root := t.TempDir()
+	cfg.StatePath = filepath.Join(root, "state.db")
+	server, err := NewServer(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := server.CreateNamespace(ctx, NamespacePolicy{Name: "checkpoint-preflight"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := server.Close(ctx); err != nil {
+		t.Fatal(err)
+	}
+	_, err = ValidateCheckpointAgainstStoppedSource(ctx, cfg.StatePath, cfg.StatePath, authority.MigrationSourceCapture{AuthorityService: "meta"}, cfg.Identity)
+	if err == nil {
+		t.Fatal("unbound source capture accepted")
 	}
 }

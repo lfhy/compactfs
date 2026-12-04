@@ -1,3 +1,5 @@
+2026-12-04 Auth source checkpoint可在target消费前只读比较authenticated capture、停止源和新checkpoint的native watermark/逻辑digest；外部operator仍需证明fence/Stop/Wait。见[记录](../docs/auth-checkpoint-stopped-source-preflight-20261204.md)。
+
 2026-12-04 Auth新增原Authority native section→离线raw DB能力，沿原schema/marker/digest完整验证；无新卷格式、导出参数、quorum或确认边界变化。 见[实现与实测](../docs/auth-authority-source-checkpoint-20261204.md)。
 
 2026-12-04 迁移quiesce内的Authority本地所有权争用明确拒绝并释放native callback；原Auth全callback Apply排空/proof v1、卷格式、Lease/Fencing、RF3、Sync和确认边界保持。 见[修复与实测](../docs/authority-migration-quiesce-lock-order-20261204.md)。

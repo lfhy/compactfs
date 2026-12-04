@@ -1,3 +1,5 @@
+父f6171dff后新增Auth stopped-source artifact preflight：capture canonical/稳定auth watermark→exact generation只读源DB→checkpoint DB，sequence和ReplicationDigest必须完全相等；真实三Auth fresh fence→Stop/Wait normal1.893s、race6.718s通过。仍不证明进程停止、分布式fence或serving。见[记录](../../docs/auth-checkpoint-stopped-source-preflight-20261204.md)。
+
 父a3f297da后优化Meta aligned node.heartbeat：已校验且同epoch/incarnation直接返回原JSON，避免重复marshal；register/漂移仍安装gate并canonical重编码。新增字节复用/零gate请求与漂移更新测试；cmd/server normal 40.454s、race48.475s通过。只记录CPU/allocation微优化，不宣称端到端吞吐。见[记录](../../docs/meta-registration-heartbeat-reuse-20261204.md)。
 
 父dd4bef8f后补齐weighted Auth live-stale veth窗口：旧leader保活隔离→多数派replacement→恢复后首个CreateNamespace拒绝，Last/Committed/Applied停在3不越replacement4，再重启追赶；normal/race 2.913s/4.513s通过，disk4日志保留。完整operator/target/rollback、正式性能和跨机/掉电仍OPEN。见[记录](../../docs/auth-weighted-live-stale-netns-20261204.md)。

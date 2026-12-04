@@ -1,3 +1,5 @@
+2026-12-04 Auth checkpoint flow: canonical authenticated source capture → exact-generation read-only source DB → exact-generation checkpoint DB → sequence+ReplicationDigest equality → target-side caller may continue. No fence/serving authority is inferred.
+
 2026-12-04 Meta registration flow: RPC decode/identity validation → current gate? return original heartbeat bytes : authenticated gate ACK + canonical marshal → Registry. This does not alter lease or authority semantics.
 
 2026-12-04 Auth weighted flow 增加旧 leader 保活→veth隔离→多数派 replacement→恢复后首个 stale mutation 拒绝→水位不越 cut→重启追赶；不替代跨机/掉电。见[记录](../docs/auth-weighted-live-stale-netns-20261204.md)。

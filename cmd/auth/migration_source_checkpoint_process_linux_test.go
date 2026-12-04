@@ -187,7 +187,7 @@ func TestAuthMigrationSourceCheckpointProcesses(t *testing.T) {
 	}
 	var stopped []map[string]any
 	for _, p := range nodes {
-		info, err := clusterauth.InspectCheckpoint(ctx, p.spec.StatePath, p.spec.Config)
+		info, err := clusterauth.ValidateCheckpointAgainstStoppedSource(ctx, freshPath, p.spec.StatePath, fresh, p.spec.Config)
 		if err != nil || info != freshInfo {
 			t.Fatalf("stopped actual source differs from captured complete native checkpoint: %v", err)
 		}
