@@ -53,8 +53,23 @@ func authorizeDataClientWithIssuer(authority *cluster.Authority, issuer cluster.
 
 func signDataResponse(authority *cluster.Authority) func(*http.Request, clusterdata.Operation, clusterdata.Transfer, http.Header) error {
 	return func(r *http.Request, op clusterdata.Operation, t clusterdata.Transfer, h http.Header) error {
-		secret, ok := cluster.VerifiedRequestSecret(r, authority)
+		verifiedContext := cluster.VerifiedRequestContextPresent(r, authority)
+		if verifiedContext {
+			requestTransfer, err := clusterdata.RequestTransfer(r)
+			if err != nil || requestTransfer != t {
+				return cluster.Error(cluster.CodePermissionDenied, "verified data transfer changed")
+			}
+		}
+		secret, ok := cluster.VerifiedRequestSecretForScope(r, authority, cluster.RequestScope{
+			TargetNodeID: t.NodeID,
+			Operation:    string(op),
+			Object:       clusterdata.TransferObject(t),
+			RequestID:    r.Header.Get(cluster.HeaderRequestID),
+		})
 		if !ok {
+			if verifiedContext {
+				return cluster.Error(cluster.CodePermissionDenied, "verified data request changed")
+			}
 			var err error
 			_, secret, err = authority.VerifyCredentials(r.Header.Get(cluster.HeaderAccessKey), r.Header.Get(cluster.HeaderSecurityToken), t.NodeID)
 			if err != nil {

@@ -1,3 +1,5 @@
+2026-12-05 Request-auth context review closed an exact-request binding gap: response-secret reuse now includes the signature and original request/scope, while changed verified contexts fail closed. Normal/race package regressions pass; this is a correctness/hot-path boundary only, not end-to-end performance or distributed evidence. See [record](request-auth-context-binding-20261205.md).
+
 2026-12-05 Data request authentication now carries the verified temporary response secret only on the current HTTP request, reuses claims for revocation and falls back to VerifyCredentials when no verified context exists. This removes duplicate token parsing/MAC work without a cross-request cache or any RF3/quorum/Sync change. See [request MAC hot path](request-mac-direct-fields-20261205.md).
 
 2026-12-05 当前 HEAD `e84d0a79` 完成 disk4-only、2轮×(1k/10k) old/current 实跑；保守下限687,398低于每独立矩阵1M，producer与独立verifier均PASS。write 180.169/2320.931、append 102.681/1839.832、random_read 420.565/73858.366 ops/s；仅同宿主c=1证据，不外推跨机/掉电/正式性能。见[记录](old-singlewriter-e84d0a79-2x2-qualification-20261205.md)。

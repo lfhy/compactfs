@@ -1,3 +1,5 @@
+2026-12-05 CLOSED scoped：request-scoped response secret 现在绑定 HeaderSignature、原始 request 与 exact target/operation/object scope，Data signer 还核对完整 transfer identity；已验证请求被改写或克隆时 signer fail closed，无 context 才走 fresh VerifyCredentials。OPEN：仅请求内认证重复工作与边界修复，不代表端到端吞吐、HashiCorp生产切换、跨机或掉电资格。见[记录](../../docs/request-auth-context-binding-20261205.md)。
+
 2026-12-05 CLOSED scoped：Data request authorization now retains the verified temporary secret per HTTP request and reuses claims for revocation, with standalone signer fallback. Response MAC and transfer/RF3/Sync semantics are unchanged; focused server regression passes. OPEN：仅减少同请求重复 token 解析，不代表端到端吞吐或跨机/掉电资格。见[记录](../../docs/request-mac-direct-fields-20261205.md)。
 
 2026-12-05 CLOSED scoped：`SignRequest` 复用已持有 request fields 与 canonical size text 生成 MAC；fs/cluster normal/race 和 exact-byte 回归通过。OPEN：仅约1.2us→1.0us认证 micro，不代表端到端 old/current、RF3/quorum/Sync 或跨机/掉电资格。见[记录](../../docs/request-mac-direct-fields-20261205.md)。

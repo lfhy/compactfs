@@ -324,10 +324,12 @@ type verifiedRequestContextKey struct{}
 
 type verifiedRequestContext struct {
 	authority  *Authority
+	request    *http.Request
 	secret     string
 	method     string
 	accessKey  string
 	token      string
+	signature  string
 	requestID  string
 	operation  string
 	objectID   string
@@ -341,19 +343,60 @@ type verifiedRequestContext struct {
 // callers that sign a response without first verifying the request and must
 // fall back to VerifyCredentials.
 func VerifiedRequestSecret(r *http.Request, authority *Authority) (string, bool) {
-	if r == nil || authority == nil {
-		return "", false
-	}
-	cached, ok := r.Context().Value(verifiedRequestContextKey{}).(verifiedRequestContext)
-	if !ok || cached.authority != authority || cached.secret == "" ||
-		cached.method != r.Method || cached.accessKey != r.Header.Get(HeaderAccessKey) ||
-		cached.token != r.Header.Get(HeaderSecurityToken) || cached.requestID != r.Header.Get(HeaderRequestID) ||
-		cached.operation != r.Header.Get(HeaderOperation) || cached.objectID != r.Header.Get(HeaderObjectID) ||
-		cached.objectHash != r.Header.Get(HeaderObjectHash) || cached.objectSize != r.Header.Get(HeaderObjectSize) ||
-		cached.targetNode != r.Header.Get(HeaderTargetNode) {
+	cached, ok := verifiedRequestSecretContext(r, authority)
+	if !ok {
 		return "", false
 	}
 	return cached.secret, true
+}
+
+// VerifiedRequestSecretForScope returns a cached secret only when the caller's
+// operation and exact object scope match the request that was verified. Callers
+// should use VerifiedRequestContextPresent to distinguish a scope mismatch
+// from a standalone request with no prior verification.
+func VerifiedRequestSecretForScope(r *http.Request, authority *Authority, scope RequestScope) (string, bool) {
+	cached, ok := verifiedRequestSecretContext(r, authority)
+	if !ok || cached.targetNode != scope.TargetNodeID || cached.operation != scope.Operation || cached.objectID != scope.Object.ID || cached.objectHash != scope.Object.Hash {
+		return "", false
+	}
+	size, err := strconv.ParseInt(cached.objectSize, 10, 64)
+	if err != nil || size != scope.Object.Size {
+		return "", false
+	}
+	if scope.RequestID != "" && cached.requestID != scope.RequestID {
+		return "", false
+	}
+	return cached.secret, true
+}
+
+// VerifiedRequestContextPresent reports whether this request carries a
+// successful VerifyRequest result for the given Authority. It intentionally
+// does not revalidate mutable request fields; callers use it to distinguish a
+// changed verified request from a standalone response signer with no request
+// verification context.
+func VerifiedRequestContextPresent(r *http.Request, authority *Authority) bool {
+	if r == nil || authority == nil {
+		return false
+	}
+	cached, ok := r.Context().Value(verifiedRequestContextKey{}).(verifiedRequestContext)
+	return ok && cached.authority == authority && cached.secret != ""
+}
+
+func verifiedRequestSecretContext(r *http.Request, authority *Authority) (verifiedRequestContext, bool) {
+	if r == nil || authority == nil {
+		return verifiedRequestContext{}, false
+	}
+	cached, ok := r.Context().Value(verifiedRequestContextKey{}).(verifiedRequestContext)
+	if !ok || cached.authority != authority || cached.request != r || cached.secret == "" ||
+		cached.method != r.Method || cached.accessKey != r.Header.Get(HeaderAccessKey) ||
+		cached.token != r.Header.Get(HeaderSecurityToken) || cached.signature != r.Header.Get(HeaderSignature) ||
+		cached.requestID != r.Header.Get(HeaderRequestID) ||
+		cached.operation != r.Header.Get(HeaderOperation) || cached.objectID != r.Header.Get(HeaderObjectID) ||
+		cached.objectHash != r.Header.Get(HeaderObjectHash) || cached.objectSize != r.Header.Get(HeaderObjectSize) ||
+		cached.targetNode != r.Header.Get(HeaderTargetNode) {
+		return verifiedRequestContext{}, false
+	}
+	return cached, true
 }
 
 func SignRequest(req *http.Request, credentials Credentials, scope RequestScope) error {
@@ -420,8 +463,9 @@ func (a *Authority) VerifyRequest(req *http.Request, targetNodeID, operation str
 	// performs its independent revocation and transfer-scope checks.
 	if req != nil {
 		*req = *req.WithContext(context.WithValue(req.Context(), verifiedRequestContextKey{}, verifiedRequestContext{
-			authority: a, secret: secret, method: req.Method,
+			authority: a, request: req, secret: secret, method: req.Method,
 			accessKey: req.Header.Get(HeaderAccessKey), token: req.Header.Get(HeaderSecurityToken),
+			signature: req.Header.Get(HeaderSignature),
 			requestID: req.Header.Get(HeaderRequestID), operation: req.Header.Get(HeaderOperation),
 			objectID: req.Header.Get(HeaderObjectID), objectHash: req.Header.Get(HeaderObjectHash),
 			objectSize: req.Header.Get(HeaderObjectSize), targetNode: req.Header.Get(HeaderTargetNode),
