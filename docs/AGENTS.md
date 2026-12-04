@@ -1,3 +1,5 @@
+2026-12-05 当前 HEAD `e84d0a79` 完成 disk4-only、2轮×(1k/10k) old/current 实跑；保守下限687,398低于每独立矩阵1M，producer与独立verifier均PASS。write 180.169/2320.931、append 102.681/1839.832、random_read 420.565/73858.366 ops/s；仅同宿主c=1证据，不外推跨机/掉电/正式性能。见[记录](old-singlewriter-e84d0a79-2x2-qualification-20261205.md)。
+
 2026-12-05 当前 HEAD 的真实 HashiCorp iptables/netns 产品门禁已重跑并绑定 disk4 根、日志和纯 Go ELF SHA；证据范围仍限同宿主，不外推跨机/掉电/正式性能。见[记录](meta-iptables-network-isolation-3f94c946-20261205.md)。
 
 2026-12-05 Seed CLI action-scoped input validation rejects non-empty flags that the selected prepare/rollback/sidecar action cannot consume; this is input fail-closed behavior with no format or serving change. See [record](migration-authority-seed-action-flags-20261205.md).

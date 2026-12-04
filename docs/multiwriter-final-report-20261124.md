@@ -1,3 +1,5 @@
+2026-12-05 当前 HEAD `e84d0a79` 完成按每独立矩阵≤1M口径声明的2×(1k,10k) old/current c=1 实跑，floor 687,398，producer与独立verifier均PASS；write 180.169/2320.931、append 102.681/1839.832、random_read 420.565/73858.366 ops/s。该结果只覆盖disk4同宿主 loopback单writer，不能外推跨机、掉电或正式性能；默认3×(1k,10k,100k)保持超限拒绝，历史账本不改。见[资格记录](old-singlewriter-e84d0a79-2x2-qualification-20261205.md)。
+
 2026-12-05 `f4a764f2` 局部性能修复：`runWriter` 使用连接私有 `json.Encoder`/`bytes.Buffer` 复用响应编码存储，并在超过64KiB后释放；字段字节、HTML escaping、HMAC、长度/确认边界未变。固定 1000 次 frame micro 为 `json.Marshal` 523 B/2 alloc、复用 236 B/1 alloc，ns/op 1139→985。全仓 normal、vet、纯 Go build 以及 fs/cluster normal/race 通过；这不是端到端 old/current、quorum、RF3、Sync 或跨机性能资格，正式写入差距仍 OPEN。详见 [记录](rpc-frame-encoder-reuse-20261205.md)。
 
 同一提交后的 opt-in Linux netns 回归继续通过：多数派隔离 normal/race 1.157s/2.648s，migration-fence leader-kill normal/race 1.051s/2.090s。该组是同宿主 veth/netns 的 fencing/多数派回归，不是跨物理机、掉电或正式性能资格。

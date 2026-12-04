@@ -1,3 +1,5 @@
+2026-12-05 当前 HEAD `e84d0a79` 按每独立矩阵≤1M口径实跑2×(1k,10k) old/current；保守floor 687,398，producer/verifier PASS。默认3×(1k,10k,100k)与历史账本保持不变；本轮仅同宿主c=1，不是跨机/掉电/完整性能资格。见[记录](../docs/old-singlewriter-e84d0a79-2x2-qualification-20261205.md)。
+
 2026-12-04 `compare-old-singlewriter.py` execute 现在在 floor、mkdtemp、legacy build 和 workload 前复用 child 的 resolved disk2/disk4 work-root 规则；`--allow-any-work-root` 只能用于 dry-run provenance，不能放宽真实执行。55项脚本回归通过，未启动 workload。见[记录](../docs/old-singlewriter-root-guard-20261204.md)。
 
 2026-12-02 Clean `8b1de811` batchcmp three-round 1000/K8 order scalar,batch,scalar validated median 2.552213x; all 6384 files including warmup fully read back. Private independent V1 clock-domain error is retained; V2 checks wall/monotonic fields separately and source/product archives explicitly. Runtime environment was observed only in round3; full cumulative-record bound remains unproven. See [evidence](../docs/wholefile-k8-three-round-8b1de811-20261202.md).

@@ -1,3 +1,5 @@
+2026-12-05 CLOSED scoped：当前HEAD `e84d0a79` 的2×(1k,10k) old/current 矩阵在disk4完成，floor 687,398，producer/verifier PASS。OPEN：该结果只覆盖同宿主c=1，不能替代跨机/掉电/正式性能；默认3×(1k,10k,100k)仍按floor>1M拒绝。HashiCorp WAL/native、owner drain/fence和started rollback继续OPEN。见[记录](../../docs/old-singlewriter-e84d0a79-2x2-qualification-20261205.md)。
+
 2026-12-05 OPEN：RPC frame encoder reuse 只减少连接 writer 的 JSON 临时分配，保留标准字节、HMAC、quorum/Sync/RF3 边界；523→236 B/op 的 micro 结果不能外推正式性能。HashiCorp production engine switch、operator drain、started rollback、跨机、掉电和正式 old/current 仍未闭合。
 
 2026-12-05 OPEN：完整 production engine switch 仍缺多成员 WAL/native materialization、原子 fenced rollback、全 owner drain 和跨目录事务；RPC micro 优化不关闭端到端写入差距。远端 FSM busy、跨机、掉电和正式性能仍未闭合。
