@@ -705,3 +705,4 @@ power-loss behavior. See [CLI record](hashicorp-authority-root-set-cli-20261203.
 
 2026-12-04 当前 HEAD `5788e80a` Authority HashiCorp 三 namespace/veth 多数派、fence leader-kill 与 read-admission-before-lease-expiry normal/race 通过（17.494s/19.459s），真实旧 leader 重连拒写与 fence 继承/clear 均覆盖；证据只限同宿主 kernel 网络，跨机、掉电、完整 rollout 和正式性能仍 OPEN。见 [记录](authority-hashicorp-netns-current-5788e80a.md)。
 2026-12-04 离线 HashiCorp seed 新增可选 source-capture gate：精确绑定 source manifest/fence/native ID 与 CPFSAIM1 image，目标写入前拒绝漂移；真实 `migration-authority-seed prepare` CLI normal/race 通过。该项不授 WAL/native 转换、Node.Start、operator drain、原子 fence→start、跨机、掉电或正式性能资格。见 [记录](hashicorp-seed-source-capture-20261204.md)。
+2026-12-04 离线 migration executor source/destination flock 改为绝对路径确定性锁序，反向并发 normal/race 回归通过并保留 source 双锁后复核；只闭合同机锁活性，不授跨目录事务、WAL/native、原子 fence→start、跨机或掉电资格。见 [记录](migration-executor-lock-order-20261204.md)。

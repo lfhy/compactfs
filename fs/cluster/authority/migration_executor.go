@@ -44,11 +44,15 @@ func ExecuteAuthorityMigration(sourceDirectory, destinationDirectory string, des
 	if err := validatePlayableEngine(target); err != nil {
 		return empty, err
 	}
-	release, err := lockAuthorityEngineDirectory(sourceDirectory)
+	releaseSource, err := lockAuthorityEngineDirectory(sourceDirectory)
 	if err != nil {
 		return empty, err
 	}
-	defer release()
+	defer func() {
+		if releaseSource != nil {
+			releaseSource()
+		}
+	}()
 	manifest, exists, err := readAuthorityMigration(sourceDirectory)
 	if err != nil {
 		return empty, err
@@ -92,11 +96,21 @@ func ExecuteAuthorityMigration(sourceDirectory, destinationDirectory string, des
 		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			return empty, fmt.Errorf("%w: destination is not a regular directory", ErrMigrationMismatch)
 		}
-		releaseDestination, lockErr := lockAuthorityEngineDirectory(destinationDirectory)
+		// The source was inspected while its lock was held. Release it before
+		// taking the existing destination lock so a reverse source/destination
+		// invocation cannot form an ABBA wait. The pair helper reacquires both in
+		// lexical path order and the source is fully revalidated below.
+		releaseSource()
+		releaseSource = nil
+		releasePair, lockErr := lockAuthorityEngineDirectories(sourceDirectory, destinationDirectory)
 		if lockErr != nil {
 			return empty, lockErr
 		}
-		defer releaseDestination()
+		defer releasePair()
+		manifest, source, err = validateAuthorityMigrationSourceLocked(sourceDirectory, target)
+		if err != nil {
+			return empty, err
+		}
 		if err := validateMigrationDestination(destinationDirectory, manifest, source, target); err != nil {
 			return empty, err
 		}
@@ -170,20 +184,15 @@ func ValidatePreparedAuthorityMigration(sourceDirectory, destinationDirectory st
 	if err := validatePlayableEngine(target); err != nil {
 		return empty, err
 	}
-	releaseSource, err := lockAuthorityEngineDirectory(sourceDirectory)
+	release, err := lockAuthorityEngineDirectories(sourceDirectory, destinationDirectory)
 	if err != nil {
 		return empty, err
 	}
-	defer releaseSource()
+	defer release()
 	manifest, source, err := validateAuthorityMigrationSourceLocked(sourceDirectory, target)
 	if err != nil {
 		return empty, err
 	}
-	releaseDestination, err := lockAuthorityEngineDirectory(destinationDirectory)
-	if err != nil {
-		return empty, err
-	}
-	defer releaseDestination()
 	if err := validateMigrationDestination(destinationDirectory, manifest, source, target); err != nil {
 		return empty, err
 	}

@@ -322,3 +322,4 @@ loop/dm/ext4 证据，仍不等同物理市电掉电或 torn write。
 
 2026-12-04 增量：在当前 HEAD `5788e80a` 实跑 Authority HashiCorp 三 namespace/veth 多数派与 fence leader-kill，normal 17.494s、race 19.459s；覆盖无多数派拒写、替代选主、旧 leader 重连拒写、切分区 fence 继承和 fresh quorum clear。日志 SHA 与 disk4 隔离根已记录。该证据仅同宿主 kernel 网络，不宣称跨物理机、掉电、完整 operator/WAL-native rollout 或正式性能资格。
 2026-12-04 增量：离线 `migration-authority-seed prepare` 可选消费 `--source-capture`，在任一目标成员目录写入前绑定 exact source manifest/fence/native ID 及 CPFSAIM1 image SHA/bytes/content；真实 CLI normal/race 覆盖正例、image 漂移和缺失 membership 负例。该 gate 仍不执行 WAL/native conversion、Node.Start、operator drain、原子 fence→target-start、跨机、掉电或正式性能资格。详见 [记录](hashicorp-seed-source-capture-20261204.md)。
+2026-12-04 增量：离线 Authority migration executor 对已存在 destination 的 source/destination flock 统一按绝对路径排序，释放早期 source lock 后重取并复核 source，消除反向调用 ABBA；Linux normal/race 回归通过。该项不改变卷格式或 serving/确认边界，不提供跨目录事务、WAL/native、operator、跨机或掉电资格。详见 [记录](migration-executor-lock-order-20261204.md)。

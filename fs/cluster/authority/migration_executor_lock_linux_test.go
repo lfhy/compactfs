@@ -41,3 +41,30 @@ func TestExecuteAuthorityMigrationLocksExistingDestination(t *testing.T) {
 		t.Fatal("destination lock was not released")
 	}
 }
+
+func TestLockAuthorityEngineDirectoriesHasDeterministicOrder(t *testing.T) {
+	left, right := t.TempDir(), t.TempDir()
+	start := make(chan struct{})
+	done := make(chan error, 2)
+	lock := func(first, second string) {
+		<-start
+		release, err := lockAuthorityEngineDirectories(first, second)
+		if err == nil {
+			release()
+		}
+		done <- err
+	}
+	go lock(left, right)
+	go lock(right, left)
+	close(start)
+	for range 2 {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+		case <-time.After(time.Second):
+			t.Fatal("reverse directory lock order did not converge")
+		}
+	}
+}
