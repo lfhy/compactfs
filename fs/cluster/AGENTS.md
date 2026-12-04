@@ -228,3 +228,4 @@
 2026-12-04 HEAD `1b728f7a` real HashiCorp Authority netns/veth majority/fence/read-admission gates passed normal/race; see [evidence](../../docs/authority-hashicorp-netns-current-1b728f7a.md).
 2026-12-04 Authority whole-target proof compares same-leader initial/final seed history/tree while preserving independent follower-local log evidence. 见[记录](../../docs/hashicorp-whole-leader-window-history-20261204.md)。
 2026-12-05 RPC 大帧认证继续保持完整 HMAC 输入与 64 KiB retention 上限；大 payload 分支只把有限 metadata prefix/suffix 放入连接私有 scratch，metadata 自身超限仍流式写入。字段顺序、签名、资源限制和确认边界不变。独立 oracle 与 2 MiB metadata 负控覆盖；256 KiB reuse sign/verify 分别为 64/0 B、1/0 alloc，属于微基准，不是端到端性能资格。见 [记录](../../docs/rpc-frame-authenticator-large-payload-20261205.md)。
+2026-12-05 follow-up 将大帧 metadata 预算计算移入 streaming 分支，避免普通小帧增加第二次字段扫描；legacy HMAC、64 KiB retention 和大 metadata 负控不变。见 [记录](../../docs/rpc-frame-authenticator-large-payload-20261205.md)。

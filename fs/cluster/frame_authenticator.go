@@ -47,21 +47,11 @@ func (a *frameAuthenticator) sum(f rpcFrame) []byte {
 	// The payload is one of the 15 length-prefixed fields.  Exclude both its
 	// bytes and its length prefix when deciding whether surrounding metadata
 	// can use the bounded scratch buffer.
-	metadataSize := 14*8 + len(a.label)
 	small := size <= frameAuthenticatorScratchLimit
 	lengths := [...]int{
 		len(version), len(f.Type), len(f.ClusterID), len(f.NodeID), len(f.ConnID),
 		len(f.AccessKeyID), len(f.SecurityToken), len(sequence), len(f.RequestID),
 		len(f.Method), len(deadline), len(f.Payload), len(code), len(message),
-	}
-	for index, length := range lengths {
-		if index != 11 {
-			if metadataSize <= frameAuthenticatorScratchLimit && length <= frameAuthenticatorScratchLimit-metadataSize {
-				metadataSize += length
-			} else {
-				metadataSize = frameAuthenticatorScratchLimit + 1
-			}
-		}
 	}
 	for _, length := range lengths {
 		if length > frameAuthenticatorScratchLimit-size {
@@ -96,6 +86,17 @@ func (a *frameAuthenticator) sum(f rpcFrame) []byte {
 		// surrounding fields are normally tiny. Assemble those fields in one
 		// bounded prefix/suffix so string-to-byte conversions do not allocate for
 		// every metadata field on every large RPC frame.
+		metadataSize := 14*8 + len(a.label)
+		for index, length := range lengths {
+			if index == 11 { // payload bytes and its length prefix are excluded.
+				continue
+			}
+			if metadataSize > frameAuthenticatorScratchLimit || length > frameAuthenticatorScratchLimit-metadataSize {
+				metadataSize = frameAuthenticatorScratchLimit + 1
+				break
+			}
+			metadataSize += length
+		}
 		if metadataSize <= frameAuthenticatorScratchLimit {
 			if cap(a.scratch) < metadataSize {
 				a.scratch = make([]byte, 0, metadataSize)

@@ -1230,3 +1230,4 @@ qualification is claimed.
 2026-12-05 CLOSED scoped：HEAD `3f94c946` 的真实 Meta HashiCorp iptables/netns 多数派丢失/恢复门禁 normal/race 重跑通过并保留 disk4 工件；OPEN：这是同宿主网络证据，完整 migration executor、operator drain、WAL/native、started rollback、跨机、掉电和正式性能未闭合。见[记录](../../docs/meta-iptables-network-isolation-3f94c946-20261205.md)。
 2026-12-05 RPC 大帧认证分配优化仅减少 metadata 临时分配；256KiB micro benchmark 仍由 payload HMAC 主导，不能解释端到端写路径慢或关闭现有性能差距。远端 Auth FSM 忙窗口没有不改变生产语义的确定性暂停接口，当前 singleton/native lock-order 测试不能外推远端 FSM/跨机证据。
 2026-12-05 CLOSED regression：`9cee1dd1` RPC 大帧认证变更后的 Auth HashiCorp 三进程 netns normal/race 均通过；OPEN 仍为同宿主边界之外的跨机、掉电、WAL/native executor、operator drain/fence、started rollback 和正式性能。
+2026-12-05 大帧认证 follow-up 只消除普通小帧的额外 metadata 扫描；大帧墙时仍由 HMAC payload、Raft/RPC/JSON 和 durable I/O 主导，正式性能差距保持 OPEN。
