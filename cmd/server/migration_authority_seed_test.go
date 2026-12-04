@@ -13,6 +13,7 @@ func TestMigrationAuthoritySeedCLIParsesPrepare(t *testing.T) {
 		"--target-manifest", filepath.Join(root, "target.json"),
 		"--source-fence-id", "11111111111111111111111111111111",
 		"--source-membership", filepath.Join(root, "membership.json"),
+		"--source-capture", filepath.Join(root, "source-capture.json"),
 		"--conversion-receipt", filepath.Join(root, "conversion-receipt.json"),
 		"--image-directory", filepath.Join(root, "image"),
 		"--destination-state-dirs", filepath.Join(root, "destinations.json"),
@@ -26,6 +27,9 @@ func TestMigrationAuthoritySeedCLIParsesPrepare(t *testing.T) {
 	}
 	if c.migrationAuthoritySeed.conversionReceipt != filepath.Join(root, "conversion-receipt.json") {
 		t.Fatalf("conversion receipt path=%q", c.migrationAuthoritySeed.conversionReceipt)
+	}
+	if c.migrationAuthoritySeed.sourceCapture != filepath.Join(root, "source-capture.json") {
+		t.Fatalf("source capture path=%q", c.migrationAuthoritySeed.sourceCapture)
 	}
 }
 

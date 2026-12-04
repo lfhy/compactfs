@@ -260,6 +260,121 @@ func TestPrepareHashiCorpAuthoritySeedMaterializesEveryMemberAndIsIdempotent(t *
 	}
 }
 
+func TestPrepareHashiCorpAuthoritySeedBindsSourceCaptureBeforeWriting(t *testing.T) {
+	image := neutralSnapshotImageFixture(t)
+	authorityManifest := migrationManifestForSnapshotImage(t, image)
+	payload := encodeNeutralImageForTest(t, image)
+	root := t.TempDir()
+	sourceDirectory := filepath.Join(root, "source")
+	sourceFenceID := seedDurableMigrationFence(t, sourceDirectory, authorityManifest)
+	fence, err := ReadMigrationFence(sourceDirectory, sourceFenceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fence.Destination = authorityManifest.Destination
+	fenceRaw, err := json.Marshal(fence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := bolt.Open(filepath.Join(sourceDirectory, authorityDatabaseFileName), 0600, &bolt.Options{Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Update(func(tx *bolt.Tx) error { return tx.Bucket(migrationFenceBucket).Put(migrationFenceKey, fenceRaw) })
+	err = errors.Join(err, db.Sync(), db.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+	groupID := "seed-capture-group"
+	members := []weightedraft.Member{{ID: image.SourceNodeID, Weight: 1, Priority: 100}}
+	if err := weightedraft.Initialize(weightedraft.Config{Directory: filepath.Join(sourceDirectory, "raft"), ClusterID: groupID, NodeID: image.SourceNodeID, Members: members}); err != nil {
+		t.Fatal(err)
+	}
+	membership := WeightedSourceMembershipEvidence{Format: weightedSourceMembershipEvidenceFormat, FormatVersion: weightedSourceMembershipEvidenceGroupVersion,
+		MigrationID: authorityManifest.MigrationID, SourceDigest: authorityManifest.SourceDigest, SourceFenceID: sourceFenceID,
+		ClusterID: image.ClusterID, RaftGroupID: groupID, NodeID: image.SourceNodeID,
+		ConfigHash: weightedraft.ConfigHashForMembers(groupID, members), Members: members, CreatedAt: authorityManifest.CreatedAt}
+	membershipPath := filepath.Join(root, "membership.json")
+	if err := PublishWeightedSourceMembershipEvidence(membershipPath, authorityManifest, membership); err != nil {
+		t.Fatal(err)
+	}
+	live := Status{Version: Version, ClusterID: image.ClusterID, NodeID: image.SourceNodeID, PeerNodeID: "raft:" + groupID,
+		Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch, Role: Leader, Last: image.Last, Committed: image.Committed,
+		Applied: image.Applied, HeadHash: image.HeadHash, Ready: true, Active: true, Consensus: string(EngineWeightedRaft),
+		Term: 1, LeaderID: image.SourceNodeID, Activation: 1, DomainApplied: cloneDomainApplied(image.DomainApplied)}
+	capture := MigrationSourceCapture{Version: MigrationSourceCaptureVersion, AuthorityService: "meta", SourceFenceID: sourceFenceID,
+		MaxImageBytes: SourceCaptureMaxImageBytes, Live: live, Authority: authorityManifest, Membership: membership,
+		SourceImage: payload, SourceImageSHA256: AuthoritySnapshotImageSHA256(payload), QuiesceEvidence: json.RawMessage(`{"fixture":"seed"}`)}
+	capture.SHA256, err = migrationSourceCaptureDigest(capture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capturePath := filepath.Join(root, "source-capture.json")
+	captureRaw, err := MarshalMigrationSourceCapture(capture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(capturePath, captureRaw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	imageDirectory := filepath.Join(root, "image")
+	if err := os.MkdirAll(imageDirectory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	artifact, err := PublishAuthoritySnapshotImageArtifact(imageDirectory, authorityManifest, payload, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetMembers := []HashiCorpTargetMember{{NodeID: image.SourceNodeID, Address: "127.0.0.1:19101", PeerNodeID: "raft:" + image.SourceNodeID,
+		Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch, CertificateFingerprint: strings.Repeat("a", 64)}}
+	target, err := NewHashiCorpTargetManifest(authorityManifest, image.ClusterID, groupID, 1, image.SourceEpoch, targetMembers, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	destinations := map[string]string{image.SourceNodeID: filepath.Join(root, "destination")}
+	spec := HashiCorpAuthoritySeedSpec{Authority: authorityManifest, Target: target, SourceDirectory: sourceDirectory, SourceFenceID: sourceFenceID,
+		SourceMembershipPath: membershipPath, SourceCapturePath: capturePath, ImageDir: imageDirectory, Destinations: destinations,
+		Quarantine: filepath.Join(root, "quarantine")}
+	if _, err := PrepareHashiCorpAuthoritySeed(spec); err != nil {
+		t.Fatalf("source-capture-bound seed rejected: %v", err)
+	}
+	if _, err := os.Stat(destinations[image.SourceNodeID]); err != nil {
+		t.Fatalf("source-capture-bound seed did not publish destination: %v", err)
+	}
+	if artifact.ImageSHA256 != capture.SourceImageSHA256 || artifact.ImageBytes != int64(len(capture.SourceImage)) {
+		t.Fatalf("artifact/capture image identity differs: artifact=%+v capture=%s/%d", artifact, capture.SourceImageSHA256, len(capture.SourceImage))
+	}
+	changed := capture
+	changedImage := cloneAuthoritySnapshotImage(image)
+	changedImage.Domains[0].Payload = append(changedImage.Domains[0].Payload, '!')
+	changed.SourceImage, err = EncodeAuthoritySnapshotImage(changedImage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed.SourceImageSHA256 = AuthoritySnapshotImageSHA256(changed.SourceImage)
+	changed.SHA256, err = migrationSourceCaptureDigest(changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changedRaw, err := MarshalMigrationSourceCapture(changed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changedPath := filepath.Join(root, "changed-capture.json")
+	if err := os.WriteFile(changedPath, changedRaw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	changedSpec := spec
+	changedSpec.SourceCapturePath = changedPath
+	changedSpec.Destinations = map[string]string{image.SourceNodeID: filepath.Join(root, "changed-destination")}
+	if _, err := PrepareHashiCorpAuthoritySeed(changedSpec); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("source-capture image drift accepted: %v", err)
+	}
+	if _, err := os.Stat(changedSpec.Destinations[image.SourceNodeID]); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("source-capture image drift wrote destination: %v", err)
+	}
+}
+
 func TestRollbackHashiCorpAuthoritySeedStateQuarantinesAndRejectsCompletedInventory(t *testing.T) {
 	image := neutralSnapshotImageFixture(t)
 	authorityManifest := migrationManifestForSnapshotImage(t, image)

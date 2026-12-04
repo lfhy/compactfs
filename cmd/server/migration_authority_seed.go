@@ -24,6 +24,7 @@ type migrationAuthoritySeedCommand struct {
 	targetManifest    string
 	sourceFenceID     string
 	sourceMembership  string
+	sourceCapture     string
 	conversionReceipt string
 	imageDirectory    string
 	destinationDirs   string
@@ -48,6 +49,7 @@ func (c *migrationAuthoritySeedCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.targetManifest, "target-manifest", group, "target_manifest", "", "canonical HashiCorp target manifest JSON")
 	f.StringConfigVar(&c.sourceFenceID, "source-fence-id", group, "source_fence_id", "", "source Authority durable migration fence ID")
 	f.StringConfigVar(&c.sourceMembership, "source-membership", group, "source_membership", "", "weighted source membership evidence JSON")
+	f.StringConfigVar(&c.sourceCapture, "source-capture", group, "source_capture", "", "optional canonical weighted source capture JSON")
 	f.StringConfigVar(&c.conversionReceipt, "conversion-receipt", group, "conversion_receipt", "", "optional canonical weighted-to-HashiCorp conversion receipt JSON")
 	f.StringConfigVar(&c.imageDirectory, "image-directory", group, "image_directory", "", "validated CPFSAIM1 snapshot image directory")
 	f.StringConfigVar(&c.destinationDirs, "destination-state-dirs", group, "destination_state_dirs", "", "canonical JSON map of target member IDs to fresh state directories")
@@ -158,7 +160,7 @@ func (c *migrationAuthoritySeedCommand) run(output io.Writer) error {
 	}
 	inventory, err := authority.PrepareHashiCorpAuthoritySeed(authority.HashiCorpAuthoritySeedSpec{
 		Authority: authorityManifest, Target: target, SourceDirectory: sourceDirectory,
-		SourceFenceID: c.sourceFenceID, SourceMembershipPath: conf.ExpandUser(c.sourceMembership), ConversionReceiptPath: conf.ExpandUser(c.conversionReceipt),
+		SourceFenceID: c.sourceFenceID, SourceMembershipPath: conf.ExpandUser(c.sourceMembership), SourceCapturePath: conf.ExpandUser(c.sourceCapture), ConversionReceiptPath: conf.ExpandUser(c.conversionReceipt),
 		ImageDir: conf.ExpandUser(c.imageDirectory), Destinations: destinations,
 		Quarantine: conf.ExpandUser(c.quarantine), Inventory: conf.ExpandUser(c.inventory),
 	})

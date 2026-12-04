@@ -41,10 +41,16 @@ type HashiCorpAuthoritySeedSpec struct {
 	// Raft. It is an independent, canonical sidecar; validating it before
 	// staging prevents a target seed from silently inventing source members.
 	SourceMembershipPath string
-	ImageDir             string
-	Destinations         map[string]string
-	Quarantine           string
-	Inventory            string
+	// SourceCapturePath is optional. When present, the bounded capture artifact
+	// is checked against the same source manifest, durable fence/native plan and
+	// CPFSAIM1 payload before any member seed bytes are written. This is an
+	// offline evidence gate; it does not stop a writer or make fence→start
+	// atomic. Empty preserves the established seed-only compatibility path.
+	SourceCapturePath string
+	ImageDir          string
+	Destinations      map[string]string
+	Quarantine        string
+	Inventory         string
 }
 
 // HashiCorpAuthoritySeedInventory records the durable files produced by a
@@ -175,6 +181,41 @@ func PrepareHashiCorpAuthoritySeed(spec HashiCorpAuthoritySeedSpec) (HashiCorpAu
 	artifact, payload, err := LoadAuthoritySnapshotImageArtifact(imageDir, spec.Authority)
 	if err != nil {
 		return zero, err
+	}
+	if sourceCapturePath := strings.TrimSpace(spec.SourceCapturePath); sourceCapturePath != "" {
+		capturePath, pathErr := filepath.Abs(sourceCapturePath)
+		if pathErr != nil {
+			return zero, fmt.Errorf("%w: source capture path: %v", ErrMigrationMismatch, pathErr)
+		}
+		if err := rejectHashiCorpStatePathSymlinks(capturePath); err != nil {
+			return zero, fmt.Errorf("%w: source capture path: %v", ErrMigrationMismatch, err)
+		}
+		supportPaths := map[string]string{"image": imageDir, "source Authority": sourceDirectory, "quarantine": quarantine, "inventory": inventoryPath}
+		for label, path := range supportPaths {
+			if path == "" {
+				continue
+			}
+			if pathsOverlapEither(capturePath, path) {
+				return zero, fmt.Errorf("%w: source capture overlaps %s path", ErrMigrationMismatch, label)
+			}
+		}
+		for node, destination := range destinations {
+			if pathsOverlapEither(capturePath, destination) {
+				return zero, fmt.Errorf("%w: source capture overlaps member state %q", ErrMigrationMismatch, node)
+			}
+		}
+		capture, loadErr := LoadMigrationSourceCapture(capturePath)
+		if loadErr != nil {
+			return zero, fmt.Errorf("%w: load source capture: %v", ErrMigrationMismatch, loadErr)
+		}
+		if bindErr := ValidateMigrationSourceCaptureAtSource(sourceDirectory, capture, spec.Authority, fence.NativeMigrationID); bindErr != nil {
+			return zero, fmt.Errorf("%w: validate source capture: %v", ErrMigrationMismatch, bindErr)
+		}
+		if capture.SourceFenceID != spec.SourceFenceID || capture.SourceImageSHA256 != artifact.ImageSHA256 ||
+			capture.SourceImageSHA256 != AuthoritySnapshotImageSHA256(payload) || int64(len(capture.SourceImage)) != artifact.ImageBytes ||
+			!bytes.Equal(capture.SourceImage, payload) {
+			return zero, fmt.Errorf("%w: source capture fence or image differs from seed artifact", ErrMigrationMismatch)
+		}
 	}
 	if spec.ConversionReceiptPath != "" {
 		if err := validateHashiCorpAuthoritySeedConversionReceipt(spec, fence, membership, artifact, payload, imageDir, sourceDirectory, quarantine, destinations); err != nil {
