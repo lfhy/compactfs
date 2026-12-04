@@ -1,3 +1,5 @@
+下一步补 weighted Auth 旧进程存活+veth隔离→替代提交→恢复后首个 stale mutation 拒绝和水位不越 replacement cut；沿用真实多进程边界。之后继续 HashiCorp target/state8/started rollback与完整预算，保持跨机/掉电OPEN。
+
 下一步继续 HashiCorp target 首启/完整 state8 与 started fenced rollback，或补实际网络隔离多数派丢失；性能脚本 root guard 已闭合，但完整1M per-matrix budget仍未证明，不能直接跑正式old/current。
 
 2026-12-04 继续完整Meta/Auth source operator和全部mutable owner drain，将本步真实native checkpoint/计划ID串入HashiCorp target启动/state8与started fenced rollback，并验证实际远端FSM/换主繁忙窗口。纠正旧条目：scripts/verify-old-singlewriter-formal.py的矩阵/expected-current commit+tree已参数化，不要重做；剩余是每独立矩阵≤100万的完整预算与执行计数。3×(1k,10k)已知floor1,031,097超限，3×1k的96,414只是floor非完整cap；保留默认、声明矩阵和历史账本，不为PASS缩减实跑。 见[实现与实测](../../docs/auth-authority-source-checkpoint-20261204.md)。

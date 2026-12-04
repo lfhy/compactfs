@@ -1,3 +1,5 @@
+父6d84b2d2后完成当前Meta HashiCorp iptables/netns多数派隔离：三Meta+三Data，normal/race 9.072s/9.653s，HTTP保活、少数派拒写、旧writer fencing、恢复Last=Committed=Applied=50均通过；disk4日志保留，/data1未触碰。weighted Auth live-stale veth窗口、target/rollback、正式性能和跨机/掉电仍OPEN。见[记录](../../docs/meta-iptables-network-isolation-20261204.md)。
+
 父05f3ee82后修复 old/current coordinator work-root admission：execute 在 floor、mkdtemp、legacy build/run 前要求 resolved disk2/disk4，allow-any不再放宽真实执行；55项Python回归全0，无workload/性能结论。完整Auth/Hashi target、rollback、正式矩阵预算和跨机/掉电仍OPEN。见[记录](../../docs/old-singlewriter-root-guard-20261204.md)。
 
 2026-12-04 父f186bf5d新增Auth原Authority native四表→raw checkpoint API/CLI，真实native计划ID→原cut拒绝→fresh fence→全三源Stop/Wait→原native executor/bundle。1739输入冻结，72叶单测+另行实际产品focused，以及8包normal 108.952683s/race 205.730768s/全仓 17.687637s/vet 0.665768s/purebuild 1.368016s全0；最终两新源变体6Run+10CLI Wait/16PID absent/6端口root重绑，原source30PID/18端口与旧资源审计保持。无性能矩阵；完整operator/目标启动/外部drain/started rollback/物理仍OPEN。 见[实现与实测](../../docs/auth-authority-source-checkpoint-20261204.md)。

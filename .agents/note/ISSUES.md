@@ -1,3 +1,5 @@
+CLOSED scoped：当前Meta HashiCorp真实iptables/netns多数派隔离与恢复/fencing normal/race通过。OPEN：weighted Auth live-stale veth窗口、完整operator/target/rollback、正式性能/1M完整cap、在线RAID/EC、跨机掉电。
+
 CLOSED scoped：old/current coordinator execute 的宽根/allow-any/symlink escape 会在任何 build/workload 前拒绝，57项脚本测试通过。OPEN：完整矩阵预算、正式性能、HashiCorp target/rollback、在线RAID/EC、跨机与掉电。
 
 2026-12-04 CLOSED scoped：Auth原native snapshot→raw checkpoint、实际native ID绑定原cut fence、全三源停止后的native executor/bundle；normal/race/全门禁及资源审计通过。OPEN：完整Meta/Auth source operator/外部全owner drain/此capture启动Hashi目标和state8/started fenced rollback、实际remote FSM换主窗口、正式当前旧新性能完整预算、RAID/EC并发重建/剩余direct/session、跨机掉电。verifier参数化已存在，旧NEXT待办过时；矩阵下限小于100万不证明完整cap。 见[实现与实测](../../docs/auth-authority-source-checkpoint-20261204.md)。

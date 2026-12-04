@@ -1,3 +1,5 @@
+2026-12-04 cmd/server Meta HashiCorp iptables/netns opt-in 门禁在当前 ELF normal/race 实测通过；只记录真实进程/端口资源，不改变命令协议或默认 engine。见[记录](../docs/meta-iptables-network-isolation-20261204.md)。
+
 2026-12-04 auth migration-source checkpoint为实际离线命令，直接组合conf与公开native API；原capture/RPC/fence/native planner/executor各自保有职责，不引入命令互相导入或默认engine切换。 见[实现与实测](../docs/auth-authority-source-checkpoint-20261204.md)。
 
 2026-12-04 Meta/Auth 精确组装 authority.migration.capture_source 与原产品 quiesce；server CLI只拥有认证调用与敏感文件持久发布，不拥有跨产品drain/serving授权。命令包仍不互相导入，真实Run回归保留所有Stop/Wait。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。

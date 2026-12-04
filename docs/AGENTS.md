@@ -1,3 +1,5 @@
+2026-12-04 当前 HEAD 的 Meta HashiCorp iptables/netns 三节点多数派隔离 normal/race 真实门禁通过；记录 HTTP 保活、少数派拒写、旧 writer fencing 和恢复收敛，保持同宿主边界。见[记录](meta-iptables-network-isolation-20261204.md)。
+
 2026-12-04 old/current coordinator work-root 预检拒绝宽根与 symlink escape，避免 legacy 先启动后 current 子 runner 拒绝；本步只修证据/清理顺序，不提供性能资格。见[记录](old-singlewriter-root-guard-20261204.md)。
 
 2026-12-04 新增Auth离线checkpoint与真实三产品源侧闭环报告；区分native/Authority代数、发布后失败保留、实际Go验证与Python工件关联，以及未启动目标/外部drain/rollback/性能/物理边界。 见[实现与实测](auth-authority-source-checkpoint-20261204.md)。

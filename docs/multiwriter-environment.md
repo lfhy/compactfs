@@ -1,3 +1,5 @@
+2026-12-04 disk4隔离目录运行当前Meta HashiCorp iptables/netns normal/race（CGO0/CGO1），9.072s/9.653s；三Meta+三Data真实进程，/data1与用户服务未触碰。见[记录](meta-iptables-network-isolation-20261204.md)。
+
 2026-12-04 本步仅运行 disk2/disk4 私有 Python coordinator 测试，57项全0；未启动 Go workload、未写/data1，未改 engine2。见[记录](old-singlewriter-root-guard-20261204.md)。
 
 2026-12-04 本步Go1.26/linux-amd64（module最低1.25），CGO0/GOWORKoff、raceCGO1，1739输入冻结；disk2 owned cpfs-auth-source-checkpoint-20261204-sejw0_df与短TMPDIR asc.p8399_po。三AuthServer.Run测试ELF与生产CLI ELF分别保留，均同宿主；无/data1/engine2/性能矩阵操作。 见[实现与实测](auth-authority-source-checkpoint-20261204.md)。

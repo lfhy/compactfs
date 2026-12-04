@@ -1,3 +1,5 @@
+2026-12-04 网络证据须区分真实 Meta iptables/netns 与 weighted Auth 尚缺的 live-stale veth 窗口，均不替代跨机/掉电。见[记录](../../docs/meta-iptables-network-isolation-20261204.md)。
+
 2026-12-04 本步是独立 coordinator 证据完整性修复：宽根/allow-any/symlink 在 build/workload 前拒绝；脚本回归不启动产品。性能矩阵上限仍按每独立矩阵100万完整预算。见[记录](../../docs/old-singlewriter-root-guard-20261204.md)。
 
 2026-12-04 本步区分72叶单测、另行focused产品与最终normal/race两实际源流程；提交前冻结ELF/source不标成clean HEAD性能资格。100万按每独立矩阵，完整上界未证明不跑性能。 见[实现与实测](../../docs/auth-authority-source-checkpoint-20261204.md)。

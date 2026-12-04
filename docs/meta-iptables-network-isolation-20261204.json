@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "commit": "6d84b2d2",
+  "test": "TestMetaHashiCorpIptablesNetworkIsolationNetNS",
+  "scope": "same-host Linux netns and iptables, 3 Meta HashiCorp + 3 Data; no cross-host/power/performance qualification",
+  "normal": {
+    "CGO_ENABLED": "0",
+    "GOWORK": "off",
+    "seconds": 9.072,
+    "log": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-meta-iptables-netns-20261204-1/test.log",
+      "bytes": 5991,
+      "sha256": "5ec6b9017717c7f5273b9ac0a3f288fb87c9ed5af9cfd8fefb24645c9b57b760"
+    }
+  },
+  "race": {
+    "CGO_ENABLED": "1",
+    "GOWORK": "off",
+    "seconds": 9.653,
+    "log": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-meta-iptables-netns-20261204-race/test.log",
+      "bytes": 6014,
+      "sha256": "3e17019ce6bebb3b428db7678bc921af6a29dc6bbe4f15cb2cecd137fb87ff11"
+    }
+  },
+  "product_binary_sha256": "587662de849141ad634130462001db7273a27b332b343aaf9341c1d2575d4807",
+  "checks": [
+    "one follower Raft-port isolation with HTTP status retained",
+    "two follower isolation rejects minority confirmation",
+    "old leader isolation and live stale writer fencing",
+    "reconnect/restart catch-up to Last=Committed=Applied=50",
+    "owned namespace/process cleanup"
+  ],
+  "data_root": "/srv/compactfs-xfs/disk4",
+  "data1_touched": false,
+  "engine2_modified": false,
+  "open": [
+    "weighted Auth live stale mutation after veth isolation remains separate",
+    "cross-physical-host and power-loss qualification",
+    "formal performance and complete operator drain/fence"
+  ]
+}

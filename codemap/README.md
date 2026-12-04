@@ -1,3 +1,5 @@
+2026-12-04 Meta 真实 namespace/iptables 多数派丢失与恢复结果已记录，旧 writer fencing 和 applied cut 收敛保持独立证据。见[记录](../docs/meta-iptables-network-isolation-20261204.md)。
+
 2026-12-04 old/current coordinator work-root 预检已与 multiwriter child 的 disk2/disk4 规则一致，避免部分 legacy 运行工件污染对比；性能矩阵仍需独立完整预算。见[记录](../docs/old-singlewriter-root-guard-20261204.md)。
 
 2026-12-04 新增Auth Authority源检查点API/离线CLI，并用真实native计划ID串接认证源capture、fence、停止三源、native executor和bundle preflight；完整operator/目标启动仍OPEN。 见[实现与实测](../docs/auth-authority-source-checkpoint-20261204.md)。
