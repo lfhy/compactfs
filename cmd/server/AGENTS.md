@@ -1,3 +1,5 @@
+2026-12-05 HEAD `3f94c946` 真实产品 `TestMetaHashiCorpIptablesNetworkIsolationNetNS` normal 6.846s/race 9.600s 重跑通过；三 Meta+三 RF3 Data、iptables Raft 端口隔离、少数派拒写、旧 writer fencing、重启追赶和 `Last=Committed=Applied=50` 均保留在 disk4。仍是同宿主证据。见[记录](../../docs/meta-iptables-network-isolation-3f94c946-20261205.md)。
+
 2026-12-05 `migration-authority-seed` now rejects action-irrelevant non-empty flags (`prepare --bundle`, rollback source/receipt/image/bundle, sidecar source-fence/membership/capture/image/quarantine) instead of silently ignoring them. See [record](../../docs/migration-authority-seed-action-flags-20261205.md).
 
 2026-12-05 `migration-authority-seed sidecar` now preflights all destination directories, existing sidecars, and bundle before any publication; malformed/drifted inputs fail before writes, while the remaining per-file publication is still non-atomic offline evidence. See [record](../../docs/migration-authority-seed-sidecar-preflight-20261205.md).

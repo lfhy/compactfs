@@ -1,3 +1,5 @@
+2026-12-05 当前 HEAD `3f94c946` 重绑真实 Meta HashiCorp iptables/netns 三 Meta+三 RF3 Data 产品门禁，normal 6.846s/race 9.600s；保留同宿主边界，不把它写成跨机、掉电、默认 engine 切换或正式性能资格。详见 [current evidence](meta-iptables-network-isolation-3f94c946-20261205.md)。
+
 2026-12-05 增量：seed CLI 按 action 拒绝无关的 source/fence/image/bundle/quarantine 参数，消除“传入但未消费”的误导；不改变卷格式、wire、seed/rollback 或 serving 语义。完整 HashiCorp engine 切换与跨机/掉电/性能仍 OPEN。详见 [action-scoped flags](migration-authority-seed-action-flags-20261205.md)。
 
 2026-12-05 增量：first-start sidecar CLI 改为先预计算并预检所有成员与 bundle，已知输入错误不再留下前半套 sidecar；逐文件 no-replace 发布和 offline/non-serving 边界保持。normal/race 负例覆盖已加入，完整 HashiCorp production switch、WAL/native、跨目录原子性、跨机/掉电与正式性能仍 OPEN。详见 [sidecar preflight](migration-authority-seed-sidecar-preflight-20261205.md)。

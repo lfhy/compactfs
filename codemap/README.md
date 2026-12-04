@@ -1,3 +1,5 @@
+2026-12-05 当前 HEAD 的 Meta HashiCorp iptables/netns 真实产品门禁已重绑：三 Meta/三 RF3 Data、Raft 端口隔离、fencing、恢复收敛在 disk4 通过；仅同宿主证据。见[记录](../docs/meta-iptables-network-isolation-3f94c946-20261205.md)。
+
 2026-12-05 `migration-authority-seed` validates action-specific flags before execution, preventing ignored source/fence/image/bundle values from being mistaken for evidence. See [record](../docs/migration-authority-seed-action-flags-20261205.md).
 
 2026-12-05 The server seed sidecar action now preflights every member artifact and coordinator bundle before the no-replace publication loop, preventing known partial sets from a bad member or drifted bundle. Publication remains per-file offline evidence. See [record](../docs/migration-authority-seed-sidecar-preflight-20261205.md).

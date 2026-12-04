@@ -1,3 +1,5 @@
+2026-12-05 当前 HEAD 的真实 HashiCorp iptables/netns 产品门禁已重跑并绑定 disk4 根、日志和纯 Go ELF SHA；证据范围仍限同宿主，不外推跨机/掉电/正式性能。见[记录](meta-iptables-network-isolation-3f94c946-20261205.md)。
+
 2026-12-05 Seed CLI action-scoped input validation rejects non-empty flags that the selected prepare/rollback/sidecar action cannot consume; this is input fail-closed behavior with no format or serving change. See [record](migration-authority-seed-action-flags-20261205.md).
 
 2026-12-05 First-start sidecar CLI publication now builds and preflights the complete member/bundle set before writes; tests cover non-directory and artifact-drift rejection. This remains offline non-serving evidence and does not provide a cross-directory transaction. See [record](migration-authority-seed-sidecar-preflight-20261205.md).

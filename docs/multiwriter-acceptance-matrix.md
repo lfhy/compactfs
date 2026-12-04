@@ -1,3 +1,5 @@
+2026-12-05 当前 HEAD `3f94c946` 的真实 Meta HashiCorp iptables/netns 门禁 normal 6.846s、race 9.600s 通过；三 Meta+三 RF3 Data 覆盖 Raft 端口隔离、少数派拒写、旧 writer fencing、重启追赶与最终收敛。仅同宿主 Linux 证据，跨机、掉电、完整 migration executor 和正式性能仍 OPEN。见[记录](meta-iptables-network-isolation-3f94c946-20261205.md)。
+
 2026-12-05 局部 PASS：`migration-authority-seed` 对 prepare/rollback/sidecar 拒绝 action 无法消费的非空参数，避免 TOML/CLI 静默忽略；每组 rejected flag normal/race 测试覆盖。该步只收紧输入门禁，不提升生产切换、WAL/native、跨机、掉电或正式性能资格。见[记录](migration-authority-seed-action-flags-20261205.md)。
 
 2026-12-05 局部 PASS：`migration-authority-seed sidecar` 先构造并预检全体 member sidecar 与 bundle，非目录、坏 sidecar、bundle 漂移在任何写入前拒绝，精确重试保持幂等；normal/race CLI 回归通过。发布阶段仍是逐文件离线证据，不等于跨目录事务、Node.Start、WAL/native、operator fence、跨机或掉电资格。见[记录](migration-authority-seed-sidecar-preflight-20261205.md)。
