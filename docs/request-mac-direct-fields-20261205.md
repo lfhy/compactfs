@@ -34,4 +34,5 @@ not run `VerifyRequest`. The cache is request-scoped, bound to the exact
 Authority instance, and is never persisted or used as a cross-request TTL
 authorization mechanism. `TestDataResponseSignerUsesVerifiedRequestSecret`
 compares the signed response with a freshly derived secret and rejects reuse by
-another Authority instance.
+another Authority instance. The full `fs/cluster` and `cmd/server` normal and
+race package suites pass for this change.
