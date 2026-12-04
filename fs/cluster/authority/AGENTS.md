@@ -1,3 +1,5 @@
+2026-12-04 新增 `ValidateMigrationSourceCaptureAtSource`：只读绑定 canonical source capture、exact Authority manifest/source cut、weighted durable membership/fence 与独立 native migration ID；不安装 fence、不停源、不执行迁移、不授 serving。见[记录](../../../docs/migration-source-capture-source-binding-20261204.md)。
+
 2026-12-04 public InstallMigrationFence采用try gate/Apply；仅CaptureMigrationSource选weightedViewWithNativeQuiesce(true)。普通View/acquire、FSM及Clear保持原阻塞所有权；成功仍需原fresh quorum/exact cut/native/capability/持久化。支持的native-held重入仅这两条迁移路径，不泛化为普通Check/View/capture可重入。 见[修复与实测](../../../docs/authority-migration-quiesce-lock-order-20261204.md)。
 
 2026-12-04 CaptureMigrationSource 必须使用产品同步 quiesce，在单一 weightedView 中完整首末校验 term/activation/cut/members/native watermarks；禁止重入公共 capture。manifest/Live各64KiB，membership64KiB、quiesce1MiB、请求64KiB、镜像输出≤32MiB、总JSON48MiB；32MiB不限制既有内部1GiB capture。v2 group取实际runtime，v1不放宽；错误零结果，codec/selfSHA不认证外部proof。 见[实现与实测](../../../docs/weighted-source-capture-20261204.md)。

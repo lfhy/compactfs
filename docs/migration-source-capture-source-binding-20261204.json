@@ -1,0 +1,22 @@
+{
+  "date": "2026-12-04",
+  "head_before_commit": "3218992f",
+  "api": "authority.ValidateMigrationSourceCaptureAtSource",
+  "positive_test": "TestValidateMigrationSourceCaptureAtSourceBindsNativePlanAndFence",
+  "focused_normal": "PASS",
+  "focused_race": "PASS",
+  "bindings": [
+    "canonical MigrationSourceCapture",
+    "exact AuthorityMigrationManifest and source cut",
+    "weighted durable membership and fence",
+    "separately planned native migration ID"
+  ],
+  "claims": {
+    "same_host_offline_binding": true,
+    "operator_drain": false,
+    "cross_host": false,
+    "power_loss": false,
+    "wal_native_conversion": false,
+    "serving_authorization": false
+  }
+}

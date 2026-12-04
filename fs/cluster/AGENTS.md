@@ -1,3 +1,5 @@
+2026-12-04 Authority source capture 增加 source-side offline validator，复读 durable weighted membership/fence 并绑定 native plan ID；后续 MigrationRollout config/state bridge 仍需版本化接线。见[记录](../../docs/migration-source-capture-source-binding-20261204.md)。
+
 2026-12-04 Auth checkpoint 增加 capture-bound stopped-source preflight，复用只读 exact-generation inspection；不改变CPFSANS、fence、Stop/Wait或target serving语义。见[记录](../../docs/auth-checkpoint-stopped-source-preflight-20261204.md)。
 
 2026-12-04 Auth子包拥有MaterializeAuthorityCheckpoint，不在cluster父包反向导入业务；本地工件完整性不提供分布式fence或serving权。 见[实现与实测](../../docs/auth-authority-source-checkpoint-20261204.md)。

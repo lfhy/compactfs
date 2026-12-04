@@ -190,6 +190,40 @@ func (a *Authority) CaptureMigrationSource(ctx context.Context, request Migratio
 	return result, nil
 }
 
+// ValidateMigrationSourceCaptureAtSource binds an authenticated weighted
+// source capture to the exact offline Authority manifest, durable source
+// membership/fence and native migration plan that will consume it. It is a
+// read-only validation boundary: it does not install or clear a fence, stop a
+// writer, execute a native migration, or authorize a target. The native
+// migration ID is passed separately because v1 source captures deliberately
+// do not accept a client-claimed native cut.
+func ValidateMigrationSourceCaptureAtSource(sourceDirectory string, capture MigrationSourceCapture, authority AuthorityMigrationManifest, nativeMigrationID string) error {
+	if err := validateMigrationSourceCapture(capture, true); err != nil {
+		return err
+	}
+	if err := authority.validate(); err != nil {
+		return err
+	}
+	if capture.Authority != authority {
+		return fmt.Errorf("%w: source capture Authority manifest differs from the expected offline manifest", ErrMigrationMismatch)
+	}
+	if !migrationIDPattern.MatchString(nativeMigrationID) {
+		return fmt.Errorf("%w: native migration plan id is invalid", ErrMigrationMismatch)
+	}
+	if err := ValidateWeightedSourceMembershipEvidenceAtSource(sourceDirectory, authority, capture.Membership); err != nil {
+		return fmt.Errorf("%w: validate source capture membership: %v", ErrMigrationMismatch, err)
+	}
+	fence, err := ReadMigrationFence(sourceDirectory, capture.SourceFenceID)
+	if err != nil {
+		return fmt.Errorf("%w: read source capture fence: %v", ErrMigrationMismatch, err)
+	}
+	if fence.AuthorityMigrationID != authority.MigrationID || fence.NativeMigrationID != nativeMigrationID ||
+		fence.Destination != authority.Destination || fence.Source != authority.Source {
+		return fmt.Errorf("%w: source capture fence is not bound to the expected Authority/native cut", ErrMigrationMismatch)
+	}
+	return nil
+}
+
 func validateMigrationSourceLive(status Status) error {
 	if status.Version != Version || status.Consensus != string(EngineWeightedRaft) || status.Role != Leader || !status.Ready || !status.Active ||
 		status.Pending || status.Last == 0 || status.Last != status.Committed || status.Committed != status.Applied ||

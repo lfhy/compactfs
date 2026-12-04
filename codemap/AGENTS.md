@@ -1,3 +1,5 @@
+2026-12-04 Map `ValidateMigrationSourceCaptureAtSource` as the read-only bridge from authenticated weighted capture to exact offline manifest, durable fence/membership and native plan identity; no serving or operator lifecycle claim. See [record](../docs/migration-source-capture-source-binding-20261204.md).
+
 2026-12-04 Map MigrationRollout target confirmation and state8 release_pending as consensus-owned source-fence gates; serving is the post-proof boundary. See [target source-fence recheck](../docs/migration-rollout-target-source-fence-20261204.md).
 
 2026-12-04 codemap 绑定 HEAD `616d655a` 的 Meta HashiCorp iptables/netns 三 Meta+三 Data 产品证据；同宿主 namespace/iptables only，跨机/掉电/正式性能仍未闭合。见[记录](../docs/meta-iptables-network-isolation-616d655a-20261204.md)。

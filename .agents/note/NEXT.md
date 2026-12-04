@@ -1,3 +1,5 @@
+2026-12-04 Next: add a versioned MigrationRollout config/state bridge for the validated source-capture artifact, preserving old states and requiring exact native manifest/fence binding before Stop/Fence/Start. Do not treat the new read-only validator as operator drain, WAL/native conversion, serving authorization, cross-host or power-loss proof. See [record](../../docs/migration-source-capture-source-binding-20261204.md).
+
 2026-12-04 Next: retain the target/release_pending source-fence gate while continuing HashiCorp production cutover and real transition readback work; do not infer cross-host, power-loss, operator-drain or formal performance qualification from this local negative test. See [target fence record](../../docs/migration-rollout-target-source-fence-20261204.md).
 
 2026-12-04 下一步继续 HashiCorp production cutover 的 source operator→target/state8/started fenced rollback；当前 Meta iptables/netns 证据已绑定 `616d655a`，仍不可外推跨机、掉电或正式性能。见 `docs/meta-iptables-network-isolation-616d655a-20261204.md`。

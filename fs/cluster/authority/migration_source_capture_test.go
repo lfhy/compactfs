@@ -255,6 +255,34 @@ func TestMigrationSourceCaptureThreeVoterWriteInvalidatesOldCut(t *testing.T) {
 	}
 }
 
+func TestValidateMigrationSourceCaptureAtSourceBindsNativePlanAndFence(t *testing.T) {
+	f := newSourceCaptureTestCluster(t)
+	a := f.nodes["a"]
+	capture, err := a.CaptureMigrationSource(f.ctx, sourceCaptureTestRequest(), sourceCaptureTestQuiesce)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fence := sourceCaptureTestFence(capture)
+	if err := a.InstallMigrationFence(f.ctx, fence); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	nativeID := fence.NativeMigrationID
+	if err := ValidateMigrationSourceCaptureAtSource(a.cfg.Directory, capture, capture.Authority, nativeID); err != nil {
+		t.Fatalf("valid source capture rejected: %v", err)
+	}
+	if err := ValidateMigrationSourceCaptureAtSource(a.cfg.Directory, capture, capture.Authority, strings.Repeat("c", 32)); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("wrong native migration plan accepted: %v", err)
+	}
+	changed := capture.Authority
+	changed.CreatedAt = "2026-12-04T01:02:04Z"
+	if err := ValidateMigrationSourceCaptureAtSource(a.cfg.Directory, capture, changed, nativeID); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("changed offline Authority manifest accepted: %v", err)
+	}
+}
+
 func TestMigrationSourceCaptureOwnedAndStrictCodecs(t *testing.T) {
 	f := newSourceCaptureTestCluster(t)
 	a, request := f.nodes["a"], sourceCaptureTestRequest()

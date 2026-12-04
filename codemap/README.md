@@ -1,3 +1,5 @@
+2026-12-04 Authority source capture now has an exact source-side validator for manifest/cut, durable weighted fence/membership and separate native migration ID; the later coordinator config/state bridge remains planned. See [record](../docs/migration-source-capture-source-binding-20261204.md).
+
 2026-12-04 Target proof/release_pending reread the durable weighted or HashiCorp source fence before Confirm, activation, or serving resume; the local negative regression is recorded in [migration-rollout-target-source-fence](../docs/migration-rollout-target-source-fence-20261204.md).
 
 2026-12-04 Auth source capture → checkpoint → stopped-source preflight现在有公共只读校验入口，绑定Auth watermark和逻辑digest；operator fence/Stop/Wait仍是调用者责任。见[记录](../docs/auth-checkpoint-stopped-source-preflight-20261204.md)。
