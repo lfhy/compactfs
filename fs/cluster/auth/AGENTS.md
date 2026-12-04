@@ -57,3 +57,4 @@
 - ReplicationSeed提供至多32MiB、按键顺序编码的完整typed种子，包含header、节点用途密钥、namespace、全部凭据/墓碑、撤销feed和来源审计。Raft首条auth域日志提交该记录；Apply与native marker同事务，成功后才发布内存。新盘由完整日志重建，不用旧JSON覆盖已提交状态；已有非零native历史不能被静默重编号导入新组，本机Retired记录也不能由初始seed清除或复活。
 - 包名迁移保留记录字段与schema版本，不保证新编码的Gob字节相同：具体类型描述会从clusterauth变为auth，重放产生的marker类型编号也可不同。旧WAL按原payload重放并校验原hash，不重新编码后比较hash；格式审查比较字段、逻辑digest和marker的sequence/hash语义。直接重开旧库或精确恢复不得改写既有marker原始字节。
 - Config.ReplicaKeys仅为固定物理Auth成员认证authority.*运输：不依赖可撤销用户目录，不允许identity.lookup、token.issue或admin方法。普通请求先执行Gate的quorum read/applied barrier，再重新lookup当前调用方，不能拿追赶前的旧admin角色授权。Drain只关闭并join RPC而保留DB，组装方随后停止Raft后台Apply，最后Close释放DB。
+2026-12-05 Auth HashiCorp 三进程网络隔离门禁在 `9cee1dd1` RPC 大帧认证变更后 normal/race 重跑通过，覆盖多数派、丢多数拒写、替代选主、旧 leader stale write 和恢复追赶；同宿主证据仍不替代跨机、掉电、operator drain/fence 或 WAL/native executor。见 [记录](../../../docs/auth-hashicorp-netns-current-9cee1dd1.md)。
