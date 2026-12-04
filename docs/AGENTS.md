@@ -1585,3 +1585,5 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 2026-12-01 Added [MigrationRollout target identity binding](migration-rollout-target-identity-state-20261201.md): durable HashiCorp rollout state is compared with the currently configured manifest before rollback/status/quarantine uses target evidence; drift or absence fails closed without moving directories. Formats and non-HashiCorp behavior remain compatible. This closes a local identity gap only; operator drain/fence, WAL/native conversion, cross-host and power-loss evidence remain open.
 2026-12-04 state8 初始化转换的 ConfigDigest v2 绑定恢复/回滚静态路径与 per-member maps；旧无版本 state8 在读写前 fail closed，旧 state1..7 不变。见 `hashicorp-transition-path-binding-20261204.md`。
 2026-12-04 新增 [Files 批量 close 锁序复用](files-publish-close-lock-order-reuse-20261204.md)：只删除本地重复排序/复制，不报告端到端吞吐或正式性能资格。
+
+2026-12-04 Added [HashiCorp transport incarnation binding](hashicorp-transport-incarnation-binding-20261204.md): foreign Authority generations are rejected during authenticated hello, with same-host socket/process evidence only.

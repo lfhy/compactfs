@@ -166,3 +166,5 @@
 2026-11-28 `b9e5a74` HashiCorp target-state rehearsal normal/race 在 disk4 通过（1.181/2.239s），覆盖三成员 materialize、重启/替代选主、inventory 与 rollback quarantine；只属同宿主 lifecycle，WAL/native conversion、operator drain/fence、跨机、掉电和默认 engine 仍 OPEN。见 `../docs/authority-hashicorp-target-rehearsal-current-b9e5a74.md`。
 2026-11-28 HashiCorp target inventory path now rejects final/ancestor symlinks before read/publish/transfer preflight; redirected parent regression passes and outside tree stays untouched. This is local input hardening, not runtime fencing. See `../docs/hashicorp-inventory-parent-path-guard-20261128.md`.
 2026-12-04 Files batch close reuses the already sorted inode lock order for reverse unlock; focused/full normal and race pass, no new throughput qualification. See [record](../docs/files-publish-close-lock-order-reuse-20261204.md).
+
+2026-12-04 HashiCorp mTLS `verifyPeer` now rejects a non-matching peer incarnation before Raft payload delivery; same-host socket and three-process evidence is recorded in [transport incarnation binding](../docs/hashicorp-transport-incarnation-binding-20261204.md).

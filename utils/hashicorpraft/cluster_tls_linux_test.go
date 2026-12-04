@@ -255,6 +255,73 @@ func TestHashicorpRaftThreeProcessTLSFailover(t *testing.T) {
 	}
 }
 
+// TestHashicorpRaftThreeProcessTLSRejectsForeignIncarnation keeps two voters
+// on the same Authority incarnation and starts the third with a different one.
+// The matching pair must still form a quorum; the foreign process must remain
+// outside the Raft connection set even though its certificate and static node
+// ID are otherwise valid.
+func TestHashicorpRaftThreeProcessTLSRejectsForeignIncarnation(t *testing.T) {
+	if os.Getenv(helperEnv) == "1" {
+		t.Skip("helper process")
+	}
+	root := t.TempDir()
+	ids := []string{"tls-inc-1", "tls-inc-2", "tls-inc-3"}
+	fixture := buildTLSFixture(t, root, ids)
+	addrs := []string{reserveTCPAddr(t), reserveTCPAddr(t), reserveTCPAddr(t)}
+	members := make([]hashicorpraft.Member, len(ids))
+	for i := range ids {
+		members[i] = hashicorpraft.Member{ID: ids[i], Address: addrs[i]}
+	}
+	const (
+		group      = "tls-incarnation-group"
+		generation = uint64(2)
+		epoch      = uint64(11)
+	)
+	children := make([]*processNode, 0, len(ids))
+	for i := range ids {
+		incarnation := "inc-1"
+		if i == 2 {
+			incarnation = "inc-foreign"
+		}
+		spec := nodeSpec{
+			Dir:         filepath.Join(root, ids[i]),
+			Cluster:     "tls-incarnation-cluster",
+			ID:          ids[i],
+			Bind:        addrs[i],
+			Incarnation: incarnation,
+			Members:     members,
+			TLS: &tlsProcessSpec{
+				CertFile:   filepath.Join(root, ids[i]+".crt"),
+				KeyFile:    filepath.Join(root, ids[i]+".key"),
+				CAFile:     fixture.caFile,
+				Peers:      fixture.pins,
+				ServerName: "127.0.0.1",
+				GroupID:    group,
+				Generation: generation,
+				Epoch:      epoch,
+			},
+		}
+		if err := os.Mkdir(spec.Dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		children = append(children, startProcessNode(t, spec))
+	}
+
+	matching := children[:2]
+	leader := waitForLeader(t, matching, 30*time.Second)
+	waitForLeaderContact(t, matching, leader.spec.ID, 15*time.Second)
+	leader.barrier(t)
+	leader.propose(t, "incarnation-bound", "accepted")
+	waitForStateKeys(t, matching, map[string]string{"incarnation-bound": "accepted"}, 20*time.Second)
+	waitFor(t, "foreign incarnation remains without a leader", 5*time.Second, func() bool {
+		status, ok := children[2].status()
+		return ok && status.State != "Leader" && status.LeaderID == ""
+	}, func() string {
+		status, _ := children[2].status()
+		return fmt.Sprintf("status=%+v\n%s", status, children[2].output())
+	})
+}
+
 // probeForeignCluster dials a live TLS member with a certificate that chains to
 // the cluster CA but is not pinned to any static member, then sends a hello
 // claiming a foreign cluster. TLS must succeed and the static-identity check

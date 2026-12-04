@@ -404,6 +404,11 @@ func TestSecureStreamRejectsForeignClusterAndUnpinnedCertificates(t *testing.T) 
 	if err := expectRejected(t, addr, clientTLS, foreignGroup); !errors.Is(err, ErrTransportIdentity) {
 		t.Fatalf("foreign group was not rejected: %v", err)
 	}
+	foreignIncarnation := base
+	foreignIncarnation.Incarnation = "inc-foreign"
+	if err := expectRejected(t, addr, clientTLS, foreignIncarnation); !errors.Is(err, ErrTransportIdentity) {
+		t.Fatalf("foreign incarnation was not rejected: %v", err)
+	}
 	impostor := base
 	impostor.NodeID = "node-9"
 	if err := expectRejected(t, addr, clientTLS, impostor); !errors.Is(err, ErrTransportIdentity) {

@@ -1027,3 +1027,5 @@ qualification.
 staging/recovery boundary with bounded canonical map files and digest output;
 `wal_converted:false` remains explicit and no service is started.
 2026-12-04 state8 初始化转换的配置摘要现在绑定恢复/回滚静态路径和成员 map；旧无版本 state8 在状态读写前拒绝。见 [`hashicorp-transition-path-binding-20261204.md`](../docs/hashicorp-transition-path-binding-20261204.md)。
+
+2026-12-04 HashiCorp authenticated transport now exact-matches `CPFS-RFT1` peer incarnation before Raft handoff, closing same-CA foreign-generation admission; evidence remains same-host only. See [record](../docs/hashicorp-transport-incarnation-binding-20261204.md).

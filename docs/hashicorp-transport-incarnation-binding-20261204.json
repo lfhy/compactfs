@@ -1,0 +1,11 @@
+{
+  "date": "2026-12-04",
+  "commit_scope": "hashicorpraft transport peer incarnation binding",
+  "behavior": "verifyPeer rejects a CPFS-RFT1 hello whose incarnation differs from the local Authority incarnation",
+  "tests": [
+    "TestSecureStreamRejectsForeignClusterAndUnpinnedCertificates",
+    "TestHashicorpRaftThreeProcessTLSFailover",
+    "TestHashicorpRaftThreeProcessTLSRejectsForeignIncarnation"
+  ],
+  "boundary": "same-host real socket/process evidence; no cross-host, power-loss, certificate lifecycle, or default-engine qualification"
+}

@@ -1,7 +1,7 @@
 # HashiCorp Raft 认证 transport（2026-11-24）
 
 本步给 `utils/hashicorpraft` 增加可选的 mutual-TLS Raft 传输，并把每条连接绑定到
-静态成员、cluster、group、generation 和 epoch。它解决“同成员集跨组仍有合法证书”
+静态成员、cluster、group、generation、epoch 和 Authority incarnation。它解决“同成员集跨组仍有合法证书”
 这一身份缺口，但仍没有把 HashiCorp 引擎接到生产 Meta/Auth。
 
 ## 接口
@@ -28,7 +28,7 @@ TCP connect
   -> TLS handshake (mutual, RequireAndVerifyClientCert, MinVersion TLS1.2)
   -> both sides write CPFS-RFT1 | len | canonical JSON hello
   -> both sides read peer hello
-  -> verify format/version, cluster_id/group_id/generation/epoch
+  -> verify format/version, cluster_id/group_id/generation/epoch/incarnation
   -> verify node_id is a static member, != self
   -> verify TLS VerifiedChains leaf SHA-256 == hello fingerprint == pinned fingerprint
   -> outbound: verify node_id == the member owning the dialed address
@@ -51,6 +51,7 @@ hello 是固定 schema（未知字段拒绝、长度上限 4 KiB、尾随数据�
 | 两个钉住的成员互拨 | 接受，服务端 `Accept` 成功 |
 | 同一证书、hello 改成另一个 cluster id | `ErrTransportIdentity` |
 | 同一证书、hello 改成另一个 group id | `ErrTransportIdentity` |
+| 同一证书、hello 改成另一个 incarnation | `ErrTransportIdentity` |
 | hello 声称非成员 `node-9` | `ErrTransportIdentity` |
 | 冒用 `node-3` 但指纹不匹配 | `ErrTransportIdentity` |
 | hello 指纹与 TLS 链不一致 | `ErrTransportIdentity` |
@@ -67,6 +68,8 @@ hello 是固定 schema（未知字段拒绝、长度上限 4 KiB、尾随数据�
 - `SIGKILL` leader 后剩余两节点重新选主并提交第三条命令。
 - 用**同一 CA 签发**、但不在静态成员表里的“intruder”证书和 foreign cluster id
   拨活集群：TLS 成功、身份校验拒绝、连接被丢弃。
+- 两个 voter 使用同一 incarnation、第三个真实进程使用 foreign incarnation：前两者
+  形成多数派并提交，第三个连接在 hello 阶段被拒绝。
 
 执行结果：
 

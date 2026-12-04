@@ -465,10 +465,11 @@ func (s *secureStream) verifyPeer(conn *tls.Conn, hello transportHello, wantNode
 		return fmt.Errorf("%w: unsupported handshake %q v%d", ErrTransportIdentity, hello.Format, hello.Version)
 	}
 	if hello.ClusterID != s.clusterID || hello.GroupID != s.groupID ||
-		hello.Generation != s.generation || hello.Epoch != s.epoch {
-		return fmt.Errorf("%w: peer cluster/group identity %q/%q/%d/%d does not match local %q/%q/%d/%d",
-			ErrTransportIdentity, hello.ClusterID, hello.GroupID, hello.Generation, hello.Epoch,
-			s.clusterID, s.groupID, s.generation, s.epoch)
+		hello.Generation != s.generation || hello.Epoch != s.epoch ||
+		hello.Incarnation != s.incarnation {
+		return fmt.Errorf("%w: peer cluster/group/incarnation identity %q/%q/%q/%d/%d does not match local %q/%q/%q/%d/%d",
+			ErrTransportIdentity, hello.ClusterID, hello.GroupID, hello.Incarnation, hello.Generation, hello.Epoch,
+			s.clusterID, s.groupID, s.incarnation, s.generation, s.epoch)
 	}
 	if hello.NodeID == s.localNodeID {
 		return fmt.Errorf("%w: peer claimed the local node id %q", ErrTransportIdentity, hello.NodeID)
