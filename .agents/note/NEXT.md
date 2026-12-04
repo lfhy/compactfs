@@ -1,4 +1,4 @@
-2026-12-05 Files chunking policy cache已实现并待父提交做全仓门禁；继续HashiCorp多成员WAL/native、Node.Start/started rollback和owner drain/fence。该micro不改变正式性能与跨机/掉电OPEN项。
+2026-12-05 `94701a27` 已提交 Files direct chunking policy cache；受影响包 normal/race、全仓 normal、vet、纯Go build均通过。继续HashiCorp多成员WAL/native、Node.Start/started rollback和owner drain/fence；该micro不改变正式性能与跨机/掉电OPEN项。
 
 2026-12-05 old/current 2×(1k,10k) 已按每独立矩阵≤1M实际跑完并经独立verifier PASS；默认3×(1k,10k,100k)仍因floor超限保持拒绝，历史账本不改。下一步继续HashiCorp多成员WAL/native、Node.Start/started rollback和owner drain/fence。
 
