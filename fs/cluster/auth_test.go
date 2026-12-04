@@ -1,6 +1,7 @@
 package cluster
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"net/http"
@@ -84,6 +85,21 @@ func TestMacTextFieldsMatchesByteFields(t *testing.T) {
 	}
 }
 
+func TestRequestMACTextMatchesHeaderPath(t *testing.T) {
+	req, err := http.NewRequest(http.MethodPut, "http://gateway/data/object", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set(HeaderAccessKey, "access-key")
+	req.Header.Set(HeaderSecurityToken, "security-token")
+	scope := RequestScope{TargetNodeID: "data-a", Operation: "write", Object: ObjectScope{ID: "object-123", Size: 4096, Hash: strings.Repeat("a", 32)}, RequestID: "request-123"}
+	want := requestMAC("01234567890123456789012345678901", req, scope)
+	got := requestMACText("01234567890123456789012345678901", req.Method, req.Header.Get(HeaderAccessKey), req.Header.Get(HeaderSecurityToken), scope, "4096")
+	if !bytes.Equal(got, want) {
+		t.Fatalf("direct request MAC fields changed the authenticated bytes: got %x want %x", got, want)
+	}
+}
+
 func TestFrameMACMatchesByteFields(t *testing.T) {
 	largePayload := make([]byte, 64<<10+1)
 	for i := range largePayload {
@@ -127,6 +143,29 @@ func BenchmarkFrameMAC(b *testing.B) {
 		b.ResetTimer()
 		for i := 0; i < b.N; i++ {
 			_ = frameMAC(secret, "server", frame)
+		}
+	})
+}
+
+func BenchmarkRequestMACFields(b *testing.B) {
+	req, err := http.NewRequest(http.MethodPut, "http://gateway/data/object", nil)
+	if err != nil {
+		b.Fatal(err)
+	}
+	req.Header.Set(HeaderAccessKey, "access-key")
+	req.Header.Set(HeaderSecurityToken, "security-token")
+	scope := RequestScope{TargetNodeID: "data-a", Operation: "write", Object: ObjectScope{ID: "object-123", Size: 4096, Hash: strings.Repeat("a", 32)}, RequestID: "request-123"}
+	const secret = "01234567890123456789012345678901"
+	b.Run("header-lookups", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			_ = requestMAC(secret, req, scope)
+		}
+	})
+	b.Run("direct-fields", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			_ = requestMACText(secret, req.Method, "access-key", "security-token", scope, "4096")
 		}
 	})
 }

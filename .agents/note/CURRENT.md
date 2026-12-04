@@ -1,3 +1,5 @@
+2026-12-05 `SignRequest` now uses direct credentials/method/scope fields for the existing request MAC and reuses canonical size text; exact request bytes/headers and RF3/quorum/Sync boundaries remain. Fixed 1000x micro was about 1,200--1,275 ns/9 allocs via header lookup versus 985--998 ns/8 allocs direct; local evidence only. See `docs/request-mac-direct-fields-20261205.md`.
+
 2026-12-05 Files direct uploadWindow复用Dial时规范化的immutable chunking policy；cached 3.38ns vs Normalize 25.63ns、均0 alloc，受影响包normal通过。只属局部CPU优化，不关闭端到端写入差距/正式性能/跨机掉电。见[记录](../../docs/files-chunking-policy-cache-20261205.md)。
 
 2026-12-05 当前 HEAD `e84d0a79` 完成 disk4-only 独立2轮×(1k,10k) old/current c=1；floor 687,398（每独立矩阵≤1M），producer与独立verifier均PASS。write 180.169/2320.931、append 102.681/1839.832、random_read 420.565/73858.366 ops/s；同宿主基线，不关闭HashiCorp生产切换、跨机/掉电或正式性能。见[资格记录](../../docs/old-singlewriter-e84d0a79-2x2-qualification-20261205.md)。

@@ -315,6 +315,33 @@ type VerifiedRequest struct {
 	Scope  RequestScope
 }
 
+// verifiedRequestContextKey keeps the result of a successful request
+// verification on the request that carried it. Data servers use this only
+// within one HTTP request to sign the response; it is never persisted or
+// reused across requests. The Authority pointer binds the cached secret to
+// the exact immutable key/epoch view that verified the request.
+type verifiedRequestContextKey struct{}
+
+type verifiedRequestContext struct {
+	authority *Authority
+	secret    string
+}
+
+// VerifiedRequestSecret returns the temporary response-signing secret cached
+// by VerifyRequest for this HTTP request and Authority. A miss is expected for
+// callers that sign a response without first verifying the request and must
+// fall back to VerifyCredentials.
+func VerifiedRequestSecret(r *http.Request, authority *Authority) (string, bool) {
+	if r == nil || authority == nil {
+		return "", false
+	}
+	cached, ok := r.Context().Value(verifiedRequestContextKey{}).(verifiedRequestContext)
+	if !ok || cached.authority != authority || cached.secret == "" {
+		return "", false
+	}
+	return cached.secret, true
+}
+
 func SignRequest(req *http.Request, credentials Credentials, scope RequestScope) error {
 	if credentials.AccessKeyID == "" || credentials.SecretAccessKey == "" || credentials.SecurityToken == "" || scope.RequestID == "" || !time.Now().Before(credentials.Expiration) {
 		return Error(CodeUnauthenticated, "missing or expired credentials")
@@ -331,9 +358,10 @@ func SignRequest(req *http.Request, credentials Credentials, scope RequestScope)
 	req.Header.Set(HeaderOperation, scope.Operation)
 	req.Header.Set(HeaderObjectID, scope.Object.ID)
 	req.Header.Set(HeaderObjectHash, scope.Object.Hash)
-	req.Header.Set(HeaderObjectSize, strconv.FormatInt(scope.Object.Size, 10))
+	sizeText := strconv.FormatInt(scope.Object.Size, 10)
+	req.Header.Set(HeaderObjectSize, sizeText)
 	req.Header.Set(HeaderTargetNode, scope.TargetNodeID)
-	req.Header.Set(HeaderSignature, hex.EncodeToString(requestMAC(credentials.SecretAccessKey, req, scope)))
+	req.Header.Set(HeaderSignature, hex.EncodeToString(requestMACText(credentials.SecretAccessKey, req.Method, credentials.AccessKeyID, credentials.SecurityToken, scope, sizeText)))
 	return nil
 }
 
@@ -370,11 +398,22 @@ func (a *Authority) VerifyRequest(req *http.Request, targetNodeID, operation str
 	if err != nil || !hmac.Equal(provided, requestMAC(secret, req, scope)) {
 		return VerifiedRequest{}, Error(CodeUnauthenticated, "invalid request signature")
 	}
+	// The response signer on a data node needs the same derived secret. Keep it
+	// on this request only so the successful authorization and response paths do
+	// not parse and MAC the immutable token a second time. The caller still
+	// performs its independent revocation and transfer-scope checks.
+	if req != nil {
+		*req = *req.WithContext(context.WithValue(req.Context(), verifiedRequestContextKey{}, verifiedRequestContext{authority: a, secret: secret}))
+	}
 	return VerifiedRequest{claims, scope}, nil
 }
 
 func requestMAC(secret string, req *http.Request, scope RequestScope) []byte {
-	return macTextFields(secret, "cpfs-data-request-v1", req.Method, req.Header.Get(HeaderAccessKey), req.Header.Get(HeaderSecurityToken), scope.TargetNodeID, scope.Operation, scope.Object.ID, strconv.FormatInt(scope.Object.Size, 10), scope.Object.Hash, scope.RequestID)
+	return requestMACText(secret, req.Method, req.Header.Get(HeaderAccessKey), req.Header.Get(HeaderSecurityToken), scope, strconv.FormatInt(scope.Object.Size, 10))
+}
+
+func requestMACText(secret, method, accessKey, securityToken string, scope RequestScope, sizeText string) []byte {
+	return macTextFields(secret, "cpfs-data-request-v1", method, accessKey, securityToken, scope.TargetNodeID, scope.Operation, scope.Object.ID, sizeText, scope.Object.Hash, scope.RequestID)
 }
 
 func macFields(secret, label string, fields ...[]byte) []byte {

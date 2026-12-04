@@ -1,3 +1,5 @@
+2026-12-05 CLOSED scoped：`SignRequest` 复用已持有 request fields 与 canonical size text 生成 MAC；fs/cluster normal/race 和 exact-byte 回归通过。OPEN：仅约1.2us→1.0us认证 micro，不代表端到端 old/current、RF3/quorum/Sync 或跨机/掉电资格。见[记录](../../docs/request-mac-direct-fields-20261205.md)。
+
 2026-12-05 CLOSED scoped：Files direct窗口复用immutable chunking policy，normal回归和3×micro通过；OPEN：仅局部CPU，不代表端到端old/current、正式性能、跨机或掉电，HashiCorp生产切换缺口不变。见[记录](../../docs/files-chunking-policy-cache-20261205.md)。
 
 2026-12-05 CLOSED scoped：当前HEAD `e84d0a79` 的2×(1k,10k) old/current 矩阵在disk4完成，floor 687,398，producer/verifier PASS。OPEN：该结果只覆盖同宿主c=1，不能替代跨机/掉电/正式性能；默认3×(1k,10k,100k)仍按floor>1M拒绝。HashiCorp WAL/native、owner drain/fence和started rollback继续OPEN。见[记录](../../docs/old-singlewriter-e84d0a79-2x2-qualification-20261205.md)。
