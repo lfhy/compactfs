@@ -1,3 +1,5 @@
+2026-12-04 Auth新增原Authority native section→离线raw DB能力，沿原schema/marker/digest完整验证；无新卷格式、导出参数、quorum或确认边界变化。 见[实现与实测](../docs/auth-authority-source-checkpoint-20261204.md)。
+
 2026-12-04 迁移quiesce内的Authority本地所有权争用明确拒绝并释放native callback；原Auth全callback Apply排空/proof v1、卷格式、Lease/Fencing、RF3、Sync和确认边界保持。 见[修复与实测](../docs/authority-migration-quiesce-lock-order-20261204.md)。
 
 2026-12-04 weighted source capture 复用原 Authority gate→fresh quorum→Apply 窗口和 native participants/readers；产品提供本地 quiesce，不把它当全员 drain。新增 wrapper/membership 兼容与输出上限不改变卷、Sync 或默认 engine。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。

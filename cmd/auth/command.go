@@ -21,6 +21,7 @@ import (
 
 // Command owns the cpfs auth command and its component lifetimes.
 type Command struct {
+	migrationSource                                      *authMigrationSourceCommand
 	raftRecovery                                         *authRaftInitCommand
 	manage                                               *authManageCommand
 	promotion                                            *authPromotionCommand
@@ -38,6 +39,10 @@ func (*Command) Help() string {
 }
 
 func (c *Command) Init(args ...string) error {
+	if len(args) > 0 && args[0] == "migration-source" {
+		c.migrationSource = &authMigrationSourceCommand{}
+		return c.migrationSource.Init(args[1:]...)
+	}
 	if len(args) > 0 && args[0] == "raft-init" {
 		c.raftRecovery = &authRaftInitCommand{}
 		return c.raftRecovery.Init(args[1:]...)
@@ -86,6 +91,9 @@ func (c *Command) Init(args ...string) error {
 }
 
 func (c *Command) Run(...string) error {
+	if c.migrationSource != nil {
+		return c.migrationSource.Run()
+	}
 	if c.raftRecovery != nil {
 		return c.raftRecovery.Run()
 	}

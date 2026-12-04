@@ -1,3 +1,5 @@
+2026-12-04 MaterializeAuthorityCheckpoint保持原Gob记录与四表schema/revocation/原journal payload marker；精确核Auth header signing generation/MetaNodeID/NodeKeys，不能比较Authority共识代数。无NewServer/seed/退休或升代；no-replace出版后错误保留final并返回零info。 见[实现与实测](../../../docs/auth-authority-source-checkpoint-20261204.md)。
+
 2026-12-04 Quiesce/QuiesceForAuthorityMigration保留mutationMu→原Gate→applyMu全callback与proof v1。迁移callback遇Authority本地争用须返回并释放native，再独立重试。真实singleton HashiCorp/native Verify观察器继续原完整校验，不冒充AuthServer.Run或远端FSM/换主资格。 见[修复与实测](../../../docs/authority-migration-quiesce-lock-order-20261204.md)。
 
 2026-12-04 ReadInitializationCaptureState现也由member-local observer使用：原不可变native快照内精确admin/revision/generation与auth domain水位校验，无Gate/锁/DB/网络；该分支不借用fresh leader barrier，不能据此宣称quorum/freshness。 见[接口与实测记录](../../../docs/hashicorp-member-state-capture-20261204.md)。

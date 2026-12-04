@@ -1,3 +1,5 @@
+2026-12-04 本步区分72叶单测、另行focused产品与最终normal/race两实际源流程；提交前冻结ELF/source不标成clean HEAD性能资格。100万按每独立矩阵，完整上界未证明不跑性能。 见[实现与实测](../../docs/auth-authority-source-checkpoint-20261204.md)。
+
 2026-12-04 迁移quiesce争用修复必须绑定旧新同字节测试、原native Verify、typed-zero proof、独立exact-cut及同canonical重试；所有未覆盖远端FSM/换主/完整source operator保持OPEN。 见[修复与实测](../../docs/authority-migration-quiesce-lock-order-20261204.md)。
 
 2026-12-04 source capture交接必须记录真实3Meta/RF3与3Auth、production CLI私有工件/StopWait/AtSource，以及Auth并发quiesce锁序尚未资格；不再沿用“仅未编译草稿”作为当前状态。 见[实现与实测](../../docs/weighted-source-capture-20261204.md)。

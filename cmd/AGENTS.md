@@ -1,3 +1,5 @@
+2026-12-04 auth migration-source checkpoint为实际离线命令，直接组合conf与公开native API；原capture/RPC/fence/native planner/executor各自保有职责，不引入命令互相导入或默认engine切换。 见[实现与实测](../docs/auth-authority-source-checkpoint-20261204.md)。
+
 2026-12-04 Meta/Auth 精确组装 authority.migration.capture_source 与原产品 quiesce；server CLI只拥有认证调用与敏感文件持久发布，不拥有跨产品drain/serving授权。命令包仍不互相导入，真实Run回归保留所有Stop/Wait。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。
 
 2026-12-04 实际Meta/Auth coordinator回归改为独立OShelper，测试父进程继续拥有产品启动/Wait与lifecycle事件，协调器PID与产品/源/外部命令分开计数；命令包不互相导入。 见[进程恢复与验证](../docs/hashicorp-coordinator-process-recovery-20261204.md)。

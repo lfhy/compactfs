@@ -1,3 +1,5 @@
+2026-12-04 现有fs/cluster/auth/authority_checkpoint.go拥有离线原native还原；cmd/auth/migration_source_checkpoint*.go拥有命令/平台稳定FD输入/单元及三产品回归。没有新包或目录，原native planner/executor仍在cmd/cluster。 见[实现与实测](../docs/auth-authority-source-checkpoint-20261204.md)。
+
 2026-12-04 fs/cluster/authority新增migration_quiesce_lock.go及本地争用回归，migration_fence/weighted_authority/migration_source_capture接入；Auth新增实际native HashiCorp回归。没有新包、公共方法、RPC或格式版本。 见[修复与实测](../docs/authority-migration-quiesce-lock-order-20261204.md)。
 
 2026-12-04 authority/migration_source_capture{,_codec}.go与admin_migration_source_capture.go拥有联合capture/严格codec/admin handler；cmd/server/migration_source_capture.go拥有CLI私有发布，Meta/Auth各自实际Run源回归保留生命周期证据。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。

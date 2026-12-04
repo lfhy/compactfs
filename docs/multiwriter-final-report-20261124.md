@@ -1,3 +1,5 @@
+2026-12-04 增量新增Auth原CPFSANS四表离线checkpoint API/CLI，真实3Auth capture→真实nativeID fence→全员停止→原native executor/bundle已通过本步资格。无默认engine/格式变化，不把源侧材料闭合提升为完整切换或性能/物理通过。 见[实现与实测](auth-authority-source-checkpoint-20261204.md)。
+
 2026-12-04 增量修复native-held migration反序等待Authority所有权；本地争用返回原NotReady/Unavailable，独立重试仍需原fresh quorum/exact cut/native/Sync。完整操作链、当前正式性能及物理验收保持OPEN。 见[修复与实测](authority-migration-quiesce-lock-order-20261204.md)。
 
 2026-12-04 持续实现新增源端认证联合capture、membership v2实际group绑定和私有CLI工件发布；本步资格范围与最终实测见新增报告。完整切换、source operator/native drain/raw Auth checkpoint、并发锁序与正式性能/物理阻塞继续OPEN。 见[实现与实测](weighted-source-capture-20261204.md)。

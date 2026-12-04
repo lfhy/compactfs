@@ -1,3 +1,5 @@
+2026-12-04 本步Go1.26/linux-amd64（module最低1.25），CGO0/GOWORKoff、raceCGO1，1739输入冻结；disk2 owned cpfs-auth-source-checkpoint-20261204-sejw0_df与短TMPDIR asc.p8399_po。三AuthServer.Run测试ELF与生产CLI ELF分别保留，均同宿主；无/data1/engine2/性能矩阵操作。 见[实现与实测](auth-authority-source-checkpoint-20261204.md)。
+
 2026-12-04 本步disk2自有cpfs-auth-quiesce-20261204-y7xilw_f，短TMPDIR aq.1g6_fb9z；Go1.26/linux-amd64，普通CGO0/GOWORKoff、race CGO1。singleton HashiCorp/native与实际产品Run分列，均同宿主；无性能矩阵，/data1及用户服务未触碰。 见[修复与实测](authority-migration-quiesce-lock-order-20261204.md)。
 
 2026-12-04 本步在disk2隔离目录运行真实三weighted Meta/三RF3 Data及三weighted Auth，production CLI经HMAC控制RPC；普通/race/ELF与资源证据见报告。仅同宿主loopback，不替代跨物理机、掉电或正式性能。/data1未触碰。 见[实现与实测](weighted-source-capture-20261204.md)。

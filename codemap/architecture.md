@@ -1,3 +1,5 @@
+2026-12-04 cmd/auth离线checkpoint→fs/cluster/auth.MaterializeAuthorityCheckpoint→原Authority image/native校验；Auth签票header与Authority共识身份分别验证。无反向cluster/authority→Auth导入；本地no-replace/Sync不代替分布式fence。 见[实现与实测](../docs/auth-authority-source-checkpoint-20261204.md)。
+
 2026-12-04 Auth quiesce保持native applyMu到callback结束；迁移fence/source capture通过try现有Authority gate/Apply拒绝反序争用。Authority不反向依赖Auth/Files；原分布式准入/持久化与普通/FSM/Clear路径保持。 见[修复与实测](../docs/authority-migration-quiesce-lock-order-20261204.md)。
 
 2026-12-04 Source capture复用Authority原gate→fresh quorum→raftApplyMu→native participant，产品持本地quiesce并精确路由；Authority无Files/Auth反向依赖。RaftGroupID是实际runtime配置身份，独立于产品ClusterID；观察不给fence或serving授权。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。

@@ -1,0 +1,497 @@
+{
+  "version": 1,
+  "parent": "f186bf5dc91c096cda26089bb863b23cb501e5fd",
+  "scope": "Same-host offline Auth checkpoint and actual weighted three-Auth source/native plan/fence/stopped-executor qualification only",
+  "source_count": 1739,
+  "evidence_root": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df",
+  "environment": {
+    "go": "go1.26.0",
+    "minimum_module_go": "1.25.0",
+    "platform": "linux/amd64",
+    "CGO_ENABLED": "0; race=1",
+    "GOWORK": "off",
+    "TMPDIR": "/srv/compactfs-xfs/disk2/asc.p8399_po",
+    "data1_touched": false,
+    "engine2_modified": false
+  },
+  "references": [
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/INPUTS.json",
+      "bytes": 295930,
+      "sha256": "d70ffefe12cf300869afccd4edefe1e241705ebb8ee9bf0779390063ccf0a4cb"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/RESULT.json",
+      "bytes": 11346,
+      "sha256": "811407959052a0591e80393c8a877ac9cddc35c57931877df9fedcb3b4c81e48"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/vet.log",
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/vet-fix-v1/RESULT.json",
+      "bytes": 278,
+      "sha256": "2f54af82414b0ef998cbe3a367f903796833068933d132a35357cf63794b76c0"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/BASE.json",
+      "bytes": 294485,
+      "sha256": "07ce7b38a6f89d9b46da7f4f0332ed1650715b1c51e824d458dd822075df5a7e"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/INPUTS.json",
+      "bytes": 295930,
+      "sha256": "d70ffefe12cf300869afccd4edefe1e241705ebb8ee9bf0779390063ccf0a4cb"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/RESULT.json",
+      "bytes": 11346,
+      "sha256": "811407959052a0591e80393c8a877ac9cddc35c57931877df9fedcb3b4c81e48"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/compactfs",
+      "bytes": 51827713,
+      "sha256": "bc302652c77bc777247622adbf1ac79e237c4b5fb7c2e2d9e1cc43b66ad86098"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/focused-v1/INPUTS.json",
+      "bytes": 278467,
+      "sha256": "2e3f2324baf1309fd9b9385ccabec85e265549789a5579cd5a2e04b0d94d2a7b"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/focused-v1/RESULT.json",
+      "bytes": 595,
+      "sha256": "9cdc7cedb2cc73610de7b2112f613aba0dc6b1be9c79727e007faf5b9b14c73e"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/product-focused-v1/INPUTS.json",
+      "bytes": 278467,
+      "sha256": "2e3f2324baf1309fd9b9385ccabec85e265549789a5579cd5a2e04b0d94d2a7b"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/product-focused-v1/RESULT.json",
+      "bytes": 1242,
+      "sha256": "ac3cd5b505d47bf3243172a0012a7f705336fcc0720cc1c70d15475c4d7c3e63"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/review-owned/AUDIT-SUMMARY-v1.json",
+      "bytes": 8553,
+      "sha256": "f9aadb083b7f9f051b3eb82ce1a78f640adb04a79db453680a7bd121e33c13a4"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/review-owned/SOURCE-PRODUCT-AUDIT-RESULT-v2.json",
+      "bytes": 2659127,
+      "sha256": "ebdae117b2a869b584de92da2208783ca60b0f86670fb86979797bb24d4d3b9b"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/root-owned/SOURCE-LISTENER-REBIND-v1.json",
+      "bytes": 7894,
+      "sha256": "70ced43e498833ef3bfd471a102af15aa615ce7ec711aebdcc29d44fdff85ceb"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/review-owned/native-process-audit/RESULT-v2.json",
+      "bytes": 1391379,
+      "sha256": "f03eedf6c49229b94b2b62870ef05cfaca82cedb6cac1b467080508229646cd7"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/root-owned/NATIVE-LISTENER-REBIND-v1.json",
+      "bytes": 4092,
+      "sha256": "736eb1de6a634a40d97d86d8177c72e21410929706b09d5a6e3defce5595a204"
+    }
+  ],
+  "qa": [
+    {
+      "name": "product-build",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/asc.p8399_po",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/compactfs",
+        "."
+      ],
+      "returncode": 0,
+      "seconds": 1.31714394595474,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/product-build.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    },
+    {
+      "name": "affected",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/asc.p8399_po",
+      "argv": [
+        "go",
+        "test",
+        "-exec=/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/archive-test-exec.py",
+        "-count=1",
+        "-v",
+        "./fs/cluster/files",
+        "./utils/hashicorpraft",
+        "./fs/cluster/authority",
+        "./cmd/auth",
+        "./cmd/server",
+        "./cmd/cluster",
+        "./fs/cluster/auth",
+        "./cmd/gw"
+      ],
+      "returncode": 0,
+      "seconds": 108.95268307300285,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/affected.log",
+        "bytes": 1253599,
+        "sha256": "fab72f6778364d4f21452386cbd2a39cd7adf3261ec630cbe0f3ae4858871aec"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {
+        "COMPACTFS_META_SOURCE_CAPTURE_ROOT": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/affected-meta-source",
+        "COMPACTFS_AUTH_SOURCE_CAPTURE_ROOT": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/affected-auth-source",
+        "COMPACTFS_AUTH_NATIVE_SOURCE_ROOT": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/affected-auth-native-source",
+        "COMPACTFS_META_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/affected-meta-old",
+        "COMPACTFS_META_INITIALIZATION_ROLLOUT_ROOT": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/affected-meta-coordinator",
+        "COMPACTFS_AUTH_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/affected-auth-old",
+        "COMPACTFS_AUTH_INITIALIZATION_ROLLOUT_ROOT": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/affected-auth-coordinator"
+      },
+      "artifact_semantic_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/archive-test-exec.py",
+          "./fs/cluster/authority",
+          "-run",
+          "^(TestInitializationTransitionArtifacts|TestHashiCorpWholeTransitionArtifacts)$",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 1.3159550507552922,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/affected-artifact.log",
+          "bytes": 29086,
+          "sha256": "e24df7db46d1f633d60b6cf93d035a745a955257278c430475bf6bca33c7948f"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/affected-artifacts/initialization-transition-artifacts.json",
+          "bytes": 312,
+          "sha256": "ffb823ac90480e5b4dd9bd100b4aef9fd4961098a2137c6f9a34c7351b0b2f83"
+        }
+      },
+      "coordinator_artifact_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/archive-test-exec.py",
+          "./cmd/cluster",
+          "-run",
+          "^TestMigrationInitializationTransitionActualArtifactRecovery$",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 1.3163583660498261,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/affected-coordinator-artifacts.log",
+          "bytes": 3351,
+          "sha256": "270a5f7478b620a4f7bbb82296cbe831556450deb87e78bee9308ffdd04a386f"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/affected-coordinator-artifacts/initialization-transition-artifacts.json",
+          "bytes": 335,
+          "sha256": "44c475fc4f931d6369e2a7abc03978b4d4a47f95f57e0c2f557bd707bde23eea"
+        }
+      }
+    },
+    {
+      "name": "race",
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/asc.p8399_po",
+      "argv": [
+        "go",
+        "test",
+        "-exec=/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/archive-test-exec.py",
+        "-race",
+        "-count=1",
+        "-v",
+        "./fs/cluster/files",
+        "./utils/hashicorpraft",
+        "./fs/cluster/authority",
+        "./cmd/auth",
+        "./cmd/server",
+        "./cmd/cluster",
+        "./fs/cluster/auth",
+        "./cmd/gw"
+      ],
+      "returncode": 0,
+      "seconds": 205.73076798487455,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/race.log",
+        "bytes": 1242997,
+        "sha256": "907f100c401659757a4c9f6b1b1e753b91d4aeb712097735181955c36a7f4266"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {
+        "COMPACTFS_META_SOURCE_CAPTURE_ROOT": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/race-meta-source",
+        "COMPACTFS_AUTH_SOURCE_CAPTURE_ROOT": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/race-auth-source",
+        "COMPACTFS_AUTH_NATIVE_SOURCE_ROOT": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/race-auth-native-source",
+        "COMPACTFS_META_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/race-meta-old",
+        "COMPACTFS_META_INITIALIZATION_ROLLOUT_ROOT": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/race-meta-coordinator",
+        "COMPACTFS_AUTH_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/race-auth-old",
+        "COMPACTFS_AUTH_INITIALIZATION_ROLLOUT_ROOT": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/race-auth-coordinator"
+      },
+      "artifact_semantic_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/archive-test-exec.py",
+          "-race",
+          "./fs/cluster/authority",
+          "-run",
+          "^(TestInitializationTransitionArtifacts|TestHashiCorpWholeTransitionArtifacts)$",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 6.0719303586520255,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/race-artifact.log",
+          "bytes": 29086,
+          "sha256": "8adf062882bf5786fdfce321fdd948fe53d70c7c4fc3b5dd6bda236371b3d1ee"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/race-artifacts/initialization-transition-artifacts.json",
+          "bytes": 304,
+          "sha256": "7e3f8d4807ad8c2be17fdf0f384e4bef4fc8d1fde1f9a00bb5cc5fd21ee03951"
+        }
+      },
+      "coordinator_artifact_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/archive-test-exec.py",
+          "-race",
+          "./cmd/cluster",
+          "-run",
+          "^TestMigrationInitializationTransitionActualArtifactRecovery$",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 6.373127841390669,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/race-coordinator-artifacts.log",
+          "bytes": 3351,
+          "sha256": "df13e822998c206d4aeb1ac8ab6ac3b7ca0dc7fec1f670b063f6bdaac6171a0d"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/race-coordinator-artifacts/initialization-transition-artifacts.json",
+          "bytes": 327,
+          "sha256": "cfd47eb35bfab4a093711ef0df6e4345048900f136ce97438904128871b9856c"
+        }
+      }
+    },
+    {
+      "name": "repository",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/asc.p8399_po",
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "returncode": 0,
+      "seconds": 17.687637167982757,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/repository.log",
+        "bytes": 3385,
+        "sha256": "52ea175dc0e37bc4ed8b53dfe228113dad754d4bd15cb8ecab507d4f81267b57"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    },
+    {
+      "name": "vet",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/asc.p8399_po",
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "returncode": 0,
+      "seconds": 0.6657684720121324,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/vet.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    },
+    {
+      "name": "build",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/asc.p8399_po",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "returncode": 0,
+      "seconds": 1.3680160092189908,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v2/build.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    }
+  ],
+  "focused": {
+    "argv": [
+      "go",
+      "test",
+      "-exec=/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/archive-test-exec.py",
+      "./fs/cluster/auth",
+      "./cmd/auth",
+      "-run",
+      "(MaterializeAuthorityCheckpoint|AuthMigrationSourceCheckpoint)",
+      "-count=1",
+      "-v"
+    ],
+    "returncode": 0,
+    "seconds": 3.759887509047985,
+    "source_count": 1739,
+    "log": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/focused-v1/test.log",
+      "bytes": 13777,
+      "sha256": "28f913d47c03d870afabecd9295495b864a58d41d79a1c070fe7ab77318778bc"
+    }
+  },
+  "focused_product": {
+    "commands": [
+      {
+        "name": "build",
+        "argv": [
+          "go",
+          "build",
+          "-trimpath",
+          "-o",
+          "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/product-focused-v1/compactfs",
+          "."
+        ],
+        "returncode": 0,
+        "seconds": 2.557861515786499,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/product-focused-v1/build.log",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        }
+      },
+      {
+        "name": "product",
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/archive-test-exec.py",
+          "./cmd/auth",
+          "-run",
+          "^TestAuthMigrationSourceCheckpointProcesses$",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 2.904847860801965,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/product-focused-v1/product.log",
+          "bytes": 401,
+          "sha256": "eeaf30abdf12936ef2d02d00cdf9f8aab3e3e34dac09ff2267dffb5c357a3235"
+        }
+      }
+    ],
+    "source_count": 1739
+  },
+  "preserved_initial_main_failure": {
+    "result": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v1/RESULT.json",
+      "bytes": 10545,
+      "sha256": "2e507eb5732fbd8863f534cc72f86259732dc2165ed71568e61c24f91a4bf021"
+    },
+    "log": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/main-qa-v1/vet.log",
+      "bytes": 259,
+      "sha256": "f44e4208542d6f43ee41afe25973e522ca87ce0c3a8df8761de05e13c0d7b32a"
+    },
+    "cause": "CLI test reassigned cancel variable captured by deferred closure; go vet lostcancel",
+    "repair": "defer cancel immediately in each context-creation branch",
+    "isolated_vet": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-auth-source-checkpoint-20261204-sejw0_df/vet-fix-v1/RESULT.json",
+      "bytes": 278,
+      "sha256": "2f54af82414b0ef998cbe3a367f903796833068933d132a35357cf63794b76c0"
+    },
+    "build_not_run_after_failed_vet": true
+  },
+  "unit_pass_leaves": 72,
+  "artifact_semantic_pass_leaves_per_mode": 148,
+  "coordinator_semantic_pass_leaves_per_mode": 14,
+  "native_audit_counts": {
+    "product_starts": 6,
+    "product_waits": 6,
+    "product_clean_exits": 6,
+    "recorded_listener_rebinds": 6,
+    "cli_starts": 10,
+    "cli_waits": 10,
+    "lanes": 2,
+    "checks": 18916,
+    "failures": 0
+  },
+  "native_owned_pid_count": 16,
+  "native_owned_pids_absent": true,
+  "native_root_listener_rebinds": 6,
+  "focused_root_listener_rebinds": 3,
+  "retained_product_audit": {
+    "baseline_checks": 464,
+    "extended_checks_including_baseline": 1008
+  },
+  "unchanged_source_product_owned_pids": 30,
+  "unchanged_source_product_root_listener_rebinds": 18,
+  "new_public_api": "fs/cluster/auth.MaterializeAuthorityCheckpoint",
+  "new_cli": "cpfs auth migration-source checkpoint",
+  "volume_format_changed": false,
+  "default_engine_changed": false,
+  "benchmark_executed": false,
+  "performance": {
+    "verifier_already_parameterized": "scripts/verify-old-singlewriter-formal.py",
+    "cap_scope": "each independent matrix; historic aggregate unchanged",
+    "cap": 1000000,
+    "three_round_1k_10k_lower_bound": 1031097,
+    "three_round_1k_lower_bound": 96414,
+    "lower_bound_is_not_complete_cap": true
+  },
+  "open": [
+    "Full Meta/Auth source operator and all mutable-owner external drain proof",
+    "HashiCorp target startup from this captured source and full state8 integration",
+    "Started fenced rollback",
+    "Actual remote FSM/leadership busy-window validation",
+    "Current formally qualified old/new performance and complete operation-record cap enforcement",
+    "RAID/EC online rebuild with concurrent writes and remaining direct/session gates",
+    "Cross-physical-host and physical power-loss qualification"
+  ]
+}
