@@ -1,4 +1,4 @@
-2026-12-05 下一步提交并绑定 RPC frame encoder reuse 的局部优化；随后继续 HashiCorp 多成员 WAL/native executor、Node.Start/started fenced rollback、operator drain/fence。source-capture 接 state8 仍需新版本协议；正式 old/current、在线 RAID/EC、跨机、掉电保持 OPEN。
+2026-12-05 `f4a764f2` 已提交并绑定 RPC frame encoder reuse 局部优化；下一步继续 HashiCorp 多成员 WAL/native executor、Node.Start/started fenced rollback、operator drain/fence。source-capture 接 state8 仍需新版本协议；正式 old/current、在线 RAID/EC、跨机、掉电保持 OPEN。
 
 2026-12-05 下一步继续 HashiCorp 多成员 WAL/native executor、Node.Start/started fenced rollback、operator drain/fence；source-capture 接 state8 需新版本协议，保持 fail-closed。正式 old/current、在线 RAID/EC、跨机、掉电仍 OPEN。
 

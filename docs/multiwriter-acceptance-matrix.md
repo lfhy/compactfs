@@ -1,4 +1,4 @@
-2026-12-05 局部 PASS：RPC writer 对每条已认证响应复用连接私有 JSON encoder/buffer，标准 `json.Marshal` 字节回归、normal/race、全仓 normal、vet、纯 Go build 均通过；固定 1000 次 micro 为 523→236 B/op、2→1 alloc/op，且大于64KiB后释放 retained buffer。该项不代表 RPC/raft/quorum/RF3/Sync 或正式 old/current 性能资格。见 [记录](rpc-frame-encoder-reuse-20261205.md)。
+2026-12-05 `f4a764f2` 局部 PASS：RPC writer 对每条已认证响应复用连接私有 JSON encoder/buffer，标准 `json.Marshal` 字节回归、normal/race、全仓 normal、vet、纯 Go build 均通过；固定 1000 次 micro 为 523→236 B/op、2→1 alloc/op，且大于64KiB后释放 retained buffer。该项不代表 RPC/raft/quorum/RF3/Sync 或正式 old/current 性能资格。见 [记录](rpc-frame-encoder-reuse-20261205.md)。
 
 2026-12-05 当前 HEAD `3f94c946` 的真实 Meta HashiCorp iptables/netns 门禁 normal 6.846s、race 9.600s 通过；三 Meta+三 RF3 Data 覆盖 Raft 端口隔离、少数派拒写、旧 writer fencing、重启追赶与最终收敛。仅同宿主 Linux 证据，跨机、掉电、完整 migration executor 和正式性能仍 OPEN。见[记录](meta-iptables-network-isolation-3f94c946-20261205.md)。
 

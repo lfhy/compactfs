@@ -1,4 +1,4 @@
-2026-12-05 RPC writer now reuses a connection-local `encoding/json.Encoder` and `bytes.Buffer` after each synchronous WebSocket write; exact JSON bytes, HTML escaping, HMAC, limits and confirmation boundaries stay unchanged. Fixed 1000-call frame microbenchmark: 524→236 B/op and 2→1 alloc/op (1167→1165 ns/op). This is not end-to-end throughput evidence. See [record](../../docs/rpc-frame-encoder-reuse-20261205.md).
+2026-12-05 `f4a764f2` RPC writer now reuses a connection-local `encoding/json.Encoder` and `bytes.Buffer` after each synchronous WebSocket write; exact JSON bytes, HTML escaping, HMAC, limits and confirmation boundaries stay unchanged. Fixed 1000-call frame microbenchmark: 523→236 B/op and 2→1 alloc/op (1139→985 ns/op). This is not end-to-end throughput evidence. See [record](../../docs/rpc-frame-encoder-reuse-20261205.md).
 
 2026-12-05 RPC HMAC 超大 metadata streaming 使用连接私有1KiB分块缓冲，2MiB metadata 不再整块转 `[]byte`；字段顺序、确认边界和64KiB retention保持。见 [记录](../../docs/rpc-frame-authenticator-streaming-metadata-20261205.md)。
 

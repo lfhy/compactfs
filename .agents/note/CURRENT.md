@@ -1,4 +1,4 @@
-2026-12-05 当前工作树新增 RPC writer 连接私有 JSON encoder/buffer reuse：与 `json.Marshal` 字节逐帧一致，64KiB 后 trim；固定 1000 次为 523→236 B/op、2→1 alloc/op、1139→985 ns/op。fs/cluster normal/race、全仓 normal、vet、纯 Go build通过；待独立 commit，仍仅局部 micro，不关闭端到端写入差距。
+2026-12-05 `f4a764f2` 提交 RPC writer 连接私有 JSON encoder/buffer reuse：与 `json.Marshal` 字节逐帧一致，64KiB 后 trim；固定 1000 次为 523→236 B/op、2→1 alloc/op、1139→985 ns/op。fs/cluster normal/race、全仓 normal、vet、纯 Go build通过；仍仅局部 micro，不关闭端到端写入差距。
 
 2026-12-05 当前 HEAD `4f8fb3e8`：完成 RPC HMAC 超大 metadata 分块 streaming（2MiB metadata reuse sign/verify 约64/0 B、1/0 alloc），legacy oracle、fs/cluster normal/race、全仓 normal、vet、纯 Go build通过；`7c931129` 同时修复 HashiCorp target quarantine partial-move。Meta/Auth 三进程 netns normal/race 已分别绑定 `c1047598`/`28d3016e`，仅同宿主证据。
 
