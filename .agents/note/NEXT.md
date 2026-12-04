@@ -1,5 +1,7 @@
 2026-12-05 `f4a764f2` 已提交并绑定 RPC frame encoder reuse 局部优化；下一步继续 HashiCorp 多成员 WAL/native executor、Node.Start/started fenced rollback、operator drain/fence。source-capture 接 state8 仍需新版本协议；正式 old/current、在线 RAID/EC、跨机、掉电保持 OPEN。
 
+2026-12-05 netns 多数派/leader-kill 回归已在 f4a764f2 后串行通过；下一步仍是 HashiCorp 多成员 WAL/native executor、Node.Start/started fenced rollback 和 operator drain/fence，不把同宿主证据外推跨机/掉电。
+
 2026-12-05 下一步继续 HashiCorp 多成员 WAL/native executor、Node.Start/started fenced rollback、operator drain/fence；source-capture 接 state8 需新版本协议，保持 fail-closed。正式 old/current、在线 RAID/EC、跨机、掉电仍 OPEN。
 
 2026-12-04 下一步：继续补 source-capture bridge 的完整 operator/source→target 接线边界，尤其审查是否需要独立 state8/receipt 版本；不要把 v9 legacy lane 冒充完整 HashiCorp 生产切换。优先保留 durable fenced operation/rollback TOCTOU 为 OPEN，随后推进真实网络多数派与离线迁移 executor/回滚演练。
