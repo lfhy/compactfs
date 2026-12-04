@@ -1191,3 +1191,4 @@ It cannot produce a serving multi-member HashiCorp state from weighted WAL;
 target-state transfer or CPFSAIM1 seed plus first-start rollout remains
 required. No cross-host, power-loss, operator-fence or production cutover
 qualification is claimed.
+2026-12-04 OPEN：HashiCorp mTLS `verifyPeer` 尚未比较 hello.Incarnation 与本地 generation；同 CA/cluster/group/epoch 的错误 Authority generation 可能先连通再由 FSM ErrDiverged。下一步补 transport 负控与真实多进程异构 incarnation，保持跨机/掉电边界未验。

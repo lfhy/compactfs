@@ -217,3 +217,4 @@
 
 - RevocationGate另存{authority generation,cursor}事务header，推进代数或迁移旧库从0全量拉取，不从历史AK事件max推导cursor；历史revision floor/tombstone永久保留。恢复Auth退休旧AK的低revision禁用事件只加强墓碑，不降低floor；低revision启用必须拒绝。cursor持久化失败不能返回签名ACK；同代数查询不阻塞正在传输的节点操作。
 2026-12-01 HashiCorp first-start sidecars are now checked against the local initializing member state before runtime open; the completed-state path keeps static receipt/inventory checks and permits later journal advancement. This is a local digest gate, not WAL/native conversion or cross-host/power-loss evidence. See [seed readback](../../docs/hashicorp-first-start-seed-state-readback-20261201.md).
+2026-12-04 Files 批量 close 的 inode 锁序在加锁后直接复用到 defer 解锁，去除一次分配和 sort；不改变分布式确认边界，也没有新的性能矩阵。见 [`docs/files-publish-close-lock-order-reuse-20261204.md`](../../docs/files-publish-close-lock-order-reuse-20261204.md)。

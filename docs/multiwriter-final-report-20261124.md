@@ -290,3 +290,4 @@ loop/dm/ext4 证据，仍不等同物理市电掉电或 torn write。
 ## 2026-12-04 state8 路径绑定增量
 
 当前 state8 初始化转换的 `ConfigSHA256` 摘要已升级为版本 2，绑定恢复和回滚会使用的静态路径及 per-member Authority destination/quarantine/target-state maps。状态缺少 `ConfigDigestVersion=2` 或当前配置摘要不一致时，在读取 source、发起 RPC、发布 artifact 或写 activation intent 前返回 `ErrMigrationRolloutState`。旧 state1..7 保持兼容；本改动之前写出的旧 state8 没有可安全推导的路径绑定，明确拒绝并要求重新准备，不静默迁移或重绑。见 [HashiCorp state8 路径绑定](hashicorp-transition-path-binding-20261204.md)。
+2026-12-04 Update: `direct.publish_commit_close_batch` now reuses the inode-sorted file lock order for reverse unlock, removing a local copy/sort. Full normal/race/vet/pure-build gates pass; no new performance matrix or end-to-end throughput claim.

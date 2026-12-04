@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "parent_commit": "d23693e1",
+  "scope": "local batch close allocation/sort reuse; no end-to-end performance qualification",
+  "change": "reuse inode-sorted lockOrder for reverse unlock",
+  "confirmation_boundary_unchanged": true,
+  "new_benchmark_matrix": false,
+  "tests": {
+    "focused_normal": "pass",
+    "files_race": "pass",
+    "repository": "pass",
+    "vet": "pass",
+    "pure_go_build": "pass"
+  }
+}

@@ -68,6 +68,7 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 
 	files := make([]*sharedFile, len(items))
 	leases := make([]*writeLease, len(items))
+	lockOrder := make([]*sharedFile, len(files))
 	var tick *time.Ticker
 	defer func() {
 		if tick != nil {
@@ -143,13 +144,12 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 			s.mu.Unlock()
 			return publishCloseBatchFailure(items, identityErr), nil
 		}
-		order := make([]*sharedFile, 0, len(files))
-		for _, f := range files {
-			order = append(order, f)
+		for index, f := range files {
+			lockOrder[index] = f
 		}
-		sort.Slice(order, func(i, j int) bool { return order[i].file.Inode() < order[j].file.Inode() })
+		sort.Slice(lockOrder, func(i, j int) bool { return lockOrder[i].file.Inode() < lockOrder[j].file.Inode() })
 		busy := false
-		for _, f := range order {
+		for _, f := range lockOrder {
 			if !f.mu.TryLock() {
 				busy = true
 				break
@@ -159,7 +159,7 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 		if busy {
 			for locked > 0 {
 				locked--
-				order[locked].mu.Unlock()
+				lockOrder[locked].mu.Unlock()
 			}
 			s.mu.Unlock()
 			if tick == nil {
@@ -176,7 +176,7 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 			if refusal := s.validatePublishCloseBatchItem(leases[index], files[index], item); refusal != 0 {
 				for locked > 0 {
 					locked--
-					order[locked].mu.Unlock()
+					lockOrder[locked].mu.Unlock()
 				}
 				s.mu.Unlock()
 				return publishCloseBatchFailure(items, refusal), nil
@@ -186,7 +186,7 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 		if err := s.beginMutationLocked(); err != nil {
 			for locked > 0 {
 				locked--
-				order[locked].mu.Unlock()
+				lockOrder[locked].mu.Unlock()
 			}
 			s.mu.Unlock()
 			return publishCloseBatchFailure(items, failureErrno(err)), nil
@@ -194,9 +194,6 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 		break
 	}
 	counted := true
-	lockOrder := make([]*sharedFile, len(files))
-	copy(lockOrder, files)
-	sort.Slice(lockOrder, func(i, j int) bool { return lockOrder[i].file.Inode() < lockOrder[j].file.Inode() })
 	defer func() {
 		for index := len(lockOrder) - 1; index >= 0; index-- {
 			lockOrder[index].mu.Unlock()
