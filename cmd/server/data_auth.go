@@ -13,15 +13,20 @@ import (
 )
 
 func verifyDataRequest(authority *cluster.Authority, r *http.Request, op clusterdata.Operation, t clusterdata.Transfer) error {
+	_, err := verifyDataRequestClaims(authority, r, op, t)
+	return err
+}
+
+func verifyDataRequestClaims(authority *cluster.Authority, r *http.Request, op clusterdata.Operation, t clusterdata.Transfer) (cluster.Claims, error) {
 	verified, err := authority.VerifyRequest(r, t.NodeID, string(op), clusterdata.TransferObject(t))
 	if err != nil {
-		return err
+		return cluster.Claims{}, err
 	}
 	g := verified.Claims.Grant
 	if g.NamespaceID != t.Descriptor.NamespaceID || g.StorageIncarnation != t.StorageIncarnation || g.UploadID != t.UploadID || g.AttemptID != t.AttemptID {
-		return cluster.Error(cluster.CodePermissionDenied, "transfer incarnation or attempt mismatch")
+		return cluster.Claims{}, cluster.Error(cluster.CodePermissionDenied, "transfer incarnation or attempt mismatch")
 	}
-	return nil
+	return verified.Claims, nil
 }
 
 func authorizeDataClient(authority *cluster.Authority) func(*http.Request, clusterdata.Operation, clusterdata.Transfer) error {
@@ -48,9 +53,13 @@ func authorizeDataClientWithIssuer(authority *cluster.Authority, issuer cluster.
 
 func signDataResponse(authority *cluster.Authority) func(*http.Request, clusterdata.Operation, clusterdata.Transfer, http.Header) error {
 	return func(r *http.Request, op clusterdata.Operation, t clusterdata.Transfer, h http.Header) error {
-		_, secret, err := authority.VerifyCredentials(r.Header.Get(cluster.HeaderAccessKey), r.Header.Get(cluster.HeaderSecurityToken), t.NodeID)
-		if err != nil {
-			return err
+		secret, ok := cluster.VerifiedRequestSecret(r, authority)
+		if !ok {
+			var err error
+			_, secret, err = authority.VerifyCredentials(r.Header.Get(cluster.HeaderAccessKey), r.Header.Get(cluster.HeaderSecurityToken), t.NodeID)
+			if err != nil {
+				return err
+			}
 		}
 		h.Set(clusterdata.ResponseSignatureHeader, cluster.SignResponseProof(secret, clusterdata.ResponseProof(r, op, t, h, http.StatusOK)))
 		return nil

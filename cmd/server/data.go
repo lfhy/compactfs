@@ -93,10 +93,7 @@ func (c *Command) runData(ctx context.Context, cfg cluster.Config) error {
 		if time.Now().UnixNano() >= leaseExpires.Load() {
 			return cluster.Error(cluster.CodeUnavailable, "node lease expired")
 		}
-		if err := verifyDataRequest(gate.Authority(), r, op, t); err != nil {
-			return err
-		}
-		claims, _, err := gate.Authority().VerifyCredentials(r.Header.Get(cluster.HeaderAccessKey), r.Header.Get(cluster.HeaderSecurityToken), cfg.NodeID)
+		claims, err := verifyDataRequestClaims(gate.Authority(), r, op, t)
 		if err != nil {
 			return err
 		}

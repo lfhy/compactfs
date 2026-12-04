@@ -1,3 +1,5 @@
+2026-12-05 Data request authentication now carries the verified temporary response secret only on the current HTTP request, reuses claims for revocation and falls back to VerifyCredentials when no verified context exists. This removes duplicate token parsing/MAC work without a cross-request cache or any RF3/quorum/Sync change. See [request MAC hot path](request-mac-direct-fields-20261205.md).
+
 2026-12-05 当前 HEAD `e84d0a79` 完成 disk4-only、2轮×(1k/10k) old/current 实跑；保守下限687,398低于每独立矩阵1M，producer与独立verifier均PASS。write 180.169/2320.931、append 102.681/1839.832、random_read 420.565/73858.366 ops/s；仅同宿主c=1证据，不外推跨机/掉电/正式性能。见[记录](old-singlewriter-e84d0a79-2x2-qualification-20261205.md)。
 
 2026-12-05 当前 HEAD 的真实 HashiCorp iptables/netns 产品门禁已重跑并绑定 disk4 根、日志和纯 Go ELF SHA；证据范围仍限同宿主，不外推跨机/掉电/正式性能。见[记录](meta-iptables-network-isolation-3f94c946-20261205.md)。
@@ -1631,7 +1633,7 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 2026-12-05 [HashiCorp quarantine preflight](hashicorp-quarantine-preflight-20261205.md) closes the partial rollback window where an early member moved before a later member failed validation; full multi-directory atomicity and production migration remain open.
 2026-12-05 验收矩阵与 final report 已绑定 `7c931129` 的 HashiCorp quarantine 全员预检、`28d3016e` 的 RPC 大帧 HMAC follow-up 及 Auth netns normal/race；局部性能与同宿主网络证据不提升完整生产切换验收。见[matrix](multiwriter-acceptance-matrix.md)与[report](multiwriter-final-report-20261124.md)。
 2026-12-05 当前 `c1047598` 的 Meta HashiCorp iptables/netns 三 Meta+三 RF3 Data normal 8.337s、race 9.231s 通过，绑定 disk4 根和纯 Go ELF SHA；仍限同宿主网络证据。见[记录](meta-iptables-network-isolation-c1047598-20261205.md)。
-2026-12-05 `SignRequest` 的直接字段 MAC 优化通过 exact-byte 单测与 fs/cluster normal/race；固定 1000x 认证 micro 为约 1,200--1,275 ns/9 allocs 降至 985--998 ns/8 allocs。只减少本地 header-map 读取和重复 size 格式化，不改变 RF3/quorum/Sync/确认边界，也不构成端到端资格。见[记录](request-mac-direct-fields-20261205.md)。
+2026-12-05 `SignRequest`/`VerifyRequest` 的直接字段 MAC 优化通过 exact-byte 单测与 fs/cluster normal/race；固定 1000x 认证 micro 为约 1,200--1,275 ns/9 allocs 降至 985--998 ns/8 allocs。只减少本地 header-map 读取和重复 size 格式化，不改变 RF3/quorum/Sync/确认边界，也不构成端到端资格。见[记录](request-mac-direct-fields-20261205.md)。
 
 2026-12-05 RPC 超大 metadata streaming 优化已通过 legacy oracle、normal/race 和固定 micro benchmark；只减少临时分配，不构成端到端性能或持久性资格。见[记录](rpc-frame-authenticator-streaming-metadata-20261205.md)。
 

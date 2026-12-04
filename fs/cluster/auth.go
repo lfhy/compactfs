@@ -323,8 +323,17 @@ type VerifiedRequest struct {
 type verifiedRequestContextKey struct{}
 
 type verifiedRequestContext struct {
-	authority *Authority
-	secret    string
+	authority  *Authority
+	secret     string
+	method     string
+	accessKey  string
+	token      string
+	requestID  string
+	operation  string
+	objectID   string
+	objectHash string
+	objectSize string
+	targetNode string
 }
 
 // VerifiedRequestSecret returns the temporary response-signing secret cached
@@ -336,7 +345,12 @@ func VerifiedRequestSecret(r *http.Request, authority *Authority) (string, bool)
 		return "", false
 	}
 	cached, ok := r.Context().Value(verifiedRequestContextKey{}).(verifiedRequestContext)
-	if !ok || cached.authority != authority || cached.secret == "" {
+	if !ok || cached.authority != authority || cached.secret == "" ||
+		cached.method != r.Method || cached.accessKey != r.Header.Get(HeaderAccessKey) ||
+		cached.token != r.Header.Get(HeaderSecurityToken) || cached.requestID != r.Header.Get(HeaderRequestID) ||
+		cached.operation != r.Header.Get(HeaderOperation) || cached.objectID != r.Header.Get(HeaderObjectID) ||
+		cached.objectHash != r.Header.Get(HeaderObjectHash) || cached.objectSize != r.Header.Get(HeaderObjectSize) ||
+		cached.targetNode != r.Header.Get(HeaderTargetNode) {
 		return "", false
 	}
 	return cached.secret, true
@@ -405,7 +419,13 @@ func (a *Authority) VerifyRequest(req *http.Request, targetNodeID, operation str
 	// not parse and MAC the immutable token a second time. The caller still
 	// performs its independent revocation and transfer-scope checks.
 	if req != nil {
-		*req = *req.WithContext(context.WithValue(req.Context(), verifiedRequestContextKey{}, verifiedRequestContext{authority: a, secret: secret}))
+		*req = *req.WithContext(context.WithValue(req.Context(), verifiedRequestContextKey{}, verifiedRequestContext{
+			authority: a, secret: secret, method: req.Method,
+			accessKey: req.Header.Get(HeaderAccessKey), token: req.Header.Get(HeaderSecurityToken),
+			requestID: req.Header.Get(HeaderRequestID), operation: req.Header.Get(HeaderOperation),
+			objectID: req.Header.Get(HeaderObjectID), objectHash: req.Header.Get(HeaderObjectHash),
+			objectSize: req.Header.Get(HeaderObjectSize), targetNode: req.Header.Get(HeaderTargetNode),
+		}))
 	}
 	return VerifiedRequest{claims, scope}, nil
 }

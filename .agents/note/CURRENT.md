@@ -1,4 +1,6 @@
-2026-12-05 `SignRequest` now uses direct credentials/method/scope fields for the existing request MAC and reuses canonical size text; exact request bytes/headers and RF3/quorum/Sync boundaries remain. Fixed 1000x micro was about 1,200--1,275 ns/9 allocs via header lookup versus 985--998 ns/8 allocs direct; local evidence only. See `docs/request-mac-direct-fields-20261205.md`.
+2026-12-05 Data HTTP authorization now reuses the successful VerifyRequest-derived secret for response signing within the same request and returns claims directly for revocation checks; standalone response callers retain fresh VerifyCredentials fallback. Exact request bytes, revocation, RF3, quorum and Sync boundaries are unchanged. Focused cmd/server and fs/cluster tests pass; this is a local auth hot-path optimization only. See [record](../../docs/request-mac-direct-fields-20261205.md).
+
+2026-12-05 `SignRequest`/`VerifyRequest` now use direct request fields for the existing request MAC and reuse canonical size text; exact request bytes/headers and RF3/quorum/Sync boundaries remain. Fixed 1000x micro was about 1,200--1,275 ns/9 allocs via header lookup versus 985--998 ns/8 allocs direct; local evidence only. See `docs/request-mac-direct-fields-20261205.md`.
 
 2026-12-05 Files direct uploadWindow复用Dial时规范化的immutable chunking policy；cached 3.38ns vs Normalize 25.63ns、均0 alloc，受影响包normal通过。只属局部CPU优化，不关闭端到端写入差距/正式性能/跨机掉电。见[记录](../../docs/files-chunking-policy-cache-20261205.md)。
 

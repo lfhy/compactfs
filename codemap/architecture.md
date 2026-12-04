@@ -829,7 +829,7 @@ Namespace 的可选 `change.go` journal 只在完整成功 RAM 发布后记录�
 
 集群运行依赖：三个 export → core.Access（files.Client）→ Meta 控制与 Data/compute HTTP。服务端 files.Server 复用 core；replica.Engine → authority → cluster 提供同步权威，placement 以共享 WAL 提交位置索引。core 不导入具体网络导出。协调备份在一个 barrier 捕获 namespace、placement、authority，Gateway 仅反代。
 
-独立Auth包 `fs/cluster/auth` 的 `VerifyCredentials` 对常见小 grant 避免临时 map，仍完整执行 token MAC、过期、代数与节点 scope 校验；以bbolt类型化表保存namespace、credential和revocation，事务成功后发布不可变内存快照，JSON只用于首次bootstrap/旧代数库迁移。它通过受认证RPC为Meta查询调用方身份、签发已批准的精确Grant；`files` 接收 context-aware Issuer 和认证回调。Auth 不进行文件布局/版本决策，远程签发失败不本地回退。代数以显式配置和独占持久状态前进，不接受 RPC 调用方任意提升。
+独立Auth包 `fs/cluster/auth` 的 `VerifyCredentials` 对常见小 grant 避免临时 map，仍完整执行 token MAC、过期、代数与节点 scope 校验；以bbolt类型化表保存namespace、credential和revocation，事务成功后发布不可变内存快照，JSON只用于首次bootstrap/旧代数库迁移。它通过受认证RPC为Meta查询调用方身份、签发已批准的精确Grant；`files` 接收 context-aware Issuer 和认证回调。Data HTTP 的成功 `VerifyRequest` 将派生 response secret 绑定在同一请求上下文并把 claims 直接交给 revocation 检查，未验证的独立响应调用仍回退到完整 `VerifyCredentials`；这不形成跨请求缓存或 TTL 授权。Auth 不进行文件布局/版本决策，远程签发失败不本地回退。代数以显式配置和独占持久状态前进，不接受 RPC 调用方任意提升。
 
 `fs/cluster/gateway` 提供对等 Join 与有界反熵，所有网关交换成员与原始过期时间的服务租约。转发按 service owner 到目标网关再到本机服务，HTTP stream/WS 不经过 Auth；hop 上限防循环，失败不重放修改。只路由 Meta 已声明的 leader/epoch，不参与选主，管理 API 默认面向可信内网，可配置共享 mesh key。
 
