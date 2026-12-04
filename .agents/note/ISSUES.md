@@ -1220,4 +1220,4 @@ qualification is claimed.
 
 2026-12-04 OPEN：v10 receipt 交叉绑定仍是 coordinator 输入校验，不是 WAL/native conversion 或 operator drain；receipt/capture 组合不覆盖 first-start/state8/scoped lane。
 
-2026-12-04 CLOSED scoped：Authority HashiCorp 三 namespace/veth 多数派与 fence leader-kill normal/race 已绑定 HEAD `71d0d82d`。OPEN：这是同宿主 kernel 网络证据，仍不覆盖跨物理机、掉电、完整 operator rollout、WAL/native conversion 或正式性能。
+2026-12-04 CLOSED scoped：Authority HashiCorp 三 namespace/veth 多数派、fence leader-kill 与 read-admission-before-lease-expiry normal/race 已绑定 HEAD `5788e80a`。OPEN：这是同宿主 kernel 网络证据，仍不覆盖跨物理机、掉电、完整 operator rollout、WAL/native conversion 或正式性能。

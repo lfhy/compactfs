@@ -320,4 +320,4 @@ loop/dm/ext4 证据，仍不等同物理市电掉电或 torn write。
 
 2026-12-04 v10 增量：legacy unscoped weighted→HashiCorp 可同时消费 source capture 与 conversion receipt；交叉校验 source fence、source cut、Authority/native ID、image SHA/bytes，native manifest/domain 仍由 receipt 单独证明。first-start/state8/scoped 不复用，完整 operator/WAL/native/跨机/掉电仍未完成。
 
-2026-12-04 增量：在当前 HEAD `71d0d82d` 实跑 Authority HashiCorp 三 namespace/veth 多数派与 fence leader-kill，normal 2.574s、race 3.645s；覆盖无多数派拒写、替代选主、旧 leader 重连拒写、切分区 fence 继承和 fresh quorum clear。日志 SHA 与 disk4 隔离根已记录。该证据仅同宿主 kernel 网络，不宣称跨物理机、掉电、完整 operator/WAL-native rollout 或正式性能资格。
+2026-12-04 增量：在当前 HEAD `5788e80a` 实跑 Authority HashiCorp 三 namespace/veth 多数派与 fence leader-kill，normal 17.494s、race 19.459s；覆盖无多数派拒写、替代选主、旧 leader 重连拒写、切分区 fence 继承和 fresh quorum clear。日志 SHA 与 disk4 隔离根已记录。该证据仅同宿主 kernel 网络，不宣称跨物理机、掉电、完整 operator/WAL-native rollout 或正式性能资格。

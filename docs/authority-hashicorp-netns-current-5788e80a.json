@@ -1,0 +1,25 @@
+{
+  "head": "5788e80a39b720a851c4e5886644e6e02675f30d",
+  "date": "2026-12-04",
+  "topology": "three Linux network namespaces with private bridge and veth pairs",
+  "partition": "owned namespace interface down; host firewall and routes unchanged",
+  "normal": {
+    "command": "CGO_ENABLED=0 GOWORK=off COMPACTFS_AUTHORITY_NETNS=1 go test ./fs/cluster/authority -run TestAuthorityHashiCorpNetNS(MajorityIsolation|MigrationFenceLeaderKill|ReadAdmissionBeforeLeaseExpiry) -count=1",
+    "result": "PASS",
+    "elapsed_seconds": 17.494,
+    "log_sha256": "c0ee9a377199b874ed01f6c2fa29f88ddcbf52618da7e113a1ddc443168c2601"
+  },
+  "race": {
+    "command": "CGO_ENABLED=1 GOWORK=off COMPACTFS_AUTHORITY_NETNS=1 go test -race ./fs/cluster/authority -run TestAuthorityHashiCorpNetNS(MajorityIsolation|MigrationFenceLeaderKill|ReadAdmissionBeforeLeaseExpiry) -count=1",
+    "result": "PASS",
+    "elapsed_seconds": 19.459,
+    "log_sha256": "4519564bb8c66e9d29015008a5626ce6c76780c19982be05eca779365b7e3174"
+  },
+  "claims": {
+    "same_host_kernel_network": true,
+    "cross_physical_host": false,
+    "power_loss": false,
+    "formal_performance": false,
+    "data1_touched": false
+  }
+}

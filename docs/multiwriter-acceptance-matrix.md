@@ -703,4 +703,4 @@ power-loss behavior. See [CLI record](hashicorp-authority-root-set-cli-20261203.
 
 2026-12-04 source-capture bridge v10 adds receipt cross-binding for image/fence/cut/Authority/native IDs while preserving receipt-native-domain proof. Focused MigrationRollout normal passes; first-start/state8/scoped and full operator/WAL/native/cross-host/power-loss acceptance remain OPEN. See [bridge record](migration-rollout-source-capture-bridge-20261204.md).
 
-2026-12-04 当前 HEAD `71d0d82d` Authority HashiCorp 三 namespace/veth 多数派与 fence leader-kill normal/race 通过（2.574s/3.645s），真实旧 leader 重连拒写与 fence 继承/clear 均覆盖；证据只限同宿主 kernel 网络，跨机、掉电、完整 rollout 和正式性能仍 OPEN。见 [记录](authority-hashicorp-netns-current-71d0d82d.md)。
+2026-12-04 当前 HEAD `5788e80a` Authority HashiCorp 三 namespace/veth 多数派、fence leader-kill 与 read-admission-before-lease-expiry normal/race 通过（17.494s/19.459s），真实旧 leader 重连拒写与 fence 继承/clear 均覆盖；证据只限同宿主 kernel 网络，跨机、掉电、完整 rollout 和正式性能仍 OPEN。见 [记录](authority-hashicorp-netns-current-5788e80a.md)。
