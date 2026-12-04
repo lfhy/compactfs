@@ -90,6 +90,97 @@ func TestMigrationAuthoritySeedCLIExecutesWeightedSeedAndFailsClosedWithoutMembe
 	}
 }
 
+func TestMigrationAuthoritySeedCLISidecarPreflightsAllArtifacts(t *testing.T) {
+	fixture := newSeedCLIWeightedFixture(t)
+	prepare := fixture.command(t, filepath.Join(fixture.root, "dest-preflight"), filepath.Join(fixture.root, "preflight-inventory.json"), fixture.membershipPath)
+	if err := prepare.run(&bytes.Buffer{}); err != nil {
+		t.Fatalf("seed for sidecar preflight failed: %v", err)
+	}
+	sidecar := *prepare
+	sidecar.action = "sidecar"
+	sidecar.quarantine = ""
+	sidecar.bundle = filepath.Join(fixture.root, "preflight-bundle.json")
+	memberA := filepath.Join(fixture.root, "dest-preflight", "member-a")
+	memberB := filepath.Join(fixture.root, "dest-preflight", "member-b")
+	if err := os.RemoveAll(memberB); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(memberB, []byte("member-b-is-not-a-directory"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := sidecar.run(&bytes.Buffer{}); err == nil {
+		t.Fatal("sidecar published with a non-directory member")
+	}
+	if _, err := os.Stat(authority.HashiCorpFirstStartRestorePath(memberA)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("member-a sidecar was written before member-b preflight failed: %v", err)
+	}
+	if _, err := os.Stat(sidecar.bundle); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("bundle was written before member-b preflight failed: %v", err)
+	}
+	if err := os.Remove(memberB); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(memberB, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := sidecar.run(&bytes.Buffer{}); err != nil {
+		t.Fatalf("exact sidecar retry failed: %v", err)
+	}
+	memberASidecarPath := authority.HashiCorpFirstStartRestorePath(memberA)
+	memberBSidecarPath := authority.HashiCorpFirstStartRestorePath(memberB)
+	memberASidecar, err := os.ReadFile(memberASidecarPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	memberBSidecar, err := os.ReadFile(memberBSidecarPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(memberASidecarPath, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := sidecar.run(&bytes.Buffer{}); !errors.Is(err, authority.ErrMigrationMismatch) && !errors.Is(err, authority.ErrMigrationFork) {
+		t.Fatalf("drifted sidecar error=%v, want migration mismatch or fork", err)
+	}
+	got, err := os.ReadFile(memberBSidecarPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, memberBSidecar) {
+		t.Fatal("member-b sidecar changed after member-a preflight rejection")
+	}
+	if err := os.WriteFile(memberASidecarPath, memberASidecar, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sidecar.bundle, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := sidecar.run(&bytes.Buffer{}); !errors.Is(err, authority.ErrMigrationMismatch) && !errors.Is(err, authority.ErrMigrationFork) {
+		t.Fatalf("drifted bundle error=%v, want migration mismatch or fork", err)
+	}
+	got, err = os.ReadFile(memberASidecarPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, memberASidecar) {
+		t.Fatal("member-a sidecar changed after bundle preflight rejection")
+	}
+	got, err = os.ReadFile(memberBSidecarPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, memberBSidecar) {
+		t.Fatal("member-b sidecar changed after bundle preflight rejection")
+	}
+	got, err = os.ReadFile(sidecar.bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, []byte("{}")) {
+		t.Fatal("bundle changed after bundle preflight rejection")
+	}
+}
+
 type seedCLIWeightedFixture struct {
 	root              string
 	source            string

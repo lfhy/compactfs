@@ -1,3 +1,5 @@
+2026-12-05 `migration-authority-seed sidecar` now preflights all destination directories, existing sidecars, and bundle before any publication; malformed/drifted inputs fail before writes, while the remaining per-file publication is still non-atomic offline evidence. See [record](../../docs/migration-authority-seed-sidecar-preflight-20261205.md).
+
 2026-12-04 HEAD `616d655a` 重跑 `TestMetaHashiCorpIptablesNetworkIsolationNetNS` 的真实产品 normal/race：三 Meta+三 Data namespace、iptables Raft 端口隔离、少数派拒写、旧 writer fencing、替代选主、恢复收敛均通过；保留根和日志在 disk4。证据仍限同宿主，不外推跨机/掉电/正式性能。见[当前证据](../../docs/meta-iptables-network-isolation-616d655a-20261204.md)。
 
 2026-12-04 aligned Meta node.heartbeat now returns already validated request bytes; only register/generation drift re-encodes after gate ACK. No Authority/lease/Sync/registry semantics change. See [micro-optimization record](../../docs/meta-registration-heartbeat-reuse-20261204.md).

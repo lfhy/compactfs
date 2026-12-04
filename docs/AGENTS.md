@@ -1,3 +1,5 @@
+2026-12-05 First-start sidecar CLI publication now builds and preflights the complete member/bundle set before writes; tests cover non-directory and artifact-drift rejection. This remains offline non-serving evidence and does not provide a cross-directory transaction. See [record](migration-authority-seed-sidecar-preflight-20261205.md).
+
 2026-12-04 Added bounded source-capture artifact loader evidence: descriptor-backed regular-file read, 48MiB bound and strict JSON checks pass. Coordinator state bridge remains open. See[record](migration-source-capture-loader-20261204.md).
 
 2026-12-04 新增 authenticated source-capture source-side binding 记录：exact manifest/cut、durable membership/fence 和 native migration ID 的只读校验已通过 normal/race；coordinator 消费 capture 文件仍待版本化接线。见[记录](migration-source-capture-source-binding-20261204.md)。

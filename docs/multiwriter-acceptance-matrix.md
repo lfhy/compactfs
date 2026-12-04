@@ -1,3 +1,5 @@
+2026-12-05 局部 PASS：`migration-authority-seed sidecar` 先构造并预检全体 member sidecar 与 bundle，非目录、坏 sidecar、bundle 漂移在任何写入前拒绝，精确重试保持幂等；normal/race CLI 回归通过。发布阶段仍是逐文件离线证据，不等于跨目录事务、Node.Start、WAL/native、operator fence、跨机或掉电资格。见[记录](migration-authority-seed-sidecar-preflight-20261205.md)。
+
 2026-12-04 CLOSED scoped source-capture artifact loading: `LoadMigrationSourceCapture` enforces bounded stable-file and strict JSON checks; normal focused round-trip passes. Coordinator consumption, operator drain, full conversion and physical/network qualifications remain OPEN. See[record](migration-source-capture-loader-20261204.md).
 
 2026-12-04 CLOSED scoped source-artifact gate: `ValidateMigrationSourceCaptureAtSource` binds real weighted capture to exact offline Authority manifest/source cut, durable membership/fence and native plan ID; focused normal/race pass. MigrationRollout capture-path/state bridge, operator drain, cross-host, power-loss and full conversion remain OPEN. See [record](migration-source-capture-source-binding-20261204.md).

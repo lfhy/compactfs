@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -123,6 +124,7 @@ func (c *migrationAuthoritySeedCommand) run(output io.Writer) error {
 			return fmt.Errorf("seed inventory timestamp: %w", err)
 		}
 		sidecars := make(map[string]authority.HashiCorpFirstStartRestore, len(target.Members))
+		sidecarPaths := make(map[string]string, len(target.Members))
 		for _, member := range target.Members {
 			directory, ok := destinations[member.NodeID]
 			if !ok {
@@ -139,14 +141,28 @@ func (c *migrationAuthoritySeedCommand) run(output io.Writer) error {
 			if err != nil {
 				return fmt.Errorf("build first-start sidecar for %s: %w", member.NodeID, err)
 			}
-			if err := authority.PublishHashiCorpFirstStartRestore(authority.HashiCorpFirstStartRestorePath(directory), sidecar); err != nil {
-				return fmt.Errorf("publish first-start sidecar for %s: %w", member.NodeID, err)
-			}
 			sidecars[member.NodeID] = sidecar
+			sidecarPaths[member.NodeID] = authority.HashiCorpFirstStartRestorePath(directory)
 		}
 		bundle, err := authority.BuildHashiCorpFirstStartRestoreBundle(authorityManifest, target, receipt, seed, sidecars, createdAt)
 		if err != nil {
 			return fmt.Errorf("build first-start restore bundle: %w", err)
+		}
+		// Complete every validation before publishing any member sidecar. This
+		// keeps a missing member, malformed existing artifact, or bundle fork
+		// from leaving a partially published first-start set behind.
+		for _, member := range target.Members {
+			if err := preflightHashiCorpFirstStartRestore(sidecarPaths[member.NodeID], sidecars[member.NodeID]); err != nil {
+				return fmt.Errorf("preflight first-start sidecar for %s: %w", member.NodeID, err)
+			}
+		}
+		if err := preflightHashiCorpFirstStartRestoreBundle(conf.ExpandUser(c.bundle), bundle); err != nil {
+			return fmt.Errorf("preflight first-start restore bundle: %w", err)
+		}
+		for _, member := range target.Members {
+			if err := authority.PublishHashiCorpFirstStartRestore(sidecarPaths[member.NodeID], sidecars[member.NodeID]); err != nil {
+				return fmt.Errorf("publish first-start sidecar for %s: %w", member.NodeID, err)
+			}
 		}
 		if err := authority.PublishHashiCorpFirstStartRestoreBundle(conf.ExpandUser(c.bundle), bundle); err != nil {
 			return fmt.Errorf("publish first-start restore bundle: %w", err)
@@ -173,4 +189,52 @@ func (c *migrationAuthoritySeedCommand) run(output io.Writer) error {
 		MigrationID  string `json:"migration_id"`
 		TargetDigest string `json:"target_digest"`
 	}{Action: c.action, Members: len(inventory.Members), MigrationID: inventory.MigrationID, TargetDigest: inventory.TargetDigest})
+}
+
+func preflightHashiCorpFirstStartRestore(path string, want authority.HashiCorpFirstStartRestore) error {
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	got, err := authority.LoadHashiCorpFirstStartRestore(path)
+	if err != nil {
+		return err
+	}
+	wantRaw, err := authority.MarshalHashiCorpFirstStartRestore(want)
+	if err != nil {
+		return err
+	}
+	gotRaw, err := authority.MarshalHashiCorpFirstStartRestore(got)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(gotRaw, wantRaw) {
+		return authority.ErrMigrationFork
+	}
+	return nil
+}
+
+func preflightHashiCorpFirstStartRestoreBundle(path string, want authority.HashiCorpFirstStartRestoreBundle) error {
+	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	got, err := authority.LoadHashiCorpFirstStartRestoreBundle(path)
+	if err != nil {
+		return err
+	}
+	wantRaw, err := authority.MarshalHashiCorpFirstStartRestoreBundle(want)
+	if err != nil {
+		return err
+	}
+	gotRaw, err := authority.MarshalHashiCorpFirstStartRestoreBundle(got)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(gotRaw, wantRaw) {
+		return authority.ErrMigrationFork
+	}
+	return nil
 }

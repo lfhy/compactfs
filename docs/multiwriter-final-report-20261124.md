@@ -1,3 +1,5 @@
+2026-12-05 增量：first-start sidecar CLI 改为先预计算并预检所有成员与 bundle，已知输入错误不再留下前半套 sidecar；逐文件 no-replace 发布和 offline/non-serving 边界保持。normal/race 负例覆盖已加入，完整 HashiCorp production switch、WAL/native、跨目录原子性、跨机/掉电与正式性能仍 OPEN。详见 [sidecar preflight](migration-authority-seed-sidecar-preflight-20261205.md)。
+
 2026-12-04 Addendum: added the bounded `LoadMigrationSourceCapture` file boundary for CLI artifacts. Round-trip and strict codec checks pass; this remains read-only and does not change rollout state, serving authorization or the open coordinator/operator/cross-host/power-loss/performance status. See[record](migration-source-capture-loader-20261204.md).
 
 2026-12-04 Addendum: Authority now provides a read-only `ValidateMigrationSourceCaptureAtSource` boundary for exact source capture/manifest/cut, durable weighted membership/fence and separate native migration ID. Real three-voter normal/race focused tests pass. This is a source-artifact primitive; coordinator capture consumption, operator drain, full conversion, cross-host, power-loss and formal performance remain open. See [record](migration-source-capture-source-binding-20261204.md).
