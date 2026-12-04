@@ -1,3 +1,5 @@
+2026-12-04 `alignRaftNodeRegistration` reuses validated aligned-heartbeat bytes, while register and epoch/incarnation drift still install the gate and re-encode. Package normal/race tests passed; no end-to-end throughput claim. See [record](../docs/meta-registration-heartbeat-reuse-20261204.md).
+
 2026-12-04 weighted Auth live-stale veth 窗口 normal/race 已真实验证；记录为同宿主网络门禁，不提升跨机、掉电或正式性能。见[记录](../docs/auth-weighted-live-stale-netns-20261204.md)。
 
 2026-12-04 保留当前 Meta iptables/netns 多数派实测 normal/race 原始日志和资源边界；不把该门禁写成跨机/掉电/正式性能。见[记录](../docs/meta-iptables-network-isolation-20261204.md)。

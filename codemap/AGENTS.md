@@ -1,3 +1,5 @@
+2026-12-04 Meta registration flow avoids a second JSON marshal for an already aligned heartbeat; drift still performs authenticated gate ACK and canonical response. This is a local CPU/allocation optimization only. See [record](../docs/meta-registration-heartbeat-reuse-20261204.md).
+
 2026-12-04 地图补充 weighted Auth 旧 leader 存活、veth隔离、replacement cut、恢复后 stale 拒写与重启追赶流程；保持同宿主边界。见[记录](../docs/auth-weighted-live-stale-netns-20261204.md)。
 
 2026-12-04 地图绑定 Meta HashiCorp Raft 端口 iptables/netns 隔离与 replacement cut 收敛；这是同宿主网络证据，不代替跨机/掉电。见[记录](../docs/meta-iptables-network-isolation-20261204.md)。

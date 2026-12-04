@@ -1,3 +1,5 @@
+2026-12-04 Meta registration heartbeat fast path preserves validated JSON bytes when authority gate is already current; gate update and registration paths remain canonical. This saves one marshal allocation per aligned heartbeat only. See [record](../docs/meta-registration-heartbeat-reuse-20261204.md).
+
 2026-12-04 Auth weighted netns 实际产品测试补齐 live-stale leader 窗口，normal/race 通过；不改变命令/默认 engine。见[记录](../docs/auth-weighted-live-stale-netns-20261204.md)。
 
 2026-12-04 cmd/server Meta HashiCorp iptables/netns opt-in 门禁在当前 ELF normal/race 实测通过；只记录真实进程/端口资源，不改变命令协议或默认 engine。见[记录](../docs/meta-iptables-network-isolation-20261204.md)。

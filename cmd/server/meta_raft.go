@@ -620,6 +620,12 @@ func alignRaftNodeRegistration(ctx context.Context, client *http.Client, cfg clu
 			return nil, last
 		}
 		n.AuthorityEpoch, n.AuthorityIncarnation = status.Epoch, status.Incarnation
+		return json.Marshal(n)
 	}
-	return json.Marshal(n)
+	// Registry.Handle already validated the request bytes before this helper is
+	// called. An aligned heartbeat needs no field changes or gate update, so
+	// preserve those bytes and avoid a second JSON allocation on every lease
+	// renewal. Registration and generation drift still use the canonical
+	// re-encoded value above.
+	return raw, nil
 }

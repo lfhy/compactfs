@@ -1,3 +1,5 @@
+父a3f297da后优化Meta aligned node.heartbeat：已校验且同epoch/incarnation直接返回原JSON，避免重复marshal；register/漂移仍安装gate并canonical重编码。新增字节复用/零gate请求与漂移更新测试；cmd/server normal 40.454s、race48.475s通过。只记录CPU/allocation微优化，不宣称端到端吞吐。见[记录](../../docs/meta-registration-heartbeat-reuse-20261204.md)。
+
 父dd4bef8f后补齐weighted Auth live-stale veth窗口：旧leader保活隔离→多数派replacement→恢复后首个CreateNamespace拒绝，Last/Committed/Applied停在3不越replacement4，再重启追赶；normal/race 2.913s/4.513s通过，disk4日志保留。完整operator/target/rollback、正式性能和跨机/掉电仍OPEN。见[记录](../../docs/auth-weighted-live-stale-netns-20261204.md)。
 
 父6d84b2d2后完成当前Meta HashiCorp iptables/netns多数派隔离：三Meta+三Data，normal/race 9.072s/9.653s，HTTP保活、少数派拒写、旧writer fencing、恢复Last=Committed=Applied=50均通过；disk4日志保留，/data1未触碰。weighted Auth live-stale veth窗口、target/rollback、正式性能和跨机/掉电仍OPEN。见[记录](../../docs/meta-iptables-network-isolation-20261204.md)。

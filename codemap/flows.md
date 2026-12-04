@@ -1,3 +1,5 @@
+2026-12-04 Meta registration flow: RPC decode/identity validation → current gate? return original heartbeat bytes : authenticated gate ACK + canonical marshal → Registry. This does not alter lease or authority semantics.
+
 2026-12-04 Auth weighted flow 增加旧 leader 保活→veth隔离→多数派 replacement→恢复后首个 stale mutation 拒绝→水位不越 cut→重启追赶；不替代跨机/掉电。见[记录](../docs/auth-weighted-live-stale-netns-20261204.md)。
 
 2026-12-04 Meta HashiCorp flow 增加真实 Raft-port DROP→少数派拒写→替代 leader→恢复追赶→旧 writer fail-closed 的同宿主证据；不外推跨机/掉电。见[记录](../docs/meta-iptables-network-isolation-20261204.md)。

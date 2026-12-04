@@ -1,3 +1,5 @@
+2026-12-04 补充：Meta aligned node.heartbeat 复用已验证JSON，register/epoch漂移仍执行gate ACK和canonical marshal；normal/race cmd/server包测试全通过。该步仅减少编解码分配，不提供端到端吞吐资格。详见[记录](meta-registration-heartbeat-reuse-20261204.md)。
+
 2026-12-04 增量闭合 weighted Auth 同宿主 live-stale replacement-cut 窗口；不宣称跨机、掉电、完整迁移或正式性能完成。见[记录](auth-weighted-live-stale-netns-20261204.md)。
 
 2026-12-04 增量闭合当前Meta HashiCorp真实iptables/netns多数派丢失/恢复与旧writer fencing窗口；仍不宣称跨机、掉电、Auth完整source operator或正式性能完成。见[记录](meta-iptables-network-isolation-20261204.md)。

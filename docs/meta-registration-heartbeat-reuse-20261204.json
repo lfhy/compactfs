@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "scope": "Meta aligned node.heartbeat JSON marshal avoidance",
+  "normal": {"command": "CGO_ENABLED=0 GOWORK=off go test ./cmd/server", "seconds": 40.454},
+  "race": {"command": "CGO_ENABLED=1 GOWORK=off go test -race ./cmd/server", "seconds": 48.475},
+  "focused": {"test": "TestRaftRegistrationAlignedHeartbeatReusesValidatedBytes", "seconds": 0.016},
+  "checks": ["aligned heartbeat returns original validated bytes", "aligned heartbeat sends no gate update", "generation drift still ACKs and rewrites current gate"],
+  "data1_touched": false,
+  "durability_or_throughput_claim": false
+}

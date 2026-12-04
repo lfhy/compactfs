@@ -1,3 +1,5 @@
+2026-12-04 Meta node registration在同代heartbeat直接复用已校验请求字节；仅gate变化时重新编码，避免无意义marshal。见[记录](../docs/meta-registration-heartbeat-reuse-20261204.md)。
+
 2026-12-04 weighted Auth veth live-stale replacement-cut 窗口已记录，旧 leader 水位和重启追赶与原多数派路径分层。见[记录](../docs/auth-weighted-live-stale-netns-20261204.md)。
 
 2026-12-04 Meta 真实 namespace/iptables 多数派丢失与恢复结果已记录，旧 writer fencing 和 applied cut 收敛保持独立证据。见[记录](../docs/meta-iptables-network-isolation-20261204.md)。

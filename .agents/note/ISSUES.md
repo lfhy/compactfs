@@ -1,3 +1,5 @@
+CLOSED scoped：Meta aligned heartbeat复用已校验原始JSON，漂移/注册仍gate ACK并重编码；normal/race package通过。OPEN：完整source operator/target/rollback、正式每矩阵≤1M性能、在线RAID/EC、跨机/掉电。
+
 CLOSED scoped：weighted Auth 旧 leader 存活的 veth隔离/replacement/stale mutation/水位边界 normal/race通过，重启追赶保持。OPEN：完整source operator/Hashi target/rollback、正式性能完整cap、在线RAID/EC、跨机掉电。
 
 CLOSED scoped：当前Meta HashiCorp真实iptables/netns多数派隔离与恢复/fencing normal/race通过。OPEN：weighted Auth live-stale veth窗口、完整operator/target/rollback、正式性能/1M完整cap、在线RAID/EC、跨机掉电。

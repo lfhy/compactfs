@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -254,5 +256,57 @@ func TestComputeRegistrationRequiresCurrentGateAcknowledgement(t *testing.T) {
 	httpServer.Close()
 	if _, err := alignComputeRegistration(context.Background(), httpServer.Client(), cfg, status, principal, "node.register", raw); err == nil {
 		t.Fatal("offline compute node registered without gate acknowledgement")
+	}
+}
+
+func TestRaftRegistrationAlignedHeartbeatReusesValidatedBytes(t *testing.T) {
+	roles := initializedCluster(t)
+	meta, err := cluster.LoadConfig(filepath.Join(roles, "meta.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodeCfg, err := cluster.LoadConfig(filepath.Join(roles, "data-1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var requests int
+	endpoint := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		requests++
+	}))
+	defer endpoint.Close()
+	raw := []byte(` { "authority_incarnation":"` + meta.Incarnation + `", "endpoints":["` + endpoint.URL + `"], "node_id":"data-1", "storage_incarnation":"disk", "authority_epoch":1 } `)
+	principal := cluster.Principal{ID: nodeCfg.NodeID, Roles: []string{"node"}}
+	status := cm.Status{Role: cm.Leader, ClusterID: meta.ClusterID, Epoch: meta.AuthEpoch, Incarnation: meta.Incarnation}
+	got, err := alignRaftNodeRegistration(context.Background(), endpoint.Client(), meta, status, principal, "node.heartbeat", raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, raw) {
+		t.Fatalf("aligned heartbeat was re-encoded: got=%q want=%q", got, raw)
+	}
+	if requests != 0 {
+		t.Fatalf("aligned heartbeat attempted an unnecessary gate update: %d requests", requests)
+	}
+
+	gate, err := cluster.OpenPersistentGate(filepath.Join(t.TempDir(), "gate.json"), nodeCfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gateServer := httptest.NewServer(gate)
+	defer gateServer.Close()
+	driftRaw := []byte(`{"node_id":"data-1","storage_incarnation":"disk","endpoints":["` + gateServer.URL + `"],"authority_epoch":0,"authority_incarnation":"old"}`)
+	updated, err := alignRaftNodeRegistration(context.Background(), gateServer.Client(), meta, status, principal, "node.heartbeat", driftRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var registration cluster.NodeRegistration
+	if err := json.Unmarshal(updated, &registration); err != nil {
+		t.Fatal(err)
+	}
+	if registration.AuthorityEpoch != status.Epoch || registration.AuthorityIncarnation != status.Incarnation {
+		t.Fatalf("drifted heartbeat did not return current gate: %+v", registration)
+	}
+	if state := gate.State(); state.Epoch != status.Epoch || state.Incarnation != status.Incarnation {
+		t.Fatalf("drifted heartbeat did not install current gate: %+v", state)
 	}
 }

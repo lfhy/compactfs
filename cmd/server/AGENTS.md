@@ -1,3 +1,5 @@
+2026-12-04 aligned Meta node.heartbeat now returns already validated request bytes; only register/generation drift re-encodes after gate ACK. No Authority/lease/Sync/registry semantics change. See [micro-optimization record](../../docs/meta-registration-heartbeat-reuse-20261204.md).
+
 2026-12-04 Meta iptables/netns 证据与 Auth weighted veth stale 窗口分开维护；不把同宿主网络测试外推跨机/掉电。见[记录](../../docs/auth-weighted-live-stale-netns-20261204.md)。
 
 2026-12-04 `TestMetaHashiCorpIptablesNetworkIsolationNetNS` 当前 normal/race 运行三 Meta+三 Data 独立 namespace，按 Raft 端口 DROP 验证少数派、旧 leader/stale writer 和恢复 cut；同宿主证据，weighted Auth stale-live 窗口仍OPEN。见[记录](../../docs/meta-iptables-network-isolation-20261204.md)。
