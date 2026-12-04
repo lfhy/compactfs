@@ -1,3 +1,5 @@
+2026-12-04 migration-rollout 新初始化转换显式 bool及source-image目录、intent/proof/plan、member HTTP origins/admin配置；RPC共享meta/auth身份，secret运行时传入。新增公开Step真实Meta/RF3Data lane，Meta源quiesce明确fixture，原opaque lane保持独立。 见[实现与验证范围](../../docs/hashicorp-rollout-initialization-transition-20261204.md)。
+
 2026-12-04 真实三Meta/三RF3Data首启测试通过activation Prepare/Resume固定原清单，再保留旧publisher精确重试与原业务/换主/冷恢复；business负控确认旧历史raw读回拒绝而新intent原字节恢复。不是coordinator/serving whole-proof消费者或繁忙/cross-host/性能资格。 见[实现与实测记录](../../docs/hashicorp-activation-transition-intent-20261204.md)。
 
 2026-12-04 真实Meta3/RF3Data3夹具在原owned-Data STOP/CONT窗口直接认证whole collector，六负控/原seed与首leaderraw锚/零授权检查保留。采集成功不替换旧opaque plan，busy可用性、生产coordinator和正式性能仍OPEN。 见[实现与实测记录](../../docs/hashicorp-whole-initialization-transition-20261204.md)。

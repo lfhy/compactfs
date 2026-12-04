@@ -393,7 +393,24 @@ func waitMetaFirstStartServingHealth(t *testing.T, client *http.Client, nodes []
 // persisted identity; this does not qualify cross-path identity rebasing. The
 // trusted operator's external proof-set digest is explicitly a fixture.
 func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
-	base := os.Getenv("COMPACTFS_META_FIRST_START_SERVING_ROOT")
+	runMetaFirstStartServingWeightedToHashiCorpProcesses(t, false)
+}
+
+// This opt-in lane exercises only public coordinator Steps for prepared,
+// stop, fence, real external-command product Start, actual activation,
+// authenticated whole-target collection, release_pending and serving.
+// The source remains the original real weighted/native helper lifecycle;
+// this does not qualify a full production source supervisor/operator drain.
+func TestMetaInitializationTransitionRolloutProcesses(t *testing.T) {
+	runMetaFirstStartServingWeightedToHashiCorpProcesses(t, true)
+}
+
+func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoordinator bool) {
+	rootVariable := "COMPACTFS_META_FIRST_START_SERVING_ROOT"
+	if useCoordinator {
+		rootVariable = "COMPACTFS_META_INITIALIZATION_ROLLOUT_ROOT"
+	}
+	base := os.Getenv(rootVariable)
 	if base == "" {
 		t.Skip("set COMPACTFS_META_FIRST_START_SERVING_ROOT to an owned disk2/disk4 artifact directory")
 	}
@@ -405,11 +422,17 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if err != nil || resolved != base || !(strings.HasPrefix(base, "/srv/compactfs-xfs/disk2/") || strings.HasPrefix(base, "/srv/compactfs-xfs/disk4/")) {
 		t.Fatalf("artifact root must be an isolated symlink-free disk2/disk4 descendant: %s %v", base, err)
 	}
-	root, err := os.MkdirTemp(base, "meta-first-start-serving-")
+	artifactPrefix := "meta-first-start-serving-"
+	if useCoordinator {
+		artifactPrefix = "meta-initialization-rollout-"
+	}
+	root, err := os.MkdirTemp(base, artifactPrefix)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("retained Meta product first-start evidence: %s", root)
+	var rollout *metaInitializationTransitionRollout
+	var sourceQuiesce cm.MigrationAdminResult
 	sourceRoot := filepath.Join(root, "weighted-source")
 	sourceAuthorityDirectory := filepath.Join(sourceRoot, "authority")
 	metadataPath, indexPath := filepath.Join(sourceRoot, "namespace.db"), filepath.Join(sourceRoot, "placement.db")
@@ -548,8 +571,12 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if err := cm.PublishWeightedSourceMembershipEvidence(membershipPath, manifest, membership); err != nil {
 		t.Fatal(err)
 	}
-	if err := source.authority.InstallMigrationFence(source.ctx, fence); err != nil {
-		t.Fatal(err)
+	if useCoordinator {
+		sourceQuiesce = metaInitializationTransitionFence(t, source, fence)
+	} else {
+		if err := source.authority.InstallMigrationFence(source.ctx, fence); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if !sameCut(source.authority.Status()) {
 		t.Fatal("source fence changed its application cut")
@@ -668,12 +695,14 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if hold.ServingProtocolVersion != 2 {
 		t.Fatal("actual meta fixture did not opt into durable serving history protocol")
 	}
-	for _, id := range ids {
-		if err := cm.PublishHashiCorpFirstStartActivationHold(roots[id], hold); err != nil {
-			t.Fatal(err)
-		}
-		if err := cm.PublishHashiCorpFirstStartServingHold(roots[id], id, "meta"); err != nil {
-			t.Fatal(err)
+	if !useCoordinator {
+		for _, id := range ids {
+			if err := cm.PublishHashiCorpFirstStartActivationHold(roots[id], hold); err != nil {
+				t.Fatal(err)
+			}
+			if err := cm.PublishHashiCorpFirstStartServingHold(roots[id], id, "meta"); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	toml := filepath.Join(root, "empty.toml")
@@ -718,19 +747,40 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		configPath := writeConfig(id, cfg)
 		args := []string{"meta", "-c", toml, "--cluster-config", configPath, "--listen", httpAddresses[i], "--advertise", metaURLs[i], "--metadata", filepath.Join(nativeRoot, "namespace.db"), "--metadata-engine", meta.EngineBolt, "--cluster-index", filepath.Join(nativeRoot, "placement.db"), "--authority-directory", roots[id], "--cache", "", "--writeback=false", "--metadata-backup=false", "--codec", "raw", "--worker-mode", "local", "--chunk-size", "64KiB", "--sync-mode", "backend", "--maintenance-interval", "0", "--external-auth=false", "--gw", gatewayURL}
 		specs[i] = metaFirstStartServingSpec{Config: cfg, Args: args, Label: id, Advertise: metaURLs[i], Ports: []string{httpAddresses[i], raftMembers[i].Address}}
-		nodes[i] = startMetaFirstStartServingProcess(t, root, specs[i])
+		if !useCoordinator {
+			nodes[i] = startMetaFirstStartServingProcess(t, root, specs[i])
+		}
 	}
 	// The third native manifest file is the actual WAL-only writerlease
 	// participant payload. Its copied bytes are evidence; the product manager
 	// reconstructs from Authority snapshot/WAL, never from this evidence file.
 	dataNodes := make([]*metaFirstStartServingProcess, len(identity.DataNodeIDs))
+	dataSpecs := make([]metaFirstStartServingSpec, len(identity.DataNodeIDs))
 	for i, id := range identity.DataNodeIDs {
 		keys := identity.NodeKeys[id]
 		cfg := cluster.Config{Version: cluster.ProtocolVersion, Role: "data", ClusterID: identity.ClusterID, Incarnation: identity.Incarnation, AuthEpoch: identity.AuthEpoch, NodeID: id, MetaNodeID: identity.MetaNodeID, MetaServer: identity.MetaServer, MetaServers: metaURLs, AccessKeyID: id, SecretAccessKey: identity.Identities[id].SecretAccessKey, OwnKeys: &keys}
 		address := backupFreeAddress(t)
 		configPath := writeConfig(id, cfg)
 		args := []string{"data", "-c", toml, "--cluster-config", configPath, "--listen", address, "--advertise", "http://" + address, "--directory", filepath.Join(root, id), "--heartbeat", "40ms", "--request-timeout", "10s", "--gw", gatewayURL}
-		dataNodes[i] = startMetaFirstStartServingProcess(t, root, metaFirstStartServingSpec{Config: cfg, Args: args, Label: id, Advertise: "http://" + address, Ports: []string{address}})
+		dataSpecs[i] = metaFirstStartServingSpec{Config: cfg, Args: args, Label: id, Advertise: "http://" + address, Ports: []string{address}}
+		if !useCoordinator {
+			dataNodes[i] = startMetaFirstStartServingProcess(t, root, dataSpecs[i])
+		}
+	}
+	if useCoordinator {
+		endpoints := map[string]string{}
+		for i, id := range ids {
+			endpoints[id] = specs[i].Advertise
+		}
+		rollout = newMetaInitializationTransitionRollout(t, root, sourceAuthorityDirectory, nativePath, imageDirectory, membershipPath, receiptPath, manifest, target, fence, sourceQuiesce, roots, states, endpoints, identity, func() {
+			for i := range specs {
+				nodes[i] = startMetaFirstStartServingProcess(t, root, specs[i])
+			}
+			for i := range dataSpecs {
+				dataNodes[i] = startMetaFirstStartServingProcess(t, root, dataSpecs[i])
+			}
+		})
+		hold = rollout.start(t)
 	}
 	httpClient := &http.Client{Transport: metaRestartTransport(), Timeout: 500 * time.Millisecond}
 	t.Cleanup(httpClient.CloseIdleConnections)
@@ -822,7 +872,12 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 			t.Fatalf("held pre-release target changed application cut: %+v %v", status, err)
 		}
 	}
-	resumeActivationTransition := metaFirstStartPrepareActivationTransition(t, root, manifest, target, ids, roots, states, receiptPath, imageDirectory, hold)
+	var resumeActivationTransition func(string)
+	if useCoordinator {
+		resumeActivationTransition = rollout.activation(t)
+	} else {
+		resumeActivationTransition = metaFirstStartPrepareActivationTransition(t, root, manifest, target, ids, roots, states, receiptPath, imageDirectory, hold)
+	}
 	completedPath := filepath.Join(root, "completed-inventory.json")
 	completed, err := cm.LoadHashiCorpTargetStateInventory(completedPath, target)
 	if err != nil {
@@ -839,12 +894,14 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range ids {
-		if err := cm.PublishHashiCorpConversionEvidence(roots[id], manifest, target, receiptPath, completedPath); err != nil {
-			t.Fatal(err)
-		}
-		if err := cm.PublishHashiCorpFirstStartActivationRelease(roots[id], hold, completedSHA, releaseAt); err != nil {
-			t.Fatal(err)
+	if !useCoordinator {
+		for _, id := range ids {
+			if err := cm.PublishHashiCorpConversionEvidence(roots[id], manifest, target, receiptPath, completedPath); err != nil {
+				t.Fatal(err)
+			}
+			if err := cm.PublishHashiCorpFirstStartActivationRelease(roots[id], hold, completedSHA, releaseAt); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	leader, completeStatus := waitMetaFirstStartServingLeader(t, httpClient, nodes, image.Last, true, 0)
@@ -1407,7 +1464,11 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 
 	// New authenticated collector evidence only; preserve the original opaque
 	// operator plan/grants below and all existing quiet-window assertions.
-	metaFirstStartCollectWholeInitializationTransition(t, root, ids, roots, states, specs, leader, captureRequest, memberExpected)
+	if useCoordinator {
+		rollout.pending(t)
+	} else {
+		metaFirstStartCollectWholeInitializationTransition(t, root, ids, roots, states, specs, leader, captureRequest, memberExpected)
+	}
 
 	for i, id := range ids {
 		if i != leader {
@@ -1657,47 +1718,73 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	}
 	recordServingHistory("before", nil)
 
-	proofBytes := []byte("explicit operator fixture: Meta product serving admission only")
-	fixtureProof := sha256.Sum256(proofBytes)
-	proofSHA := hex.EncodeToString(fixtureProof[:])
-	if err := os.WriteFile(filepath.Join(root, "EXTERNAL-PROOF-SET-IS-A-FIXTURE.txt"), []byte(proofSHA+"\nNo whole-transition proof-set consumer ran. Writerlease native evidence is actual participant payload, not an independently installed DB.\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	var proofBytes []byte
+	var proofSHA string
 	authorizationSHA := map[string]string{}
-	authorizedAt := time.Now().UTC()
+	var authorizedAt time.Time
 	completionNodeID := ids[leader]
 	planPath := filepath.Join(root, "serving-release-plan.json")
-	rootsRaw, err := json.Marshal(roots)
-	if err != nil {
-		t.Fatal(err)
-	}
+	var plan cm.HashiCorpFirstStartServingReleasePlan
 	rootsMapPath := filepath.Join(root, "serving-release-destination-dirs.json")
-	if err := os.WriteFile(rootsMapPath, rootsRaw, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	proofPath := filepath.Join(root, "serving-release-explicit-operator-fixture.txt")
-	if err := os.WriteFile(proofPath, proofBytes, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	var prepareCommand Command
-	if err := prepareCommand.Init("migration-serving-release", "prepare", "--config=", "--plan-file", planPath, "--destination-dirs", rootsMapPath, "--service", "meta", "--completion-directory", roots[completionNodeID], "--proof-file", proofPath, "--authorized-at", authorizedAt.UTC().Format(time.RFC3339)); err != nil {
-		t.Fatal(err)
-	}
-	var prepareOutput bytes.Buffer
-	if err := prepareCommand.migrationServingRelease.run(t.Context(), &prepareOutput); err != nil {
-		t.Fatalf("actual serving release CLI prepare: %v", err)
-	}
-	plan, err := cm.PrepareHashiCorpFirstStartServingReleaseForVerifiedTransition(t.Context(), planPath, roots, "meta", roots[completionNodeID], proofBytes, authorizedAt)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var prepared struct {
-		Action     string `json:"action"`
-		PlanSHA256 string `json:"plan_sha256"`
-		Members    int    `json:"members"`
-	}
-	if err := json.Unmarshal(prepareOutput.Bytes(), &prepared); err != nil || prepared.Action != "prepare" || prepared.PlanSHA256 != plan.SHA256 || prepared.Members != len(ids) || bytes.Contains(prepareOutput.Bytes(), proofBytes) {
-		t.Fatalf("CLI prepare result is not a sanitized fixed-target result: %+v %v", prepared, err)
+	if useCoordinator {
+		proofBytes, err = os.ReadFile(rollout.cfg.HashiCorpInitializationTransition.ProofPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err = cm.LoadHashiCorpFirstStartServingReleasePlan(planPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		proofSum := sha256.Sum256(proofBytes)
+		proofSHA = hex.EncodeToString(proofSum[:])
+		authorizedAt, err = time.Parse(time.RFC3339, plan.AuthorizedAt)
+		if err != nil || plan.ProofSHA256 != proofSHA || !bytes.Equal(plan.ProofBytes, proofBytes) || plan.CompletionNodeID != completionNodeID {
+			t.Fatalf("public Step's original whole proof/plan mismatch: %v", err)
+		}
+		rollout.assertFixed(t, "pending-before-prefix")
+	} else {
+		proofBytes = []byte("explicit operator fixture: Meta product serving admission only")
+		fixtureProof := sha256.Sum256(proofBytes)
+		proofSHA = hex.EncodeToString(fixtureProof[:])
+		if err := os.WriteFile(filepath.Join(root, "EXTERNAL-PROOF-SET-IS-A-FIXTURE.txt"), []byte(proofSHA+"\nNo whole-transition proof-set consumer ran. Writerlease native evidence is actual participant payload, not an independently installed DB.\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		authorizationSHA = map[string]string{}
+		authorizedAt = time.Now().UTC()
+		completionNodeID = ids[leader]
+		planPath = filepath.Join(root, "serving-release-plan.json")
+		rootsRaw, err := json.Marshal(roots)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rootsMapPath = filepath.Join(root, "serving-release-destination-dirs.json")
+		if err := os.WriteFile(rootsMapPath, rootsRaw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		proofPath := filepath.Join(root, "serving-release-explicit-operator-fixture.txt")
+		if err := os.WriteFile(proofPath, proofBytes, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var prepareCommand Command
+		if err := prepareCommand.Init("migration-serving-release", "prepare", "--config=", "--plan-file", planPath, "--destination-dirs", rootsMapPath, "--service", "meta", "--completion-directory", roots[completionNodeID], "--proof-file", proofPath, "--authorized-at", authorizedAt.UTC().Format(time.RFC3339)); err != nil {
+			t.Fatal(err)
+		}
+		var prepareOutput bytes.Buffer
+		if err := prepareCommand.migrationServingRelease.run(t.Context(), &prepareOutput); err != nil {
+			t.Fatalf("actual serving release CLI prepare: %v", err)
+		}
+		plan, err = cm.PrepareHashiCorpFirstStartServingReleaseForVerifiedTransition(t.Context(), planPath, roots, "meta", roots[completionNodeID], proofBytes, authorizedAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var prepared struct {
+			Action     string `json:"action"`
+			PlanSHA256 string `json:"plan_sha256"`
+			Members    int    `json:"members"`
+		}
+		if err := json.Unmarshal(prepareOutput.Bytes(), &prepared); err != nil || prepared.Action != "prepare" || prepared.PlanSHA256 != plan.SHA256 || prepared.Members != len(ids) || bytes.Contains(prepareOutput.Bytes(), proofBytes) {
+			t.Fatalf("CLI prepare result is not a sanitized fixed-target result: %+v %v", prepared, err)
+		}
 	}
 	planRaw, err := os.ReadFile(planPath)
 	if err != nil {
@@ -1772,6 +1859,17 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	assertCaptureServingHistory("legacy-granted-after-joint", ids[leader], legacyGranted.Binding.ServingHistory, true, true)
 	resumeServingRelease := func() {
 		t.Helper()
+		if useCoordinator {
+			rollout.step(t, "serving", true)
+			rollout.assertFixed(t, "public-serving-resume")
+			for _, id := range ids {
+				raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
+				if err != nil || !bytes.Equal(raw, plannedAuthorization[id]) {
+					t.Fatalf("public resume changed original exact planned authorization: %s %v", id, err)
+				}
+			}
+			return
+		}
 		var command Command
 		if err := command.Init("migration-serving-release", "resume", "--config=", "--plan-file", planPath, "--destination-dirs", rootsMapPath); err != nil {
 			t.Fatal(err)
@@ -2027,7 +2125,13 @@ func TestMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	for _, p := range dataNodes {
 		p.stop(t)
 	}
-	t.Logf("actual MetaServer.Run voters=3 RF3 Data=3 sourcecut=%d Complete observed=%d initialized=%d ready=%d replacementterm=%d recoveredterm=%d; operator proof-set fixture only", image.Last, completeStatus.Last, initializedStatus.Last, readyStatus.Last, replacementStatus.Term, recoveredStatus.Term)
+	if useCoordinator {
+		rollout.assertFixed(t, "cold-reopen-final")
+		t.Logf("public state8 meta Steps prepared/stop/fence/actual Start/activation/authenticated whole/release_pending/serving passed; exact prefix publication fixture; source helper is not full product operator drain")
+	}
+	if !useCoordinator {
+		t.Logf("actual MetaServer.Run voters=3 RF3 Data=3 sourcecut=%d Complete observed=%d initialized=%d ready=%d replacementterm=%d recoveredterm=%d; operator proof-set fixture only", image.Last, completeStatus.Last, initializedStatus.Last, readyStatus.Last, replacementStatus.Term, recoveredStatus.Term)
+	}
 }
 
 func sameMetaFirstStartServingApplicationCut(a, b cm.Status) bool {

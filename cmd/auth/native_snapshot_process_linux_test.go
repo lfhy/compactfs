@@ -64,7 +64,7 @@ func (l *authNativeHeldListener) Close() error {
 	return l.Listener.Close()
 }
 
-type authNativeSnapshotRequest struct{ Op, Path, MembershipPath string }
+type authNativeSnapshotRequest struct{ Op, Path, MembershipPath, EvidencePath string }
 type authNativeRestoreEvent struct {
 	Before, Cut, After uint64
 	Runtime            bool
@@ -237,7 +237,7 @@ func TestAuthNativeSnapshotProcessHelper(t *testing.T) {
 			if operationErr == nil {
 				operationErr = os.WriteFile(request.Path, payload, 0o600)
 			}
-		case "fence", "fence-hashicorp":
+		case "fence", "fence-hashicorp", "fence-hashicorp-rollout":
 			var manifest cm.AuthorityMigrationManifest
 			manifest, operationErr = cm.LoadAuthorityMigrationManifest(spec.Directory)
 			if operationErr == nil {
@@ -247,7 +247,7 @@ func TestAuthNativeSnapshotProcessHelper(t *testing.T) {
 				// The separate product first-start regression binds the actual
 				// native manifest and cross-engine destination. Keep the original
 				// snapshot regression's legacy fence semantics unchanged.
-				if request.Op == "fence-hashicorp" {
+				if request.Op == "fence-hashicorp" || request.Op == "fence-hashicorp-rollout" {
 					fence.Destination = manifest.Destination
 					fence.NativeMigrationID = request.Path
 				}
@@ -256,7 +256,21 @@ func TestAuthNativeSnapshotProcessHelper(t *testing.T) {
 				if operationErr == nil {
 					operationErr = cm.PublishWeightedSourceMembershipEvidence(request.MembershipPath, manifest, evidence)
 				}
-				if operationErr == nil {
+				if operationErr == nil && request.Op == "fence-hashicorp-rollout" {
+					var payload []byte
+					payload, operationErr = json.Marshal(cm.MigrationFenceRequest{Fence: fence})
+					if operationErr == nil {
+						var value any
+						value, operationErr = authMigrationAdmin(a, func() *clusterauth.Server { return native })(operation, cluster.Principal{ID: "operator", Roles: []string{"admin"}}, cm.MethodMigrationFence, payload)
+						if operationErr == nil {
+							var raw []byte
+							raw, operationErr = json.Marshal(value)
+							if operationErr == nil {
+								operationErr = authInitializationTransitionWriteNew(request.EvidencePath, raw)
+							}
+						}
+					}
+				} else if operationErr == nil {
 					operationErr = a.InstallMigrationFence(operation, fence)
 				}
 			}

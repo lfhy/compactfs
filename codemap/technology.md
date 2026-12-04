@@ -1,3 +1,5 @@
+2026-12-04 state8/proof5 is explicit coordination metadata, preserving old1..7/proof2..4 and volume format. Same-file bounded verification, no-replace publication and exact file/parent Sync repair handle local publication failures; this is not a distributed mutex or multi-directory transaction. 见[record](../docs/hashicorp-rollout-initialization-transition-20261204.md)。
+
 2026-12-04 activation intent采用独立v1 canonical JSON、自SHA与原工件字节，completed raw SHA另于排除CreatedAt的semantic SHA；64MiB aggregate覆盖source payload、raw工件、路径及最终JSON。source payload/凭据不写intent，offline codec不认证外部fence或授serving；旧卷/WAL/snapshot格式不变。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。
 
 2026-12-04 whole collector复用当前Go1.25模块、cluster RPC与HashiCorp Raft，无新依赖或卷/WAL/snapshot格式。ProofSet为新显式v1，selfSHA/CRC与离线验证不提供来源认证；quorum/native Sync/RF3/Lease/Fencing保持原边界。 见[实现与实测记录](../docs/hashicorp-whole-initialization-transition-20261204.md)。

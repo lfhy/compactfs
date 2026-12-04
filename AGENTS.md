@@ -1,3 +1,5 @@
+2026-12-04 显式 state8/proof5 将原 activation intent、认证 whole collector 与固定 serving plan 接入公开 Step；release_pending 持久化后下一次 Step 才发授权。旧1..7不自动升级，启动后拒绝旧离线rollback；原始工件/时间不能刷新。 见[实现与验证范围](docs/hashicorp-rollout-initialization-transition-20261204.md)。
+
 2026-12-04 显式activation transition v1固定首次completed inventory的原字节、raw/semantic SHA与原hold时间；Prepare仅持久intent，Resume先补齐全员evidence再release，精确重试重建file/parent Sync。已有intent不重扫live Raft且允许合法业务后恢复；不是source认证或serving权限，coordinator/state8/fenced rollback仍OPEN。 见[实现与实测记录](docs/hashicorp-activation-transition-intent-20261204.md)。
 
 2026-12-04 新增显式 authenticated whole-target 初始化 collector/ProofSet；固定首leader原字节锚→全员LocalOnly→同leader末次复验。成员Unavailable只在原请求上有界重试，不能整轮追加barrier制造追赶循环；离线codec不是认证/serving许可。旧状态/默认/Sync不变，coordinator与完整切换仍OPEN。 见[实现与实测记录](docs/hashicorp-whole-initialization-transition-20261204.md)。

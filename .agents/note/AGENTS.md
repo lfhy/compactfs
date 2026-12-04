@@ -1,3 +1,5 @@
+2026-12-04 state8恢复必须保留原intent/inventory/whole proof/plan/AuthorizedAt/completion；release_pending有业务可能，缺grant不可作零写判断。独立性能矩阵上限1M，不沿用累计账本阻断后续新矩阵。 见[实现与验证范围](../../docs/hashicorp-rollout-initialization-transition-20261204.md)。
+
 2026-12-04 交接应先恢复原activation intent/raw inventory/time，已存在intent不能重新Inspect；之后仍需原authenticated whole proof、fixed AuthorizedAt/serving plan与release_pending。部分释放错误不能推断零mutation；独立基准矩阵上限1M，本步未跑性能矩阵。 见[实现与实测记录](../../docs/hashicorp-activation-transition-intent-20261204.md)。
 
 2026-12-04 交接须区分新whole认证采集/语义验证与尚未接线的activation intent/state8/release_pending；partial/business后只能恢复原proof/time/plan。原失败/源/ELF保留，不能用整轮重采或刷新inventory凑通过。 见[实现与实测记录](../../docs/hashicorp-whole-initialization-transition-20261204.md)。

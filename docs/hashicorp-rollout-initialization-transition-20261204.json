@@ -1,0 +1,711 @@
+{
+  "format": "compactfs-hashicorp-rollout-initialization-transition-report",
+  "version": 1,
+  "date": "2026-12-04",
+  "status": "EXPLICIT_STATE8_CONSUMER_MAIN_GATES_AND_LOCAL_RESOURCE_AUDIT_COMPLETE",
+  "parent_commit": "a382289e133a53e509bf39d03daff8921a39799f",
+  "evidence_root": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa",
+  "source_binding": {
+    "frozen_go_module_inputs": 1715,
+    "manifest": {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/INPUTS.json",
+      "bytes": 291443,
+      "sha256": "41a2f951b60d94fd90e2d419c98d8c674f87c162b52795d8eaf05977307721f8"
+    },
+    "same_before_after_all_gates": true,
+    "changed_or_added_go_inputs": [
+      {
+        "path": "cmd/auth/first_start_serving_process_linux_test.go",
+        "bytes": 84699,
+        "sha256": "dfec435a847348e7a059533c559c1cccf5040968026ecd96a4cc45e4e44f7187"
+      },
+      {
+        "path": "cmd/auth/initialization_transition_rollout_process_linux_test.go",
+        "bytes": 22485,
+        "sha256": "24e3f5ed01e05ffbaa5c0ae587bd4fd740ce83b4b69c2bcb5243524c8294e037"
+      },
+      {
+        "path": "cmd/auth/native_snapshot_process_linux_test.go",
+        "bytes": 29890,
+        "sha256": "8730d2b85a4aabc0a25a7450ed47e9e6e44c8434580c982255a88c50a787f3c9"
+      },
+      {
+        "path": "cmd/cluster/migration_rollout.go",
+        "bytes": 172623,
+        "sha256": "fcaf8e4625c206971d5dfa74f47a5e24f5064d751b9818a3338938774250d0a6"
+      },
+      {
+        "path": "cmd/cluster/migration_rollout_transition.go",
+        "bytes": 31837,
+        "sha256": "55d76c30c39670ae6f5261f157fa5944bbde43ee727eeef65ec205e6e383c48d"
+      },
+      {
+        "path": "cmd/cluster/migration_rollout_transition_artifacts_test.go",
+        "bytes": 8139,
+        "sha256": "1e2d93d5b453e0d03449b7a1892bde5d20f4e7cedcc6c379590cd262af2130ea"
+      },
+      {
+        "path": "cmd/cluster/migration_rollout_transition_boundaries_test.go",
+        "bytes": 11161,
+        "sha256": "85a96162362603b8e938394e8d4269a9567a18552540f523d5763003f7f45a39"
+      },
+      {
+        "path": "cmd/cluster/migration_rollout_transition_config.go",
+        "bytes": 21816,
+        "sha256": "1e49c3bb63bb5d58416e8cbe9550f5c86d0a36721f0de80ade5746996636c614"
+      },
+      {
+        "path": "cmd/cluster/migration_rollout_transition_durability_test.go",
+        "bytes": 5352,
+        "sha256": "696f8f044258fdd3729569a9b39f6ef21cbfc6f3b436422a9f47fb99c4447c27"
+      },
+      {
+        "path": "cmd/cluster/migration_rollout_transition_io.go",
+        "bytes": 4906,
+        "sha256": "2a2ce153707f869cbf53a48b363fdeed7e3a354c4a4cdd0f240b5a86552c016e"
+      },
+      {
+        "path": "cmd/cluster/migration_rollout_transition_io_linux.go",
+        "bytes": 233,
+        "sha256": "a2470e582c5431e710b847e407ae8fd4e67eb9b005064c7c6df0df7ef492f6af"
+      },
+      {
+        "path": "cmd/cluster/migration_rollout_transition_io_other.go",
+        "bytes": 300,
+        "sha256": "690c64db3f25739421c23139269cf626ff9fcaff93938e795df98a6612e7334e"
+      },
+      {
+        "path": "cmd/server/first_start_serving_process_linux_test.go",
+        "bytes": 110163,
+        "sha256": "ac0b3c5da004dba26117fc9f94034b70568270fddcdeb55d44c8118d2b365dda"
+      },
+      {
+        "path": "cmd/server/initialization_transition_rollout_process_linux_test.go",
+        "bytes": 24816,
+        "sha256": "c215678881ef2deec18ed969666aca722eb1b3eddb4b3f10fdf85ae424dad2a3"
+      },
+      {
+        "path": "cmd/server/migration_rollout.go",
+        "bytes": 25673,
+        "sha256": "1c635e8a09101a07a72196879de0167ab74f95de0c7cbb7b2f6997c39784f9b9"
+      },
+      {
+        "path": "cmd/server/migration_rollout_initialization_cli_test.go",
+        "bytes": 12948,
+        "sha256": "793538eb721b2fc83f0de58ee895cd5584b7a68bdad902f600d03988b5e232a0"
+      }
+    ],
+    "final_artifact_focus_inputs_equal_main": true
+  },
+  "environment": {
+    "go_actual": "go1.26.0",
+    "go_mod_minimum": "1.25.0",
+    "os_arch": "linux/amd64",
+    "topology": "same-host loopback actual product subprocesses, original mTLS Raft",
+    "data_roots": [
+      "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa",
+      "/srv/compactfs-xfs/disk2/rt.vj1w6w9l"
+    ],
+    "normal_env": {
+      "CGO_ENABLED": "0",
+      "GOWORK": "off"
+    },
+    "race_env": {
+      "CGO_ENABLED": "1",
+      "GOWORK": "off"
+    },
+    "data1_operated": false,
+    "user_services_operated": false,
+    "engine2_modified": false
+  },
+  "api": {
+    "config": "MigrationHashiCorpInitializationTransitionConfig",
+    "status": "MigrationHashiCorpInitializationTransitionState",
+    "state_version": 8,
+    "target_proof_version": 5,
+    "new_phase": "release_pending",
+    "new_wire_rpc": false,
+    "volume_format_changed": false,
+    "default_engine_changed": false,
+    "automatic_legacy_upgrade": false,
+    "legacy_state_versions": "1..7",
+    "legacy_target_proof_versions": "2..4"
+  },
+  "contract": {
+    "confirm_stdout_authenticates_target": false,
+    "original_source_fence_membership_native_receipt_validated": true,
+    "activation_uses_original_intent_inventory_and_hold_time": true,
+    "recovery_rescans_live_raft_or_snapshots": false,
+    "new_proof_from_direct_authenticated_whole_collector": true,
+    "leader_status_only_a_hint": true,
+    "existing_proof_recollected": false,
+    "pending_has_no_authorization": true,
+    "separate_next_step_resumes_fixed_plan": true,
+    "original_proof_time_completion_retained_after_business": true,
+    "serving_and_status_validate_disk_chain": true,
+    "started_legacy_rollback_refused_before_argv_or_moves": true,
+    "local_publication_is_multi_directory_atomic": false,
+    "privileged_directory_forgery_resisted": false
+  },
+  "source_scope": {
+    "meta": "Actual weighted/native helper and real Authority fence; selected-service quiesce explicitly fixture, no source Files drain/RPC authentication claim.",
+    "auth": "Actual weighted/native helper and actual Auth quiesce adapter; source helper lifecycle, not full source product supervisor/operator.",
+    "native_drain": "Explicit stopped-source fixture envelope.",
+    "partial_grant": "Exact original one-leader grant prefix fixture, not publication SIGKILL.",
+    "coordinator_recovery": "Reconstructed public handle and real fixed artifacts; no coordinator OS process kill.",
+    "artifact_hook_tests": "14 leaves per normal/race replay already completed serving artifacts using cloned memory state and call-owned returned errors; not actual state Sync failure or physical crash."
+  },
+  "main_gates": [
+    {
+      "name": "affected",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/rt.vj1w6w9l",
+      "argv": [
+        "go",
+        "test",
+        "-exec=/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/archive-test-exec.py",
+        "-count=1",
+        "./utils/hashicorpraft",
+        "./fs/cluster/authority",
+        "./cmd/auth",
+        "./cmd/server",
+        "./cmd/cluster",
+        "./fs/cluster/auth",
+        "./cmd/gw"
+      ],
+      "returncode": 0,
+      "seconds": 101.03689877688885,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/affected.log",
+        "bytes": 367,
+        "sha256": "433a0beaec4fda00cce70cc252f837ffb93c4f52b675e2ddfa476870ec85fe23"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {
+        "COMPACTFS_META_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/affected-meta-old",
+        "COMPACTFS_META_INITIALIZATION_ROLLOUT_ROOT": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/affected-meta-coordinator",
+        "COMPACTFS_AUTH_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/affected-auth-old",
+        "COMPACTFS_AUTH_INITIALIZATION_ROLLOUT_ROOT": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/affected-auth-coordinator"
+      },
+      "artifact_semantic_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/archive-test-exec.py",
+          "./fs/cluster/authority",
+          "-run",
+          "^(TestInitializationTransitionArtifacts|TestHashiCorpWholeTransitionArtifacts)$",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 1.4130604746751487,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/affected-artifact.log",
+          "bytes": 29086,
+          "sha256": "47c0041ee0eb89e35c6a3d14b72560c7a5e9d16e62ff74c768fac8e8cd2d0503"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/affected-artifacts/initialization-transition-artifacts.json",
+          "bytes": 305,
+          "sha256": "91dcc15a8aa85bceb573a55e71da227865c865d2fe43284a594de5ad8cd4e5f5"
+        }
+      },
+      "coordinator_artifact_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/archive-test-exec.py",
+          "./cmd/cluster",
+          "-run",
+          "^TestMigrationInitializationTransitionActualArtifactRecovery$",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 1.36425800062716,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/affected-coordinator-artifacts.log",
+          "bytes": 3351,
+          "sha256": "c7b4744a2014e2dddabf6f087ba8ce9691665974a2a88314182489f3b6015dd8"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/affected-coordinator-artifacts/initialization-transition-artifacts.json",
+          "bytes": 327,
+          "sha256": "e4ae692d7108e6961df44178e2f0cdf900c8ee1b026655cda117ece9bb4d39a7"
+        }
+      }
+    },
+    {
+      "name": "race",
+      "CGO_ENABLED": "1",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/rt.vj1w6w9l",
+      "argv": [
+        "go",
+        "test",
+        "-exec=/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/archive-test-exec.py",
+        "-race",
+        "-count=1",
+        "./utils/hashicorpraft",
+        "./fs/cluster/authority",
+        "./cmd/auth",
+        "./cmd/server",
+        "./cmd/cluster",
+        "./fs/cluster/auth",
+        "./cmd/gw"
+      ],
+      "returncode": 0,
+      "seconds": 213.58336251601577,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/race.log",
+        "bytes": 369,
+        "sha256": "687224dd9320a3e4dc0418ef1bed639e5b2481987842dfdb046ecb09a4485e17"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {
+        "COMPACTFS_META_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/race-meta-old",
+        "COMPACTFS_META_INITIALIZATION_ROLLOUT_ROOT": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/race-meta-coordinator",
+        "COMPACTFS_AUTH_FIRST_START_SERVING_ROOT": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/race-auth-old",
+        "COMPACTFS_AUTH_INITIALIZATION_ROLLOUT_ROOT": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/race-auth-coordinator"
+      },
+      "artifact_semantic_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/archive-test-exec.py",
+          "-race",
+          "./fs/cluster/authority",
+          "-run",
+          "^(TestInitializationTransitionArtifacts|TestHashiCorpWholeTransitionArtifacts)$",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 6.168760904110968,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/race-artifact.log",
+          "bytes": 29086,
+          "sha256": "c519754764905c1ed41a30ecbc57a1cf6f601ed477b2c7a2066302d001d2e11f"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/race-artifacts/initialization-transition-artifacts.json",
+          "bytes": 296,
+          "sha256": "d5869f16f50a4fe2f63da28be22be87c2a63df3ac88cfed159947fe2cd658468"
+        }
+      },
+      "coordinator_artifact_checks": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/archive-test-exec.py",
+          "-race",
+          "./cmd/cluster",
+          "-run",
+          "^TestMigrationInitializationTransitionActualArtifactRecovery$",
+          "-count=1",
+          "-v"
+        ],
+        "returncode": 0,
+        "seconds": 6.418946390040219,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/race-coordinator-artifacts.log",
+          "bytes": 3351,
+          "sha256": "a1c1930c8e294656c9360cfb272a8a80fc55a9e85876b9fd9b38313a292b338e"
+        },
+        "manifest": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/race-coordinator-artifacts/initialization-transition-artifacts.json",
+          "bytes": 318,
+          "sha256": "ae6f5a364cef067c05a95065860399e5b747d1fe32dfc757e8915221a8451e3a"
+        }
+      }
+    },
+    {
+      "name": "repository",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/rt.vj1w6w9l",
+      "argv": [
+        "go",
+        "test",
+        "./..."
+      ],
+      "returncode": 0,
+      "seconds": 112.55300830490887,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/repository.log",
+        "bytes": 3299,
+        "sha256": "8be35dc29d8adb1203e750cc780500098e75282629cf0d531a7747f3a980a76e"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    },
+    {
+      "name": "vet",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/rt.vj1w6w9l",
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "returncode": 0,
+      "seconds": 1.3147165630944073,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/vet.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    },
+    {
+      "name": "build",
+      "CGO_ENABLED": "0",
+      "GOWORK": "off",
+      "TMPDIR": "/srv/compactfs-xfs/disk2/rt.vj1w6w9l",
+      "argv": [
+        "go",
+        "build",
+        "-trimpath",
+        "-o",
+        "bin/compactfs",
+        "."
+      ],
+      "returncode": 0,
+      "seconds": 2.6641466207802296,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/build.log",
+        "bytes": 0,
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "source_inputs_unchanged": true,
+      "opt_in_product_fixture_roots": {}
+    }
+  ],
+  "product": {
+    "path": "bin/compactfs",
+    "bytes": 51691722,
+    "sha256": "6f748ca848a267c7f385c1d58ad00f9d1cb2e791c33832176295c1c6dafbe543"
+  },
+  "binary_version_scope": "Product ELF built on the parent commit with the exact frozen dirty implementation. No clean-new-HEAD performance claim.",
+  "artifact_leaf_checks": {
+    "affected-artifact": {
+      "leaf_pass": 148,
+      "fail": 0,
+      "skip": 0,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/affected-artifact.log",
+        "bytes": 29086,
+        "sha256": "47c0041ee0eb89e35c6a3d14b72560c7a5e9d16e62ff74c768fac8e8cd2d0503"
+      }
+    },
+    "affected-coordinator-artifacts": {
+      "leaf_pass": 14,
+      "fail": 0,
+      "skip": 0,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/affected-coordinator-artifacts.log",
+        "bytes": 3351,
+        "sha256": "c7b4744a2014e2dddabf6f087ba8ce9691665974a2a88314182489f3b6015dd8"
+      }
+    },
+    "race-artifact": {
+      "leaf_pass": 148,
+      "fail": 0,
+      "skip": 0,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/race-artifact.log",
+        "bytes": 29086,
+        "sha256": "c519754764905c1ed41a30ecbc57a1cf6f601ed477b2c7a2066302d001d2e11f"
+      }
+    },
+    "race-coordinator-artifacts": {
+      "leaf_pass": 14,
+      "fail": 0,
+      "skip": 0,
+      "log": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/main-qa-v1/race-coordinator-artifacts.log",
+        "bytes": 3351,
+        "sha256": "a1c1930c8e294656c9360cfb272a8a80fc55a9e85876b9fd9b38313a292b338e"
+      }
+    }
+  },
+  "failed_attempts_preserved": [
+    {
+      "name": "focused-v1",
+      "reason": "Unused fmt import in initial IO draft; compile failed.",
+      "result": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/archive-test-exec.py",
+          "./cmd/cluster",
+          "./cmd/server",
+          "./cmd/auth",
+          "-run",
+          "^(TestMigrationInitializationTransition.*|TestMigrationRolloutCLIInitialization.*|TestLoadHashiCorpInitializationEndpointsStrictAndBounded|Test(Meta|Auth)(FirstStartServingWeightedToHashiCorpProcesses|InitializationTransitionRolloutProcesses))$",
+          "-count=1",
+          "-v"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "seconds": 0.29819176672026515,
+        "returncode": 1,
+        "source_count": 1714,
+        "source_inputs_unchanged": true,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/focused-v1/focused.log",
+          "bytes": 295,
+          "sha256": "1e6b231b80bf9ea90af5cdbaa5652307eb0e1193aadee5368aee0472300cbc8d"
+        }
+      },
+      "result_record": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/focused-v1/RESULT.json",
+        "bytes": 864,
+        "sha256": "18700e4223447490dc09241e13d7c9ef4ba9a902099cda6f2cdb1cff73931728"
+      }
+    },
+    {
+      "name": "focused-v2",
+      "reason": "Both new fixture helpers checked the nonexistent service-specific environment key; original product, schema, CLI and publication tests passed.",
+      "result": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/archive-test-exec.py",
+          "./cmd/cluster",
+          "./cmd/server",
+          "./cmd/auth",
+          "-run",
+          "^(TestMigrationInitializationTransition.*|TestMigrationRolloutCLIInitialization.*|TestLoadHashiCorpInitializationEndpointsStrictAndBounded|Test(Meta|Auth)(FirstStartServingWeightedToHashiCorpProcesses|InitializationTransitionRolloutProcesses))$",
+          "-count=1",
+          "-v"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "seconds": 18.272631386760622,
+        "returncode": 1,
+        "source_count": 1714,
+        "source_inputs_unchanged": true,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/focused-v2/focused.log",
+          "bytes": 32240,
+          "sha256": "1464a2965c3af61fe60ff8f8a950c740662d2b59eb5b3e7b6946e03b2039820e"
+        }
+      },
+      "result_record": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/focused-v2/RESULT.json",
+        "bytes": 865,
+        "sha256": "70381b30a2916040aa1a387ee2772a6552b9ddad556bdfa3e666cff6d3605389"
+      }
+    },
+    {
+      "name": "focused-v3",
+      "reason": "New fixture passed a hold filename to the directory-taking public loader; actual Start had run; no production gate loosened.",
+      "result": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/archive-test-exec.py",
+          "./cmd/cluster",
+          "./cmd/server",
+          "./cmd/auth",
+          "-run",
+          "^(TestMigrationInitializationTransition.*|TestMigrationRolloutCLIInitialization.*|TestLoadHashiCorpInitializationEndpointsStrictAndBounded|Test(Meta|Auth)(FirstStartServingWeightedToHashiCorpProcesses|InitializationTransitionRolloutProcesses))$",
+          "-count=1",
+          "-v"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "seconds": 17.070231003686786,
+        "returncode": 1,
+        "source_count": 1714,
+        "source_inputs_unchanged": true,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/focused-v3/focused.log",
+          "bytes": 31523,
+          "sha256": "8afb14f7430dff6159560c8cc6a0b1b4617c9dc45034c86417cc330dc99dd362"
+        }
+      },
+      "result_record": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/focused-v3/RESULT.json",
+        "bytes": 865,
+        "sha256": "f9c602ad5958dd20a8aa1055f2bd35773dc46d064536943a2c54f81b0386515f"
+      }
+    },
+    {
+      "name": "focused-v5-artifacts",
+      "reason": "Root test expected the policy-specific state error from public serving Rollback; unchanged earlier public phase gate returns ErrMigrationRollout. Corrected to assert private and public gates separately.",
+      "result": {
+        "returncode": 1,
+        "seconds": null,
+        "elapsed_not_recorded": true,
+        "source_binding": "focused-v5/INPUTS.json",
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/focused-v5-artifacts/semantic.log",
+          "bytes": 3840,
+          "sha256": "89c6994fa2b99bd1166901dd9bd666a71f50e1e20a871317e4a1ef3956680b08"
+        },
+        "failure": "Root test expected ErrMigrationRolloutState from public serving Rollback, whose earlier unchanged phase gate returns ErrMigrationRollout; 14 actual artifact replay leaves passed. Corrected to assert both private policy and public phase refusal independently."
+      },
+      "result_record": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/focused-v5-artifacts/RESULT.json",
+        "bytes": 626,
+        "sha256": "e1ea7fe21b47fe3fc6ad351444c598210ddc1fad28cb3111f8bf84e318600bcb"
+      }
+    }
+  ],
+  "successful_focused_attempts": [
+    {
+      "name": "focused-v4",
+      "result": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/archive-test-exec.py",
+          "./cmd/cluster",
+          "./cmd/server",
+          "./cmd/auth",
+          "-run",
+          "^(TestMigrationInitializationTransition.*|TestMigrationRolloutCLIInitialization.*|TestLoadHashiCorpInitializationEndpointsStrictAndBounded|Test(Meta|Auth)(FirstStartServingWeightedToHashiCorpProcesses|InitializationTransitionRolloutProcesses))$",
+          "-count=1",
+          "-v"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "seconds": 20.524863861966878,
+        "returncode": 0,
+        "source_count": 1714,
+        "source_inputs_unchanged": true,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/focused-v4/focused.log",
+          "bytes": 34611,
+          "sha256": "df62fa1df0a2b902347c0ade9b47b7f9b3697b7da42711da1d905abb6ad78cac"
+        }
+      },
+      "record": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/focused-v4/RESULT.json",
+        "bytes": 865,
+        "sha256": "1de98c7196c3780964fad5b43a96f9eb0c156413204ec32da010923f3f8917ad"
+      }
+    },
+    {
+      "name": "focused-v5",
+      "result": {
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/archive-test-exec.py",
+          "./cmd/cluster",
+          "./cmd/server",
+          "./cmd/auth",
+          "-run",
+          "^(TestMigrationInitializationTransition.*|TestMigrationRolloutCLIInitialization.*|TestLoadHashiCorpInitializationEndpointsStrictAndBounded|Test(Meta|Auth)(FirstStartServingWeightedToHashiCorpProcesses|InitializationTransitionRolloutProcesses))$",
+          "-count=1",
+          "-v"
+        ],
+        "CGO_ENABLED": "0",
+        "GOWORK": "off",
+        "seconds": 20.725894453004003,
+        "returncode": 0,
+        "source_count": 1715,
+        "source_inputs_unchanged": true,
+        "log": {
+          "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/focused-v5/focused.log",
+          "bytes": 36464,
+          "sha256": "0d8db2034a27751d082eb45de89abedfd64a6fec251b6593e02abc41f87a866d"
+        }
+      },
+      "record": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/focused-v5/RESULT.json",
+        "bytes": 865,
+        "sha256": "5cf85b6adefc41800ce2f40fa2ca2f15c1db3b5ba8cfefc1f907ce0d07239691"
+      }
+    },
+    {
+      "name": "focused-v6-artifacts",
+      "result": {
+        "returncode": 0,
+        "seconds": 2.0997588336467743,
+        "argv": [
+          "go",
+          "test",
+          "-exec=/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/archive-test-exec.py",
+          "./cmd/cluster",
+          "-run",
+          "^TestMigrationInitializationTransitionActualArtifactRecovery$",
+          "-count=1",
+          "-v"
+        ],
+        "source_count": 1715,
+        "source_inputs_unchanged": true
+      },
+      "record": {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/focused-v6-artifacts/RESULT.json",
+        "bytes": 381,
+        "sha256": "7445bd1e642f592ed394b30b249e192cb0b561e6afdf0be2e86966ebf362078e"
+      }
+    }
+  ],
+  "independent_static_reviews": [
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/review-owned/STATIC-REVIEW-v4.json",
+      "bytes": 13285,
+      "sha256": "b953a18ac7cee148deeedfe77feb8186bf444a621ac467aaf6399140cf307453"
+    },
+    {
+      "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/review-owned/TEST-STATIC-REVIEW-v1.json",
+      "bytes": 7491,
+      "sha256": "26486e9cbb3599a41a5ab127274f0420f1a308d9d6d5a5fb084ccd420dbafe0b"
+    }
+  ],
+  "performance_matrix_run": false,
+  "benchmark_limit": "At most 1,000,000 file objects/operation records per independent matrix; historical aggregate is not a new-matrix block.",
+  "open_items": [
+    "Complete authenticated source product/operator drain and fence",
+    "Busy Meta whole-capture availability beyond the owned-Data quiet window",
+    "Started whole-target fenced rollback",
+    "Closed-state queries after original source resumes and advances",
+    "Actual coordinator process kill and grant-publication SIGKILL",
+    "Current clean-HEAD formal old/new/export performance acceptance",
+    "Remaining RAID/EC online faults and rebuild writes, direct/session gates",
+    "Cross-physical-host and actual physical power-loss qualification"
+  ],
+  "independent_resource_audit": {
+    "records": [
+      {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/test-owned/review/independent-eight-v1.json",
+        "bytes": 33856,
+        "sha256": "77db236d799e251bead1912491cbf874ffe8b70228307238c1a556fde15af170"
+      },
+      {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/test-owned/review/owned-residual-v1.json",
+        "bytes": 11066,
+        "sha256": "fef722353b3597e65e4ad4d177fca8d835dc4a154e4043f0e0052c9f95d8faf0"
+      },
+      {
+        "path": "/srv/compactfs-xfs/disk2/cpfs-rollout-transition-20261204-ij9keppa/test-owned/review/elf-refs-v1.json",
+        "bytes": 12456,
+        "sha256": "70234f42b8031902d7067137abf5cbef801a5d619c1872955d1f4c26ced741c0"
+      }
+    ],
+    "variant_count": 8,
+    "independent_checks": 464,
+    "failures": 0,
+    "target_data_launch_specs": 52,
+    "per_variant_unique_product_listeners_rebound": 60,
+    "auth_source_helper_launch_specs_separate": 8,
+    "source_helper_pid_evidence": "Original source helper does not retain PID; its owned Stop/Wait assertions, launch specs, exact ELF residual scan and test exit remain the evidence.",
+    "control_listeners_rebound_separate": 4,
+    "external_lifecycle_commands": 16,
+    "external_lifecycle_commands_waited": 16,
+    "executed_elf_paths_scanned": 18,
+    "retained_explicit_owned_pids_scanned": 28,
+    "surviving_owned_processes": 0,
+    "exec_records": 18,
+    "unique_archived_elfs": 14
+  }
+}

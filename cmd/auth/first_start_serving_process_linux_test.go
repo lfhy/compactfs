@@ -259,7 +259,24 @@ func authFirstStartServingGrant() cluster.Grant {
 // an explicit operator fixture: no coordinator proof consumer or full operator
 // conversion, cross-host, power-loss or throughput qualification is claimed.
 func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
-	base := os.Getenv("COMPACTFS_AUTH_FIRST_START_SERVING_ROOT")
+	runAuthFirstStartServingWeightedToHashiCorpProcesses(t, false)
+}
+
+// This opt-in lane exercises only public coordinator Steps for prepared,
+// stop, fence, real external-command product Start, actual activation,
+// authenticated whole-target collection, release_pending and serving.
+// The source remains the original real weighted/native helper lifecycle;
+// this does not qualify a full production source supervisor/operator drain.
+func TestAuthInitializationTransitionRolloutProcesses(t *testing.T) {
+	runAuthFirstStartServingWeightedToHashiCorpProcesses(t, true)
+}
+
+func runAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoordinator bool) {
+	rootVariable := "COMPACTFS_AUTH_FIRST_START_SERVING_ROOT"
+	if useCoordinator {
+		rootVariable = "COMPACTFS_AUTH_INITIALIZATION_ROLLOUT_ROOT"
+	}
+	base := os.Getenv(rootVariable)
 	if base == "" {
 		t.Skip("set COMPACTFS_AUTH_FIRST_START_SERVING_ROOT to an owned disk2/disk4 artifact directory")
 	}
@@ -276,11 +293,17 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if !allowed {
 		t.Fatalf("artifact root must be an isolated disk2/disk4 descendant: %s", base)
 	}
-	root, err := os.MkdirTemp(base, "auth-first-start-serving-")
+	artifactPrefix := "auth-first-start-serving-"
+	if useCoordinator {
+		artifactPrefix = "auth-initialization-rollout-"
+	}
+	root, err := os.MkdirTemp(base, artifactPrefix)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("retained Auth product first-start evidence: %s", root)
+	var rollout *authInitializationTransitionRollout
+	var sourceQuiesce cm.MigrationAdminResult
 	identity := cluster.Config{Version: cluster.ProtocolVersion, Role: "auth", ClusterID: "auth-first-start-serving", NodeID: clusterauth.NodeID, MultiUser: true, Namespaces: map[string]string{"": ""},
 		MetaNodeID: "meta", MetaServer: "http://127.0.0.1:1", AuthEpoch: 3, Incarnation: "exact-first-start-native-generation",
 		Identities: map[string]cluster.Identity{
@@ -334,10 +357,24 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		t.Fatalf("verified native copy changed source state: before=%+v after=%+v", captured, observed)
 	}
 	membershipPath := filepath.Join(root, "source-membership.json")
-	if fenced := source.call(t, authNativeSnapshotRequest{Op: "fence-hashicorp", Path: native.MigrationID, MembershipPath: membershipPath}); !sameSourceCut(fenced) {
+	fenceOperation := "fence-hashicorp"
+	quiesceResponsePath := filepath.Join(root, "source-service-quiesce-response.json")
+	if useCoordinator {
+		fenceOperation = "fence-hashicorp-rollout"
+	}
+	if fenced := source.call(t, authNativeSnapshotRequest{Op: fenceOperation, Path: native.MigrationID, MembershipPath: membershipPath, EvidencePath: quiesceResponsePath}); !sameSourceCut(fenced) {
 		t.Fatalf("fence changed the source native/application cut: before=%+v after=%+v", captured, fenced)
 	}
 	stopSource(source)
+	if useCoordinator {
+		raw, err := os.ReadFile(quiesceResponsePath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(raw, &sourceQuiesce); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// The original stopped native file must remain byte-identical to its fixed
 	// real manifest throughout the controlled source/fence rehearsal.
 	if _, err := clusterruntime.PlanNativeMigrationFromAuthority(nativePath, sourceSpec.Directory, manifest.Destination,
@@ -459,12 +496,14 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if hold.ServingProtocolVersion != 2 {
 		t.Fatal("actual auth fixture did not opt into durable serving history protocol")
 	}
-	for _, id := range ids {
-		if err := cm.PublishHashiCorpFirstStartActivationHold(roots[id], hold); err != nil {
-			t.Fatal(err)
-		}
-		if err := cm.PublishHashiCorpFirstStartServingHold(roots[id], id, "auth"); err != nil {
-			t.Fatal(err)
+	if !useCoordinator {
+		for _, id := range ids {
+			if err := cm.PublishHashiCorpFirstStartActivationHold(roots[id], hold); err != nil {
+				t.Fatal(err)
+			}
+			if err := cm.PublishHashiCorpFirstStartServingHold(roots[id], id, "auth"); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	specs := make([]authHashiCorpNetNSSpec, len(ids))
@@ -491,7 +530,21 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 			t.Fatal(err)
 		}
 		specs[i] = authHashiCorpNetNSSpec{Config: cfg, StatePath: filepath.Join(roots[id], "auth.db"), AuthorityDirectory: roots[id], Host: "127.0.0.1", Port: authTestPort(t, httpAddresses[i]), Advertise: "http://" + httpAddresses[i]}
-		nodes[i] = startAuthFirstStartServingProcess(t, root, specs[i])
+		if !useCoordinator {
+			nodes[i] = startAuthFirstStartServingProcess(t, root, specs[i])
+		}
+	}
+	if useCoordinator {
+		endpoints := map[string]string{}
+		for i, id := range ids {
+			endpoints[id] = specs[i].Advertise
+		}
+		rollout = newAuthInitializationTransitionRollout(t, root, sourceSpec.Directory, nativePath, imageDirectory, membershipPath, receiptPath, manifest, target, fence, sourceQuiesce, roots, states, endpoints, identity, func() {
+			for i := range specs {
+				nodes[i] = startAuthFirstStartServingProcess(t, root, specs[i])
+			}
+		})
+		hold = rollout.start(t)
 	}
 	httpClient := &http.Client{Timeout: 500 * time.Millisecond}
 	t.Cleanup(httpClient.CloseIdleConnections)
@@ -588,7 +641,12 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 		t.Fatal("uninitialized Auth returned application effects")
 	}
 
-	resumeActivationTransition := authFirstStartPrepareActivationTransition(t, root, manifest, target, ids, roots, states, receiptPath, imageDirectory, hold)
+	var resumeActivationTransition func(string)
+	if useCoordinator {
+		resumeActivationTransition = rollout.activation(t)
+	} else {
+		resumeActivationTransition = authFirstStartPrepareActivationTransition(t, root, manifest, target, ids, roots, states, receiptPath, imageDirectory, hold)
+	}
 	completedPath := filepath.Join(root, "completed-inventory.json")
 	completed, err := cm.LoadHashiCorpTargetStateInventory(completedPath, target)
 	if err != nil {
@@ -605,12 +663,14 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range ids {
-		if err := cm.PublishHashiCorpConversionEvidence(roots[id], manifest, target, receiptPath, completedPath); err != nil {
-			t.Fatal(err)
-		}
-		if err := cm.PublishHashiCorpFirstStartActivationRelease(roots[id], hold, completedSHA, releaseAt); err != nil {
-			t.Fatal(err)
+	if !useCoordinator {
+		for _, id := range ids {
+			if err := cm.PublishHashiCorpConversionEvidence(roots[id], manifest, target, receiptPath, completedPath); err != nil {
+				t.Fatal(err)
+			}
+			if err := cm.PublishHashiCorpFirstStartActivationRelease(roots[id], hold, completedSHA, releaseAt); err != nil {
+				t.Fatal(err)
+			}
 		}
 	}
 	leader, leaderStatus := waitAuthFirstStartServingLeader(t, httpClient, nodes, 2, true, 0)
@@ -1032,7 +1092,11 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 
 	// New authenticated collector evidence only; preserve the original opaque
 	// operator plan/grants below and all existing quiet-window assertions.
-	authFirstStartCollectWholeInitializationTransition(t, root, ids, roots, states, specs, leader, captureRequest, memberExpected)
+	if useCoordinator {
+		rollout.pending(t)
+	} else {
+		authFirstStartCollectWholeInitializationTransition(t, root, ids, roots, states, specs, leader, captureRequest, memberExpected)
+	}
 
 	for i, id := range ids {
 		if i != leader {
@@ -1247,19 +1311,44 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	}
 	recordServingHistory("before", nil)
 
-	proofBytes := []byte("explicit operator fixture: Auth product serving admission only")
-	fixtureProof := sha256.Sum256(proofBytes)
-	proofSHA := hex.EncodeToString(fixtureProof[:])
-	if err := os.WriteFile(filepath.Join(root, "EXTERNAL-PROOF-SET-IS-A-FIXTURE.txt"), []byte(proofSHA+"\nNo external transition proof-set consumer ran.\n"), 0o600); err != nil {
-		t.Fatal(err)
-	}
+	var proofBytes []byte
+	var proofSHA string
 	authorizationSHA := map[string]string{}
-	authorizedAt := time.Now().UTC()
+	var authorizedAt time.Time
 	completionNodeID := ids[leader]
 	planPath := filepath.Join(root, "serving-release-plan.json")
-	plan, err := cm.PrepareHashiCorpFirstStartServingReleaseForVerifiedTransition(t.Context(), planPath, roots, "auth", roots[completionNodeID], proofBytes, authorizedAt)
-	if err != nil {
-		t.Fatal(err)
+	var plan cm.HashiCorpFirstStartServingReleasePlan
+	if useCoordinator {
+		proofBytes, err = os.ReadFile(rollout.cfg.HashiCorpInitializationTransition.ProofPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		plan, err = cm.LoadHashiCorpFirstStartServingReleasePlan(planPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		proofSum := sha256.Sum256(proofBytes)
+		proofSHA = hex.EncodeToString(proofSum[:])
+		authorizedAt, err = time.Parse(time.RFC3339, plan.AuthorizedAt)
+		if err != nil || plan.ProofSHA256 != proofSHA || !bytes.Equal(plan.ProofBytes, proofBytes) || plan.CompletionNodeID != completionNodeID {
+			t.Fatalf("public Step's original whole proof/plan mismatch: %v", err)
+		}
+		rollout.assertFixed(t, "pending-before-prefix")
+	} else {
+		proofBytes = []byte("explicit operator fixture: Auth product serving admission only")
+		fixtureProof := sha256.Sum256(proofBytes)
+		proofSHA = hex.EncodeToString(fixtureProof[:])
+		if err := os.WriteFile(filepath.Join(root, "EXTERNAL-PROOF-SET-IS-A-FIXTURE.txt"), []byte(proofSHA+"\nNo external transition proof-set consumer ran.\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		authorizationSHA = map[string]string{}
+		authorizedAt = time.Now().UTC()
+		completionNodeID = ids[leader]
+		planPath = filepath.Join(root, "serving-release-plan.json")
+		plan, err = cm.PrepareHashiCorpFirstStartServingReleaseForVerifiedTransition(t.Context(), planPath, roots, "auth", roots[completionNodeID], proofBytes, authorizedAt)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
 	planRaw, err := os.ReadFile(planPath)
 	if err != nil {
@@ -1334,6 +1423,17 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	assertCaptureServingHistory("legacy-granted-after-joint", ids[leader], legacyGranted.Binding.ServingHistory, true, true)
 	resumeServingRelease := func() {
 		t.Helper()
+		if useCoordinator {
+			rollout.step(t, "serving", true)
+			rollout.assertFixed(t, "public-serving-resume")
+			for _, id := range ids {
+				raw, err := os.ReadFile(cm.HashiCorpFirstStartServingAuthorizationPath(roots[id]))
+				if err != nil || !bytes.Equal(raw, plannedAuthorization[id]) {
+					t.Fatalf("public resume changed original exact planned authorization: %s %v", id, err)
+				}
+			}
+			return
+		}
 		result, err := cm.ResumeHashiCorpFirstStartServingRelease(t.Context(), planPath, roots)
 		if err != nil || !result.Complete || result.PlanSHA256 != plan.SHA256 || result.Members != len(ids) {
 			t.Fatalf("actual Auth serving release resume: %+v %v", result, err)
@@ -1522,5 +1622,11 @@ func TestAuthFirstStartServingWeightedToHashiCorpProcesses(t *testing.T) {
 	for _, p := range nodes {
 		p.stop(t)
 	}
-	t.Logf("real AuthServer.Run target voters=3; native source seq=2; complete term=%d; replacement term=%d; post-failover seq=4; external proof-set remains explicit fixture", oldTerm, leaderStatus.Term)
+	if useCoordinator {
+		rollout.assertFixed(t, "cold-reopen-final")
+		t.Logf("public state8 auth Steps prepared/stop/fence/actual Start/activation/authenticated whole/release_pending/serving passed; exact prefix publication fixture; source helper is not full product operator drain")
+	}
+	if !useCoordinator {
+		t.Logf("real AuthServer.Run target voters=3; native source seq=2; complete term=%d; replacement term=%d; post-failover seq=4; external proof-set remains explicit fixture", oldTerm, leaderStatus.Term)
+	}
 }

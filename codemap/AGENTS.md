@@ -1,3 +1,5 @@
+2026-12-04 地图记录cmd/cluster state8/proof5消费者与cmd/server显式配置；原authority API继续拥有activation/collector/plan。已有文件接缝不是跨目录事务、selfSHA不是外部认证；旧默认保持。 见[实现与验证范围](../docs/hashicorp-rollout-initialization-transition-20261204.md)。
+
 2026-12-04 地图新增activation intent的Prepare-only与全员evidence→release重放、严格原raw/time/identity/source绑定和64MiB预算。原serving proof消费者与state8仍计划能力；不得把离线selfSHA当认证或跨目录事务。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。
 
 2026-12-04 地图增加authenticated whole collector→严格ProofSet/独立source验证流程；成员本地重试保持原leader锚，不能再造barrier。目录map无实际root/无symlink保证；不增加依赖、RPC、默认引擎或格式，grant/coordinator仍另验。 见[实现与实测记录](../docs/hashicorp-whole-initialization-transition-20261204.md)。

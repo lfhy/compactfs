@@ -1,3 +1,5 @@
+2026-12-04 本步根 cpfs-rollout-transition-20261204-ij9keppa；root唯一执行Go并冻结每版源码/ELF/日志，子agent只交私有草稿/审查。保留源夹具范围，不用state8局部接线提升完整源生命周期/物理或性能资格。 见[实现与验证范围](../docs/hashicorp-rollout-initialization-transition-20261204.md)。
+
 2026-12-04 本步证据根cpfs-activation-intent-20261204-85oz7846；固定激活intent作为原coordinator恢复缺口的必要独立实现，未接state8。保留focused编译失败、各版源码/ELF/日志与最终门禁，不把局部恢复写成整体转换完成。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。
 
 2026-12-04 root唯一执行Go，本步1698输入冻结；保留focused-v1/v2追赶FAIL、v3夹具误报与v4及主门禁独立记录。新whole proof不冒充coordinator授权，/data1与engine2不修改，每独立性能矩阵上限1M。 见[实现与实测记录](../docs/hashicorp-whole-initialization-transition-20261204.md)。

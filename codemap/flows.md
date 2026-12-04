@@ -1,3 +1,5 @@
+2026-12-04 scoped fresh-root state8: durable source evidence → original activation intent/inventory/time → genuine Complete → authenticated whole proof → original plan/time/member → durable release_pending → next Step exact grants → proof5/serving. Existing original files precede RPC; business/failover recovery never replaces evidence. 见[record](../docs/hashicorp-rollout-initialization-transition-20261204.md)。
+
 2026-12-04 显式activation流程为首次completed Inspect→固定source/static/member/raw inventory/hold time→durable no-replace intent；Resume先重Sync intent→外部inventory→全员receipt/inventory/target→逐员release，每份file+parent Sync。partial错误保留原intent/已发release，恢复不重扫liveRaft、不生成Complete或serving grant。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。
 
 2026-12-04 whole初始化证据流：固定原source+八份common工件+每员工件→认证首leader fresh barrier/raw SHA→固定request逐员LocalOnly采集（仅Unavailable原请求32次内重试）→同leader fresh复验→seal+外部source完整验证。raw/最终JSON合计≤32MiB；当前输出proof而无plan/grant，两个持久intent的coordinator流程仍OPEN。 见[实现与实测记录](../docs/hashicorp-whole-initialization-transition-20261204.md)。

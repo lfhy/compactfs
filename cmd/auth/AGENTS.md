@@ -1,3 +1,5 @@
+2026-12-04 新 opt-in Auth公开Step回归复用原产品业务/换主/冷恢复断言；source使用实际weighted/native helper与真实Auth adapter，native drain及单leader grant前缀仍明确fixture，不称完整source operator迁移。 见[实现与验证范围](../../docs/hashicorp-rollout-initialization-transition-20261204.md)。
+
 2026-12-04 真实三Auth首启测试新增activation intent及released/business/reelected/cold原字节恢复，保留原业务/令牌/撤销/换主/冷恢复断言。旧raw-readback只作business负控；生产CLI和旧coordinator状态不变，完整迁移消费者仍OPEN。 见[实现与实测记录](../../docs/hashicorp-activation-transition-intent-20261204.md)。
 
 2026-12-04 真实Auth3夹具在原held窗口直接认证whole collector；来源认证只在RPC采集时成立，离线strict codec不授许可。新proof独立保存，原opaque plan、签名代数/撤销、业务、换主和冷恢复断言保留。 见[实现与实测记录](../../docs/hashicorp-whole-initialization-transition-20261204.md)。

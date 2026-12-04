@@ -1,3 +1,5 @@
+2026-12-04 新增显式state8/proof5公开Step consumer与release_pending，真实同宿主Meta/Auth激活/全员认证采集/原计划业务后恢复、五主门禁与独立八变体464项资源审计通过；精确实值见本步报告。仅此lane修复原live inventory恢复冲突；完整source operator、started fenced rollback、正式性能及物理项继续OPEN，总体验收不提升为完成。 见[实现与实测范围](hashicorp-rollout-initialization-transition-20261204.md)。
+
 2026-12-04 局部新增activation intent/固定原清单恢复：同宿主实际Meta/Auth和故障边界/主门禁实值见报告。仅该primitive闭合，旧coordinator post-activation读回、state8/whole-proof serving/release_pending、fenced rollback、正式性能与物理项继续OPEN，不提升整体验收。 见[实现与实测记录](hashicorp-activation-transition-intent-20261204.md)。
 
 2026-12-04 局部新增认证全目标collector与完整artifact/member/source语义消费；实际Meta/Auth及重哈希负控/主门禁实值见报告，仅采集项闭合。新proof还未接serving，coordinator原读回、activation intent/release_pending、fenced rollback、正式性能与物理项继续OPEN，不提升整体验收。 见[实现与实测记录](hashicorp-whole-initialization-transition-20261204.md)。

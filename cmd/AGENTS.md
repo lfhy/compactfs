@@ -1,3 +1,5 @@
+2026-12-04 显式初始化转换接线归 cmd/cluster，CLI/TOML 归 cmd/server；真实 Meta/Auth 公开 Step 回归各在原产品包，命令包不互相导入。新配置不改默认引擎或确认边界。 见[实现与验证范围](../docs/hashicorp-rollout-initialization-transition-20261204.md)。
+
 2026-12-04 实际Meta/Auth首启测试新增固定activation intent→exact release，保留原转换发布断言及业务/换主/冷恢复并精确重试。命令生产配置、rollout状态1..7与原coordinator读回门禁保持；state8完整接线仍OPEN。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。
 
 2026-12-04 真实Meta/Auth夹具在原held窗口调用authority whole collector；命令包不互相导入，无新增CLI/TOML，旧opaque plan保持独立fixture。后续coordinator必须自己认证采集并持久固定intent/proof/plan，不能信Confirm stdout/selfSHA。 见[实现与实测记录](../docs/hashicorp-whole-initialization-transition-20261204.md)。

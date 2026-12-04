@@ -1,3 +1,5 @@
+2026-12-04 增量：显式state8/proof5把原activation intent、认证whole proof、固定serving plan接公开Step；release_pending后独立Step才grant。旧1..7与默认engine不升级，原source/operator和started fenced rollback及正式当前版本/物理资格仍OPEN，本报告不宣称整体完成。 见[实现与实测范围](hashicorp-rollout-initialization-transition-20261204.md)。
+
 2026-12-04 增量完成独立activation transition intent：固定原inventory raw/semantic/time与静态/source链，精确恢复file/parent Sync和部分释放；实际产品业务/换主/冷恢复保留原字节。旧卷/共识确认/默认/导出不变；coordinator状态接线、whole-proof serving/release_pending/fenced rollback及正式性能/物理验收仍OPEN。 见[实现与实测记录](hashicorp-activation-transition-intent-20261204.md)。
 
 2026-12-04 增量实现authenticated whole-target初始化collector/ProofSet/独立source验证；修复整轮重试再造barrier的真实追赶循环，原两次FAIL、夹具误报与最终实测分别保留。旧quorum/Sync/RF3/Lease/Fencing/导出/默认引擎不变；coordinator原读回/持久双intent/release_pending/回滚、正式性能及物理/在线RAID仍OPEN。 见[实现与实测记录](hashicorp-whole-initialization-transition-20261204.md)。

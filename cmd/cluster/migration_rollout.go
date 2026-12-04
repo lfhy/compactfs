@@ -88,6 +88,7 @@ var (
 // the same preflight inputs; the source inventory/map are rechecked only after
 // stop and fence, then the destination inventory is published before start.
 type MigrationRolloutConfig struct {
+	HashiCorpInitializationTransition *MigrationHashiCorpInitializationTransitionConfig
 	// AuthorityService scopes this one Authority/native bundle to meta or auth.
 	// Empty retains the historical two-service evidence contract.
 	AuthorityService               string
@@ -184,17 +185,20 @@ type MigrationFenceEvidence struct {
 // assertion. HashiCorp proof v3 also binds the post-start state readback;
 // an exit code without this exact proof is insufficient.
 type MigrationTargetProof struct {
-	AuthorityService           string                           `json:"authority_service,omitempty"`
-	Format                     string                           `json:"format"`
-	FormatVersion              uint32                           `json:"format_version"`
-	MigrationID                string                           `json:"migration_id"`
-	AuthorityMigrationID       string                           `json:"authority_migration_id"`
-	NativeMigrationID          string                           `json:"native_migration_id"`
-	Destination                clusterauthority.MigrationEngine `json:"destination"`
-	AcceptedWrites             uint64                           `json:"accepted_writes"`
-	TargetIdentity             string                           `json:"target_identity"`
-	TargetStateInventorySHA256 string                           `json:"target_state_inventory_sha256,omitempty"`
-	Evidence                   MigrationEvidenceDigests         `json:"evidence"`
+	HashiCorpActivationIntentSHA256         string                           `json:"hashicorp_activation_intent_sha256,omitempty"`
+	HashiCorpInitializationTransitionSHA256 string                           `json:"hashicorp_initialization_transition_sha256,omitempty"`
+	HashiCorpServingReleasePlanSHA256       string                           `json:"hashicorp_serving_release_plan_sha256,omitempty"`
+	AuthorityService                        string                           `json:"authority_service,omitempty"`
+	Format                                  string                           `json:"format"`
+	FormatVersion                           uint32                           `json:"format_version"`
+	MigrationID                             string                           `json:"migration_id"`
+	AuthorityMigrationID                    string                           `json:"authority_migration_id"`
+	NativeMigrationID                       string                           `json:"native_migration_id"`
+	Destination                             clusterauthority.MigrationEngine `json:"destination"`
+	AcceptedWrites                          uint64                           `json:"accepted_writes"`
+	TargetIdentity                          string                           `json:"target_identity"`
+	TargetStateInventorySHA256              string                           `json:"target_state_inventory_sha256,omitempty"`
+	Evidence                                MigrationEvidenceDigests         `json:"evidence"`
 }
 
 // MigrationRollbackProof is the canonical assertion required before prepared
@@ -217,31 +221,32 @@ type MigrationRollbackProof struct {
 }
 
 type migrationRolloutState struct {
-	AuthorityService                    string                           `json:"authority_service,omitempty"`
-	Format                              string                           `json:"format"`
-	FormatVersion                       uint32                           `json:"format_version"`
-	MigrationID                         string                           `json:"migration_id"`
-	Phase                               string                           `json:"phase"`
-	AuthorityMigrationID                string                           `json:"authority_migration_id"`
-	NativeMigrationID                   string                           `json:"native_migration_id"`
-	HashiCorpTargetID                   string                           `json:"hashicorp_target_id,omitempty"`
-	HashiCorpTargetDigest               string                           `json:"hashicorp_target_digest,omitempty"`
-	HashiCorpSourceDigest               string                           `json:"hashicorp_source_digest,omitempty"`
-	HashiCorpTargetTransferStarted      bool                             `json:"hashicorp_target_transfer_started,omitempty"`
-	HashiCorpConversionReceiptRequired  bool                             `json:"hashicorp_conversion_receipt_required,omitempty"`
-	HashiCorpConversionReceiptSHA256    string                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
-	HashiCorpFirstStartBundleSHA256     string                           `json:"hashicorp_first_start_bundle_sha256,omitempty"`
-	HashiCorpFirstStartSeedSHA256       string                           `json:"hashicorp_first_start_seed_sha256,omitempty"`
-	HashiCorpFirstStartServingHold      bool                             `json:"hashicorp_first_start_serving_hold,omitempty"`
-	HashiCorpFirstStartServingHistory   bool                             `json:"hashicorp_first_start_serving_history,omitempty"`
-	HashiCorpAuthorityDestinationSHA256 string                           `json:"hashicorp_authority_destination_sha256,omitempty"`
-	HashiCorpAuthorityQuarantineSHA256  string                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
-	StartAttempted                      bool                             `json:"start_attempted,omitempty"`
-	RollbackOriginPhase                 string                           `json:"rollback_origin_phase,omitempty"`
-	Destination                         clusterauthority.MigrationEngine `json:"destination"`
-	Proof                               MigrationTargetProof             `json:"proof,omitempty"`
-	ProofSHA256                         string                           `json:"proof_sha256,omitempty"`
-	UpdatedAt                           string                           `json:"updated_at"`
+	HashiCorpInitializationTransition   *MigrationHashiCorpInitializationTransitionState `json:"hashicorp_initialization_transition,omitempty"`
+	AuthorityService                    string                                           `json:"authority_service,omitempty"`
+	Format                              string                                           `json:"format"`
+	FormatVersion                       uint32                                           `json:"format_version"`
+	MigrationID                         string                                           `json:"migration_id"`
+	Phase                               string                                           `json:"phase"`
+	AuthorityMigrationID                string                                           `json:"authority_migration_id"`
+	NativeMigrationID                   string                                           `json:"native_migration_id"`
+	HashiCorpTargetID                   string                                           `json:"hashicorp_target_id,omitempty"`
+	HashiCorpTargetDigest               string                                           `json:"hashicorp_target_digest,omitempty"`
+	HashiCorpSourceDigest               string                                           `json:"hashicorp_source_digest,omitempty"`
+	HashiCorpTargetTransferStarted      bool                                             `json:"hashicorp_target_transfer_started,omitempty"`
+	HashiCorpConversionReceiptRequired  bool                                             `json:"hashicorp_conversion_receipt_required,omitempty"`
+	HashiCorpConversionReceiptSHA256    string                                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
+	HashiCorpFirstStartBundleSHA256     string                                           `json:"hashicorp_first_start_bundle_sha256,omitempty"`
+	HashiCorpFirstStartSeedSHA256       string                                           `json:"hashicorp_first_start_seed_sha256,omitempty"`
+	HashiCorpFirstStartServingHold      bool                                             `json:"hashicorp_first_start_serving_hold,omitempty"`
+	HashiCorpFirstStartServingHistory   bool                                             `json:"hashicorp_first_start_serving_history,omitempty"`
+	HashiCorpAuthorityDestinationSHA256 string                                           `json:"hashicorp_authority_destination_sha256,omitempty"`
+	HashiCorpAuthorityQuarantineSHA256  string                                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
+	StartAttempted                      bool                                             `json:"start_attempted,omitempty"`
+	RollbackOriginPhase                 string                                           `json:"rollback_origin_phase,omitempty"`
+	Destination                         clusterauthority.MigrationEngine                 `json:"destination"`
+	Proof                               MigrationTargetProof                             `json:"proof,omitempty"`
+	ProofSHA256                         string                                           `json:"proof_sha256,omitempty"`
+	UpdatedAt                           string                                           `json:"updated_at"`
 }
 
 // MigrationRollout coordinates one prepared bundle. It intentionally has no
@@ -254,34 +259,38 @@ type MigrationRollout struct {
 // transition. It contains identity and proof digest metadata, never command
 // output or credentials.
 type MigrationRolloutStatus struct {
-	AuthorityService                    string                           `json:"authority_service,omitempty"`
-	MigrationID                         string                           `json:"migration_id"`
-	Phase                               string                           `json:"phase"`
-	AuthorityMigrationID                string                           `json:"authority_migration_id"`
-	NativeMigrationID                   string                           `json:"native_migration_id"`
-	HashiCorpTargetID                   string                           `json:"hashicorp_target_id,omitempty"`
-	HashiCorpTargetDigest               string                           `json:"hashicorp_target_digest,omitempty"`
-	HashiCorpSourceDigest               string                           `json:"hashicorp_source_digest,omitempty"`
-	HashiCorpTargetTransferStarted      bool                             `json:"hashicorp_target_transfer_started,omitempty"`
-	HashiCorpConversionReceiptRequired  bool                             `json:"hashicorp_conversion_receipt_required,omitempty"`
-	HashiCorpConversionReceiptSHA256    string                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
-	HashiCorpFirstStartBundleSHA256     string                           `json:"hashicorp_first_start_bundle_sha256,omitempty"`
-	HashiCorpFirstStartSeedSHA256       string                           `json:"hashicorp_first_start_seed_sha256,omitempty"`
-	HashiCorpFirstStartServingHold      bool                             `json:"hashicorp_first_start_serving_hold,omitempty"`
-	HashiCorpFirstStartServingHistory   bool                             `json:"hashicorp_first_start_serving_history,omitempty"`
-	HashiCorpAuthorityDestinationSHA256 string                           `json:"hashicorp_authority_destination_sha256,omitempty"`
-	HashiCorpAuthorityQuarantineSHA256  string                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
-	StartAttempted                      bool                             `json:"start_attempted,omitempty"`
-	RollbackOriginPhase                 string                           `json:"rollback_origin_phase,omitempty"`
-	Destination                         clusterauthority.MigrationEngine `json:"destination"`
-	ProofSHA256                         string                           `json:"proof_sha256,omitempty"`
-	UpdatedAt                           string                           `json:"updated_at"`
+	HashiCorpInitializationTransition   *MigrationHashiCorpInitializationTransitionState `json:"hashicorp_initialization_transition,omitempty"`
+	AuthorityService                    string                                           `json:"authority_service,omitempty"`
+	MigrationID                         string                                           `json:"migration_id"`
+	Phase                               string                                           `json:"phase"`
+	AuthorityMigrationID                string                                           `json:"authority_migration_id"`
+	NativeMigrationID                   string                                           `json:"native_migration_id"`
+	HashiCorpTargetID                   string                                           `json:"hashicorp_target_id,omitempty"`
+	HashiCorpTargetDigest               string                                           `json:"hashicorp_target_digest,omitempty"`
+	HashiCorpSourceDigest               string                                           `json:"hashicorp_source_digest,omitempty"`
+	HashiCorpTargetTransferStarted      bool                                             `json:"hashicorp_target_transfer_started,omitempty"`
+	HashiCorpConversionReceiptRequired  bool                                             `json:"hashicorp_conversion_receipt_required,omitempty"`
+	HashiCorpConversionReceiptSHA256    string                                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
+	HashiCorpFirstStartBundleSHA256     string                                           `json:"hashicorp_first_start_bundle_sha256,omitempty"`
+	HashiCorpFirstStartSeedSHA256       string                                           `json:"hashicorp_first_start_seed_sha256,omitempty"`
+	HashiCorpFirstStartServingHold      bool                                             `json:"hashicorp_first_start_serving_hold,omitempty"`
+	HashiCorpFirstStartServingHistory   bool                                             `json:"hashicorp_first_start_serving_history,omitempty"`
+	HashiCorpAuthorityDestinationSHA256 string                                           `json:"hashicorp_authority_destination_sha256,omitempty"`
+	HashiCorpAuthorityQuarantineSHA256  string                                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
+	StartAttempted                      bool                                             `json:"start_attempted,omitempty"`
+	RollbackOriginPhase                 string                                           `json:"rollback_origin_phase,omitempty"`
+	Destination                         clusterauthority.MigrationEngine                 `json:"destination"`
+	ProofSHA256                         string                                           `json:"proof_sha256,omitempty"`
+	UpdatedAt                           string                                           `json:"updated_at"`
 }
 
 // NewMigrationRollout validates the operator-owned rollout configuration and
 // returns a stateless handle. Existing state is read on each Step, so a new
 // process can resume the same migration after a crash.
 func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) {
+	if err := ownMigrationInitializationTransitionConfig(&cfg); err != nil {
+		return nil, err
+	}
 	if err := validateMigrationAuthorityEvidencePaths(cfg); err != nil {
 		return nil, err
 	}
@@ -422,6 +431,11 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 			return nil, err
 		}
 	}
+	if cfg.HashiCorpInitializationTransition != nil {
+		if _, _, _, _, err := loadMigrationInitializationTransitionSource(context.Background(), cfg); err != nil {
+			return nil, err
+		}
+	}
 	if err := utils.MkdirAll(filepath.Dir(cfg.StatePath), 0700); err != nil {
 		return nil, err
 	}
@@ -446,9 +460,13 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 	if err := r.validateStateConfig(state); err != nil {
 		return MigrationRolloutStatus{}, false, err
 	}
+	if err := r.validateInitializationTransitionStatus(context.Background(), state); err != nil {
+		return MigrationRolloutStatus{}, false, err
+	}
 	return MigrationRolloutStatus{
-		AuthorityService: state.AuthorityService,
-		MigrationID:      state.MigrationID, Phase: state.Phase,
+		HashiCorpInitializationTransition: state.HashiCorpInitializationTransition,
+		AuthorityService:                  state.AuthorityService,
+		MigrationID:                       state.MigrationID, Phase: state.Phase,
 		AuthorityMigrationID: state.AuthorityMigrationID, NativeMigrationID: state.NativeMigrationID,
 		HashiCorpTargetID: state.HashiCorpTargetID, HashiCorpTargetDigest: state.HashiCorpTargetDigest,
 		HashiCorpSourceDigest:               state.HashiCorpSourceDigest,
@@ -485,6 +503,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		return false, err
 	}
 	if !exists {
+		if err := r.rejectPreexistingInitializationTransition(); err != nil {
+			return false, err
+		}
 		bundle, err := r.validateBundle()
 		if err != nil {
 			return false, err
@@ -576,6 +597,17 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			}
 			state.HashiCorpFirstStartBundleSHA256 = bundleDigest
 			state.HashiCorpFirstStartSeedSHA256 = seedDigest
+		}
+		if r.cfg.HashiCorpInitializationTransition != nil {
+			if _, _, _, _, err := loadMigrationInitializationTransitionSource(ctx, r.cfg); err != nil {
+				return false, err
+			}
+			digest, err := migrationInitializationTransitionConfigDigest(r.cfg)
+			if err != nil {
+				return false, err
+			}
+			state.FormatVersion = migrationRolloutInitializationTransitionVersion
+			state.HashiCorpInitializationTransition = &MigrationHashiCorpInitializationTransitionState{ConfigSHA256: digest}
 		}
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 			return false, err
@@ -720,7 +752,12 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		}
 		state.Phase = migrationRolloutPhaseTarget
 		return false, writeMigrationRolloutState(r.cfg.StatePath, state)
+	case migrationRolloutPhaseReleasePending:
+		return r.stepHashiCorpInitializationTransition(ctx, &state, defaultMigrationInitializationTransitionIO())
 	case migrationRolloutPhaseTarget:
+		if state.HashiCorpInitializationTransition != nil {
+			return r.stepHashiCorpInitializationTransition(ctx, &state, defaultMigrationInitializationTransitionIO())
+		}
 		proofRaw, readbackDigest, err := r.runProofCommand(ctx, state)
 		if err != nil {
 			return false, err
@@ -768,6 +805,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		}
 		return true, nil
 	case migrationRolloutPhaseServe:
+		if state.HashiCorpInitializationTransition != nil {
+			return r.stepHashiCorpInitializationTransition(ctx, &state, defaultMigrationInitializationTransitionIO())
+		}
 		return true, nil
 	case migrationRolloutPhaseRoll:
 		// A crash can leave rollback_in_progress after the rollback proof or
@@ -858,6 +898,14 @@ func (r *MigrationRollout) Rollback(ctx context.Context) error {
 // legacy offline zero-write rollback lane. An authorization is an irreversible
 // operator grant; a pending phase does not prove that the target never served.
 func (r *MigrationRollout) validateServingHeldRollback(state migrationRolloutState) error {
+	if state.HashiCorpInitializationTransition != nil {
+		if state.StartAttempted || state.Phase == migrationRolloutPhaseReleasePending || state.Phase == migrationRolloutPhaseServe {
+			return fmt.Errorf("%w: started initialization transition requires a separately fenced rollback", ErrMigrationRolloutState)
+		}
+		if err := r.rejectPreexistingInitializationTransition(); err != nil {
+			return err
+		}
+	}
 	if !state.HashiCorpFirstStartServingHold {
 		return nil
 	}
@@ -2167,6 +2215,9 @@ func hashiCorpEmptyRollbackOriginAllowed(phase string) bool {
 }
 
 func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) error {
+	if err := r.validateInitializationTransitionConfigBinding(state); err != nil {
+		return err
+	}
 	if err := validateMigrationRolloutAuthorityService(state); err != nil {
 		return err
 	}
@@ -2377,6 +2428,9 @@ func (r *MigrationRollout) validateManagedPaths() error {
 }
 
 func validateMigrationRolloutManagedPaths(cfg MigrationRolloutConfig) error {
+	if err := validateMigrationInitializationTransitionPaths(cfg); err != nil {
+		return err
+	}
 	paths := []struct {
 		name string
 		path string
@@ -3019,6 +3073,12 @@ func validateMigrationRolloutCommand(name string, argv []string) error {
 }
 
 func validateMigrationTargetProof(proof MigrationTargetProof, state migrationRolloutState) error {
+	if state.FormatVersion == migrationRolloutInitializationTransitionVersion {
+		return validateMigrationInitializationTransitionProof(proof, state)
+	}
+	if proof.HashiCorpActivationIntentSHA256 != "" || proof.HashiCorpInitializationTransitionSHA256 != "" || proof.HashiCorpServingReleasePlanSHA256 != "" {
+		return fmt.Errorf("%w: legacy proof cannot carry initialization transition fields", ErrMigrationRolloutProof)
+	}
 	if err := validateMigrationProofAuthorityService(proof.FormatVersion, proof.AuthorityService, state); err != nil {
 		return err
 	}
@@ -3106,7 +3166,7 @@ func validateMigrationAuthorityEvidencePaths(cfg MigrationRolloutConfig) error {
 }
 
 func validateMigrationRolloutAuthorityService(state migrationRolloutState) error {
-	if state.FormatVersion == migrationRolloutScopedVersion || state.FormatVersion == migrationRolloutServingHoldVersion || state.FormatVersion == migrationRolloutServingHistoryVersion {
+	if state.FormatVersion == migrationRolloutScopedVersion || state.FormatVersion == migrationRolloutServingHoldVersion || state.FormatVersion == migrationRolloutServingHistoryVersion || state.FormatVersion == migrationRolloutInitializationTransitionVersion {
 		if state.AuthorityService != "meta" && state.AuthorityService != "auth" {
 			return fmt.Errorf("%w: scoped state requires meta or auth Authority service", ErrMigrationRolloutState)
 		}
@@ -3257,16 +3317,19 @@ func normalizeMigrationRolloutStartAttempt(state *migrationRolloutState) {
 }
 
 func validateMigrationRolloutState(state migrationRolloutState) error {
-	if state.HashiCorpFirstStartServingHold != (state.FormatVersion == migrationRolloutServingHoldVersion || state.FormatVersion == migrationRolloutServingHistoryVersion) {
+	if err := validateMigrationInitializationTransitionState(state); err != nil {
+		return err
+	}
+	if state.HashiCorpFirstStartServingHold != (state.FormatVersion == migrationRolloutServingHoldVersion || state.FormatVersion == migrationRolloutServingHistoryVersion || state.FormatVersion == migrationRolloutInitializationTransitionVersion) {
 		return fmt.Errorf("%w: serving hold requires explicit state version 6 or 7", ErrMigrationRolloutState)
 	}
-	if state.HashiCorpFirstStartServingHistory != (state.FormatVersion == migrationRolloutServingHistoryVersion) {
+	if state.HashiCorpFirstStartServingHistory != (state.FormatVersion == migrationRolloutServingHistoryVersion || state.FormatVersion == migrationRolloutInitializationTransitionVersion) {
 		return fmt.Errorf("%w: serving history requires explicit state version 7", ErrMigrationRolloutState)
 	}
 	if state.HashiCorpFirstStartServingHold && (state.Destination.Engine != clusterauthority.EngineHashiCorpRaft || !state.HashiCorpConversionReceiptRequired || state.HashiCorpFirstStartBundleSHA256 == "" || state.HashiCorpFirstStartSeedSHA256 == "") {
 		return fmt.Errorf("%w: serving-held state requires complete first-start receipt evidence", ErrMigrationRolloutState)
 	}
-	if state.HashiCorpFirstStartServingHold && state.Phase == migrationRolloutPhaseServe {
+	if state.HashiCorpFirstStartServingHold && state.Phase == migrationRolloutPhaseServe && state.FormatVersion != migrationRolloutInitializationTransitionVersion {
 		return fmt.Errorf("%w: serving-held state cannot use a legacy target proof to authorize service", ErrMigrationRolloutState)
 	}
 	if err := validateMigrationRolloutAuthorityService(state); err != nil {
@@ -3330,7 +3393,7 @@ func validateMigrationRolloutState(state migrationRolloutState) error {
 	}
 	switch state.Phase {
 	case migrationRolloutPhaseReady, migrationRolloutPhaseStop, migrationRolloutPhaseFence,
-		migrationRolloutPhaseStart, migrationRolloutPhaseTarget, migrationRolloutPhaseServe,
+		migrationRolloutPhaseStart, migrationRolloutPhaseTarget, migrationRolloutPhaseServe, migrationRolloutPhaseReleasePending,
 		migrationRolloutPhaseRoll, migrationRolloutPhaseClosed:
 	default:
 		return fmt.Errorf("%w: unknown phase %q", ErrMigrationRolloutState, state.Phase)
@@ -3340,7 +3403,7 @@ func validateMigrationRolloutState(state migrationRolloutState) error {
 		if state.StartAttempted {
 			return fmt.Errorf("%w: pre-start phase %q carries start_attempted", ErrMigrationRolloutState, state.Phase)
 		}
-	case migrationRolloutPhaseTarget, migrationRolloutPhaseServe:
+	case migrationRolloutPhaseTarget, migrationRolloutPhaseServe, migrationRolloutPhaseReleasePending:
 		if !state.StartAttempted {
 			return fmt.Errorf("%w: phase %q lacks start_attempted", ErrMigrationRolloutState, state.Phase)
 		}
@@ -3383,7 +3446,7 @@ func hashiCorpRollbackOriginPhaseValid(phase string) bool {
 }
 
 func validMigrationRolloutVersion(version uint32) bool {
-	return version == migrationRolloutLegacyVersion || version == migrationRolloutVersionV2 || version == migrationRolloutVersionV3 || version == migrationRolloutVersion || version == migrationRolloutScopedVersion || version == migrationRolloutServingHoldVersion || version == migrationRolloutServingHistoryVersion
+	return version == migrationRolloutLegacyVersion || version == migrationRolloutVersionV2 || version == migrationRolloutVersionV3 || version == migrationRolloutVersion || version == migrationRolloutScopedVersion || version == migrationRolloutServingHoldVersion || version == migrationRolloutServingHistoryVersion || version == migrationRolloutInitializationTransitionVersion
 }
 
 func writeMigrationRolloutState(path string, state migrationRolloutState) error {
