@@ -429,3 +429,4 @@ physical-failure qualification stay outside the command.
 2026-12-04 Product Meta HashiCorp netns/veth current-head evidence covers real ELF, three Meta/three Data and stale-writer/native-admission paths; see [record](../docs/meta-hashicorp-netns-product-current-1b728f7a.md).
 2026-12-04 state8 rollback map now guards per-member activation attempt markers alongside release/Complete in destination and quarantine roots; orphan artifacts fail closed before side effects. 见[记录](../docs/hashicorp-transition-orphan-activation-attempt-20261204.md)。
 2026-12-04 rollout map records the durable source-fence reread at PhaseFence/PhaseStart for consensus-backed sources; paired legacy evidence remains scoped. 见[记录](../docs/migration-rollout-current-source-fence-20261204.md)。
+2026-12-04 地图补充无 receipt weighted source 的 rollout ID 复用 SourceFenceID，保证 sidecar/durable fence/state 同一身份。见[记录](../docs/migration-rollout-source-fence-id-20261204.md)。

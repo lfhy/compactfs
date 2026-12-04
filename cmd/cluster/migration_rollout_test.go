@@ -626,7 +626,7 @@ func TestMigrationRolloutWeightedSourceMembershipGatesFirstStep(t *testing.T) {
 	})
 
 	t.Run("valid", func(t *testing.T) {
-		cfg, _ := newWeightedMigrationRolloutFixture(t)
+		cfg, membershipPath := newWeightedMigrationRolloutFixture(t)
 		r, err := NewMigrationRollout(cfg)
 		if err != nil {
 			t.Fatal(err)
@@ -638,6 +638,14 @@ func TestMigrationRolloutWeightedSourceMembershipGatesFirstStep(t *testing.T) {
 		state, exists, err := readMigrationRolloutState(cfg.StatePath)
 		if err != nil || !exists || state.Phase != migrationRolloutPhaseReady {
 			t.Fatalf("valid membership state=%+v exists=%t err=%v", state, exists, err)
+		}
+		authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthoritySourceDirectory)
+		if err != nil {
+			t.Fatal(err)
+		}
+		membership, err := clusterauthority.LoadWeightedSourceMembershipEvidence(membershipPath, authorityManifest)
+		if err != nil || state.MigrationID != membership.SourceFenceID {
+			t.Fatalf("legacy weighted rollout did not reuse source fence ID: state=%q membership=%q err=%v", state.MigrationID, membership.SourceFenceID, err)
 		}
 		if raw, readErr := os.ReadFile(os.Getenv("CPFS_MIGRATION_TEST_LOG")); readErr == nil && len(raw) != 0 {
 			t.Fatalf("external helper ran during initial prepared step: %q", raw)

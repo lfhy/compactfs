@@ -520,9 +520,19 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if _, err := rand.Read(migrationIDBytes[:]); err != nil {
 			return false, err
 		}
+		migrationID := hex.EncodeToString(migrationIDBytes[:])
+		if sourceFenceID, fenceErr := r.hashiCorpSourceFenceID(bundle.Authority); fenceErr != nil {
+			return false, fenceErr
+		} else if sourceFenceID != "" {
+			// A legacy weighted source without a conversion receipt already
+			// owns a pre-bound fence ID in its authenticated membership sidecar.
+			// Reuse it so evidence, durable fence and the rollout state share one
+			// identity before the first external command.
+			migrationID = sourceFenceID
+		}
 		state = migrationRolloutState{
 			Format: migrationRolloutFormat, FormatVersion: migrationRolloutVersion,
-			MigrationID: hex.EncodeToString(migrationIDBytes[:]), Phase: migrationRolloutPhaseReady,
+			MigrationID: migrationID, Phase: migrationRolloutPhaseReady,
 			AuthorityMigrationID: bundle.Authority.MigrationID, NativeMigrationID: bundle.Native.MigrationID,
 			Destination: r.cfg.Destination,
 		}
@@ -1574,21 +1584,29 @@ func (r *MigrationRollout) validateHashiCorpTargetSourceState(authorityManifest 
 // durable configuration identity; live operator fence evidence remains a
 // separate gate.
 func (r *MigrationRollout) validateHashiCorpSourceMembership(authorityManifest clusterauthority.AuthorityMigrationManifest) error {
+	_, err := r.hashiCorpSourceFenceID(authorityManifest)
+	return err
+}
+
+func (r *MigrationRollout) hashiCorpSourceFenceID(authorityManifest clusterauthority.AuthorityMigrationManifest) (string, error) {
 	if r.cfg.Destination.Engine != clusterauthority.EngineHashiCorpRaft || authorityManifest.Source.Engine != clusterauthority.EngineWeightedRaft {
-		return nil
+		return "", nil
 	}
 	path := strings.TrimSpace(r.cfg.HashiCorpSourceMembershipEvidencePath)
 	if path == "" {
-		return fmt.Errorf("%w: weighted-to-HashiCorp rollout requires source membership evidence", ErrMigrationRollout)
+		return "", fmt.Errorf("%w: weighted-to-HashiCorp rollout requires source membership evidence", ErrMigrationRollout)
 	}
 	evidence, err := clusterauthority.LoadWeightedSourceMembershipEvidence(path, authorityManifest)
 	if err != nil {
-		return fmt.Errorf("%w: load source membership evidence: %w", ErrMigrationRollout, err)
+		return "", fmt.Errorf("%w: load source membership evidence: %w", ErrMigrationRollout, err)
 	}
 	if err := clusterauthority.ValidateWeightedSourceMembershipEvidenceAtSource(r.cfg.AuthoritySourceDirectory, authorityManifest, evidence); err != nil {
-		return fmt.Errorf("%w: validate source membership evidence: %w", ErrMigrationRollout, err)
+		return "", fmt.Errorf("%w: validate source membership evidence: %w", ErrMigrationRollout, err)
 	}
-	return nil
+	if r.hashiCorpConversionReceiptConfigured() {
+		return "", nil
+	}
+	return evidence.SourceFenceID, nil
 }
 
 func (r *MigrationRollout) transferHashiCorpTargetState() error {

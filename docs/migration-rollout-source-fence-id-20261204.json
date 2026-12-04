@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-04",
+  "scope": "legacy weighted-to-HashiCorp rollout identity",
+  "rule": "reuse WeightedSourceMembershipEvidence.SourceFenceID when no conversion receipt is configured",
+  "test": "TestMigrationRolloutWeightedSourceMembershipGatesFirstStep",
+  "boundary": "identity wiring only; operator drain, started rollback, cross-host, power-loss and formal performance remain open"
+}
