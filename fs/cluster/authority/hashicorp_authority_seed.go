@@ -222,6 +222,10 @@ func PrepareHashiCorpAuthoritySeed(spec HashiCorpAuthoritySeedSpec) (HashiCorpAu
 			return zero, err
 		}
 	}
+	allMembers := make([]hashicorpraft.Member, 0, len(spec.Target.Members))
+	for _, member := range spec.Target.Members {
+		allMembers = append(allMembers, hashicorpraft.Member{ID: member.NodeID, Address: member.Address})
+	}
 
 	// An all-present target is an idempotent retry. Inspect it before touching
 	// anything, including the quarantine path. A mixed target is ambiguous and
@@ -239,6 +243,25 @@ func PrepareHashiCorpAuthoritySeed(spec HashiCorpAuthoritySeedSpec) (HashiCorpAu
 		}
 	}
 	if present == len(spec.Target.Members) {
+		// Idempotence must remain bound to the artifact supplied by this retry.
+		// The portable seed inventory hashes files and metadata, but does not
+		// carry the opaque CPFSAIM1 payload digest. Revalidate each still-fresh
+		// snapshot before accepting an all-present retry, so a target seeded from
+		// another image cannot be mistaken for the requested image.
+		for _, member := range spec.Target.Members {
+			destination := destinations[member.NodeID]
+			if _, validateErr := hashicorpraft.ValidateFreshStaticSnapshot(hashicorpraft.FreshSnapshotValidationSpec{
+				Dir: destination,
+				Identity: hashicorpraft.IdentitySpec{
+					ClusterID: spec.Target.ClusterID, NodeID: member.NodeID, PeerNodeID: member.PeerNodeID,
+					Incarnation: member.Incarnation, Epoch: member.Epoch, GroupID: spec.Target.GroupID,
+					Generation: spec.Target.Generation, Members: allMembers,
+				},
+				PayloadSHA256: artifact.ImageSHA256,
+			}); validateErr != nil {
+				return zero, fmt.Errorf("%w: existing seed member %q does not match image artifact: %v", ErrMigrationMismatch, member.NodeID, validateErr)
+			}
+		}
 		inventory, err := inspectHashiCorpAuthoritySeed(spec.Target, destinations, time.Now().UTC())
 		if err != nil {
 			return zero, err
@@ -328,10 +351,6 @@ func PrepareHashiCorpAuthoritySeed(spec HashiCorpAuthoritySeedSpec) (HashiCorpAu
 		return zero, errors.Join(cause, quarantinePublished())
 	}
 
-	allMembers := make([]hashicorpraft.Member, 0, len(spec.Target.Members))
-	for _, member := range spec.Target.Members {
-		allMembers = append(allMembers, hashicorpraft.Member{ID: member.NodeID, Address: member.Address})
-	}
 	for _, member := range spec.Target.Members {
 		destination := destinations[member.NodeID]
 		if err := utils.MkdirAll(filepath.Dir(destination), 0700); err != nil {

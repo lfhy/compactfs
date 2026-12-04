@@ -1,6 +1,7 @@
 package authority
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -257,6 +258,47 @@ func TestPrepareHashiCorpAuthoritySeedMaterializesEveryMemberAndIsIdempotent(t *
 		if inventory.Members[i] != retry.Members[i] {
 			t.Fatalf("idempotent inventory changed: first=%+v retry=%+v", inventory, retry)
 		}
+	}
+	// A retry with the same target identity but a different CPFSAIM1 artifact
+	// must not accept the already-present directories as an idempotent success.
+	// The seed inventory covers member files, while the fresh snapshot payload
+	// remains bound to the artifact supplied by this invocation.
+	changedImage := cloneAuthoritySnapshotImage(image)
+	changedImage.Domains[0].Payload = append(changedImage.Domains[0].Payload, '!')
+	changedPayload, err := EncodeAuthoritySnapshotImage(changedImage)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changedImageDirectory := filepath.Join(root, "image-changed")
+	if err := os.Mkdir(changedImageDirectory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PublishAuthoritySnapshotImageArtifact(changedImageDirectory, authorityManifest, changedPayload, time.Date(2026, 11, 29, 1, 2, 5, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	beforeMembers := append([]HashiCorpTargetStateRecord(nil), inventory.Members...)
+	inventoryBytesBefore, err := os.ReadFile(inventoryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changedSpec := spec
+	changedSpec.ImageDir = changedImageDirectory
+	if _, err := PrepareHashiCorpAuthoritySeed(changedSpec); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("changed image was accepted by all-present retry: %v", err)
+	}
+	after, err := inspectHashiCorpAuthoritySeed(target, destinations, time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slicesEqual(beforeMembers, after.Members) {
+		t.Fatalf("changed-image retry modified seed member state: before=%+v after=%+v", beforeMembers, after.Members)
+	}
+	inventoryBytesAfter, err := os.ReadFile(inventoryPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(inventoryBytesBefore, inventoryBytesAfter) {
+		t.Fatal("changed-image retry rewrote seed inventory")
 	}
 }
 

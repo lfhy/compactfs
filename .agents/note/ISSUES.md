@@ -1243,3 +1243,4 @@ qualification is claimed.
 
 2026-12-05 大帧 metadata chunking 只消除超限字符串的临时副本；HMAC payload、Raft/RPC/JSON 与 durable I/O 仍是产品写路径主成本，正式性能差距保持 OPEN。
 2026-12-05 CLOSED scoped: MigrationRollout explicit HashiCorp destination/quarantine maps now reject parent/child and destination↔quarantine overlaps before external lifecycle or per-member publication. OPEN: WAL/native materialization, operator drain/fence, started rollback atomicity, cross-host, power-loss and formal performance. See `docs/migration-rollout-runtime-map-overlap-20261205.md`.
+2026-12-05 Closed local HashiCorp seed idempotent image drift: all-present retries now revalidate the exact fresh snapshot payload SHA before returning the existing inventory. The unresolved production boundary remains weighted WAL/native conversion and cross-directory fence→start atomicity; this fix does not claim either.

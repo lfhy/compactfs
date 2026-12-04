@@ -1080,3 +1080,4 @@ staging/recovery boundary with bounded canonical map files and digest output;
 2026-12-05 RPC HMAC 对超限 metadata 使用连接私有1KiB分块缓冲，避免大 string 临时复制；wire、确认和安全上限不变，证据限 micro benchmark。见[记录](../docs/rpc-frame-authenticator-streaming-metadata-20261205.md)。
 
 2026-12-05 RPC frame authenticator 的超限 metadata fallback 改为连接私有1KiB分块，避免多MiB临时副本；payload/metadata仍流式HMAC，wire和确认边界不变。见[记录](../docs/rpc-frame-authenticator-large-payload-20261205.md)。
+2026-12-05 HashiCorp seed all-present retries revalidate each initializing member's fresh snapshot against the current CPFSAIM1 artifact digest before accepting idempotence. An image-A seed followed by an image-B retry fails closed without rewriting member state or inventory; this is local offline evidence only and does not add WAL/native conversion or cross-host/power-loss qualification. See [record](../docs/hashicorp-seed-idempotent-image-binding-20261205.md).
