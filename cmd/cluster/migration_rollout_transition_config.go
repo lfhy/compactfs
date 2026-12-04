@@ -432,6 +432,18 @@ func (r *MigrationRollout) rejectPreexistingInitializationTransition() error {
 			return fmt.Errorf("%w: a new rollout cannot import preexisting initialization records", ErrMigrationRolloutState)
 		}
 	}
+	for _, roots := range []map[string]string{r.cfg.HashiCorpAuthorityDestinationDirectories, r.cfg.HashiCorpAuthorityQuarantineDirectories} {
+		for _, root := range roots {
+			for _, path := range []string{cm.HashiCorpFirstStartActivationReleasePath(root), cm.HashiCorpFirstStartActivationCompletePath(root)} {
+				if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+					if err != nil {
+						return err
+					}
+					return fmt.Errorf("%w: per-member activation artifact exists before rollback", ErrMigrationRolloutState)
+				}
+			}
+		}
+	}
 	return nil
 }
 

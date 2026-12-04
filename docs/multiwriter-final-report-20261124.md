@@ -297,3 +297,5 @@ loop/dm/ext4 证据，仍不等同物理市电掉电或 torn write。
 2026-12-04 HashiCorp 首启 transition leader hint 现在在 proof/capture 前精确校验 `Consensus=hashicorp-raft`；错误 engine fail closed。该项仍是本机 rollout 前置证据，不扩大为跨机、operator fence、掉电或默认 engine 切换资格。见 [记录](hashicorp-transition-leader-consensus-gate-20261204.md)。
 
 2026-12-04 HashiCorp offline target-state transfer now rejects both cross-tree inventory overlaps before reads/materialization, with no-file-creation regressions. This closes local evidence/state path mixing only; it does not add cross-directory atomicity, WAL/native conversion or serving qualification. See [record](hashicorp-state-transfer-inventory-isolation-20261204.md).
+
+2026-12-04 state8 rollback now rejects partial per-member activation release/Complete artifacts in destination or quarantine before proof/commands/rename. This closes a local crash-resume window only; started fenced rollback, operator fencing, cross-host and power-loss remain open. See [record](hashicorp-transition-partial-activation-rollback-20261204.md).

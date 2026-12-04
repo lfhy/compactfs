@@ -172,3 +172,5 @@
 2026-12-04 首启 transition leader hint 增加 `Consensus=hashicorp-raft` 预检，错误 weighted/paired endpoint 在 proof/capture 前拒绝；见 [记录](../docs/hashicorp-transition-leader-consensus-gate-20261204.md)。
 
 2026-12-04 HashiCorp offline target-state transfer now rejects source/destination inventory paths inside either member-state tree before writes; see [record](../docs/hashicorp-state-transfer-inventory-isolation-20261204.md).
+
+2026-12-04 state8 pre-start rollback now fails closed on per-member activation release/Complete artifacts in destination or quarantine maps; see [record](../docs/hashicorp-transition-partial-activation-rollback-20261204.md).

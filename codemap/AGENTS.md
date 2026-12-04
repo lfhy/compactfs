@@ -421,3 +421,5 @@ physical-failure qualification stay outside the command.
 2026-12-04 首启 transition leader hint 在 proof 前精确绑定 HashiCorp consensus engine；见 [记录](../docs/hashicorp-transition-leader-consensus-gate-20261204.md)。
 
 2026-12-04 HashiCorp target-state transfer rejects both inventory cross-tree overlaps before materialization; see [record](../docs/hashicorp-state-transfer-inventory-isolation-20261204.md).
+
+2026-12-04 state8 rollback checks destination/quarantine per-member activation release and Complete artifacts before any legacy rollback side effect; see [record](../docs/hashicorp-transition-partial-activation-rollback-20261204.md).

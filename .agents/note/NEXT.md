@@ -1200,3 +1200,5 @@ ADOPTED `server migration-authority prepare|rollback` at `80f47dac`; its directo
 2026-12-04 Next: exercise the HashiCorp transition consensus gate through the real product-binary rollout/leader-loss path, then implement offline migration executor and fenced rollback evidence. Keep same-host/local proof boundaries explicit.
 
 2026-12-04 Next: continue product-binary HashiCorp migration executor and rollback rehearsal, preserving symmetric inventory path isolation and explicit local-only evidence boundaries.
+
+2026-12-04 Next: continue state8 production-binary operator drain/fence and started fenced rollback rehearsal; preserve the new per-member partial-activation preflight and do not infer serving safety from pre-start local rollback.

@@ -1197,3 +1197,5 @@ qualification is claimed.
 2026-12-04 CLOSED local hint identity gap: initialization transition leader status now requires `Consensus=hashicorp-raft` before proof capture. OPEN: product-binary executor/rollback, operator fencing, cross-host networking, power loss and default engine switch.
 
 2026-12-04 CLOSED local transfer path mixing: both inventory paths are checked against source and destination member trees before materialization. OPEN: product-binary executor/rollback, cross-directory atomicity, operator fencing, WAL/native conversion, cross-host networking, power loss and default engine switch.
+
+2026-12-04 CLOSED local state8 partial-activation rollback gap: per-member release/Complete artifacts in destination or quarantine now block legacy rollback before any side effect. OPEN: started fenced rollback, operator drain/fence, product-binary executor, cross-host networking, power loss and default engine switch.

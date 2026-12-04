@@ -216,3 +216,5 @@ manifest，`RollbackHashiCorpAuthorityRootSetToQuarantines` 对完整 map 做 ex
 2026-12-04 state8 初始化转换的 ConfigDigest v2 绑定恢复/回滚静态路径与 per-member maps；旧无版本 state8 在读写前 fail closed，旧 state1..7 不变。见 `../../docs/hashicorp-transition-path-binding-20261204.md`。
 
 2026-12-04 首启 HashiCorp transition leader hint 现在要求 authenticated status 的 `Consensus` 精确为 `hashicorp-raft`，错误 weighted/paired endpoint 在 proof/capture 前 fail closed；身份、ready/active/voting-ready、term 和 rollout 状态边界不变。见 [共识引擎门禁](../../docs/hashicorp-transition-leader-consensus-gate-20261204.md)。
+
+2026-12-04 state8 rollback preflight now checks per-member activation release/Complete in both destination and quarantine maps before accepting legacy offline rollback; partial Resume artifacts fail closed before proof/command/rename. Started fenced rollback remains separate. See [partial activation rollback guard](../../docs/hashicorp-transition-partial-activation-rollback-20261204.md).

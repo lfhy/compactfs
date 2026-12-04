@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-04",
+  "scope": "state8 pre-start rollback preflight",
+  "guards": ["destination member activation release", "destination member activation complete", "quarantine member activation release", "quarantine member activation complete"],
+  "failure": "ErrMigrationRolloutState before rollback proof, external commands, or quarantine rename",
+  "boundary": "local crash-resume guard; started fenced rollback, operator fencing, cross-directory atomicity, cross-host and power-loss remain open"
+}
