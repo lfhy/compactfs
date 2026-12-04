@@ -1597,3 +1597,4 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 2026-12-04 Recorded current HEAD `1b728f7a` HashiCorp Authority netns/veth normal/race evidence in [authority-hashicorp-netns-current-1b728f7a](authority-hashicorp-netns-current-1b728f7a.md).
 
 2026-12-04 Recorded current HEAD product Meta HashiCorp netns/veth evidence in [meta-hashicorp-netns-product-current-1b728f7a](meta-hashicorp-netns-product-current-1b728f7a.md).
+2026-12-04 新增 state8 orphan activation-attempt rollback guard 记录；仅本机 partial-artifact fail-closed，未闭合 started fenced rollback、operator drain/fence、跨机、掉电或性能。见 [记录](hashicorp-transition-orphan-activation-attempt-20261204.md)。

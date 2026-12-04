@@ -434,7 +434,7 @@ func (r *MigrationRollout) rejectPreexistingInitializationTransition() error {
 	}
 	for _, roots := range []map[string]string{r.cfg.HashiCorpAuthorityDestinationDirectories, r.cfg.HashiCorpAuthorityQuarantineDirectories} {
 		for _, root := range roots {
-			for _, path := range []string{cm.HashiCorpFirstStartActivationReleasePath(root), cm.HashiCorpFirstStartActivationCompletePath(root)} {
+			for _, path := range []string{cm.HashiCorpFirstStartActivationReleasePath(root), cm.HashiCorpFirstStartActivationAttemptPath(root), cm.HashiCorpFirstStartActivationCompletePath(root)} {
 				if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 					if err != nil {
 						return err

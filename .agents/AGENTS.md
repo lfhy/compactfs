@@ -178,3 +178,4 @@
 2026-12-04 Current HEAD `1b728f7a` real same-host Authority netns/veth gates passed normal/race; see [record](../docs/authority-hashicorp-netns-current-1b728f7a.md).
 
 2026-12-04 Current HEAD product Meta HashiCorp netns/veth gate passed with real ELF and three Meta/three Data; see [record](../docs/meta-hashicorp-netns-product-current-1b728f7a.md).
+2026-12-04 state8 orphan activation-attempt rollback guard is recorded as local fail-closed evidence; no started fenced/operator/cross-host/power-loss qualification. 见[记录](../docs/hashicorp-transition-orphan-activation-attempt-20261204.md)。

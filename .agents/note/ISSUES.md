@@ -1203,3 +1203,4 @@ qualification is claimed.
 2026-12-04 CLOSED scoped evidence rebinding: HEAD `1b728f7a` real Authority netns/veth majority/fence/read-admission normal/race passed. OPEN: product-binary operator drain/fence, started rollback, cross-host networking, power loss, formal performance and default engine switch.
 
 2026-12-04 CLOSED scoped product evidence rebinding: HEAD `1b728f7a` Meta HashiCorp product netns/veth gate passed with real ELF and three Meta/three Data. OPEN: source operator drain/fence, state8 started rollback, cross-host networking, power loss, formal performance and default engine switch.
+2026-12-04 CLOSED state8 rollback orphan activation-attempt gap: destination/quarantine per-member attempt markers are now fail-closed before rollback effects. Started fenced rollback, operator drain/fence, cross-host and power-loss remain OPEN.

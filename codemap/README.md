@@ -1039,3 +1039,4 @@ staging/recovery boundary with bounded canonical map files and digest output;
 2026-12-04 HEAD `1b728f7a` HashiCorp Authority netns/veth gates passed normal/race for majority/fence/read admission; same-host scope remains explicit. See [record](../docs/authority-hashicorp-netns-current-1b728f7a.md).
 
 2026-12-04 HEAD `1b728f7a` product Meta HashiCorp netns/veth gate passed with real ELF and three Meta/three Data; same-host scope remains explicit. See [record](../docs/meta-hashicorp-netns-product-current-1b728f7a.md).
+2026-12-04 MigrationRollout state8 rollback preflight covers per-member activation attempt/release/Complete artifacts across destination and quarantine maps; orphan attempts fail closed before rollback side effects. See [record](../docs/hashicorp-transition-orphan-activation-attempt-20261204.md).

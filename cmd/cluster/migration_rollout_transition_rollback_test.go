@@ -17,6 +17,13 @@ func TestMigrationInitializationTransitionRollbackRejectsPartialMemberActivation
 		path  func(string) string
 	}{
 		{
+			name: "destination attempt",
+			roots: func(f syntheticFreshRolloutRoots) map[string]string {
+				return f.cfg.HashiCorpAuthorityDestinationDirectories
+			},
+			path: cm.HashiCorpFirstStartActivationAttemptPath,
+		},
+		{
 			name: "destination release",
 			roots: func(f syntheticFreshRolloutRoots) map[string]string {
 				return f.cfg.HashiCorpAuthorityDestinationDirectories
@@ -29,6 +36,13 @@ func TestMigrationInitializationTransitionRollbackRejectsPartialMemberActivation
 				return f.cfg.HashiCorpAuthorityDestinationDirectories
 			},
 			path: cm.HashiCorpFirstStartActivationCompletePath,
+		},
+		{
+			name: "quarantine attempt",
+			roots: func(f syntheticFreshRolloutRoots) map[string]string {
+				return f.cfg.HashiCorpAuthorityQuarantineDirectories
+			},
+			path: cm.HashiCorpFirstStartActivationAttemptPath,
 		},
 		{
 			name: "quarantine release",
