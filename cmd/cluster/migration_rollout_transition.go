@@ -93,6 +93,16 @@ func (r *MigrationRollout) stepHashiCorpInitializationTransition(ctx context.Con
 	if err != nil {
 		return false, err
 	}
+	// A target proof and a release-pending resume are still inside the source
+	// fencing window. Re-read the consensus-owned fence immediately before
+	// state8 can publish activation or resume serving; immutable evidence files
+	// alone cannot detect a source-side clear after StartAttempted. Once serving
+	// has been durably committed, the target proof is the new recovery boundary.
+	if (state.Phase == migrationRolloutPhaseTarget || state.Phase == migrationRolloutPhaseReleasePending) && sourceRequiresDurableFence(chain.Authority.Source.Engine) {
+		if err := r.validateCurrentSourceFence(*state, chain.Authority.Source); err != nil {
+			return false, err
+		}
+	}
 	c, tr := r.cfg.HashiCorpInitializationTransition, state.HashiCorpInitializationTransition
 	if state.Phase == migrationRolloutPhaseReleasePending || state.Phase == migrationRolloutPhaseServe {
 		if err := r.loadInitializationTransitionIntent(ctx, *state, &chain, true); err != nil {

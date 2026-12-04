@@ -1,3 +1,5 @@
+2026-12-04 Target proof/release_pending reread the durable weighted or HashiCorp source fence before Confirm, activation, or serving resume; the local negative regression is recorded in [migration-rollout-target-source-fence](../docs/migration-rollout-target-source-fence-20261204.md).
+
 2026-12-04 Auth source capture → checkpoint → stopped-source preflight现在有公共只读校验入口，绑定Auth watermark和逻辑digest；operator fence/Stop/Wait仍是调用者责任。见[记录](../docs/auth-checkpoint-stopped-source-preflight-20261204.md)。
 
 2026-12-04 Meta node registration在同代heartbeat直接复用已校验请求字节；仅gate变化时重新编码，避免无意义marshal。见[记录](../docs/meta-registration-heartbeat-reuse-20261204.md)。

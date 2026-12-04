@@ -1,3 +1,5 @@
+2026-12-04 Next: retain the target/release_pending source-fence gate while continuing HashiCorp production cutover and real transition readback work; do not infer cross-host, power-loss, operator-drain or formal performance qualification from this local negative test. See [target fence record](../../docs/migration-rollout-target-source-fence-20261204.md).
+
 2026-12-04 下一步继续 HashiCorp production cutover 的 source operator→target/state8/started fenced rollback；当前 Meta iptables/netns 证据已绑定 `616d655a`，仍不可外推跨机、掉电或正式性能。见 `docs/meta-iptables-network-isolation-616d655a-20261204.md`。
 
 2026-12-04 Next: continue HashiCorp production cutover with product-binary migration executor/member-open/snapshot wiring and rollback rehearsal. Keep the new exact incarnation transport gate and same-host-only evidence boundary; cross-host, power-loss and default-engine qualification remain OPEN.

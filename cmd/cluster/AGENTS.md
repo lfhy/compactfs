@@ -1,3 +1,5 @@
+2026-12-04 Target confirmation now rereads the durable weighted/HashiCorp source fence before legacy Confirm or state8 transition; release_pending resumes use the same gate. The weighted negative regression proves a cleared fence leaves state and Confirm log unchanged. See [target source-fence recheck](../../docs/migration-rollout-target-source-fence-20261204.md).
+
 2026-12-04 state8/proof5 明确 opt-in；原 source/fence/evidence→固定activation intent→直接认证whole proof→固定plan→release_pending→下次Step grant/serving。已有原件优先恢复，禁止live inventory重扫/Confirm stdout认证；Status检查静态链与完成，started旧rollback拒绝。 见[实现与验证范围](../../docs/hashicorp-rollout-initialization-transition-20261204.md)。
 
 2026-12-04 HashiCorpFirstStartServingHistory 必须搭配 serving hold、scoped fresh roots 与 receipt；state7 必须在 StartAttempted 前完成全员 origin/gate 检查，不能从旧 proof 进入 serving。dest/quarantine 任一 intent 存在即拒绝旧离线 rollback，不能从缺 grant 推断零业务。 见[实现与实测记录](../../docs/hashicorp-serving-authorization-history-20261204.md)。

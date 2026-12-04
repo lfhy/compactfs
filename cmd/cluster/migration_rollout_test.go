@@ -494,6 +494,20 @@ func newWeightedMigrationRolloutFixture(t *testing.T) (MigrationRolloutConfig, s
 	if err != nil {
 		t.Fatalf("plan weighted migration: %v", err)
 	}
+	// The helper subprocess receives rollout IDs and destination details from
+	// MigrationRollout, while its source-cut fields come from the inherited
+	// test environment. Keep those fields bound to the real weighted manifest
+	// so fence evidence exercises the same source identity checks as production.
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_ENGINE", string(authorityManifest.Source.Engine))
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_ENGINE_VERSION", strconv.FormatUint(uint64(authorityManifest.Source.EngineVersion), 10))
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_CLUSTER_ID", authorityManifest.Source.ClusterID)
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_NODE_ID", authorityManifest.Source.NodeID)
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_INCARNATION", authorityManifest.Source.Incarnation)
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_EPOCH", strconv.FormatUint(authorityManifest.Source.Epoch, 10))
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_LAST", strconv.FormatUint(authorityManifest.Source.Last, 10))
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_COMMITTED", strconv.FormatUint(authorityManifest.Source.Committed, 10))
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_APPLIED", strconv.FormatUint(authorityManifest.Source.Applied, 10))
+	t.Setenv("CPFS_MIGRATION_TEST_SOURCE_HEAD_HASH", authorityManifest.Source.HeadHash)
 	nativeSource := filepath.Join(root, "namespace.db")
 	if err := os.WriteFile(nativeSource, []byte("weighted-rollout-namespace"), 0600); err != nil {
 		t.Fatal(err)
@@ -732,6 +746,90 @@ func TestMigrationRolloutCurrentSourceFenceRejectsClearedWeightedFence(t *testin
 	}
 	if err := r.validateCurrentSourceFence(state, authorityManifest.Source); !errors.Is(err, ErrMigrationRolloutProof) {
 		t.Fatalf("cleared source fence accepted: %v", err)
+	}
+}
+
+func TestMigrationRolloutTargetRechecksClearedWeightedFenceBeforeProof(t *testing.T) {
+	cfg, membershipPath := newWeightedMigrationRolloutFixture(t)
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 4; i++ {
+		if _, err := r.Step(t.Context()); err != nil {
+			t.Fatalf("step %d: %v", i, err)
+		}
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || state.Phase != migrationRolloutPhaseTarget || !state.StartAttempted {
+		t.Fatalf("rollout did not reach target confirmation: exists=%t state=%+v err=%v", exists, state, err)
+	}
+	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthoritySourceDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := clusterauthority.LoadWeightedSourceMembershipEvidence(membershipPath, authorityManifest); err != nil {
+		t.Fatal(err)
+	}
+	a, err := clusterauthority.Open(clusterauthority.Config{
+		Directory: cfg.AuthoritySourceDirectory, ClusterID: authorityManifest.Source.ClusterID, NodeID: authorityManifest.Source.NodeID,
+		PeerNodeID: "raft:weighted-rollout", Incarnation: authorityManifest.Source.Incarnation, Epoch: authorityManifest.Source.Epoch,
+		Role: clusterauthority.Leader, Engine: clusterauthority.EngineWeightedRaft, EngineVersion: clusterauthority.EngineVersionV1,
+		Weighted: true, ReplicationTimeout: time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if err := a.Register("namespace", func(context.Context, uint64, []byte) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RegisterWatermark("namespace", func(context.Context) (uint64, error) { return 0, nil }); err != nil {
+		t.Fatal(err)
+	}
+	raftConfig := raft.Config{Directory: filepath.Join(cfg.AuthoritySourceDirectory, "raft"), ClusterID: authorityManifest.Source.ClusterID, NodeID: authorityManifest.Source.NodeID, Members: []raft.Member{{ID: authorityManifest.Source.NodeID, Weight: 1, Priority: 100}}, ElectionTimeout: 100 * time.Millisecond, HeartbeatInterval: 20 * time.Millisecond, RPCTimeout: 100 * time.Millisecond}
+	if err := a.StartWeightedRaft(t.Context(), raftConfig, func(context.Context, clusterauthority.Status) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) && a.Status().Role != clusterauthority.Leader {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if a.Status().Role != clusterauthority.Leader {
+		t.Fatalf("weighted source did not regain leadership: %+v", a.Status())
+	}
+	if err := a.ClearMigrationFence(t.Context(), state.MigrationID); err != nil {
+		t.Fatalf("clear weighted source fence: %v", err)
+	}
+	// Release the bbolt writer before Step reloads the source manifest and
+	// consensus-owned fence. The close is part of the test setup, not a
+	// production synchronization primitive; the durable clear remains visible
+	// after the runtime exits.
+	if err := a.Close(); err != nil {
+		t.Fatalf("close weighted source after fence clear: %v", err)
+	}
+	logPath := os.Getenv("CPFS_MIGRATION_TEST_LOG")
+	beforeLog, err := os.ReadFile(logPath)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	before, err := os.ReadFile(cfg.StatePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Step(t.Context()); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("cleared source fence reached target proof: %v", err)
+	}
+	after, err := os.ReadFile(cfg.StatePath)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("fence refusal changed target state: %v", err)
+	}
+	afterLog, err := os.ReadFile(logPath)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(beforeLog, afterLog) {
+		t.Fatalf("Confirm command ran after source fence clear: before=%q after=%q", beforeLog, afterLog)
 	}
 }
 

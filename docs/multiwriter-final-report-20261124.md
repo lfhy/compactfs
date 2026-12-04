@@ -1,3 +1,5 @@
+2026-12-04 Addendum: target proof and state8 release_pending now reread the durable weighted/HashiCorp source fence before Confirm, activation, or ResumeServing. The real weighted clear-fence regression passed normal/race and complete cmd/cluster normal/race. This narrows a same-host coordinator window; it does not alter the report's open cross-host, power-loss, operator-drain, conversion, or formal performance status. See [record](migration-rollout-target-source-fence-20261204.md).
+
 2026-12-04 增量：当前 HEAD `616d655a` 重新绑定 Meta HashiCorp iptables/netns 三 Meta+三 Data 产品 normal/race 证据，保留 disk4 原始日志和产品 ELF SHA。它只覆盖同宿主多数派隔离、旧 writer fencing 与恢复收敛，不提升跨机、掉电、完整 operator 或正式性能验收。见[记录](meta-iptables-network-isolation-616d655a-20261204.md)。
 
 2026-12-04 补充：Auth source checkpoint新增capture-bound stopped-source只读preflight；真实三Auth fresh fence→Stop/Wait→逐源sequence+ReplicationDigest normal/race通过。该接口不替代外部fence/进程Wait或serving授权。详见[记录](auth-checkpoint-stopped-source-preflight-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 CLOSED scoped target/release_pending source-fence clear window: durable weighted/HashiCorp fence is reread before Confirm, state8 activation or ResumeServing; real weighted negative normal/race and complete cmd/cluster normal/race pass. OPEN full production transition/readback, partial-grant rollback, operator drain, cross-host, power-loss and formal performance. See [record](../../docs/migration-rollout-target-source-fence-20261204.md).
+
 2026-12-04 CLOSED scoped：当前 HEAD Meta HashiCorp 三 Meta+三 Data iptables/netns 多数派隔离 normal/race 重跑通过，保留旧 writer fencing、stale mutation 拒绝和恢复收敛原始日志。OPEN：完整 source operator/target state8/started fenced rollback、跨机/掉电和正式性能。见 `docs/meta-iptables-network-isolation-616d655a-20261204.md`。
 
 2026-12-04 CLOSED: HashiCorp mTLS `verifyPeer` now exact-matches peer incarnation to local Authority generation before Raft handoff. Real socket and heterogeneous three-process mTLS regressions pass. OPEN items remain product-binary executor/rollback, external fencing, cross-host networking, power loss and default engine switch.

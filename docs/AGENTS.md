@@ -1,3 +1,5 @@
+2026-12-04 Added target proof source-fence recheck evidence: weighted durable fence clear is rejected before Confirm, and state8 release_pending uses the same ordering. Same-host coordinator evidence only; cross-host, power-loss and formal performance remain open. See [record](migration-rollout-target-source-fence-20261204.md).
+
 2026-12-04 当前 HEAD `616d655a` 的 Meta HashiCorp iptables/netns 产品 normal/race 证据已重跑并保留 disk4 原始日志/ELF SHA；仅同宿主多数派隔离与恢复边界，不宣称跨机、掉电、operator 或性能资格。见[记录](meta-iptables-network-isolation-616d655a-20261204.md)。
 
 2026-12-04 记录 Auth stopped-source checkpoint preflight 的真实三进程 normal/race 证据，并明确其本地只读范围。见[记录](auth-checkpoint-stopped-source-preflight-20261204.md)。

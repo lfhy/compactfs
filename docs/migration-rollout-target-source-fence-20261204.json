@@ -1,0 +1,18 @@
+{
+  "date": "2026-12-04",
+  "head_before_commit": "3a39a2bc",
+  "scope": "target_confirming and state8 release_pending source-fence reread",
+  "source_engines": ["weighted-raft", "hashicorp-raft"],
+  "negative_test": "TestMigrationRolloutTargetRechecksClearedWeightedFenceBeforeProof",
+  "focused_normal": "PASS",
+  "focused_race": "PASS",
+  "cmd_cluster_normal": "PASS",
+  "cmd_cluster_race": "PASS",
+  "claims": {
+    "same_host_durable_fence_ordering": true,
+    "cross_host": false,
+    "power_loss": false,
+    "formal_performance": false,
+    "volume_format_change": false
+  }
+}

@@ -775,6 +775,22 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 	case migrationRolloutPhaseReleasePending:
 		return r.stepHashiCorpInitializationTransition(ctx, &state, defaultMigrationInitializationTransitionIO())
 	case migrationRolloutPhaseTarget:
+		// The source fence must remain durable until target confirmation has
+		// produced its proof.  Fence evidence files are immutable operator
+		// outputs, so a source-side clear after StartAttempted cannot be
+		// detected from those files alone.  Re-read the consensus-owned fence
+		// before either the legacy Confirm command or the state8 transition
+		// consumer; PhaseServe is the first durable point where this check is no
+		// needed because the target proof has already been committed.
+		bundle, err := r.validateBundleWithoutTargetForState(state)
+		if err != nil {
+			return false, err
+		}
+		if sourceRequiresDurableFence(bundle.Authority.Source.Engine) {
+			if err := r.validateCurrentSourceFence(state, bundle.Authority.Source); err != nil {
+				return false, err
+			}
+		}
 		if state.HashiCorpInitializationTransition != nil {
 			return r.stepHashiCorpInitializationTransition(ctx, &state, defaultMigrationInitializationTransitionIO())
 		}
@@ -791,10 +807,6 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		}
 		if state.Destination.Engine == clusterauthority.EngineHashiCorpRaft && proof.TargetStateInventorySHA256 != readbackDigest {
 			return false, fmt.Errorf("%w: target state readback digest does not match the coordinator observation", ErrMigrationRolloutProof)
-		}
-		bundle, err := r.validateBundleWithoutTargetForState(state)
-		if err != nil {
-			return false, err
 		}
 		if state.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
 			if r.hashiCorpFirstStartConfigured() {
