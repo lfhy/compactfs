@@ -147,6 +147,10 @@ func TestAuthWeightedNetworkIsolationNetNS(t *testing.T) {
 			netns.setBlocked(i, true)
 		}
 	}
+	minorityBefore, err := readAuthHashiCorpNetNSStatus(ctx, "http://"+addresses[leader])
+	if err != nil {
+		t.Fatalf("read weighted Auth minority status before rejected mutation: %v", err)
+	}
 	waitAuthHashiCorpNetNSNotReady(t, ctx, "http://"+addresses[leader])
 	minorityClient := authRaftTestClient(t, "http://"+addresses[leader], specs[leader].Config, admin.AccessKeyID, admin.SecretAccessKey)
 	if _, err := minorityClient.CreateNamespace(ctx, clusterauth.NamespacePolicy{Name: "weighted-netns-no-majority"}); err == nil {
@@ -155,6 +159,11 @@ func TestAuthWeightedNetworkIsolationNetNS(t *testing.T) {
 	for i := range active {
 		netns.setBlocked(i, false)
 	}
+	minorityAfter, err := readAuthHashiCorpNetNSStatus(ctx, "http://"+addresses[leader])
+	if err != nil {
+		t.Fatalf("read weighted Auth minority status after rejected mutation: %v", err)
+	}
+	assertAuthHashiCorpNetNSStatusUnchanged(t, minorityBefore, minorityAfter, "weighted no-majority rejection")
 
 	oldLeader := leader
 	// Keep the former leader alive while its veth is isolated. The surviving

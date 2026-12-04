@@ -231,6 +231,10 @@ func TestAuthHashiCorpNetworkIsolationNetNS(t *testing.T) {
 			netns.setBlocked(i, true)
 		}
 	}
+	minorityBefore, err := readAuthHashiCorpNetNSStatus(ctx, "http://"+addresses[leader])
+	if err != nil {
+		t.Fatalf("read Auth minority status before rejected mutation: %v", err)
+	}
 	waitAuthHashiCorpNetNSNotReady(t, ctx, "http://"+addresses[leader])
 	minorityClient := authRaftTestClient(t, "http://"+addresses[leader], specs[leader].Config, admin.AccessKeyID, admin.SecretAccessKey)
 	if _, err := minorityClient.CreateNamespace(ctx, clusterauth.NamespacePolicy{Name: "netns-auth-no-majority"}); err == nil {
@@ -239,6 +243,11 @@ func TestAuthHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	for i := range active {
 		netns.setBlocked(i, false)
 	}
+	minorityAfter, err := readAuthHashiCorpNetNSStatus(ctx, "http://"+addresses[leader])
+	if err != nil {
+		t.Fatalf("read Auth minority status after rejected mutation: %v", err)
+	}
+	assertAuthHashiCorpNetNSStatusUnchanged(t, minorityBefore, minorityAfter, "no-majority rejection")
 
 	oldLeader := leader
 	// Keep the former leader alive while its veth is isolated. The remaining
@@ -651,6 +660,13 @@ func readAuthHashiCorpNetNSStatus(ctx context.Context, endpoint string) (authHas
 		return authHashiCorpNetNSStatus{}, err
 	}
 	return status, nil
+}
+
+func assertAuthHashiCorpNetNSStatusUnchanged(t *testing.T, before, after authHashiCorpNetNSStatus, phase string) {
+	t.Helper()
+	if before != after {
+		t.Fatalf("Auth status advanced during %s: before=%+v after=%+v", phase, before, after)
+	}
 }
 
 func waitAuthHashiCorpNetNSStatus(t *testing.T, ctx context.Context, endpoint string, expected authHashiCorpNetNSStatus) {
