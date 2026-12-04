@@ -398,25 +398,33 @@ func PlanAuthorityMigration(directory string, destination consensusEngine, now t
 		return manifest, fmt.Errorf("%w: database %q does not indicate source engine %s", ErrMigrationMismatch, status.Consensus, source.ID)
 	}
 	cut := migrationCutFromStatus(status, source)
-	digest, err := migrationSourceDigest(cut)
+	manifest, err = newAuthorityMigrationManifest(cut, MigrationEngine{Engine: destination.ID, Version: destination.Version}, now)
 	if err != nil {
-		return manifest, err
-	}
-	manifest = AuthorityMigrationManifest{
-		Format:        authorityMigrationFormat,
-		FormatVersion: authorityMigrationFormatVer,
-		MigrationID:   migrationIdentity(cut, destination),
-		Sequence:      currentMigrationSequence,
-		Source:        cut,
-		SourceDigest:  digest,
-		Destination:   MigrationEngine{Engine: destination.ID, Version: destination.Version},
-		CreatedAt:     now.UTC().Format(time.RFC3339),
-	}
-	if err := manifest.validate(); err != nil {
-		return manifest, err
+		return AuthorityMigrationManifest{}, err
 	}
 	if err := publishAuthorityMigration(directory, manifest, nil); err != nil {
 		return manifest, err
+	}
+	return manifest, nil
+}
+
+// newAuthorityMigrationManifest is a pure constructor shared by offline
+// planning and the explicit live source observation. It performs no I/O and
+// confers no source authentication, fence, stop or serving permission. Preserve
+// the existing planner's UTC second precision, including zero-time behavior.
+func newAuthorityMigrationManifest(cut MigrationCut, destination MigrationEngine, createdAt time.Time) (AuthorityMigrationManifest, error) {
+	digest, err := migrationSourceDigest(cut)
+	if err != nil {
+		return AuthorityMigrationManifest{}, err
+	}
+	manifest := AuthorityMigrationManifest{
+		Format: authorityMigrationFormat, FormatVersion: authorityMigrationFormatVer,
+		MigrationID: migrationIdentity(cut, consensusEngine{ID: destination.Engine, Version: destination.Version}),
+		Sequence:    currentMigrationSequence, Source: cut, SourceDigest: digest,
+		Destination: destination, CreatedAt: createdAt.UTC().Format(time.RFC3339),
+	}
+	if err := manifest.validate(); err != nil {
+		return AuthorityMigrationManifest{}, err
 	}
 	return manifest, nil
 }

@@ -1,3 +1,5 @@
+2026-12-04 source capture与membership v2已进入主树集成/真实产品验证；原CLI TOML及新bounds夹具失败保留。交接按最终冻结输入和完整门禁记录，不能提升为全源operator或性能/物理完成。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。
+
 2026-12-04 记录 Files proof 真实排队写锁死锁、原源码负控与 callback 范围修复；source capture 草稿保持未集成/未执行，不冒充完整源切换。见[记录](../docs/files-quiesce-proof-writer-lock-20261204.md)。
 
 2026-12-04 本步证据根cpfs-coordinator-kill-20261204-0cedkrmw；root唯一Go/gofmt/product执行者，代理仅私有草稿及审计。边界kill与publication/Sync/物理故障严格区分，保留每版失败源码、ELF、日志。 见[进程恢复与验证](../docs/hashicorp-coordinator-process-recovery-20261204.md)。

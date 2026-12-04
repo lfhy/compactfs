@@ -1,3 +1,5 @@
+2026-12-04 本步在disk2隔离目录运行真实三weighted Meta/三RF3 Data及三weighted Auth，production CLI经HMAC控制RPC；普通/race/ELF与资源证据见报告。仅同宿主loopback，不替代跨物理机、掉电或正式性能。/data1未触碰。 见[实现与实测](weighted-source-capture-20261204.md)。
+
 2026-12-04 本步Go1.26/linux-amd64、CGO0/GOWORKoff（raceCGO1）、1719输入，disk2 owned cpfs-quiesce-proof-20261204-o9bdlk5n与短TMPDIR qp.ckxfkcdt。旧94源码真实锁死负控与本机Meta/Auth产品回归独立；无/data1/用户服务/engine2或性能矩阵操作。见[记录](files-quiesce-proof-writer-lock-20261204.md)。
 
 2026-12-04 本步单宿主linux/amd64、Go1.26/min1.25、CGO0/GOWORKoff（raceCGO1）；disk2 owned cpfs-coordinator-kill-20261204-0cedkrmw与短TMPDIR ck.yvzmwhcf。1717输入冻结，原产品多进程另加每Step owned coordinator OShelper，仅checkpoints后kill；Meta原owned-Data静止窗口及源夹具范围保留，无/data1/用户服务/engine2/性能矩阵操作。 见[进程恢复与实测](hashicorp-coordinator-process-recovery-20261204.md)。

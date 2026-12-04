@@ -16,9 +16,10 @@ import (
 )
 
 const (
-	weightedSourceMembershipEvidenceFormat   = "compactfs-weighted-source-membership"
-	weightedSourceMembershipEvidenceVersion  = uint32(1)
-	maxWeightedSourceMembershipEvidenceBytes = int64(64 << 10)
+	weightedSourceMembershipEvidenceFormat       = "compactfs-weighted-source-membership"
+	weightedSourceMembershipEvidenceVersion      = uint32(1)
+	weightedSourceMembershipEvidenceGroupVersion = uint32(2)
+	maxWeightedSourceMembershipEvidenceBytes     = int64(64 << 10)
 )
 
 // WeightedSourceMembershipEvidence is a portable description of the fixed
@@ -28,16 +29,19 @@ const (
 // identity only; ValidateWeightedSourceMembershipEvidenceAtSource additionally
 // binds it to the durable source hard state and fence.
 type WeightedSourceMembershipEvidence struct {
-	Format        string        `json:"format"`
-	FormatVersion uint32        `json:"format_version"`
-	MigrationID   string        `json:"migration_id"`
-	SourceDigest  string        `json:"source_digest"`
-	SourceFenceID string        `json:"source_fence_id"`
-	ClusterID     string        `json:"cluster_id"`
-	NodeID        string        `json:"node_id"`
-	ConfigHash    string        `json:"config_hash"`
-	Members       []raft.Member `json:"members"`
-	CreatedAt     string        `json:"created_at"`
+	Format        string `json:"format"`
+	FormatVersion uint32 `json:"format_version"`
+	MigrationID   string `json:"migration_id"`
+	SourceDigest  string `json:"source_digest"`
+	SourceFenceID string `json:"source_fence_id"`
+	ClusterID     string `json:"cluster_id"`
+	// RaftGroupID is explicit only in v2. Its omission preserves v1 bytes
+	// and v1 continues to require group identity equal to product cluster.
+	RaftGroupID string        `json:"raft_group_id,omitempty"`
+	NodeID      string        `json:"node_id"`
+	ConfigHash  string        `json:"config_hash"`
+	Members     []raft.Member `json:"members"`
+	CreatedAt   string        `json:"created_at"`
 }
 
 // ValidateWeightedSourceMembershipEvidence validates the canonical evidence
@@ -50,8 +54,22 @@ func ValidateWeightedSourceMembershipEvidence(authority AuthorityMigrationManife
 	if authority.Source.Engine != EngineWeightedRaft {
 		return fmt.Errorf("%w: source membership evidence requires weighted Raft", ErrMigrationMismatch)
 	}
-	if evidence.Format != weightedSourceMembershipEvidenceFormat || evidence.FormatVersion != weightedSourceMembershipEvidenceVersion {
+	if evidence.Format != weightedSourceMembershipEvidenceFormat {
 		return fmt.Errorf("%w: unsupported weighted source membership evidence", ErrMigrationMismatch)
+	}
+	groupID := evidence.ClusterID
+	switch evidence.FormatVersion {
+	case weightedSourceMembershipEvidenceVersion:
+		if evidence.RaftGroupID != "" {
+			return fmt.Errorf("%w: v1 weighted source membership cannot carry a Raft group", ErrMigrationMismatch)
+		}
+	case weightedSourceMembershipEvidenceGroupVersion:
+		if evidence.RaftGroupID == "" {
+			return fmt.Errorf("%w: v2 weighted source membership requires its Raft group", ErrMigrationMismatch)
+		}
+		groupID = evidence.RaftGroupID
+	default:
+		return fmt.Errorf("%w: unsupported weighted source membership evidence version", ErrMigrationMismatch)
 	}
 	if evidence.MigrationID != authority.MigrationID || evidence.SourceDigest != authority.SourceDigest ||
 		!migrationIDPattern.MatchString(evidence.SourceFenceID) || evidence.ClusterID != authority.Source.ClusterID ||
@@ -88,7 +106,7 @@ func ValidateWeightedSourceMembershipEvidence(authority AuthorityMigrationManife
 	if !local || total == 0 || !eligible {
 		return fmt.Errorf("%w: weighted source configuration needs local voter and eligible candidate", ErrMigrationMismatch)
 	}
-	if err := raft.ValidateConfigHash(evidence.ClusterID, evidence.Members, evidence.ConfigHash); err != nil {
+	if err := raft.ValidateConfigHash(groupID, evidence.Members, evidence.ConfigHash); err != nil {
 		return fmt.Errorf("%w: %v", ErrMigrationMismatch, err)
 	}
 	return nil
@@ -115,7 +133,11 @@ func ValidateWeightedSourceMembershipEvidenceAtSource(sourceDirectory string, au
 	if err != nil {
 		return fmt.Errorf("%w: inspect source weighted Raft: %v", ErrMigrationMismatch, err)
 	}
-	if durable.ClusterID != evidence.ClusterID || durable.NodeID != evidence.NodeID || durable.ConfigHash != evidence.ConfigHash {
+	groupID := evidence.ClusterID
+	if evidence.FormatVersion == weightedSourceMembershipEvidenceGroupVersion {
+		groupID = evidence.RaftGroupID
+	}
+	if durable.ClusterID != groupID || durable.NodeID != evidence.NodeID || durable.ConfigHash != evidence.ConfigHash {
 		return fmt.Errorf("%w: source weighted hard-state identity differs from membership evidence", ErrMigrationMismatch)
 	}
 	return nil

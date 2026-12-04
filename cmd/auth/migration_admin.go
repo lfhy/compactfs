@@ -37,5 +37,12 @@ func authMigrationAdmin(authority *cm.Authority, server func() *clusterauth.Serv
 		}
 		return json.Marshal(proof)
 	}
-	return cm.AdminMigrationHandlerWithQuiesce(authority, quiesce)
+	legacy := cm.AdminMigrationHandlerWithQuiesce(authority, quiesce)
+	capture := cm.AdminMigrationSourceCaptureHandler(authority, "auth", quiesce)
+	return func(ctx context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
+		if method == cm.MethodMigrationCaptureSource {
+			return capture(ctx, principal, method, raw)
+		}
+		return legacy(ctx, principal, method, raw)
+	}
 }

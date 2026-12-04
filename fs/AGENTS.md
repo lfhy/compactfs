@@ -1,3 +1,5 @@
+2026-12-04 weighted source capture 复用原 Authority gate→fresh quorum→Apply 窗口和 native participants/readers；产品提供本地 quiesce，不把它当全员 drain。新增 wrapper/membership 兼容与输出上限不改变卷、Sync 或默认 engine。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。
+
 2026-12-04 Files migration proof uses an immutable callback-owned namespace scope after original drain/flush; never recursively acquire the pinned namespace RLock behind a queued writer. Local lifecycle repair only; no owner-drain or distributed qualification. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).
 
 2026-12-04 Authority activation intent只固定本地转换/激活重放；不改变core、FUSE/Afero/NBD选项、RF3、Lease/Fencing、卷格式或确认边界。完整生产切换仍需coordinator原proof/plan消费者。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。

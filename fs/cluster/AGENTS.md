@@ -1,3 +1,5 @@
+2026-12-04 认证 capture_source 精确路由由 Meta/Auth 组装，Authority 不反向依赖 Files/Auth；同一窗口绑定 native image/manifest/membership v2，实际 group 与全局 cluster 分开。外部证据认证、原cut fence、完整operator另验。 见[实现与实测](../../docs/weighted-source-capture-20261204.md)。
+
 2026-12-04 Files.QuiesceProof consumes only its actual callback scope, avoiding namespace RLock recursion with queued AddNamespace/Close. Original v1/barriers/Sync stay; source migration remains separate. See [record](../../docs/files-quiesce-proof-writer-lock-20261204.md).
 
 2026-12-04 activation transition的本地不可变intent/codec/逐成员重放归authority；父cluster无业务反向依赖和新RPC。局部文件Sync恢复不是分布式一致性或跨目录原子切换。 见[实现与实测记录](../../docs/hashicorp-activation-transition-intent-20261204.md)。

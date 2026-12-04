@@ -1,3 +1,5 @@
+2026-12-04 source wrapper v1显式携带CPFSAIM1与membership v2；旧membership v1/manifest/fence/卷字节兼容。按输出及子记录严格限额，32MiB不是内存峰值。纯Go CLI走现有HMAC RPC，输出摘要不携原镜像。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。
+
 2026-12-04 RWMutex writer preference makes recursive RLock unsafe while a writer waits. Files proof now uses a unique immutable per-callback scope and final identity/state recheck; original locking/Sync remains. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).
 
 2026-12-04 Linux actual coordinator test uses private stdin + close-on-exec extra FD, exact SIGKILL WaitStatus, one Wait owner and joined result reader. Unexpected cleanup uses SIGTERM cancellation before bounded forced cleanup, which must report failure; no process-group product kill. 见[record](../docs/hashicorp-coordinator-process-recovery-20261204.md)。

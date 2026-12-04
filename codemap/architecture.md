@@ -1,3 +1,5 @@
+2026-12-04 Source capture复用Authority原gate→fresh quorum→raftApplyMu→native participant，产品持本地quiesce并精确路由；Authority无Files/Auth反向依赖。RaftGroupID是实际runtime配置身份，独立于产品ClusterID；观察不给fence或serving授权。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。
+
 2026-12-04 Files owns namespace RLock across Quiesce, then publishes immutable callback scope under existing Server.mu; proof reads the scope instead of recursively locking namespaceMu. No new distributed gate/API. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).
 
 2026-12-04 Test ownership: parent test → owned per-Step coordinator → external lifecycle request → parent-owned product startup. FD checkpoint follows public Step/Status; only then may coordinator PID receive expected SIGKILL. Product lifetimes remain parent-owned. 见[record](../docs/hashicorp-coordinator-process-recovery-20261204.md)。

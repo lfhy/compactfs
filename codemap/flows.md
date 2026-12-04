@@ -1,3 +1,5 @@
+2026-12-04 source流程：固定request/service/time→adminRPC→实际local quiesce→fresh weighted/native窗口→首末原cut/term/activation/config复验→新0600文件Sync+no-replace+parentSync。中间业务推进使原cut fence拒绝；不得自动刷新原尝试。已发布工件在后续错误时保留。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。
+
 2026-12-04 Quiesce flow: pin namespace set → original child/root barriers and flush → publish callback scope → proof state checks and scope recheck → defer clear scope → release barriers and namespace RLock → queued AddNamespace/Close continues. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).
 
 2026-12-04 Test recovery flow: bounded stdin config → actual public Step/Status → typed PID/phase checkpoint → disk phase check → pending/first-serving SIGKILL + exact Wait → new coordinator PID consumes original state/intent/inventory/proof/plan. Ordinary steps exit via typed handshake. 见[record](../docs/hashicorp-coordinator-process-recovery-20261204.md)。

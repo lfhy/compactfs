@@ -1,3 +1,5 @@
+2026-12-04 新增认证weighted源端capture与实际group identity接线，真实Meta/RF3/Auth与原cut fence验证按本步报告验收。完整source operator、全员native drain/raw Auth checkpoint、Auth并发quiesce锁序、正式性能和跨机掉电仍OPEN。 见[实现与实测](weighted-source-capture-20261204.md)。
+
 2026-12-04 新增Files.QuiesceProof真实queued writer死锁负控与callback scope修复；仅本地迁移proof活性，完整门禁实值见报告，不提升source operator/owner drain、正式性能或跨机掉电资格。见[记录](files-quiesce-proof-writer-lock-20261204.md)。
 
 2026-12-04 新增实际coordinator OS重启验收：state8每次Step新PID，pending/首次serving返回后精确SIGKILL、真实Wait/管道回收与原件恢复；实测及五门禁/独审见本步报告。仅此phase-boundary本机证据，未提升完整source operator、Step内/Sync/grant中途、started fenced rollback、正式性能/物理资格。 见[进程恢复与实测](hashicorp-coordinator-process-recovery-20261204.md)。

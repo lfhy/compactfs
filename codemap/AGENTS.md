@@ -1,3 +1,5 @@
+2026-12-04 地图新增 source capture：admin→实际产品local quiesce→单fresh weighted/native窗口→敏感新0600工件；v2实际RaftGroupID与产品cluster分开，后续原cut fence仍独立。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。
+
 2026-12-04 Map Files proof scope as local callback ownership, never distributed synchronization or native owner drain; namespace membership remains pinned by original read lock. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).
 
 2026-12-04 地图记录test-only coordinator OShelper的stdin/FD结果管道、父产品所有权、signal cancellation与唯一Wait；无生产RPC/配置/卷格式变化，跨物理机/掉电不由该图推导。 见[进程恢复与验证](../docs/hashicorp-coordinator-process-recovery-20261204.md)。

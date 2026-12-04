@@ -58,11 +58,11 @@ type migrationFenceCommand struct {
 
 func (c *migrationFenceCommand) Init(args ...string) error {
 	if len(args) == 0 {
-		return errors.New("server migration-fence requires fence, clear, status, capture-init, capture-init-effects, capture-init-transition, capture-member or capture-member-transition")
+		return errors.New("server migration-fence requires fence, clear, status, capture-init, capture-init-effects, capture-init-transition, capture-member, capture-member-transition or capture-source")
 	}
 	c.action, args = args[0], args[1:]
-	if c.action != "fence" && c.action != "clear" && c.action != "status" && c.action != "capture-init" && c.action != "capture-init-effects" && c.action != "capture-member" && c.action != "capture-init-transition" && c.action != "capture-member-transition" {
-		return errors.New("server migration-fence action must be fence, clear, status, capture-init, capture-init-effects, capture-init-transition, capture-member or capture-member-transition")
+	if c.action != "fence" && c.action != "clear" && c.action != "status" && c.action != "capture-init" && c.action != "capture-init-effects" && c.action != "capture-member" && c.action != "capture-init-transition" && c.action != "capture-member-transition" && c.action != "capture-source" {
+		return errors.New("server migration-fence action must be fence, clear, status, capture-init, capture-init-effects, capture-init-transition, capture-member, capture-member-transition or capture-source")
 	}
 	configPath, err := conf.DefaultPath()
 	if err != nil {
@@ -81,6 +81,9 @@ func (c *migrationFenceCommand) Init(args ...string) error {
 	case "fence":
 		f.StringConfigVar(&c.fenceFile, "fence-file", "migration_fence", "fence_file", "", "JSON file containing {\"fence\":{...}}")
 		f.StringConfigVar(&c.evidenceFile, "evidence-file", "migration_fence", "evidence_file", "", "durably publish the authenticated quiesce response")
+	case "capture-source":
+		f.StringConfigVar(&c.captureRequestFile, "request-file", "migration_fence", "capture_source_request_file", "", "strict v1 weighted source capture metadata JSON")
+		f.StringConfigVar(&c.evidenceFile, "evidence-file", "migration_fence", "capture_source_evidence_file", "", "publish sensitive source image evidence as 0600 without replacing an existing path")
 	case "capture-init", "capture-init-effects", "capture-init-transition", "capture-member", "capture-member-transition":
 		f.StringConfigVar(&c.captureRequestFile, "request-file", "migration_fence", "capture_request_file", "", "strict v1 capture metadata JSON; local source_image must be empty")
 		f.StringConfigVar(&c.sourceImageFile, "image-file", "migration_fence", "capture_image_file", "", "local original CPFSAIM1 image, bounded to32MiB; never sent as a server path")
@@ -122,6 +125,10 @@ func (c *migrationFenceCommand) Init(args ...string) error {
 		if c.fenceFile == "" {
 			return errors.New("migration-fence fence requires --fence-file")
 		}
+	case "capture-source":
+		if c.captureRequestFile == "" || c.evidenceFile == "" {
+			return errors.New("migration-fence capture-source requires --request-file and --evidence-file")
+		}
 	case "capture-init", "capture-init-effects", "capture-init-transition", "capture-member", "capture-member-transition":
 		if (c.action == "capture-member" || c.action == "capture-member-transition") && c.leaderEvidenceFile == "" {
 			return errors.New("capture-member requires --leader-evidence-file")
@@ -153,6 +160,9 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 		if (service != "meta" && service != "auth") || c.service != service {
 			return errors.New("migration-fence --service must match rollout Authority service meta or auth")
 		}
+	}
+	if c.action == "capture-source" {
+		return c.runSourceCapture(ctx, output)
 	}
 	var captureRequest json.RawMessage
 	if c.action == "capture-init" || c.action == "capture-init-effects" || c.action == "capture-init-transition" || c.action == "capture-member" || c.action == "capture-member-transition" {

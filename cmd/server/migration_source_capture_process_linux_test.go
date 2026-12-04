@@ -1,0 +1,437 @@
+//go:build linux
+
+package server
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
+	"github.com/lfhy/compactfs/fs/cluster/writerlease"
+)
+
+// Meta source capture uses actual product owners. The image is sensitive and
+// stays in a protected artifact; only the product CLI's nonsecret summary is
+// accepted on stdout. These are same-host mechanism checks, not an operator
+// drain, a complete migration, busy availability or physical qualification.
+func metaSourceCaptureRoot(t *testing.T) (string, string) {
+	t.Helper()
+	base := os.Getenv("COMPACTFS_META_SOURCE_CAPTURE_ROOT")
+	if base == "" {
+		t.Skip("set COMPACTFS_META_SOURCE_CAPTURE_ROOT to an owned disk2/disk4 directory")
+	}
+	base, err := filepath.Abs(base)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := filepath.EvalSymlinks(base)
+	if err != nil || resolved != base || !(strings.HasPrefix(base, "/srv/compactfs-xfs/disk2/") || strings.HasPrefix(base, "/srv/compactfs-xfs/disk4/")) {
+		t.Fatal("source capture root must be a symlink-free disk2/disk4 descendant")
+	}
+	binary := os.Getenv("CPFS_PRODUCT_BINARY")
+	if binary == "" {
+		t.Skip("set CPFS_PRODUCT_BINARY to an already built current compactfs ELF")
+	}
+	binary, err = filepath.Abs(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(binary)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+		t.Fatal("source capture requires a regular executable product ELF")
+	}
+	root, err := os.MkdirTemp(base, "meta-source-capture-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, directory := range []string{"tmp", "home"} {
+		if err := os.Mkdir(filepath.Join(root, directory), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("TMPDIR", filepath.Join(root, "tmp"))
+	t.Setenv("HOME", filepath.Join(root, "home"))
+	t.Logf("retained actual Meta source capture artifacts: %s", root)
+	return root, binary
+}
+
+func metaSourceCaptureFileSHA(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+func metaSourceCaptureWriteJSON(t *testing.T, path string, value any) {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func metaSourceCaptureCLI(t *testing.T, ctx context.Context, root, binary, label string, args ...string) []byte {
+	t.Helper()
+	stdout, err := os.OpenFile(filepath.Join(root, label+".stdout.json"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr, err := os.OpenFile(filepath.Join(root, label+".stderr.log"), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		_ = stdout.Close()
+		t.Fatal(err)
+	}
+	call, cancel := context.WithTimeout(ctx, 35*time.Second)
+	defer cancel()
+	command := exec.CommandContext(call, binary, args...)
+	command.Dir = root
+	command.Env = os.Environ()
+	command.Stdout, command.Stderr = stdout, stderr
+	started := time.Now()
+	runErr := command.Start()
+	pid := 0
+	waited := false
+	exitCode := -1
+	if runErr == nil {
+		pid = command.Process.Pid
+		runErr = command.Wait()
+		waited = true
+		exitCode = command.ProcessState.ExitCode()
+	}
+	elapsed := time.Since(started).Seconds()
+	closeErr := errors.Join(stdout.Close(), stderr.Close())
+	raw, readErr := os.ReadFile(filepath.Join(root, label+".stdout.json"))
+	errRaw, stderrReadErr := os.ReadFile(filepath.Join(root, label+".stderr.log"))
+	outSum, errSum := sha256.Sum256(raw), sha256.Sum256(errRaw)
+	metaSourceCaptureWriteJSON(t, filepath.Join(root, label+"-command.json"), map[string]any{"executable": binary, "executable_sha256": metaSourceCaptureFileSHA(t, binary), "argv": command.Args, "pid": pid, "started_at": started.UTC().Format(time.RFC3339Nano), "elapsed_seconds": elapsed, "exit_code": exitCode, "waited": waited, "stdout_path": filepath.Join(root, label+".stdout.json"), "stderr_path": filepath.Join(root, label+".stderr.log"), "stdout_bytes": len(raw), "stdout_sha256": hex.EncodeToString(outSum[:]), "stderr_bytes": len(errRaw), "stderr_sha256": hex.EncodeToString(errSum[:])})
+	if err := errors.Join(runErr, closeErr, readErr, stderrReadErr); err != nil {
+		t.Fatalf("%s product CLI failed: %v; protected stderr=%s", label, err, filepath.Join(root, label+".stderr.log"))
+	}
+	return raw
+}
+
+func metaSourceCapture(t *testing.T, ctx context.Context, root, binary, adminPath, endpoint, label, fenceID string, cfg cluster.Config) cm.MigrationSourceCapture {
+	t.Helper()
+	request := cm.MigrationSourceCaptureRequest{Version: cm.MigrationSourceCaptureVersion, AuthorityService: "meta", SourceFenceID: fenceID, Destination: cm.MigrationEngine{Engine: cm.EngineHashiCorpRaft, Version: cm.EngineVersionV1}, CreatedAt: time.Now().UTC().Format(time.RFC3339), MaxImageBytes: cm.SourceCaptureMaxImageBytes}
+	requestRaw, err := cm.MarshalMigrationSourceCaptureRequest(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	requestPath, evidencePath := filepath.Join(root, label+"-request.json"), filepath.Join(root, label+"-capture.json")
+	if err := os.WriteFile(requestPath, requestRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	summaryRaw := metaSourceCaptureCLI(t, ctx, root, binary, label, "server", "migration-fence", "capture-source", "--config=", "--cluster-config", adminPath, "--service", "meta", "--server", endpoint, "--request-file", requestPath, "--evidence-file", evidencePath, "--timeout", "30s")
+	info, err := os.Lstat(evidencePath)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 || info.Size() > cm.SourceCaptureMaxJSONBytes {
+		t.Fatal("source capture artifact is not a protected bounded regular file")
+	}
+	raw, err := os.ReadFile(evidencePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture, err := cm.DecodeMigrationSourceCapture(raw)
+	if err != nil {
+		t.Fatal("product source capture artifact failed strict decode")
+	}
+	if capture.AuthorityService != "meta" || capture.SourceFenceID != fenceID || capture.MaxImageBytes != request.MaxImageBytes || capture.Authority.CreatedAt != request.CreatedAt || capture.Membership.CreatedAt != request.CreatedAt || capture.Authority.Destination != request.Destination {
+		t.Fatal("product source capture drifted from fixed request")
+	}
+	if capture.Membership.FormatVersion != 2 || capture.Membership.ClusterID != cfg.ClusterID || capture.Membership.RaftGroupID != cfg.Consensus.GroupID || capture.Membership.RaftGroupID == capture.Membership.ClusterID || len(capture.Membership.Members) != 3 {
+		t.Fatal("source membership lost actual product/group identity or complete three-voter set")
+	}
+	image, err := cm.DecodeAuthoritySnapshotImage(capture.SourceImage)
+	if err != nil {
+		t.Fatal("product source image failed decode")
+	}
+	if err := cm.ValidateAuthoritySnapshotImageAtMigrationCut(image, capture.Authority); err != nil {
+		t.Fatal(err)
+	}
+	if len(image.Domains) != 3 || len(image.DomainApplied) != 3 || len(capture.Live.DomainApplied) != 3 || image.Last != capture.Live.Last || image.HeadHash != capture.Live.HeadHash || cm.AuthoritySnapshotImageSHA256(capture.SourceImage) != capture.SourceImageSHA256 {
+		t.Fatal("source image did not bind all product native participants at the returned cut")
+	}
+	var summary map[string]json.RawMessage
+	if err := json.Unmarshal(summaryRaw, &summary); err != nil {
+		t.Fatal("source capture CLI stdout is not a summary object")
+	}
+	allowed := map[string]bool{"version": true, "authority_service": true, "source_fence_id": true, "authority_migration_id": true, "source_digest": true, "destination": true, "source_image_sha256": true, "source_image_bytes": true, "sha256": true}
+	if len(summary) != len(allowed) {
+		t.Fatal("source capture CLI stdout has unexpected fields")
+	}
+	for key := range summary {
+		if !allowed[key] {
+			t.Fatal("source capture CLI stdout exposed an unexpected field")
+		}
+	}
+	var gotSHA, gotService string
+	var gotBytes int
+	if json.Unmarshal(summary["sha256"], &gotSHA) != nil || json.Unmarshal(summary["authority_service"], &gotService) != nil || json.Unmarshal(summary["source_image_bytes"], &gotBytes) != nil || gotSHA != capture.SHA256 || gotService != "meta" || gotBytes != len(capture.SourceImage) {
+		t.Fatal("source capture nonsecret summary differs from protected artifact")
+	}
+	return capture
+}
+
+func metaSourceCaptureFence(capture cm.MigrationSourceCapture) cm.MigrationFence {
+	return cm.MigrationFence{Format: "compactfs-authority-migration-fence", FormatVersion: 1, MigrationID: capture.SourceFenceID, AuthorityMigrationID: capture.Authority.MigrationID, NativeMigrationID: strings.Repeat("b", 32), Destination: capture.Authority.Destination, Source: capture.Authority.Source}
+}
+
+func metaSourceCaptureRPC(t *testing.T, ctx context.Context, endpoint string, cfg, admin cluster.Config) *cluster.RPCClient {
+	t.Helper()
+	rpc, err := cluster.DialRPC(ctx, endpoint+"/v1/control", cluster.RPCClientConfig{ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, AccessKeyID: admin.AccessKeyID, SecretAccessKey: admin.SecretAccessKey, MaxMessageBytes: 64 << 20})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = rpc.Close() })
+	return rpc
+}
+
+// TestMetaMigrationSourceCaptureProcesses uses real three-voter weighted
+// MetaServer.Run and three RF3 Data product children. Files.Quiesce/Proof are
+// the production adapter, without fake owner evidence or direct Authority open.
+func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
+	root, binary := metaSourceCaptureRoot(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 130*time.Second)
+	defer cancel()
+	ids := []string{"meta-1", "meta-2", "meta-3"}
+	listeners := make([]net.Listener, 6)
+	addresses := make([]string, 6)
+	var members []string
+	for i := range listeners {
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		listeners[i] = listener
+		t.Cleanup(func() { _ = listener.Close() })
+		addresses[i] = listener.Addr().String()
+		if i < len(ids) {
+			members = append(members, fmt.Sprintf("%s@http://%s@1@%d", ids[i], addresses[i], 100-i*10))
+		}
+	}
+	roles := filepath.Join(root, "roles")
+	metaSourceCaptureCLI(t, ctx, root, binary, "initialize", "server", "init", "--directory", roles, "--data-nodes", "3", "--compute-nodes", "0", "--meta-server", "http://"+addresses[0], "--meta-raft-members", strings.Join(members, ","))
+	adminPath := filepath.Join(roles, "admin.json")
+	admin, err := cluster.LoadConfig(adminPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientIdentity, err := cluster.LoadConfig(filepath.Join(roles, "client.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	toml := filepath.Join(root, "empty.toml")
+	if err := os.WriteFile(toml, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	nodes := make([]*metaFirstStartServingProcess, len(ids))
+	data := make([]*metaFirstStartServingProcess, 3)
+	var records []map[string]any
+	var finalCapture *cm.MigrationSourceCapture
+	sourceDirectory := ""
+	report := map[string]any{"scope": "same-host actual three-voter weighted Meta + RF3 Data source capture and cut fencing only", "product_binary": binary, "product_binary_sha256": metaSourceCaptureFileSHA(t, binary), "helper_elf": os.Args[0], "helper_elf_sha256": metaSourceCaptureFileSHA(t, os.Args[0]), "busy_availability": "unqualified; serial small owned fixture"}
+	t.Cleanup(func() {
+		for i := len(data) - 1; i >= 0; i-- {
+			if data[i] != nil {
+				data[i].stop(t)
+			}
+		}
+		for i := len(nodes) - 1; i >= 0; i-- {
+			if nodes[i] != nil {
+				nodes[i].stop(t)
+			}
+		}
+		for _, p := range append(append([]*metaFirstStartServingProcess(nil), nodes...), data...) {
+			if p == nil {
+				continue
+			}
+			waited := false
+			select {
+			case <-p.done:
+				waited = true
+			default:
+			}
+			// A failure may leave a prefix of records; use the actual child PID.
+			for _, record := range records {
+				if record["pid"] == p.cmd.Process.Pid {
+					record["waited"] = waited
+					record["clean_exit"] = waited && p.err == nil
+				}
+			}
+		}
+		for _, record := range records {
+			addresses := []string{}
+			addresses = append(addresses, record["listeners"].([]string)...)
+			rebound := true
+			for _, address := range addresses {
+				listener, err := net.Listen("tcp", address)
+				if err != nil {
+					rebound = false
+					t.Errorf("source process listener did not rebind: %s: %v", address, err)
+				} else {
+					_ = listener.Close()
+				}
+			}
+			record["listeners_rebound"] = rebound
+		}
+		if finalCapture != nil {
+			err := cm.ValidateWeightedSourceMembershipEvidenceAtSource(sourceDirectory, finalCapture.Authority, finalCapture.Membership)
+			report["stopped_membership_at_source_verified"] = err == nil
+			report["offline_source"] = map[string]any{"leader_node_id": finalCapture.Live.NodeID, "authority_directory": sourceDirectory, "at_source_validated": err == nil}
+			if err != nil {
+				t.Errorf("stopped actual source membership/fence verification: %v", err)
+			}
+		}
+		report["products"] = records
+		report["success"] = !t.Failed()
+		metaSourceCaptureWriteJSON(t, filepath.Join(root, "runtime.json"), report)
+	})
+	record := func(p *metaFirstStartServingProcess) {
+		records = append(records, map[string]any{"role": p.spec.Config.Role, "node_id": p.spec.Label, "pid": p.cmd.Process.Pid, "executable": p.cmd.Path, "argv": p.cmd.Args, "listeners": p.spec.Ports, "log_path": p.logPath})
+	}
+	for i, id := range ids {
+		configPath := filepath.Join(roles, id+".json")
+		cfg, err := cluster.LoadConfig(configPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cfg.Consensus == nil || (cfg.Consensus.Engine != "" && cfg.Consensus.Engine != "weighted-raft") || cfg.Consensus.GroupID == cfg.ClusterID || len(cfg.Consensus.Members) != 3 {
+			t.Fatal("actual Meta source must retain distinct product cluster/group and three weighted voters")
+		}
+		state := filepath.Join(root, id)
+		args := []string{"meta", "-c", toml, "--cluster-config", configPath, "--listen", addresses[i], "--advertise", "http://" + addresses[i], "--metadata", filepath.Join(state, "namespace.db"), "--metadata-engine", "bbolt", "--cluster-index", filepath.Join(state, "placement.db"), "--authority-directory", filepath.Join(state, "authority"), "--cache", "", "--writeback=false", "--metadata-backup=false", "--codec", "raw", "--worker-mode", "local", "--chunk-size", "64KiB", "--sync-mode", "backend", "--maintenance-interval", "0", "--external-auth=false", "--gw", "http://127.0.0.1:1", "--consensus-engine", "weighted-raft"}
+		if err := listeners[i].Close(); err != nil {
+			t.Fatal(err)
+		}
+		nodes[i] = startMetaFirstStartServingProcess(t, root, metaFirstStartServingSpec{Config: cfg, Args: args, Label: id, Advertise: "http://" + addresses[i], Ports: []string{addresses[i]}})
+		record(nodes[i])
+	}
+	for i := range data {
+		id := fmt.Sprintf("data-%d", i+1)
+		configPath := filepath.Join(roles, id+".json")
+		cfg, err := cluster.LoadConfig(configPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		args := []string{"data", "-c", toml, "--cluster-config", configPath, "--listen", addresses[i+3], "--advertise", "http://" + addresses[i+3], "--directory", filepath.Join(root, id), "--heartbeat", "100ms", "--request-timeout", "10s", "--gw", "http://127.0.0.1:1"}
+		if err := listeners[i+3].Close(); err != nil {
+			t.Fatal(err)
+		}
+		data[i] = startMetaFirstStartServingProcess(t, root, metaFirstStartServingSpec{Config: cfg, Args: args, Label: id, Advertise: "http://" + addresses[i+3], Ports: []string{addresses[i+3]}})
+		record(data[i])
+	}
+	httpClient := &http.Client{Transport: metaRestartTransport(), Timeout: 500 * time.Millisecond}
+	t.Cleanup(httpClient.CloseIdleConnections)
+	leader, _ := waitMetaFirstStartServingHealth(t, httpClient, nodes, 1, 0)
+	cfg := nodes[leader].spec.Config
+	rpc := metaSourceCaptureRPC(t, ctx, nodes[leader].spec.Advertise, cfg, admin)
+	writeBusiness := func(name string, payload []byte) {
+		t.Helper()
+		client, err := clusterfs.Dial(ctx, clusterfs.ClientConfig{Server: nodes[leader].spec.Advertise, DataRoute: "direct", HTTPClient: httpClient, ClusterID: clientIdentity.ClusterID, NodeID: clientIdentity.MetaNodeID, AccessKeyID: clientIdentity.AccessKeyID, SecretAccessKey: clientIdentity.SecretAccessKey})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() {
+			if err := client.Close(); err != nil {
+				t.Errorf("source business client close: %v", err)
+			}
+		}()
+		writeMetaRestartFile(t, ctx, client, name, payload)
+		readMetaRestartFile(t, ctx, client, name, payload)
+	}
+	waitLeases := func() {
+		t.Helper()
+		deadline := time.Now().Add(15 * time.Second)
+		for time.Now().Before(deadline) && ctx.Err() == nil {
+			var leases writerlease.ListResult
+			if err := rpc.Call(ctx, writerlease.MethodList, writerlease.ListRequest{Limit: 4096}, &leases); err != nil {
+				t.Fatal(err)
+			}
+			if leases.Fence > 0 && len(leases.Leases) == 0 {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatal("source business handles did not finish durable writerlease cleanup")
+	}
+	writeBusiness("before-source-capture", metaRestartPayload("before-source-capture", 8192))
+	waitLeases()
+	old := metaSourceCapture(t, ctx, root, binary, adminPath, nodes[leader].spec.Advertise, "old", strings.Repeat("a", 32), cfg)
+	var proof clusterfs.QuiesceProof
+	if err := json.Unmarshal(old.QuiesceEvidence, &proof); err != nil || proof.Version != clusterfs.QuiesceProofVersion || proof.ClusterID != cfg.ClusterID || proof.NodeID != cfg.MetaNodeID || len(proof.Namespaces) != 1 || proof.Namespaces[0].MetadataInstance == "" || proof.Namespaces[0].MutationOps != 0 {
+		t.Fatal("actual Files owner proof does not describe its drained native service")
+	}
+	// Every file above completed backend Sync, Close and RF3 full readback.
+	// The independent capture releases its barrier before this second write.
+	writeBusiness("after-source-capture", metaRestartPayload("after-source-capture", 8192))
+	waitLeases()
+	var status cm.MigrationAdminResult
+	if err := rpc.Call(ctx, cm.MethodMigrationStatus, struct{}{}, &status); err != nil || !status.Status.Active || status.Status.Last <= old.Live.Last {
+		t.Fatal("actual product business did not advance after source capture")
+	}
+	after := status.Status
+	var rejected cm.MigrationAdminResult
+	err = rpc.Call(ctx, cm.MethodMigrationFence, cm.MigrationFenceRequest{Fence: metaSourceCaptureFence(old)}, &rejected)
+	var rpcErr *cluster.RPCError
+	if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeInvalidArgument {
+		t.Fatalf("old source cut did not fail exact mismatch: %v", err)
+	}
+	metaSourceCaptureWriteJSON(t, filepath.Join(root, "old-fence-refusal.json"), map[string]any{"code": rpcErr.Code, "message": rpcErr.Message, "captured_cut": old.Authority.Source, "observed_after_business": after})
+	if err := rpc.Call(ctx, cm.MethodMigrationStatus, struct{}{}, &status); err != nil || status.Fence != nil || !status.Status.Active || status.Status.Last != after.Last {
+		t.Fatal("old-cut refusal changed real Meta product fence/application state")
+	}
+	fresh := metaSourceCapture(t, ctx, root, binary, adminPath, nodes[leader].spec.Advertise, "fresh", strings.Repeat("c", 32), cfg)
+	if fresh.Authority.Source == old.Authority.Source || bytes.Equal(fresh.SourceImage, old.SourceImage) {
+		t.Fatal("fresh source capture did not include real RF3 business mutation")
+	}
+	fence := metaSourceCaptureFence(fresh)
+	var fenced cm.MigrationAdminResult
+	if err := rpc.Call(ctx, cm.MethodMigrationFence, cm.MigrationFenceRequest{Fence: fence}, &fenced); err != nil {
+		t.Fatalf("fresh actual Meta source fence: %v", err)
+	}
+	if fenced.Fence == nil || *fenced.Fence != fence || !fenced.Quiesced || fenced.ProofVersion != 1 || fenced.StableCut != fresh.Authority.Source {
+		t.Fatal("fresh Meta fence lost canonical source cut/quiesce acknowledgement")
+	}
+	client, err := clusterfs.Dial(ctx, clusterfs.ClientConfig{Server: nodes[leader].spec.Advertise, DataRoute: "direct", HTTPClient: httpClient, ClusterID: clientIdentity.ClusterID, NodeID: clientIdentity.MetaNodeID, AccessKeyID: clientIdentity.AccessKeyID, SecretAccessKey: clientIdentity.SecretAccessKey})
+	if err == nil {
+		file, createErr := client.CreateData(ctx, 1, "must-remain-fenced", 0)
+		if createErr == nil {
+			_ = file.Close(ctx)
+			t.Error("fenced actual Meta product acknowledged business mutation")
+		}
+		_ = client.Close()
+	}
+	metaSourceCaptureWriteJSON(t, filepath.Join(root, "fresh-fence-rpc-result.json"), fenced)
+	finalCapture = &fresh
+	sourceDirectory = filepath.Join(root, cfg.ReplicaID, "authority")
+	metaSourceCaptureWriteJSON(t, filepath.Join(root, "fresh-authority.json"), fresh.Authority)
+	if err := cm.PublishWeightedSourceMembershipEvidence(filepath.Join(root, "fresh-membership.json"), fresh.Authority, fresh.Membership); err != nil {
+		t.Fatal(err)
+	}
+	report["source_authority_directory"] = sourceDirectory
+	report["fresh_authority_manifest_path"] = filepath.Join(root, "fresh-authority.json")
+	report["fresh_membership_path"] = filepath.Join(root, "fresh-membership.json")
+	report["cluster_id"], report["raft_group_id"] = cfg.ClusterID, cfg.Consensus.GroupID
+	report["old_capture_sha256"], report["fresh_capture_sha256"] = old.SHA256, fresh.SHA256
+	report["old_cut_rejected"], report["business_after_capture"], report["fresh_fence_installed"] = true, true, true
+}

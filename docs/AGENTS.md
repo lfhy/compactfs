@@ -1,3 +1,5 @@
+2026-12-04 新增认证weighted source联合捕获记录，区分真实Meta/Auth产品、synthetic native单测、原失败与完整operator/native drain/raw Auth checkpoint未完成项；不生成性能或物理资格结论。 见[实现与实测](weighted-source-capture-20261204.md)。
+
 2026-12-04 Added exact queued-writer QuiesceProof deadlock and callback-scope repair record; preserve original failure and evidence boundaries. See [record](files-quiesce-proof-writer-lock-20261204.md).
 
 2026-12-04 coordinator进程恢复报告须分开计36协调器启动/8检查点SIGKILL与原52产品/8源/16lifecycle命令，实值以最终审计为准。不得把Step返回后的kill称写状态或grant中途kill；原source/前缀fixture范围保持。 见[进程恢复与验证](hashicorp-coordinator-process-recovery-20261204.md)。

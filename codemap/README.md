@@ -1,3 +1,5 @@
+2026-12-04 新增显式认证weighted source capture和membership v2；实际生产源捕获与后续完整迁移operator分层验收。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。
+
 2026-12-04 Files.QuiesceProof queued-writer deadlock is repaired by a fixed callback namespace scope; original mutation/flush and v1 semantics retained. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).
 
 2026-12-04 actual state8 Meta/Auth public Step now has owned coordinator OS-process recovery qualification; parent owns products/lifecycle, coordinator phases and exact SIGKILL Wait are separately recorded. 见[record](../docs/hashicorp-coordinator-process-recovery-20261204.md)。

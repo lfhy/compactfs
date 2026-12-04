@@ -1,3 +1,5 @@
+2026-12-04 Meta/Auth 精确组装 authority.migration.capture_source 与原产品 quiesce；server CLI只拥有认证调用与敏感文件持久发布，不拥有跨产品drain/serving授权。命令包仍不互相导入，真实Run回归保留所有Stop/Wait。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。
+
 2026-12-04 实际Meta/Auth coordinator回归改为独立OShelper，测试父进程继续拥有产品启动/Wait与lifecycle事件，协调器PID与产品/源/外部命令分开计数；命令包不互相导入。 见[进程恢复与验证](../docs/hashicorp-coordinator-process-recovery-20261204.md)。
 
 2026-12-04 显式初始化转换接线归 cmd/cluster，CLI/TOML 归 cmd/server；真实 Meta/Auth 公开 Step 回归各在原产品包，命令包不互相导入。新配置不改默认引擎或确认边界。 见[实现与验证范围](../docs/hashicorp-rollout-initialization-transition-20261204.md)。

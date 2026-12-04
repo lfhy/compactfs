@@ -1,3 +1,5 @@
+2026-12-04 source capture交接必须记录真实3Meta/RF3与3Auth、production CLI私有工件/StopWait/AtSource，以及Auth并发quiesce锁序尚未资格；不再沿用“仅未编译草稿”作为当前状态。 见[实现与实测](../../docs/weighted-source-capture-20261204.md)。
+
 2026-12-04 交接须区分实际旧源死锁与最终门禁；新 callback scope 仅本地生命周期，source capture/membership v2 仍为独立未验证草稿。见[记录](../../docs/files-quiesce-proof-writer-lock-20261204.md)。
 
 2026-12-04 协调器phase-boundary OS SIGKILL记录须含PID/phase/exactsignal/Wait/pipe reader回收，恢复继续原四工件/plan/time/completion；不能从此推导中途grant、完整source operator或物理资格。 见[进程恢复与验证](../../docs/hashicorp-coordinator-process-recovery-20261204.md)。

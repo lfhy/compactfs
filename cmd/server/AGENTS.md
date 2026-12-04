@@ -1,3 +1,5 @@
+2026-12-04 migration-fence capture-source 需要 request-file/evidence-file，TOML为既有[migration_fence]。输出文件含完整原镜像，0600/no-replace/file+parent Sync；已发布后任何失败保留原件，stdout只摘要。Meta复用实际Files.Quiesce/Proof；真实3weighted Meta/3RF3Data覆盖中间业务后旧cut拒绝及fresh fence。 见[实现与实测](../../docs/weighted-source-capture-20261204.md)。
+
 2026-12-04 Meta state8每次公开Step在owned helper OS进程运行；私有stdin传窄RPC配置、独立FD返回类型检查点。pending和首次serving检查点SIGKILL后真实新PID恢复，原Meta/RF3Data与业务/换主/冷恢复断言保留；Meta源quiesce及grant前缀仍明确fixture。 见[进程恢复与验证](../../docs/hashicorp-coordinator-process-recovery-20261204.md)。
 
 2026-12-04 migration-rollout 新初始化转换显式 bool及source-image目录、intent/proof/plan、member HTTP origins/admin配置；RPC共享meta/auth身份，secret运行时传入。新增公开Step真实Meta/RF3Data lane，Meta源quiesce明确fixture，原opaque lane保持独立。 见[实现与验证范围](../../docs/hashicorp-rollout-initialization-transition-20261204.md)。

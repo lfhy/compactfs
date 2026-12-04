@@ -1,3 +1,5 @@
+2026-12-04 weighted/paired Auth路由精确新增capture_source，复用原native quiesce和迁移control context，weighted-only producer拒绝其他engine。真实3weighted Auth与生产CLI覆盖目录变更/原cut拒绝/fresh fence/停后AtSource；仅串行小夹具，Auth quiesce持native applyMu再进Authority的并发锁序风险未复现也未排除，须另验。 见[实现与实测](../../docs/weighted-source-capture-20261204.md)。
+
 2026-12-04 Auth state8每次公开Step在独立owned coordinator进程运行，pending/首次serving边界精确SIGKILL/Wait；source实际adapter和目标令牌/撤销/换主/冷恢复保持。stdin凭据不进日志/文件，产品进程始终由父测试拥有。 见[进程恢复与验证](../../docs/hashicorp-coordinator-process-recovery-20261204.md)。
 
 2026-12-04 新 opt-in Auth公开Step回归复用原产品业务/换主/冷恢复断言；source使用实际weighted/native helper与真实Auth adapter，native drain及单leader grant前缀仍明确fixture，不称完整source operator迁移。 见[实现与验证范围](../../docs/hashicorp-rollout-initialization-transition-20261204.md)。

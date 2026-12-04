@@ -18,6 +18,9 @@ import (
 // journal; native databases remain owned by registered domains. The two logs
 // have different indexes: Raft noops never consume an application sequence.
 type authorityRaft struct {
+	// groupID is the immutable actual Raft configuration identity, which may
+	// differ from the product Authority cluster ID. Never infer it from peers.
+	groupID    string
 	engine     *raft.Node
 	activeTerm atomic.Uint64
 	activation atomic.Uint64
@@ -91,7 +94,7 @@ func (a *Authority) StartWeightedRaft(ctx context.Context, cfg raft.Config, acti
 		return authorityRaftError(err)
 	}
 	life, cancel := context.WithCancel(ctx)
-	r := &authorityRaft{engine: engine, cancel: cancel, done: make(chan struct{})}
+	r := &authorityRaft{groupID: cfg.ClusterID, engine: engine, cancel: cancel, done: make(chan struct{})}
 	a.mu.Lock()
 	a.raft = r
 	a.mu.Unlock()

@@ -122,7 +122,7 @@ func authReplicaControl(authority *cm.Authority, ha authHAConfig, server func() 
 	migrationAdmin := authMigrationAdmin(authority, server)
 	return func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		switch method {
-		case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus:
+		case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodMigrationCaptureSource:
 			return migrationAdmin(ctx, p, method, raw)
 		}
 		if method != "authority.auth-digest" {

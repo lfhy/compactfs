@@ -1,3 +1,5 @@
+2026-12-04 authority/migration_source_capture{,_codec}.go与admin_migration_source_capture.go拥有联合capture/严格codec/admin handler；cmd/server/migration_source_capture.go拥有CLI私有发布，Meta/Auth各自实际Run源回归保留生命周期证据。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。
+
 2026-12-04 fs/cluster/files adds quiesce_proof_namespace_writer_test.go and quiesce_proof_scope_test.go; scope ownership lives in existing server/direct/proof files, no new package. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).
 
 2026-12-04 cmd/server and cmd/auth test helpers each add initialization_transition_coordinator_process_linux_test.go; existing rollout test wrapper owns stages/runtime recording. No new package or production dependency. 见[record](../docs/hashicorp-coordinator-process-recovery-20261204.md)。
