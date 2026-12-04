@@ -1633,3 +1633,4 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 
 2026-12-05 RPC 大帧认证再收紧超限 metadata 的 streaming 分配：1KiB 分块写 HMAC，保留完整字段字节序和错误边界；2.25MiB fixture 的 reuse sign/verify 为64/0 B、1/0 alloc，仍非端到端资格。见[记录](rpc-frame-authenticator-large-payload-20261205.md)。
 2026-12-05 acceptance matrix/final report 增加超大 metadata streaming 候选的明确局部范围；完整性能与生产切换状态保持 OPEN。见[matrix](multiwriter-acceptance-matrix.md)与[report](multiwriter-final-report-20261124.md)。
+2026-12-05 `old-singlewriter-f4a764f2-3x1-qualification-20261205.md` records a current-head bounded 3×1,000 old/current matrix with independent verifier PASS and exact disk4-only artifact hashes. It is a same-host c=1 baseline after RPC encoder reuse, not an end-to-end optimization or cross-host/power-loss qualification. See [record](old-singlewriter-f4a764f2-3x1-qualification-20261205.md).

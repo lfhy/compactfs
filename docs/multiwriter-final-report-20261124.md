@@ -2,6 +2,8 @@
 
 同一提交后的 opt-in Linux netns 回归继续通过：多数派隔离 normal/race 1.157s/2.648s，migration-fence leader-kill normal/race 1.051s/2.090s。该组是同宿主 veth/netns 的 fencing/多数派回归，不是跨物理机、掉电或正式性能资格。
 
+当前 HEAD `6668b50d` 另完成 disk4-only 独立 3×1,000 old/current c=1 矩阵，producer 与独立 verifier 均 PASS，floor 96,414。write current/legacy 为 178.977/2347.421 ops/s，append 为 97.571/1895.382，random_read 为 415.741/71818.737；该结果是当前分布式确认链的同宿主基线，没有 encoder 前后端到端 A/B，也不关闭正式性能、跨机、掉电、RAID/EC 或生产 HashiCorp 切换缺口。详见 [资格记录](old-singlewriter-f4a764f2-3x1-qualification-20261205.md)。
+
 2026-12-05 当前 HEAD `3f94c946` 重绑真实 Meta HashiCorp iptables/netns 三 Meta+三 RF3 Data 产品门禁，normal 6.846s/race 9.600s；保留同宿主边界，不把它写成跨机、掉电、默认 engine 切换或正式性能资格。详见 [current evidence](meta-iptables-network-isolation-3f94c946-20261205.md)。
 
 2026-12-05 增量：seed CLI 按 action 拒绝无关的 source/fence/image/bundle/quarantine 参数，消除“传入但未消费”的误导；不改变卷格式、wire、seed/rollback 或 serving 语义。完整 HashiCorp engine 切换与跨机/掉电/性能仍 OPEN。详见 [action-scoped flags](migration-authority-seed-action-flags-20261205.md)。

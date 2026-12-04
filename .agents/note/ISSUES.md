@@ -1,6 +1,7 @@
 2026-12-05 OPEN：RPC frame encoder reuse 只减少连接 writer 的 JSON 临时分配，保留标准字节、HMAC、quorum/Sync/RF3 边界；523→236 B/op 的 micro 结果不能外推正式性能。HashiCorp production engine switch、operator drain、started rollback、跨机、掉电和正式 old/current 仍未闭合。
 
 2026-12-05 OPEN：完整 production engine switch 仍缺多成员 WAL/native materialization、原子 fenced rollback、全 owner drain 和跨目录事务；RPC micro 优化不关闭端到端写入差距。远端 FSM busy、跨机、掉电和正式性能仍未闭合。
+2026-12-05 OPEN：当前 HEAD 3×1,000 old/current 同宿主基线通过，但 write 仍约 0.07624× legacy；没有 encoder 前后端到端 A/B，不能把局部 allocation 改善写成正式吞吐提升。HashiCorp engine switch、跨机、掉电和正式性能仍未闭合。
 
 2026-12-04 OPEN：MigrationRollout v9 source-capture bridge 仅覆盖 unscoped legacy weighted→HashiCorp；scoped service、conversion receipt、first-start/state8 尚未消费 capture，需要独立版本化协议。capture 校验仍是 read-only，未执行 owner drain、WAL/native conversion、serving grant；source fence reread 后副作用 TOCTOU 与 started fenced rollback 仍需 Authority 原子 fenced operation，不能用本地锁替代。
 

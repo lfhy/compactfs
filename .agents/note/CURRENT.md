@@ -1,6 +1,7 @@
 2026-12-05 `f4a764f2` 提交 RPC writer 连接私有 JSON encoder/buffer reuse：与 `json.Marshal` 字节逐帧一致，64KiB 后 trim；固定 1000 次为 523→236 B/op、2→1 alloc/op、1139→985 ns/op。fs/cluster normal/race、全仓 normal、vet、纯 Go build通过；仍仅局部 micro，不关闭端到端写入差距。
 
 2026-12-05 绑定 `f4a764f2` 的 opt-in Linux netns 回归：多数派隔离 normal/race 1.157s/2.648s，migration-fence leader-kill normal/race 1.051s/2.090s，均串行且通过；只证明同宿主网络/fencing边界。
+2026-12-05 当前 HEAD `6668b50d` 完成 disk4-only 独立 3×1,000 old/current c=1；floor 96,414，producer/verifier 均 PASS。write 178.977/2347.421、append 97.571/1895.382、random_read 415.741/71818.737 ops/s；同宿主基线，不是 encoder 端到端 A/B。见资格记录。
 
 2026-12-05 当前 HEAD `4f8fb3e8`：完成 RPC HMAC 超大 metadata 分块 streaming（2MiB metadata reuse sign/verify 约64/0 B、1/0 alloc），legacy oracle、fs/cluster normal/race、全仓 normal、vet、纯 Go build通过；`7c931129` 同时修复 HashiCorp target quarantine partial-move。Meta/Auth 三进程 netns normal/race 已分别绑定 `c1047598`/`28d3016e`，仅同宿主证据。
 
