@@ -1242,3 +1242,4 @@ qualification is claimed.
 2026-12-05 RPC 超大 metadata 优化只消除认证临时复制，HMAC payload、Raft/RPC/JSON 和 durable I/O 主导的正式性能差距未关闭；远端 FSM busy 与完整 production rollout 仍 OPEN。
 
 2026-12-05 大帧 metadata chunking 只消除超限字符串的临时副本；HMAC payload、Raft/RPC/JSON 与 durable I/O 仍是产品写路径主成本，正式性能差距保持 OPEN。
+2026-12-05 CLOSED scoped: MigrationRollout explicit HashiCorp destination/quarantine maps now reject parent/child and destination↔quarantine overlaps before external lifecycle or per-member publication. OPEN: WAL/native materialization, operator drain/fence, started rollback atomicity, cross-host, power-loss and formal performance. See `docs/migration-rollout-runtime-map-overlap-20261205.md`.

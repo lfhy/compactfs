@@ -1247,3 +1247,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-05 下一步完成超大 metadata streaming 优化的 full normal/race/root/vet/build 门禁并提交；之后继续 HashiCorp production executor/rollback 边界，正式性能与跨机/掉电仍 OPEN。
 
 2026-12-05 下一步完成 oversized-metadata HMAC chunking 的 full normal/race/root/vet/build 门禁并提交；随后回到 HashiCorp WAL/native executor 和 operator rollout，不能把局部内存分配收益写成端到端吞吐。
+2026-12-05 Next: continue HashiCorp production executor/member-open/snapshot wiring and started fenced rollback/operator drain; preserve the new runtime-map overlap guard. Same-host netns evidence at `38a55492` does not qualify cross-host, power-loss or formal performance. Source-capture state8 remains a versioned-protocol boundary.
