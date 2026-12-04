@@ -369,7 +369,9 @@ func SignRequest(req *http.Request, credentials Credentials, scope RequestScope)
 // and exact object. The caller must still validate full body length/XXH3 before
 // publishing or delivering bytes; this MAC intentionally does not cover body.
 func (a *Authority) VerifyRequest(req *http.Request, targetNodeID, operation string, object ObjectScope) (VerifiedRequest, error) {
-	claims, secret, err := a.VerifyCredentials(req.Header.Get(HeaderAccessKey), req.Header.Get(HeaderSecurityToken), targetNodeID)
+	accessKey := req.Header.Get(HeaderAccessKey)
+	securityToken := req.Header.Get(HeaderSecurityToken)
+	claims, secret, err := a.VerifyCredentials(accessKey, securityToken, targetNodeID)
 	if err != nil {
 		return VerifiedRequest{}, err
 	}
@@ -395,7 +397,7 @@ func (a *Authority) VerifyRequest(req *http.Request, targetNodeID, operation str
 		return VerifiedRequest{}, Error(CodePermissionDenied, "request scope mismatch")
 	}
 	provided, err := hex.DecodeString(req.Header.Get(HeaderSignature))
-	if err != nil || !hmac.Equal(provided, requestMAC(secret, req, scope)) {
+	if err != nil || !hmac.Equal(provided, requestMACText(secret, req.Method, accessKey, securityToken, scope, strconv.FormatInt(size, 10))) {
 		return VerifiedRequest{}, Error(CodeUnauthenticated, "invalid request signature")
 	}
 	// The response signer on a data node needs the same derived secret. Keep it
