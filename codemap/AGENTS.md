@@ -425,3 +425,5 @@ physical-failure qualification stay outside the command.
 2026-12-04 state8 rollback checks destination/quarantine per-member activation release and Complete artifacts before any legacy rollback side effect; see [record](../docs/hashicorp-transition-partial-activation-rollback-20261204.md).
 
 2026-12-04 Current HEAD `1b728f7a` HashiCorp Authority netns/veth evidence covers majority loss, fence leader kill and pre-lease read admission; see [record](../docs/authority-hashicorp-netns-current-1b728f7a.md).
+
+2026-12-04 Product Meta HashiCorp netns/veth current-head evidence covers real ELF, three Meta/three Data and stale-writer/native-admission paths; see [record](../docs/meta-hashicorp-netns-product-current-1b728f7a.md).

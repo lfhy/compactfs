@@ -1517,3 +1517,5 @@ passed on disk4; evidence remains same-host local operator-gate only.
 2026-12-04 CLOSED local state8 rollback window: destination/quarantine per-member activation release and Complete artifacts now fail closed before legacy rollback proof/commands/rename; four partial-publish regressions pass. Started fenced rollback, operator drain/fence, cross-host and power-loss remain OPEN. See [record](../../docs/hashicorp-transition-partial-activation-rollback-20261204.md).
 
 2026-12-04 HEAD `1b728f7a` real Authority netns/veth gates revalidated serially: MajorityIsolation, MigrationFenceLeaderKill and ReadAdmissionBeforeLeaseExpiry normal 20.547s/race 19.296s. Same-host only; cross-host, switch fault and power loss remain OPEN. See [evidence](../../docs/authority-hashicorp-netns-current-1b728f7a.md).
+
+2026-12-04 HEAD `1b728f7a` product Meta HashiCorp netns/veth gate passed normal 16.486s: three Meta + three Data real ELF processes, majority/minority, stale writer, restart catchup and pre-expiry native admission. Same-host only; cross-host, power-loss and formal performance remain OPEN. See [record](../../docs/meta-hashicorp-netns-product-current-1b728f7a.md).

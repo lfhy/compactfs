@@ -1204,3 +1204,5 @@ ADOPTED `server migration-authority prepare|rollback` at `80f47dac`; its directo
 2026-12-04 Next: continue state8 production-binary operator drain/fence and started fenced rollback rehearsal; preserve the new per-member partial-activation preflight and do not infer serving safety from pre-start local rollback.
 
 2026-12-04 Next: bind the same network evidence to product-binary rollout/operator drain-fence and started fenced rollback; keep netns/veth results separate from cross-host, power-loss and formal performance claims.
+
+2026-12-04 Next: connect the current product netns evidence to the real source operator drain/fence and state8/started rollback rehearsal; keep cross-host, power-loss and old/current performance qualification separate.

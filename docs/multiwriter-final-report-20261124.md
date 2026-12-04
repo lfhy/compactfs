@@ -301,3 +301,5 @@ loop/dm/ext4 证据，仍不等同物理市电掉电或 torn write。
 2026-12-04 state8 rollback now rejects partial per-member activation release/Complete artifacts in destination or quarantine before proof/commands/rename. This closes a local crash-resume window only; started fenced rollback, operator fencing, cross-host and power-loss remain open. See [record](hashicorp-transition-partial-activation-rollback-20261204.md).
 
 2026-12-04 HEAD `1b728f7a` revalidated real Authority netns/veth majority loss, fence leader kill and pre-lease read admission normal/race. Evidence remains same-host only; cross-host and power-loss are not claimed. See [record](authority-hashicorp-netns-current-1b728f7a.md).
+
+2026-12-04 HEAD `1b728f7a` product Meta HashiCorp netns/veth gate passed with three Meta + three Data real processes, stale-writer fencing and native admission checks. Same-host only; cross-host, power-loss and formal performance remain unqualified. See [record](meta-hashicorp-netns-product-current-1b728f7a.md).
