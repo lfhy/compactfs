@@ -198,6 +198,34 @@ func TestMaterializeHashiCorpTargetStateCopiesAndQuarantinesEachMember(t *testin
 	}
 }
 
+func TestQuarantineHashiCorpTargetStatePreflightsAllMembersBeforeRename(t *testing.T) {
+	f := newTransferIdempotenceFixture(t)
+	inventory, err := MaterializeHashiCorpTargetState(f.target, f.sources, f.destinations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	corrupt := f.target.Members[1]
+	if err := os.WriteFile(filepath.Join(f.destinations[corrupt.NodeID], "raft.db"), []byte("corrupt-before-quarantine"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	quarantine := filepath.Join(t.TempDir(), "quarantine")
+	want := make(map[string]HashiCorpTargetStateRecord, len(inventory.Members))
+	for _, member := range inventory.Members {
+		want[member.NodeID] = member
+	}
+	if err := quarantineHashiCorpTargetState(f.target, f.destinations, quarantine, want); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("corrupt member accepted: %v", err)
+	}
+	for _, member := range f.target.Members {
+		if _, err := os.Stat(f.destinations[member.NodeID]); err != nil {
+			t.Fatalf("member %q moved before complete preflight: %v", member.NodeID, err)
+		}
+		if _, err := os.Stat(filepath.Join(quarantine, hashicorpStateNodeSuffix(member.NodeID))); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("member %q was quarantined after failed preflight: %v", member.NodeID, err)
+		}
+	}
+}
+
 func TestMaterializeHashiCorpTargetStateRejectsSymlinkAndUnsafeMember(t *testing.T) {
 	source, _, _ := newMigrationFixture(t)
 	authorityManifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Now().UTC())

@@ -275,17 +275,12 @@ func quarantineHashiCorpTargetState(target HashiCorpTargetManifest, destinations
 			return fmt.Errorf("%w: quarantine root overlaps destination", ErrMigrationMismatch)
 		}
 	}
-	if info, statErr := os.Lstat(quarantineRoot); statErr == nil {
-		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return fmt.Errorf("%w: quarantine root is not a regular directory", ErrMigrationMismatch)
-		}
-	} else if errors.Is(statErr, os.ErrNotExist) {
-		if err := os.MkdirAll(quarantineRoot, 0700); err != nil {
-			return err
-		}
-	} else {
-		return statErr
+	type quarantineAction struct {
+		member      HashiCorpTargetMember
+		destination string
+		quarantine  string
 	}
+	actions := make([]quarantineAction, 0, len(target.Members))
 	for _, member := range target.Members {
 		destination := destinationDirs[member.NodeID]
 		quarantine := filepath.Join(quarantineRoot, hashicorpStateNodeSuffix(member.NodeID))
@@ -312,18 +307,39 @@ func quarantineHashiCorpTargetState(target HashiCorpTargetManifest, destinations
 		} else if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("%w: destination state for %q is not a regular directory", ErrMigrationMismatch, member.NodeID)
 		}
-		if _, inspectErr := inspectHashiCorpTargetStateMember(target, member, destination); inspectErr != nil {
+		got, inspectErr := inspectHashiCorpTargetStateMember(target, member, destination)
+		if inspectErr != nil {
 			return inspectErr
+		}
+		if want, ok := expected[member.NodeID]; expected != nil && (!ok || got != want) {
+			return fmt.Errorf("%w: destination state for %q differs from published inventory", ErrMigrationMismatch, member.NodeID)
 		}
 		if _, statErr := os.Lstat(quarantine); statErr == nil {
 			return fmt.Errorf("%w: quarantine for %q already exists", ErrMigrationMismatch, member.NodeID)
 		} else if !errors.Is(statErr, os.ErrNotExist) {
 			return statErr
 		}
-		if err := os.Rename(destination, quarantine); err != nil {
-			return fmt.Errorf("%w: quarantine state for %q: %v", ErrMigrationMismatch, member.NodeID, err)
+		actions = append(actions, quarantineAction{member: member, destination: destination, quarantine: quarantine})
+	}
+	if info, statErr := os.Lstat(quarantineRoot); statErr == nil {
+		if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("%w: quarantine root is not a regular directory", ErrMigrationMismatch)
 		}
-		if err := utils.SyncDir(filepath.Dir(destination)); err != nil {
+	} else if errors.Is(statErr, os.ErrNotExist) {
+		if len(actions) == 0 {
+			return nil
+		}
+		if err := os.MkdirAll(quarantineRoot, 0700); err != nil {
+			return err
+		}
+	} else {
+		return statErr
+	}
+	for _, action := range actions {
+		if err := os.Rename(action.destination, action.quarantine); err != nil {
+			return fmt.Errorf("%w: quarantine state for %q: %v", ErrMigrationMismatch, action.member.NodeID, err)
+		}
+		if err := utils.SyncDir(filepath.Dir(action.destination)); err != nil {
 			return err
 		}
 		if err := utils.SyncDir(quarantineRoot); err != nil {

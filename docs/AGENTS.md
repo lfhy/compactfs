@@ -1626,3 +1626,4 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 2026-12-05 当前 `9cee1dd1` 的 Auth HashiCorp 三进程 netns/veth 产品门禁 normal 5.251s、race 4.872s 通过；绑定 disk4 工件和产品 ELF SHA，仍限同宿主，不外推跨机/掉电/迁移 executor/正式性能。见[记录](auth-hashicorp-netns-current-9cee1dd1.md)。
 2026-12-05 RPC 大帧认证 follow-up 只在已超64KiB时计算 metadata 预算，避免小帧额外扫描；固定 1000x 微基准已更新，仍不构成端到端性能资格。见[记录](rpc-frame-authenticator-large-payload-20261205.md)。
 2026-12-05 当前 `28d3016e` 的 Auth HashiCorp 三进程 netns/veth normal 5.834s、race 4.930s 回归通过，绑定 disk4 工件与纯 Go ELF SHA；同宿主边界保持不变。见[记录](auth-hashicorp-netns-current-28d3016e.md)。
+2026-12-05 [HashiCorp quarantine preflight](hashicorp-quarantine-preflight-20261205.md) closes the partial rollback window where an early member moved before a later member failed validation; full multi-directory atomicity and production migration remain open.

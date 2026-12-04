@@ -1232,3 +1232,4 @@ qualification is claimed.
 2026-12-05 CLOSED regression：`9cee1dd1` RPC 大帧认证变更后的 Auth HashiCorp 三进程 netns normal/race 均通过；OPEN 仍为同宿主边界之外的跨机、掉电、WAL/native executor、operator drain/fence、started rollback 和正式性能。
 2026-12-05 大帧认证 follow-up 只消除普通小帧的额外 metadata 扫描；大帧墙时仍由 HMAC payload、Raft/RPC/JSON 和 durable I/O 主导，正式性能差距保持 OPEN。
 2026-12-05 CLOSED regression：`28d3016e` 后 Auth HashiCorp netns normal/race 通过；OPEN 仍为跨机、掉电、WAL/native executor、operator drain/fence、started rollback 与正式性能。
+2026-12-05 CLOSED scoped partial offline quarantine move：HashiCorp target rollback 现在在首个 rename 前预检完整 member set；OPEN 仍为跨目录原子事务、WAL/native executor、operator drain/fence、started rollback、跨机、掉电与正式性能。
