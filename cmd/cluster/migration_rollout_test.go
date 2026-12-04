@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -441,9 +442,10 @@ func TestMigrationRolloutAllowsPairedSourceWithoutWeightedMembership(t *testing.
 // membership sidecar, Authority destination and native destination are all
 // produced through their public APIs; the fixture does not fabricate a source
 // cut or bypass the durable membership checks.
-func newWeightedMigrationRolloutFixture(t *testing.T) (MigrationRolloutConfig, string) {
+func newWeightedMigrationRolloutFixture(t *testing.T) (MigrationRolloutConfig, string, string) {
 	t.Helper()
 	root := t.TempDir()
+	var namespaceApplied atomic.Uint64
 	authoritySource := filepath.Join(root, "authority-source")
 	a, err := clusterauthority.Open(clusterauthority.Config{
 		Directory: authoritySource, ClusterID: "weighted-rollout-cluster", NodeID: "meta-a", PeerNodeID: "raft:weighted-rollout",
@@ -454,11 +456,20 @@ func newWeightedMigrationRolloutFixture(t *testing.T) (MigrationRolloutConfig, s
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := a.Register("namespace", func(context.Context, uint64, []byte) error { return nil }); err != nil {
+	if err := a.Register("namespace", func(_ context.Context, sequence uint64, _ []byte) error { namespaceApplied.Store(sequence); return nil }); err != nil {
 		a.Close()
 		t.Fatal(err)
 	}
-	if err := a.RegisterWatermark("namespace", func(context.Context) (uint64, error) { return 0, nil }); err != nil {
+	if err := a.RegisterWatermark("namespace", func(context.Context) (uint64, error) { return namespaceApplied.Load(), nil }); err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
+	if err := a.RegisterSnapshotParticipant("namespace", clusterauthority.SnapshotParticipant{
+		Capture: func(context.Context, clusterauthority.SnapshotDomain) ([]byte, error) {
+			return []byte(`{"fixture":"namespace"}`), nil
+		},
+		Restore: func(context.Context, clusterauthority.SnapshotDomain) error { return nil },
+	}); err != nil {
 		a.Close()
 		t.Fatal(err)
 	}
@@ -482,6 +493,10 @@ func newWeightedMigrationRolloutFixture(t *testing.T) (MigrationRolloutConfig, s
 	if !a.Status().Active {
 		a.Close()
 		t.Fatalf("weighted source did not become active: %+v", a.Status())
+	}
+	if _, err := a.Transact(context.Background(), "namespace", func(context.Context, uint64) ([]byte, error) { return []byte(`{"seed":true}`), nil }); err != nil {
+		a.Close()
+		t.Fatalf("seed weighted source: %v", err)
 	}
 	// The planner intentionally opens the Authority bbolt file read-only and
 	// therefore must run after the live writer has closed. Reopen the weighted
@@ -531,11 +546,20 @@ func newWeightedMigrationRolloutFixture(t *testing.T) (MigrationRolloutConfig, s
 	if err != nil {
 		t.Fatalf("reopen weighted source: %v", err)
 	}
-	if err := a.Register("namespace", func(context.Context, uint64, []byte) error { return nil }); err != nil {
+	if err := a.Register("namespace", func(_ context.Context, sequence uint64, _ []byte) error { namespaceApplied.Store(sequence); return nil }); err != nil {
 		a.Close()
 		t.Fatal(err)
 	}
-	if err := a.RegisterWatermark("namespace", func(context.Context) (uint64, error) { return 0, nil }); err != nil {
+	if err := a.RegisterWatermark("namespace", func(context.Context) (uint64, error) { return namespaceApplied.Load(), nil }); err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
+	if err := a.RegisterSnapshotParticipant("namespace", clusterauthority.SnapshotParticipant{
+		Capture: func(context.Context, clusterauthority.SnapshotDomain) ([]byte, error) {
+			return []byte(`{"fixture":"namespace"}`), nil
+		},
+		Restore: func(context.Context, clusterauthority.SnapshotDomain) error { return nil },
+	}); err != nil {
 		a.Close()
 		t.Fatal(err)
 	}
@@ -551,16 +575,58 @@ func newWeightedMigrationRolloutFixture(t *testing.T) (MigrationRolloutConfig, s
 		a.Close()
 		t.Fatalf("reopened weighted source did not become active: %+v", a.Status())
 	}
+	deadline = time.Now().Add(5 * time.Second)
+	for {
+		status := a.Status()
+		if status.Active && status.Ready && status.Activation > 0 && status.LeaderID == status.NodeID && status.Last > 0 && status.Last == status.Committed && status.Committed == status.Applied {
+			break
+		}
+		if time.Now().After(deadline) {
+			a.Close()
+			t.Fatalf("reopened weighted source did not reach stable live cut: %+v", status)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	fenceID := strings.Repeat("a", 32)
-	evidence, err := a.CaptureWeightedSourceMembershipEvidence(context.Background(), authorityManifest, fenceID, time.Date(2026, 11, 29, 14, 0, 1, 0, time.UTC))
+	captureRequest := clusterauthority.MigrationSourceCaptureRequest{
+		Version: clusterauthority.MigrationSourceCaptureVersion, AuthorityService: "meta", SourceFenceID: fenceID,
+		Destination: clusterauthority.MigrationEngine{Engine: clusterauthority.EngineHashiCorpRaft, Version: clusterauthority.EngineVersionV1},
+		CreatedAt:   authorityManifest.CreatedAt, MaxImageBytes: clusterauthority.SourceCaptureMaxImageBytes,
+	}
+	quiesce := func(ctx context.Context, callback func() error) (json.RawMessage, error) {
+		if err := callback(); err != nil {
+			return nil, err
+		}
+		return json.RawMessage(`{}`), nil
+	}
+	var capture clusterauthority.MigrationSourceCapture
+	captureDeadline := time.Now().Add(5 * time.Second)
+	for {
+		capture, err = a.CaptureMigrationSource(context.Background(), captureRequest, quiesce)
+		if !errors.Is(err, clusterauthority.ErrNotReady) || time.Now().After(captureDeadline) {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
 	if err != nil {
 		a.Close()
-		t.Fatalf("capture weighted membership: %v", err)
+		t.Fatalf("capture weighted source: %v", err)
 	}
+	evidence := capture.Membership
 	sourceMembershipPath := filepath.Join(root, "weighted-source-membership.json")
 	if err := clusterauthority.PublishWeightedSourceMembershipEvidence(sourceMembershipPath, authorityManifest, evidence); err != nil {
 		a.Close()
 		t.Fatalf("publish weighted membership: %v", err)
+	}
+	capturePath := filepath.Join(root, "weighted-source-capture.json")
+	captureRaw, err := clusterauthority.MarshalMigrationSourceCapture(capture)
+	if err != nil {
+		a.Close()
+		t.Fatalf("marshal weighted source capture: %v", err)
+	}
+	if err := os.WriteFile(capturePath, captureRaw, 0600); err != nil {
+		a.Close()
+		t.Fatalf("publish weighted source capture: %v", err)
 	}
 	fence := clusterauthority.MigrationFence{
 		Format: "compactfs-authority-migration-fence", FormatVersion: 1,
@@ -597,12 +663,48 @@ func newWeightedMigrationRolloutFixture(t *testing.T) (MigrationRolloutConfig, s
 		HashiCorpSourceMembershipEvidencePath: sourceMembershipPath, HashiCorpTargetQuarantineDirectory: filepath.Join(root, "hashicorp-target-quarantine"),
 		Destination: authorityManifest.Destination, StopCommand: migrationRolloutHelperCommand(), FenceCommand: migrationRolloutHelperCommand(),
 		StartCommand: migrationRolloutHelperCommand(), ConfirmCommand: migrationRolloutHelperCommand(), RollbackCommand: migrationRolloutHelperCommand(), OperationTimeout: time.Minute,
-	}, sourceMembershipPath
+	}, sourceMembershipPath, capturePath
+}
+
+func TestMigrationRolloutSourceCaptureBridgeBindsState(t *testing.T) {
+	cfg, _, capturePath := newWeightedMigrationRolloutFixture(t)
+	cfg.HashiCorpSourceCapturePath = capturePath
+	r, err := NewMigrationRollout(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := r.Step(t.Context())
+	if err != nil || done {
+		t.Fatalf("source capture rollout did not enter prepared phase: done=%t err=%v", done, err)
+	}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("source capture state missing: exists=%t err=%v", exists, err)
+	}
+	if state.FormatVersion != migrationRolloutSourceCaptureVersion || state.HashiCorpSourceCaptureSHA256 == "" {
+		t.Fatalf("source capture state is not v9-bound: %+v", state)
+	}
+	capture, err := clusterauthority.LoadMigrationSourceCapture(capturePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.HashiCorpSourceCaptureSHA256 != capture.SHA256 || state.MigrationID != capture.SourceFenceID {
+		t.Fatalf("source capture state identity mismatch: state=%+v capture=%+v", state, capture)
+	}
+	if _, exists, err := r.Status(); err != nil || !exists {
+		t.Fatalf("bound source capture status failed: exists=%t err=%v", exists, err)
+	}
+	if err := os.WriteFile(capturePath, []byte(`{"format":"tampered"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.Status(); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("tampered source capture was accepted: %v", err)
+	}
 }
 
 func TestMigrationRolloutWeightedSourceMembershipGatesFirstStep(t *testing.T) {
 	t.Run("missing", func(t *testing.T) {
-		cfg, membershipPath := newWeightedMigrationRolloutFixture(t)
+		cfg, membershipPath, _ := newWeightedMigrationRolloutFixture(t)
 		cfg.HashiCorpSourceMembershipEvidencePath = membershipPath + ".missing"
 		r, err := NewMigrationRollout(cfg)
 		if err != nil {
@@ -620,7 +722,7 @@ func TestMigrationRolloutWeightedSourceMembershipGatesFirstStep(t *testing.T) {
 	})
 
 	t.Run("tampered", func(t *testing.T) {
-		cfg, membershipPath := newWeightedMigrationRolloutFixture(t)
+		cfg, membershipPath, _ := newWeightedMigrationRolloutFixture(t)
 		if err := os.WriteFile(membershipPath, []byte(`{"format":"compactfs-weighted-source-membership"}`), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -640,7 +742,7 @@ func TestMigrationRolloutWeightedSourceMembershipGatesFirstStep(t *testing.T) {
 	})
 
 	t.Run("valid", func(t *testing.T) {
-		cfg, membershipPath := newWeightedMigrationRolloutFixture(t)
+		cfg, membershipPath, _ := newWeightedMigrationRolloutFixture(t)
 		r, err := NewMigrationRollout(cfg)
 		if err != nil {
 			t.Fatal(err)
@@ -667,7 +769,7 @@ func TestMigrationRolloutWeightedSourceMembershipGatesFirstStep(t *testing.T) {
 	})
 
 	t.Run("tampered-before-stop", func(t *testing.T) {
-		cfg, membershipPath := newWeightedMigrationRolloutFixture(t)
+		cfg, membershipPath, _ := newWeightedMigrationRolloutFixture(t)
 		r, err := NewMigrationRollout(cfg)
 		if err != nil {
 			t.Fatal(err)
@@ -692,7 +794,7 @@ func TestMigrationRolloutWeightedSourceMembershipGatesFirstStep(t *testing.T) {
 }
 
 func TestMigrationRolloutCurrentSourceFenceRejectsClearedWeightedFence(t *testing.T) {
-	cfg, membershipPath := newWeightedMigrationRolloutFixture(t)
+	cfg, membershipPath, _ := newWeightedMigrationRolloutFixture(t)
 	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthoritySourceDirectory)
 	if err != nil {
 		t.Fatal(err)
@@ -720,10 +822,16 @@ func TestMigrationRolloutCurrentSourceFenceRejectsClearedWeightedFence(t *testin
 		t.Fatal(err)
 	}
 	defer a.Close()
-	if err := a.Register("namespace", func(context.Context, uint64, []byte) error { return nil }); err != nil {
+	var namespaceApplied atomic.Uint64
+	if err := a.Register("namespace", func(_ context.Context, sequence uint64, _ []byte) error { namespaceApplied.Store(sequence); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.RegisterWatermark("namespace", func(context.Context) (uint64, error) { return 0, nil }); err != nil {
+	if err := a.RegisterWatermark("namespace", func(context.Context) (uint64, error) { return namespaceApplied.Load(), nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RegisterSnapshotParticipant("namespace", clusterauthority.SnapshotParticipant{Capture: func(context.Context, clusterauthority.SnapshotDomain) ([]byte, error) {
+		return []byte(`{"fixture":"namespace"}`), nil
+	}, Restore: func(context.Context, clusterauthority.SnapshotDomain) error { return nil }}); err != nil {
 		t.Fatal(err)
 	}
 	raftConfig := raft.Config{Directory: filepath.Join(cfg.AuthoritySourceDirectory, "raft"), ClusterID: authorityManifest.Source.ClusterID, NodeID: authorityManifest.Source.NodeID, Members: []raft.Member{{ID: authorityManifest.Source.NodeID, Weight: 1, Priority: 100}}, ElectionTimeout: 100 * time.Millisecond, HeartbeatInterval: 20 * time.Millisecond, RPCTimeout: 100 * time.Millisecond}
@@ -741,6 +849,9 @@ func TestMigrationRolloutCurrentSourceFenceRejectsClearedWeightedFence(t *testin
 	if a.Status().Role != clusterauthority.Leader {
 		t.Fatalf("weighted source did not regain leadership: %+v", a.Status())
 	}
+	if namespaceApplied.Load() == 0 {
+		namespaceApplied.Store(a.Status().Applied)
+	}
 	if err := a.ClearMigrationFence(t.Context(), state.MigrationID); err != nil {
 		t.Fatalf("clear weighted source fence: %v", err)
 	}
@@ -750,7 +861,7 @@ func TestMigrationRolloutCurrentSourceFenceRejectsClearedWeightedFence(t *testin
 }
 
 func TestMigrationRolloutTargetRechecksClearedWeightedFenceBeforeProof(t *testing.T) {
-	cfg, membershipPath := newWeightedMigrationRolloutFixture(t)
+	cfg, membershipPath, _ := newWeightedMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -781,10 +892,16 @@ func TestMigrationRolloutTargetRechecksClearedWeightedFenceBeforeProof(t *testin
 		t.Fatal(err)
 	}
 	defer a.Close()
-	if err := a.Register("namespace", func(context.Context, uint64, []byte) error { return nil }); err != nil {
+	var namespaceApplied atomic.Uint64
+	if err := a.Register("namespace", func(_ context.Context, sequence uint64, _ []byte) error { namespaceApplied.Store(sequence); return nil }); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.RegisterWatermark("namespace", func(context.Context) (uint64, error) { return 0, nil }); err != nil {
+	if err := a.RegisterWatermark("namespace", func(context.Context) (uint64, error) { return namespaceApplied.Load(), nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RegisterSnapshotParticipant("namespace", clusterauthority.SnapshotParticipant{Capture: func(context.Context, clusterauthority.SnapshotDomain) ([]byte, error) {
+		return []byte(`{"fixture":"namespace"}`), nil
+	}, Restore: func(context.Context, clusterauthority.SnapshotDomain) error { return nil }}); err != nil {
 		t.Fatal(err)
 	}
 	raftConfig := raft.Config{Directory: filepath.Join(cfg.AuthoritySourceDirectory, "raft"), ClusterID: authorityManifest.Source.ClusterID, NodeID: authorityManifest.Source.NodeID, Members: []raft.Member{{ID: authorityManifest.Source.NodeID, Weight: 1, Priority: 100}}, ElectionTimeout: 100 * time.Millisecond, HeartbeatInterval: 20 * time.Millisecond, RPCTimeout: 100 * time.Millisecond}
@@ -797,6 +914,9 @@ func TestMigrationRolloutTargetRechecksClearedWeightedFenceBeforeProof(t *testin
 	}
 	if a.Status().Role != clusterauthority.Leader {
 		t.Fatalf("weighted source did not regain leadership: %+v", a.Status())
+	}
+	if namespaceApplied.Load() == 0 {
+		namespaceApplied.Store(a.Status().Applied)
 	}
 	if err := a.ClearMigrationFence(t.Context(), state.MigrationID); err != nil {
 		t.Fatalf("clear weighted source fence: %v", err)

@@ -48,6 +48,7 @@ type migrationRolloutCommand struct {
 	hashicorpConversionReceipt                                                                                           string
 	hashicorpFirstStartRestoreBundle, hashicorpFirstStartSeedInventory                                                   string
 	hashicorpTargetSourceInventory, hashicorpTargetSourceStateDirs, hashicorpSourceMembership, hashicorpTargetQuarantine string
+	hashicorpSourceCapture                                                                                               string
 	destinationEngine                                                                                                    string
 	destinationVersion                                                                                                   uint64
 	stopCommand, fenceCommand, startCommand                                                                              string
@@ -98,6 +99,7 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.hashicorpInitializationAdminConfig, "hashicorp-initialization-admin-config", group, "hashicorp_initialization_admin_config", "", "admin cluster identity config used only for authenticated initialization RPC")
 	f.StringConfigVar(&c.hashicorpTargetSourceStateDirs, "hashicorp-target-source-state-dirs", group, "hashicorp_target_source_state_dirs", "", "JSON map of source HashiCorp member IDs to state directories")
 	f.StringConfigVar(&c.hashicorpSourceMembership, "hashicorp-source-membership", group, "hashicorp_source_membership", "", "weighted source membership evidence JSON required for weighted-to-HashiCorp rollout")
+	f.StringConfigVar(&c.hashicorpSourceCapture, "hashicorp-source-capture", group, "hashicorp_source_capture", "", "authenticated weighted source capture JSON bound to the rollout cut")
 	f.StringConfigVar(&c.hashicorpTargetQuarantine, "hashicorp-target-quarantine", group, "hashicorp_target_quarantine", "", "HashiCorp target-state rollback quarantine directory")
 	f.StringConfigVar(&c.destinationEngine, "destination-engine", group, "destination_engine", "", "target Authority engine")
 	f.Uint64ConfigVar(&c.destinationVersion, "destination-version", group, "destination_version", 0, "target Authority engine version")
@@ -162,6 +164,17 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	}
 	if c.destinationEngine != string(clusterauthority.EngineHashiCorpRaft) && (c.hashicorpConversionReceipt != "" || c.hashicorpFirstStartRestoreBundle != "" || c.hashicorpFirstStartSeedInventory != "" || c.hashicorpAuthorityDestinationDirs != "" || c.hashicorpAuthorityQuarantineDirs != "") {
 		return errors.New("hashicorp conversion evidence requires hashicorp-raft destination")
+	}
+	if c.hashicorpSourceCapture != "" {
+		if c.destinationEngine != string(clusterauthority.EngineHashiCorpRaft) {
+			return errors.New("hashicorp-source-capture requires hashicorp-raft destination")
+		}
+		if c.authorityService != "" {
+			return errors.New("hashicorp-source-capture requires the legacy unscoped rollout")
+		}
+		if c.hashicorpConversionReceipt != "" || c.hashicorpFirstStartRestoreBundle != "" || c.hashicorpFirstStartSeedInventory != "" {
+			return errors.New("hashicorp-source-capture cannot combine first-start or conversion-receipt evidence")
+		}
 	}
 	if (c.hashicorpTargetSourceInventory == "") != (c.hashicorpTargetSourceStateDirs == "") {
 		return errors.New("hashicorp migration-rollout source inventory and state directories must be provided together")
@@ -276,6 +289,7 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		HashiCorpAuthorityQuarantineDirectories:  authorityQuarantineDirs,
 		HashiCorpTargetSourceInventoryPath:       conf.ExpandUser(c.hashicorpTargetSourceInventory), HashiCorpTargetSourceStateDirectories: targetSourceStateDirs,
 		HashiCorpSourceMembershipEvidencePath: conf.ExpandUser(c.hashicorpSourceMembership),
+		HashiCorpSourceCapturePath:            conf.ExpandUser(c.hashicorpSourceCapture),
 		HashiCorpTargetQuarantineDirectory:    conf.ExpandUser(c.hashicorpTargetQuarantine),
 		Destination:                           clusterauthority.MigrationEngine{Engine: clusterauthority.EngineID(c.destinationEngine), Version: uint32(c.destinationVersion)},
 		StopCommand:                           stop, FenceCommand: fence, StartCommand: start, ConfirmCommand: confirm,

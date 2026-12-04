@@ -1,0 +1,20 @@
+{
+  "date": "2026-12-04",
+  "feature": "versioned MigrationRollout source capture bridge",
+  "state_format_version": 9,
+  "config": {
+    "cli": "--hashicorp-source-capture",
+    "toml": "cluster.migration_rollout.hashicorp_source_capture"
+  },
+  "binding": ["Authority manifest", "weighted membership", "native migration ID", "durable source fence", "capture SHA-256"],
+  "scope": "unscoped legacy weighted-to-HashiCorp only",
+  "rejected_combinations": ["scoped service", "conversion receipt", "first-start seed/hold/state8"],
+  "tests": ["TestMigrationRolloutSourceCaptureBridgeBindsState", "TestMigrationRolloutWeightedSourceMembershipGatesFirstStep"],
+  "claims": {
+    "read_only_capture_validation": true,
+    "owner_drain": false,
+    "serving_authorization": false,
+    "cross_host": false,
+    "power_loss": false
+  }
+}

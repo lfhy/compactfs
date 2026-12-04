@@ -58,3 +58,11 @@ be idempotent for `CPFS_MIGRATION_ID`. The rollout controller still requires
 canonical target/rollback proof and makes no cross-host, power-loss, or
 cross-directory atomicity claim. See
 [the controller contract](migration-rollout-controller-20261125.md).
+
+The weighted-to-HashiCorp legacy lane may additionally provide
+`--hashicorp-source-capture` (TOML `hashicorp_source_capture`). The bounded
+capture is checked against the exact source manifest, membership sidecar,
+native migration ID and durable fence before state v9 is written; its SHA-256
+is retained and rechecked on resume/status/rollback. This option is rejected
+for scoped service, conversion-receipt, or first-start/state8 lanes and does
+not perform owner drain or serving authorization.

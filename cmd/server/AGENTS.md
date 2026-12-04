@@ -384,3 +384,5 @@ map 并调用 exactly-one/no-delete root rollback。两者输出 target/migratio
 见 [`docs/hashicorp-authority-root-set-cli-20261203.md`](../../docs/hashicorp-authority-root-set-cli-20261203.md)。
 
 2026-12-04 HEAD `1b728f7a` product ELF `TestMetaHashiCorpNetworkIsolationNetNS` passed in three Linux netns/veth Meta + three Data processes (16.486s, binary SHA recorded). Scope remains same-host product evidence; cross-host, power-loss and formal performance are open. See [current product evidence](../../docs/meta-hashicorp-netns-product-current-1b728f7a.md).
+
+2026-12-04 `server migration-rollout` 新增 `--hashicorp-source-capture` 与 `cluster.migration_rollout.hashicorp_source_capture`，传入 v9 source-capture bridge；CLI 同步拒绝非 HashiCorp、scoped、receipt/first-start 组合。见 [bridge record](../../docs/migration-rollout-source-capture-bridge-20261204.md)。

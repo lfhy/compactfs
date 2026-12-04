@@ -15,7 +15,7 @@ import (
 
 func receiptBoundRolloutFixture(t *testing.T) (MigrationRolloutConfig, clusterauthority.AuthorityConversionReceipt) {
 	t.Helper()
-	cfg, membershipPath := newWeightedMigrationRolloutFixture(t)
+	cfg, membershipPath, _ := newWeightedMigrationRolloutFixture(t)
 	root := filepath.Dir(cfg.StatePath)
 	authority, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthoritySourceDirectory)
 	if err != nil {

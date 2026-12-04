@@ -1,3 +1,5 @@
+2026-12-04 OPEN：MigrationRollout v9 source-capture bridge 仅覆盖 unscoped legacy weighted→HashiCorp；scoped service、conversion receipt、first-start/state8 尚未消费 capture，需要独立版本化协议。capture 校验仍是 read-only，未执行 owner drain、WAL/native conversion、serving grant；source fence reread 后副作用 TOCTOU 与 started fenced rollback 仍需 Authority 原子 fenced operation，不能用本地锁替代。
+
 2026-12-04 CLOSED scoped source-capture artifact loading: public bounded loader and strict round-trip pass. OPEN versioned coordinator capture-path/state bridge, source operator lifecycle, started fenced rollback, cross-host, power-loss and formal performance. See[record](../../docs/migration-source-capture-loader-20261204.md).
 
 2026-12-04 CLOSED scoped Authority source-capture binding primitive: exact capture/manifest/source cut, durable weighted membership/fence and native plan ID are checked read-only with real three-voter normal/race evidence. OPEN coordinator capture-path/state versioned bridge, complete source operator lifecycle, started fenced rollback, cross-host, power-loss and formal performance. See [record](../../docs/migration-source-capture-source-binding-20261204.md).

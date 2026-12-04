@@ -698,3 +698,5 @@ strict operator wrapper for the same root-set API. Canonical member maps,
 manifest/target digests and `wal_converted:false` are emitted; the command does
 not start members or qualify WAL/native conversion, fencing, cross-host or
 power-loss behavior. See [CLI record](hashicorp-authority-root-set-cli-20261203.md).
+
+2026-12-04 MigrationRollout source-capture bridge: state v9 and `--hashicorp-source-capture`/TOML wiring bind a real weighted capture to Authority/native IDs, membership and durable fence; artifact replacement fails closed in Status. Normal/race focused and full cmd/cluster gates pass. Scope is unscoped legacy weighted→HashiCorp only; owner drain, receipt/first-start/state8 consumers, WAL/native conversion, cross-host and power-loss remain OPEN. See [bridge record](migration-rollout-source-capture-bridge-20261204.md).
