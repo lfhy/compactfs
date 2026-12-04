@@ -226,6 +226,27 @@ func TestFrameAuthenticatorBoundsCompleteInputNotOnlyPayload(t *testing.T) {
 	}
 }
 
+func TestFrameAuthenticatorLargePayloadKeepsMetadataScratchBounded(t *testing.T) {
+	auth := newFrameAuthenticator("oracle-secret", "client")
+	frame := frameOracleFixture()
+	frame.Payload = bytes.Repeat([]byte("p"), frameOracleRetainedLimit+1)
+	auth.sign(&frame)
+	if !auth.valid(frame) {
+		t.Fatal("large payload signature did not verify")
+	}
+	if cap(auth.scratch) == 0 || cap(auth.scratch) > frameOracleRetainedLimit {
+		t.Fatalf("large payload metadata scratch=%d, want bounded nonzero scratch", cap(auth.scratch))
+	}
+	frame.SecurityToken = strings.Repeat("t", 2<<20)
+	auth.sign(&frame)
+	if !auth.valid(frame) {
+		t.Fatal("large metadata signature did not verify")
+	}
+	if cap(auth.scratch) > frameOracleRetainedLimit {
+		t.Fatalf("large metadata retained scratch=%d", cap(auth.scratch))
+	}
+}
+
 var frameOracleBenchmarkString string
 var frameOracleBenchmarkBool bool
 

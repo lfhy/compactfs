@@ -1231,3 +1231,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-05 下一步继续 source operator drain/fence、target/state8/started rollback 与 Authority 原子 fenced operation；sidecar 全集预检只修已知输入导致的 partial publication，不替代跨目录事务、WAL/native、Node.Start、跨机、掉电或正式性能资格。
 2026-12-05 下一步继续真实 source operator→target/state8/started rollback；action-scoped flag gate 只防止 CLI/TOML 静默误配，不替代 executor WAL/native、Node.Start、Authority 原子 fence→start、跨机/掉电或正式性能。
 2026-12-05 下一步继续 HashiCorp 多成员离线 executor/WAL-native/Node.Start 与 Authority 原子 fenced rollback；当前网络门禁只重绑同宿主证据，不能替代生产切换或跨机/掉电资格。
+2026-12-05 下一步先完成 RPC 大帧认证分配优化的完整 normal/race/root/vet/pure-build 门禁并提交；保留 legacy oracle、完整 MAC 字节序和 64KiB retention 上限。随后继续 HashiCorp 多成员 WAL/native executor、operator drain/fence 与 started rollback；远端 FSM busy 仍缺生产可控注入点，不用 debug hook 伪造证据。正式旧/新性能、跨机、掉电、在线 RAID/EC 仍 OPEN。

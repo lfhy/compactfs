@@ -44,12 +44,26 @@ func (a *frameAuthenticator) sum(f rpcFrame) []byte {
 	// Bound retained memory using the complete encoded input, including token
 	// and error strings. A small payload alone does not make a small MAC input.
 	size := 15*8 + len(a.label)
+	// The payload is one of the 15 length-prefixed fields.  Exclude both its
+	// bytes and its length prefix when deciding whether surrounding metadata
+	// can use the bounded scratch buffer.
+	metadataSize := 14*8 + len(a.label)
 	small := size <= frameAuthenticatorScratchLimit
-	for _, length := range [...]int{
+	lengths := [...]int{
 		len(version), len(f.Type), len(f.ClusterID), len(f.NodeID), len(f.ConnID),
 		len(f.AccessKeyID), len(f.SecurityToken), len(sequence), len(f.RequestID),
 		len(f.Method), len(deadline), len(f.Payload), len(code), len(message),
-	} {
+	}
+	for index, length := range lengths {
+		if index != 11 {
+			if metadataSize <= frameAuthenticatorScratchLimit && length <= frameAuthenticatorScratchLimit-metadataSize {
+				metadataSize += length
+			} else {
+				metadataSize = frameAuthenticatorScratchLimit + 1
+			}
+		}
+	}
+	for _, length := range lengths {
 		if length > frameAuthenticatorScratchLimit-size {
 			small = false
 			break
@@ -78,22 +92,52 @@ func (a *frameAuthenticator) sum(f rpcFrame) []byte {
 		input = appendMACStringField(input, message)
 		_, _ = a.mac.Write(input)
 	} else {
-		// Preserve the original streaming order without retaining a large frame.
-		a.writeString(a.label)
-		a.writeBytes(version)
-		a.writeString(f.Type)
-		a.writeString(f.ClusterID)
-		a.writeString(f.NodeID)
-		a.writeString(f.ConnID)
-		a.writeString(f.AccessKeyID)
-		a.writeString(f.SecurityToken)
-		a.writeBytes(sequence)
-		a.writeString(f.RequestID)
-		a.writeString(f.Method)
-		a.writeBytes(deadline)
-		a.writeBytes(f.Payload)
-		a.writeString(code)
-		a.writeString(message)
+		// Large payloads must remain out of the retained scratch buffer, but the
+		// surrounding fields are normally tiny. Assemble those fields in one
+		// bounded prefix/suffix so string-to-byte conversions do not allocate for
+		// every metadata field on every large RPC frame.
+		if metadataSize <= frameAuthenticatorScratchLimit {
+			if cap(a.scratch) < metadataSize {
+				a.scratch = make([]byte, 0, metadataSize)
+			}
+			input := a.scratch[:0]
+			input = appendMACStringField(input, a.label)
+			input = appendMACBytesField(input, version)
+			input = appendMACStringField(input, f.Type)
+			input = appendMACStringField(input, f.ClusterID)
+			input = appendMACStringField(input, f.NodeID)
+			input = appendMACStringField(input, f.ConnID)
+			input = appendMACStringField(input, f.AccessKeyID)
+			input = appendMACStringField(input, f.SecurityToken)
+			input = appendMACBytesField(input, sequence)
+			input = appendMACStringField(input, f.RequestID)
+			input = appendMACStringField(input, f.Method)
+			input = appendMACBytesField(input, deadline)
+			input = appendMACFieldLength(input, len(f.Payload))
+			_, _ = a.mac.Write(input)
+			_, _ = a.mac.Write(f.Payload)
+			input = input[:0]
+			input = appendMACStringField(input, code)
+			input = appendMACStringField(input, message)
+			_, _ = a.mac.Write(input)
+		} else {
+			// Preserve the original streaming order without retaining a large frame.
+			a.writeString(a.label)
+			a.writeBytes(version)
+			a.writeString(f.Type)
+			a.writeString(f.ClusterID)
+			a.writeString(f.NodeID)
+			a.writeString(f.ConnID)
+			a.writeString(f.AccessKeyID)
+			a.writeString(f.SecurityToken)
+			a.writeBytes(sequence)
+			a.writeString(f.RequestID)
+			a.writeString(f.Method)
+			a.writeBytes(deadline)
+			a.writeBytes(f.Payload)
+			a.writeString(code)
+			a.writeString(message)
+		}
 	}
 	return a.mac.Sum(a.digest[:0])
 }
@@ -102,6 +146,12 @@ func (a *frameAuthenticator) writeBytes(field []byte) {
 	binary.BigEndian.PutUint64(a.prefix[:], uint64(len(field)))
 	_, _ = a.mac.Write(a.prefix[:])
 	_, _ = a.mac.Write(field)
+}
+
+func appendMACFieldLength(dst []byte, size int) []byte {
+	var length [8]byte
+	binary.BigEndian.PutUint64(length[:], uint64(size))
+	return append(dst, length[:]...)
 }
 
 func (a *frameAuthenticator) writeString(field string) {
