@@ -1069,3 +1069,4 @@ staging/recovery boundary with bounded canonical map files and digest output;
 2026-12-05 [RPC large-frame authenticator](../docs/rpc-frame-authenticator-large-payload-20261205.md) 在完整 MAC 输入超过64KiB时复用有界 metadata scratch，payload与超大metadata仍流式HMAC；wire字段、确认边界与安全上限不变。256KiB reuse sign/verify 为64/0 B、1/0 alloc，仅微基准证据。
 2026-12-05 `9cee1dd1` 后 Auth HashiCorp 三进程 netns/veth 产品门禁 normal/race 均通过，确认 RPC 大帧认证变更未破坏多数派、换主、旧 writer 拒绝和恢复追赶；证据限定同宿主。见[记录](../docs/auth-hashicorp-netns-current-9cee1dd1.md)。
 2026-12-05 RPC 大帧认证 follow-up 将 metadata 预算计算限制在大帧分支，普通小帧不增加扫描；wire 与确认边界不变，证据仍为局部 micro benchmark。见[记录](../docs/rpc-frame-authenticator-large-payload-20261205.md)。
+2026-12-05 `28d3016e` 后 Auth HashiCorp 三进程 netns/veth normal/race 回归通过，RPC 小帧扫描 follow-up 未破坏换主和 fencing；证据仍限定同宿主。见[记录](../docs/auth-hashicorp-netns-current-28d3016e.md)。

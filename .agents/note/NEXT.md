@@ -1234,3 +1234,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-05 下一步先完成 RPC 大帧认证分配优化的完整 normal/race/root/vet/pure-build 门禁并提交；保留 legacy oracle、完整 MAC 字节序和 64KiB retention 上限。随后继续 HashiCorp 多成员 WAL/native executor、operator drain/fence 与 started rollback；远端 FSM busy 仍缺生产可控注入点，不用 debug hook 伪造证据。正式旧/新性能、跨机、掉电、在线 RAID/EC 仍 OPEN。
 2026-12-05 当前 `9cee1dd1` 的 Auth HashiCorp netns 回归已重跑并绑定；下一步继续 HashiCorp 多成员 WAL/native executor、operator drain/fence、started rollback 和每矩阵≤1M的正式 old/current 性能，跨机/掉电保持 OPEN。
 2026-12-05 下一步完成大帧认证 follow-up 的完整 root/vet/race/build 门禁并提交；之后回到 HashiCorp 多成员 WAL/native executor 与 operator rollout，不能把局部 RPC micro 结果写成端到端提速。
+2026-12-05 当前 HEAD `28d3016e` 的 Auth netns 回归已重绑；下一步继续 HashiCorp 多成员 WAL/native executor、operator drain/fence、started rollback 和每矩阵≤1M正式性能。

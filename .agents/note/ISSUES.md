@@ -1231,3 +1231,4 @@ qualification is claimed.
 2026-12-05 RPC 大帧认证分配优化仅减少 metadata 临时分配；256KiB micro benchmark 仍由 payload HMAC 主导，不能解释端到端写路径慢或关闭现有性能差距。远端 Auth FSM 忙窗口没有不改变生产语义的确定性暂停接口，当前 singleton/native lock-order 测试不能外推远端 FSM/跨机证据。
 2026-12-05 CLOSED regression：`9cee1dd1` RPC 大帧认证变更后的 Auth HashiCorp 三进程 netns normal/race 均通过；OPEN 仍为同宿主边界之外的跨机、掉电、WAL/native executor、operator drain/fence、started rollback 和正式性能。
 2026-12-05 大帧认证 follow-up 只消除普通小帧的额外 metadata 扫描；大帧墙时仍由 HMAC payload、Raft/RPC/JSON 和 durable I/O 主导，正式性能差距保持 OPEN。
+2026-12-05 CLOSED regression：`28d3016e` 后 Auth HashiCorp netns normal/race 通过；OPEN 仍为跨机、掉电、WAL/native executor、operator drain/fence、started rollback 与正式性能。
