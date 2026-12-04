@@ -91,12 +91,13 @@ func TestMigrationAuthoritySeedCLIExecutesWeightedSeedAndFailsClosedWithoutMembe
 }
 
 type seedCLIWeightedFixture struct {
-	root           string
-	source         string
-	manifest       authority.AuthorityMigrationManifest
-	target         authority.HashiCorpTargetManifest
-	membershipPath string
-	receiptPath    string
+	root              string
+	source            string
+	manifest          authority.AuthorityMigrationManifest
+	target            authority.HashiCorpTargetManifest
+	membershipPath    string
+	sourceCapturePath string
+	receiptPath       string
 }
 
 func (f seedCLIWeightedFixture) command(t *testing.T, destination, inventory, membership string) *migrationAuthoritySeedCommand {
@@ -112,7 +113,7 @@ func (f seedCLIWeightedFixture) command(t *testing.T, destination, inventory, me
 	return &migrationAuthoritySeedCommand{
 		action: "prepare", authoritySource: f.source,
 		targetManifest: filepath.Join(f.root, "target-manifest.json"), sourceFenceID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-		sourceMembership: membership, conversionReceipt: f.receiptPath, imageDirectory: filepath.Join(f.root, "image"), destinationDirs: directoryMap,
+		sourceMembership: membership, sourceCapture: f.sourceCapturePath, conversionReceipt: f.receiptPath, imageDirectory: filepath.Join(f.root, "image"), destinationDirs: directoryMap,
 		quarantine: filepath.Join(f.root, filepath.Base(destination)+"-quarantine"), inventory: inventory,
 	}
 }
@@ -185,14 +186,37 @@ func newSeedCLIWeightedFixture(t *testing.T) seedCLIWeightedFixture {
 	fence := authority.MigrationFence{
 		Format: "compactfs-authority-migration-fence", FormatVersion: 1,
 		MigrationID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", AuthorityMigrationID: manifest.MigrationID,
-		NativeMigrationID: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Destination: authority.MigrationEngine{Engine: authority.EngineWeightedRaft, Version: 1},
+		NativeMigrationID: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", Destination: manifest.Destination,
 		Source: manifest.Source,
 	}
-	evidence, err := a.CaptureWeightedSourceMembershipEvidence(context.Background(), manifest, fence.MigrationID, time.Date(2026, 11, 29, 12, 0, 1, 0, time.UTC))
+	evidence, err := a.CaptureWeightedSourceMembershipEvidence(context.Background(), manifest, fence.MigrationID, time.Date(2026, 11, 29, 12, 0, 0, 0, time.UTC))
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Source-capture v1 requires the explicit product/Raft group identity even
+	// when this fixture happens to use the same value for both.
+	evidence.FormatVersion = 2
+	evidence.RaftGroupID = manifest.Source.ClusterID
 	if err := authority.PublishWeightedSourceMembershipEvidence(filepath.Join(source, "membership.json"), manifest, evidence); err != nil {
+		t.Fatal(err)
+	}
+	live := a.Status()
+	capture := authority.MigrationSourceCapture{Version: authority.MigrationSourceCaptureVersion, AuthorityService: "meta",
+		SourceFenceID: fence.MigrationID, MaxImageBytes: authority.SourceCaptureMaxImageBytes, Live: live, Authority: manifest,
+		Membership: evidence, SourceImage: image, SourceImageSHA256: authority.AuthoritySnapshotImageSHA256(image),
+		QuiesceEvidence: json.RawMessage(`{"fixture":"seed-cli-source-capture"}`)}
+	capture.SHA256 = ""
+	captureRaw, err := json.Marshal(capture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture.SHA256 = authority.AuthoritySnapshotImageSHA256(captureRaw)
+	captureRaw, err = authority.MarshalMigrationSourceCapture(capture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceCapturePath := filepath.Join(root, "source-capture.json")
+	if err := os.WriteFile(sourceCapturePath, captureRaw, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := a.InstallMigrationFence(context.Background(), fence); err != nil {
@@ -235,7 +259,7 @@ func newSeedCLIWeightedFixture(t *testing.T) seedCLIWeightedFixture {
 	if err := authority.PublishAuthorityConversionReceipt(receiptPath, receipt); err != nil {
 		t.Fatal(err)
 	}
-	return seedCLIWeightedFixture{root: root, source: source, manifest: manifest, target: target, membershipPath: filepath.Join(source, "membership.json"), receiptPath: receiptPath}
+	return seedCLIWeightedFixture{root: root, source: source, manifest: manifest, target: target, membershipPath: filepath.Join(source, "membership.json"), sourceCapturePath: sourceCapturePath, receiptPath: receiptPath}
 }
 
 func registerSeedCLIState(t *testing.T, a *authority.Authority, nativeSeq *atomic.Uint64) {

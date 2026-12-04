@@ -1226,3 +1226,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-04 Authority netns evidence 已绑定当前 HEAD；下一步继续 source operator→target/state8/started fenced rollback 或实际离线 executor，并保持跨物理机/掉电与正式性能边界。
 2026-12-04 下一步继续 HashiCorp source operator→target/state8/started fenced rollback；本步只复用单次 rollout 调用内已验证 capture，跨调用仍重读，不能替代 Authority 原子 fenced operation。离线 executor 的 WAL/native/Node.Start、跨目录事务和跨机/掉电资格仍 OPEN。见[记录](../../docs/migration-rollout-source-capture-reuse-20261204.md)。
 2026-12-04 下一步继续 source operator→target/state8/started fenced rollback；本步仅把已认证 capture 接入离线 seed 输入门禁，仍不执行 WAL/native/Node.Start，也不闭合 fence→start TOCTOU。保持跨机、掉电和正式性能 OPEN。见[记录](../../docs/hashicorp-seed-source-capture-20261204.md)。
+2026-12-04 下一步继续真实 product-binary target/state8/started rollback；seed CLI source-capture 正例/漂移/缺失 membership 已闭合为离线输入门禁，不能替代 source operator drain、WAL/native conversion 或 Authority 原子 fenced operation。

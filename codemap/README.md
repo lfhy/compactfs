@@ -1058,4 +1058,4 @@ staging/recovery boundary with bounded canonical map files and digest output;
 2026-12-04 bridge v10 可将 source capture 与 legacy conversion receipt 交叉绑定 image/fence/cut/IDs；first-start/state8 仍独立。
 
 2026-12-04 Authority HashiCorp 真实 netns/veth 多数派与 fence leader-kill 证据绑定 HEAD `5788e80a`，见 [记录](../docs/authority-hashicorp-netns-current-5788e80a.md)。
-2026-12-04 `PrepareHashiCorpAuthoritySeed` optionally binds a bounded source capture to the exact source fence/native plan and image before writing member roots; the CLI exposes `--source-capture`. Empty keeps the compatibility path. See [record](../docs/hashicorp-seed-source-capture-20261204.md).
+2026-12-04 `PrepareHashiCorpAuthoritySeed` optionally binds a bounded source capture to the exact source fence/native plan and image before writing member roots; the CLI exposes `--source-capture` and its real weighted fixture covers positive/drift/missing-membership paths in normal/race. Empty keeps the compatibility path. See [record](../docs/hashicorp-seed-source-capture-20261204.md).
