@@ -1035,3 +1035,5 @@ staging/recovery boundary with bounded canonical map files and digest output;
 2026-12-04 HashiCorp offline target-state transfer checks both inventory paths against source and destination member trees before materialization; see [record](../docs/hashicorp-state-transfer-inventory-isolation-20261204.md).
 
 2026-12-04 HashiCorp state8 rollback preflight checks per-member activation release/Complete artifacts across destination and quarantine maps before side effects; see [record](../docs/hashicorp-transition-partial-activation-rollback-20261204.md).
+
+2026-12-04 HEAD `1b728f7a` HashiCorp Authority netns/veth gates passed normal/race for majority/fence/read admission; same-host scope remains explicit. See [record](../docs/authority-hashicorp-netns-current-1b728f7a.md).

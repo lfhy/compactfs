@@ -1,0 +1,13 @@
+{
+  "head": "1b728f7a",
+  "date": "2026-12-04",
+  "normal_seconds": 20.547,
+  "race_seconds": 19.296,
+  "tests": [
+    "TestAuthorityHashiCorpNetNSMajorityIsolation",
+    "TestAuthorityHashiCorpNetNSMigrationFenceLeaderKill",
+    "TestAuthorityHashiCorpNetNSReadAdmissionBeforeLeaseExpiry"
+  ],
+  "tmp_root": "/srv/compactfs-xfs/disk4/authority-netns-current-20261204",
+  "scope": "same-host Linux netns/veth real processes only; no cross-host, switch-fault, power-loss, or formal performance qualification"
+}

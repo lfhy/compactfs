@@ -220,3 +220,5 @@
 2026-12-04 Files 批量 close 的 inode 锁序在加锁后直接复用到 defer 解锁，去除一次分配和 sort；不改变分布式确认边界，也没有新的性能矩阵。见 [`docs/files-publish-close-lock-order-reuse-20261204.md`](../../docs/files-publish-close-lock-order-reuse-20261204.md)。
 
 2026-12-04 HashiCorp offline target-state transfer now checks inventory paths against both source and destination member trees before any read/write; see [record](../../docs/hashicorp-state-transfer-inventory-isolation-20261204.md).
+
+2026-12-04 HEAD `1b728f7a` real HashiCorp Authority netns/veth majority/fence/read-admission gates passed normal/race; see [evidence](../../docs/authority-hashicorp-netns-current-1b728f7a.md).

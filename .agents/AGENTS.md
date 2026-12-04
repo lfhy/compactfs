@@ -174,3 +174,5 @@
 2026-12-04 HashiCorp offline target-state transfer now rejects source/destination inventory paths inside either member-state tree before writes; see [record](../docs/hashicorp-state-transfer-inventory-isolation-20261204.md).
 
 2026-12-04 state8 pre-start rollback now fails closed on per-member activation release/Complete artifacts in destination or quarantine maps; see [record](../docs/hashicorp-transition-partial-activation-rollback-20261204.md).
+
+2026-12-04 Current HEAD `1b728f7a` real same-host Authority netns/veth gates passed normal/race; see [record](../docs/authority-hashicorp-netns-current-1b728f7a.md).

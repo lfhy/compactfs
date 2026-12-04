@@ -1593,3 +1593,5 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 2026-12-04 Added [HashiCorp state-transfer inventory isolation](hashicorp-state-transfer-inventory-isolation-20261204.md) for symmetric source/destination tree overlap rejection.
 
 2026-12-04 Added [HashiCorp partial activation rollback guard](hashicorp-transition-partial-activation-rollback-20261204.md) for state8 destination/quarantine member artifacts.
+
+2026-12-04 Recorded current HEAD `1b728f7a` HashiCorp Authority netns/veth normal/race evidence in [authority-hashicorp-netns-current-1b728f7a](authority-hashicorp-netns-current-1b728f7a.md).

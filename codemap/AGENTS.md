@@ -423,3 +423,5 @@ physical-failure qualification stay outside the command.
 2026-12-04 HashiCorp target-state transfer rejects both inventory cross-tree overlaps before materialization; see [record](../docs/hashicorp-state-transfer-inventory-isolation-20261204.md).
 
 2026-12-04 state8 rollback checks destination/quarantine per-member activation release and Complete artifacts before any legacy rollback side effect; see [record](../docs/hashicorp-transition-partial-activation-rollback-20261204.md).
+
+2026-12-04 Current HEAD `1b728f7a` HashiCorp Authority netns/veth evidence covers majority loss, fence leader kill and pre-lease read admission; see [record](../docs/authority-hashicorp-netns-current-1b728f7a.md).
