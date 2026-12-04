@@ -669,6 +669,64 @@ func TestMigrationRolloutWeightedSourceMembershipGatesFirstStep(t *testing.T) {
 	})
 }
 
+func TestMigrationRolloutCurrentSourceFenceRejectsClearedWeightedFence(t *testing.T) {
+	cfg, membershipPath := newWeightedMigrationRolloutFixture(t)
+	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthoritySourceDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	membership, err := clusterauthority.LoadWeightedSourceMembershipEvidence(membershipPath, authorityManifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	native, err := readNativeMigrationManifest(cfg.NativeManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := migrationRolloutState{MigrationID: membership.SourceFenceID, AuthorityMigrationID: authorityManifest.MigrationID, NativeMigrationID: native.MigrationID, Destination: cfg.Destination}
+	r := &MigrationRollout{cfg: cfg}
+	if err := r.validateCurrentSourceFence(state, authorityManifest.Source); err != nil {
+		t.Fatalf("installed weighted fence was not observed: %v", err)
+	}
+	a, err := clusterauthority.Open(clusterauthority.Config{
+		Directory: cfg.AuthoritySourceDirectory, ClusterID: authorityManifest.Source.ClusterID, NodeID: authorityManifest.Source.NodeID,
+		PeerNodeID: "raft:weighted-rollout", Incarnation: authorityManifest.Source.Incarnation, Epoch: authorityManifest.Source.Epoch,
+		Role: clusterauthority.Leader, Engine: clusterauthority.EngineWeightedRaft, EngineVersion: clusterauthority.EngineVersionV1,
+		Weighted: true, ReplicationTimeout: time.Second,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	if err := a.Register("namespace", func(context.Context, uint64, []byte) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.RegisterWatermark("namespace", func(context.Context) (uint64, error) { return 0, nil }); err != nil {
+		t.Fatal(err)
+	}
+	raftConfig := raft.Config{Directory: filepath.Join(cfg.AuthoritySourceDirectory, "raft"), ClusterID: authorityManifest.Source.ClusterID, NodeID: authorityManifest.Source.NodeID, Members: []raft.Member{{ID: authorityManifest.Source.NodeID, Weight: 1, Priority: 100}}, ElectionTimeout: 100 * time.Millisecond, HeartbeatInterval: 20 * time.Millisecond, RPCTimeout: 100 * time.Millisecond}
+	if err := a.StartWeightedRaft(t.Context(), raftConfig, func(context.Context, clusterauthority.Status) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		status := a.Status()
+		if status.Role == clusterauthority.Leader {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if a.Status().Role != clusterauthority.Leader {
+		t.Fatalf("weighted source did not regain leadership: %+v", a.Status())
+	}
+	if err := a.ClearMigrationFence(t.Context(), state.MigrationID); err != nil {
+		t.Fatalf("clear weighted source fence: %v", err)
+	}
+	if err := r.validateCurrentSourceFence(state, authorityManifest.Source); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("cleared source fence accepted: %v", err)
+	}
+}
+
 func TestMigrationRolloutRejectsConflictingHashiCorpTargetManifest(t *testing.T) {
 	cfg := newMigrationRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)

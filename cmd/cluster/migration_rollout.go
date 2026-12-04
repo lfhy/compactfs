@@ -689,6 +689,11 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := r.validateFenceEvidence(state, bundle.Authority.Source); err != nil {
 			return false, err
 		}
+		if sourceRequiresDurableFence(bundle.Authority.Source.Engine) {
+			if err := r.validateCurrentSourceFence(state, bundle.Authority.Source); err != nil {
+				return false, err
+			}
+		}
 		state.Phase = migrationRolloutPhaseStart
 		return false, writeMigrationRolloutState(r.cfg.StatePath, state)
 	case migrationRolloutPhaseStart:
@@ -705,6 +710,11 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		// turn a resumed rollout into an unfenced start.
 		if err := r.validateFenceEvidence(state, bundle.Authority.Source); err != nil {
 			return false, err
+		}
+		if sourceRequiresDurableFence(bundle.Authority.Source.Engine) {
+			if err := r.validateCurrentSourceFence(state, bundle.Authority.Source); err != nil {
+				return false, err
+			}
 		}
 		if state.StartAttempted {
 			// The durable marker is written immediately before StartCommand. A
@@ -850,6 +860,28 @@ func (r *MigrationRollout) validateExistingReceiptRolloutID(state migrationRollo
 		return fmt.Errorf("%w: rollout ID %q differs from durable source fence ID %q", ErrMigrationRolloutState, state.MigrationID, fenceID)
 	}
 	return nil
+}
+
+// validateCurrentSourceFence rereads the source Authority's durable fence at
+// the last pre-start boundary. Fence evidence files are operator outputs and
+// can remain unchanged after an operator clears the source fence; accepting
+// those stale bytes would allow an old writer to resume while the target is
+// being started.
+func (r *MigrationRollout) validateCurrentSourceFence(state migrationRolloutState, expectedSource clusterauthority.MigrationCut) error {
+	fence, err := clusterauthority.ReadMigrationFence(r.cfg.AuthoritySourceDirectory, state.MigrationID)
+	if err != nil {
+		return fmt.Errorf("%w: read current source fence: %v", ErrMigrationRolloutProof, err)
+	}
+	if fence.AuthorityMigrationID != state.AuthorityMigrationID || fence.NativeMigrationID != state.NativeMigrationID || fence.Destination != state.Destination || fence.Source != expectedSource {
+		return fmt.Errorf("%w: current source fence is not bound to rollout cut", ErrMigrationRolloutProof)
+	}
+	return nil
+}
+
+// sourceRequiresDurableFence identifies source engines whose migration fence
+// is persisted by the consensus control path and must be reread before start.
+func sourceRequiresDurableFence(engine clusterauthority.EngineID) bool {
+	return engine == clusterauthority.EngineWeightedRaft || engine == clusterauthority.EngineHashiCorpRaft
 }
 
 // Rollback stops a not-yet-serving target through the operator command and

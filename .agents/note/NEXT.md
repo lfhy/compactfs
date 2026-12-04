@@ -1207,3 +1207,4 @@ ADOPTED `server migration-authority prepare|rollback` at `80f47dac`; its directo
 
 2026-12-04 Next: connect the current product netns evidence to the real source operator drain/fence and state8/started rollback rehearsal; keep cross-host, power-loss and old/current performance qualification separate.
 2026-12-04 下一步继续完整 source operator drain/fence、started fenced rollback 与远端FSM繁忙窗口；本步新增的 orphan activation-attempt guard 只闭合本机 state8 partial-artifact 回滚边界。正式性能、在线RAID/EC、跨机与掉电仍OPEN。见[记录](../../docs/hashicorp-transition-orphan-activation-attempt-20261204.md)。
+2026-12-04 下一步继续完整 source operator drain/fence、started fenced rollback 与远端 FSM 繁忙窗口；current source-fence reread 只闭合本机 stale evidence 双写边界，正式性能、在线 RAID/EC、跨机与掉电仍 OPEN。见[记录](../../docs/migration-rollout-current-source-fence-20261204.md)。

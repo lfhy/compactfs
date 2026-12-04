@@ -1,0 +1,9 @@
+{
+  "date": "2026-12-04",
+  "scope": "MigrationRollout PhaseFence/PhaseStart durable source fence",
+  "engines": ["weighted_raft", "hashicorp_raft"],
+  "checks": ["migration IDs", "destination", "stable source cut"],
+  "failure": "ErrMigrationRolloutProof before target transfer/materialize/StartCommand",
+  "test": "TestMigrationRolloutCurrentSourceFenceRejectsClearedWeightedFence",
+  "boundary": "local stale-evidence guard; service drain, cross-directory atomicity, cross-host, power-loss and formal performance remain open"
+}
