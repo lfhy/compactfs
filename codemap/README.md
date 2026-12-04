@@ -1054,3 +1054,5 @@ staging/recovery boundary with bounded canonical map files and digest output;
 2026-12-04 MigrationRollout source-capture bridge 以 state v9 绑定 bounded capture SHA、Authority/native manifest、weighted membership 与 durable source fence；仅 legacy weighted→HashiCorp lane，见 [记录](../docs/migration-rollout-source-capture-bridge-20261204.md)。
 
 2026-12-04 bridge v10 可将 source capture 与 legacy conversion receipt 交叉绑定 image/fence/cut/IDs；first-start/state8 仍独立。
+
+2026-12-04 Authority HashiCorp 真实 netns/veth 多数派与 fence leader-kill 证据绑定 HEAD `71d0d82d`，见 [记录](../docs/authority-hashicorp-netns-current-71d0d82d.md)。

@@ -1535,3 +1535,5 @@ passed on disk4; evidence remains same-host local operator-gate only.
 2026-12-04 whole-target collector now rejects same-leader initial/final SeedHistory or SeedTree drift before proof sealing; cross-member local LogsSHA/FSM/snapshot differences remain allowed by contract. 见[记录](../../docs/hashicorp-whole-leader-window-history-20261204.md)。
 
 2026-12-04 v10 增量：source capture 可与 legacy conversion receipt 组合；capture 的 fence/source cut/Authority-native IDs 与 receipt image SHA/bytes 交叉绑定，receipt 仍保留 native manifest/domain 证明。first-start/state8/scoped lane 未扩展。focused MigrationRollout normal 通过，待 race/full 门禁后独立提交。
+
+2026-12-04 当前 HEAD `71d0d82d` 重新取得 Authority HashiCorp 真实三 namespace/veth 网络证据：多数派隔离、无多数派拒写、替代 leader、旧 leader 重连拒绝、fence leader SIGKILL 后继承与 fresh quorum clear；normal 2.574s、race 3.645s，原始日志 SHA 保存在 disk4。仅同宿主 kernel 网络，跨机/掉电/operator rollout/正式性能仍 OPEN。见 `docs/authority-hashicorp-netns-current-71d0d82d.md`。

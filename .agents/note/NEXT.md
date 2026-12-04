@@ -1222,3 +1222,5 @@ ADOPTED `server migration-authority prepare|rollback` at `80f47dac`; its directo
 2026-12-04 下一步继续 source operator drain/fence、state8 started fenced rollback 与远端FSM繁忙窗口；本步只补 whole-transition 同 leader 两轮 history/tree 绑定，正式性能、在线RAID/EC、跨机与掉电仍OPEN。见[记录](../../docs/hashicorp-whole-leader-window-history-20261204.md)。
 
 v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture 漂移负控；state8/first-start 需要另行 versioned consumer，不得复用 v10。
+
+2026-12-04 Authority netns evidence 已绑定当前 HEAD；下一步继续 source operator→target/state8/started fenced rollback 或实际离线 executor，并保持跨物理机/掉电与正式性能边界。
