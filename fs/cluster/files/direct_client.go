@@ -536,10 +536,8 @@ func (f *File) uploadWindow(ctx context.Context, dp *directPlan, body []byte, of
 	if err != nil {
 		return wireRef{}, err
 	}
-	cs := int64(f.client.ChunkSize())
 	size := int64(len(next))
-	options := chunk.ChunkingOptions{Mode: f.client.info.Format.Chunking, MinSize: int(f.client.info.Format.ChunkMin), AvgSize: int(f.client.info.Format.ChunkAvg), MaxSize: int(f.client.info.Format.ChunkMax)}
-	options, err = options.Normalize(int(cs))
+	options, err := f.client.chunkingPolicy()
 	if err != nil {
 		return wireRef{}, err
 	}

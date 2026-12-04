@@ -1,3 +1,5 @@
+2026-12-05 Files direct写窗口复用Dial阶段规范化的immutable chunking policy；固定/CDC格式与重连等价校验保持，局部micro不等于端到端性能资格。见[记录](../docs/files-chunking-policy-cache-20261205.md)。
+
 2026-12-05 当前 HEAD `e84d0a79` 完成 disk4-only 2×(1k,10k) old/current 实跑和独立 verifier PASS；floor 687,398，write 180.169/2320.931、append 102.681/1839.832 ops/s。只绑定同宿主单 writer，正式性能、跨机、掉电与HashiCorp生产切换仍OPEN。见[资格](../docs/old-singlewriter-e84d0a79-2x2-qualification-20261205.md)。
 
 2026-12-05 HEAD `f5abbf72` (source `aadd0e6f`): MigrationRollout explicit HashiCorp runtime maps reject parent/child overlap, seed all-present retries bind each initializing snapshot to the current CPFSAIM1 artifact SHA, and RPC outbound frames reuse conservative size admission at the connection writer. Auth, Meta and Authority same-host veth/netns regressions passed after the RPC source commit; see [runtime map overlap](../docs/migration-rollout-runtime-map-overlap-20261205.md), [seed image binding](../docs/hashicorp-seed-idempotent-image-binding-20261205.md) and [RPC size admission](../docs/rpc-frame-size-admission-reuse-20261205.md).

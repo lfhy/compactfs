@@ -1,3 +1,5 @@
+2026-12-05 Files chunking policy cache已实现并待父提交做全仓门禁；继续HashiCorp多成员WAL/native、Node.Start/started rollback和owner drain/fence。该micro不改变正式性能与跨机/掉电OPEN项。
+
 2026-12-05 old/current 2×(1k,10k) 已按每独立矩阵≤1M实际跑完并经独立verifier PASS；默认3×(1k,10k,100k)仍因floor超限保持拒绝，历史账本不改。下一步继续HashiCorp多成员WAL/native、Node.Start/started rollback和owner drain/fence。
 
 2026-12-05 `f4a764f2` 已提交并绑定 RPC frame encoder reuse 局部优化；下一步继续 HashiCorp 多成员 WAL/native executor、Node.Start/started fenced rollback、operator drain/fence。source-capture 接 state8 仍需新版本协议；正式 old/current、在线 RAID/EC、跨机、掉电保持 OPEN。

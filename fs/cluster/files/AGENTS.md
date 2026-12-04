@@ -1,3 +1,5 @@
+2026-12-05 Direct client在Dial时缓存已通过Volume.Validate的不可变chunking policy，uploadWindow复用；手工Client保留Normalize fallback。只减少本地规范化CPU，不改hash、RF3、Lease/Fencing、Authority/CAS、native Sync或确认边界。见[记录](../../../docs/files-chunking-policy-cache-20261205.md)。
+
 2026-12-04 Quiesce pins root+sorted direct children under the original namespace RLock, installs barriers/flush, then publishes an immutable per-callback scope under existing Server.mu. Proof never takes namespaceMu; preserve closed/quiescing/recovery/mutation error precedence and final scope/state check. Defer clears on return/error/panic/cancel before barrier release; no session/lease drain claim. See [record](../../../docs/files-quiesce-proof-writer-lock-20261204.md).
 
 2026-12-03 entryGateFolded retains original classification. Private fused extension passed71normal/race tests but fixed3pair median+2.985007% failed5%; candidate/newtest archived, all existing tests retained. Do not rerun to get PASS. See [record](../../../docs/files-create-prepare-gate-screen-20261203.md).

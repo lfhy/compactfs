@@ -37,14 +37,20 @@ type ClientConfig struct {
 }
 
 type Client struct {
-	connectionMu  sync.RWMutex
-	reconnectMu   sync.Mutex
-	config        ClientConfig
-	generation    uint64
-	routeMu       sync.Mutex
-	writeRoutes   map[string]writeRoute
-	route         string
-	encoder       codec.Codec
+	connectionMu sync.RWMutex
+	reconnectMu  sync.Mutex
+	config       ClientConfig
+	generation   uint64
+	routeMu      sync.Mutex
+	writeRoutes  map[string]writeRoute
+	route        string
+	encoder      codec.Codec
+	// chunking is immutable with the volume format. Keeping the normalized
+	// policy here avoids repeating string/bounds validation for every direct
+	// write window while the fallback preserves manually constructed test
+	// clients and older callers that do not go through Dial.
+	chunking      chunk.ChunkingOptions
+	chunkingReady bool
 	rpc           *cluster.RPCClient
 	http          *http.Client
 	base          string
@@ -56,6 +62,14 @@ type Client struct {
 	closeOnce     sync.Once
 	closeErr      error
 	metadataCache *metadataCache
+}
+
+func (c *Client) chunkingPolicy() (chunk.ChunkingOptions, error) {
+	if c.chunkingReady {
+		return c.chunking, nil
+	}
+	format := c.info.Format
+	return (chunk.ChunkingOptions{Mode: format.Chunking, MinSize: int(format.ChunkMin), AvgSize: int(format.ChunkAvg), MaxSize: int(format.ChunkMax)}).Normalize(int(format.ChunkSize))
 }
 
 func Dial(ctx context.Context, cfg ClientConfig) (*Client, error) {
@@ -124,6 +138,13 @@ func Dial(ctx context.Context, cfg ClientConfig) (*Client, error) {
 		return nil, err
 	}
 	c.info = *r.Volume
+	chunking, err := (chunk.ChunkingOptions{Mode: c.info.Format.Chunking, MinSize: int(c.info.Format.ChunkMin), AvgSize: int(c.info.Format.ChunkAvg), MaxSize: int(c.info.Format.ChunkMax)}).Normalize(int(c.info.Format.ChunkSize))
+	if err != nil {
+		cancel()
+		_ = rpc.Close()
+		return nil, err
+	}
+	c.chunking, c.chunkingReady = chunking, true
 	c.route = cfg.DataRoute
 	if c.route == "" {
 		c.route = "direct"

@@ -1,3 +1,5 @@
+2026-12-05 Files direct uploadWindow复用Dial时规范化的immutable chunking policy；cached 3.38ns vs Normalize 25.63ns、均0 alloc，受影响包normal通过。只属局部CPU优化，不关闭端到端写入差距/正式性能/跨机掉电。见[记录](../../docs/files-chunking-policy-cache-20261205.md)。
+
 2026-12-05 当前 HEAD `e84d0a79` 完成 disk4-only 独立2轮×(1k,10k) old/current c=1；floor 687,398（每独立矩阵≤1M），producer与独立verifier均PASS。write 180.169/2320.931、append 102.681/1839.832、random_read 420.565/73858.366 ops/s；同宿主基线，不关闭HashiCorp生产切换、跨机/掉电或正式性能。见[资格记录](../../docs/old-singlewriter-e84d0a79-2x2-qualification-20261205.md)。
 
 2026-12-05 `f4a764f2` 提交 RPC writer 连接私有 JSON encoder/buffer reuse：与 `json.Marshal` 字节逐帧一致，64KiB 后 trim；固定 1000 次为 523→236 B/op、2→1 alloc/op、1139→985 ns/op。fs/cluster normal/race、全仓 normal、vet、纯 Go build通过；仍仅局部 micro，不关闭端到端写入差距。

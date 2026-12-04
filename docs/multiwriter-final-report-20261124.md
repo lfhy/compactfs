@@ -1,3 +1,5 @@
+2026-12-05 局部优化：Files direct写窗口复用Dial时规范化chunk policy，3.38ns vs 25.63ns、0 alloc；不外推为端到端吞吐或正式old/current性能，HashiCorp切换/跨机/掉电仍OPEN。见[记录](files-chunking-policy-cache-20261205.md)。
+
 2026-12-05 当前 HEAD `e84d0a79` 完成按每独立矩阵≤1M口径声明的2×(1k,10k) old/current c=1 实跑，floor 687,398，producer与独立verifier均PASS；write 180.169/2320.931、append 102.681/1839.832、random_read 420.565/73858.366 ops/s。该结果只覆盖disk4同宿主 loopback单writer，不能外推跨机、掉电或正式性能；默认3×(1k,10k,100k)保持超限拒绝，历史账本不改。见[资格记录](old-singlewriter-e84d0a79-2x2-qualification-20261205.md)。
 
 2026-12-05 `f4a764f2` 局部性能修复：`runWriter` 使用连接私有 `json.Encoder`/`bytes.Buffer` 复用响应编码存储，并在超过64KiB后释放；字段字节、HTML escaping、HMAC、长度/确认边界未变。固定 1000 次 frame micro 为 `json.Marshal` 523 B/2 alloc、复用 236 B/1 alloc，ns/op 1139→985。全仓 normal、vet、纯 Go build 以及 fs/cluster normal/race 通过；这不是端到端 old/current、quorum、RF3、Sync 或跨机性能资格，正式写入差距仍 OPEN。详见 [记录](rpc-frame-encoder-reuse-20261205.md)。
