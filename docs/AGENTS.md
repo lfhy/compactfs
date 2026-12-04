@@ -1615,3 +1615,4 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 2026-12-04 source-capture bridge 记录补充 v10 receipt 交叉绑定边界；receipt 仍提供 native manifest/domain 证明，capture 不替代转换 receipt。
 
 2026-12-04 新增 [Authority HashiCorp netns evidence](authority-hashicorp-netns-current-5788e80a.md) 与 JSON，绑定当前 HEAD 的真实三 namespace/veth normal/race 输出及日志 SHA；明确同宿主边界。
+2026-12-04 新增 MigrationRollout source-capture 单调用复用记录：只减少同一状态操作内重复 artifact 读取/解码，跨调用仍完整重读；不扩大 operator drain、WAL/native、跨机、掉电或性能结论。见 [记录](migration-rollout-source-capture-reuse-20261204.md)。

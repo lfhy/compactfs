@@ -542,7 +542,7 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if err := r.validateHashiCorpSourceMembership(bundle.Authority); err != nil {
 			return false, err
 		}
-		sourceCaptureDigest, err := r.validateHashiCorpSourceCapture(bundle.Authority, bundle.Native.MigrationID)
+		sourceCaptureDigest, sourceCapture, err := r.validateHashiCorpSourceCapture(bundle.Authority, bundle.Native.MigrationID)
 		if err != nil {
 			return false, err
 		}
@@ -621,7 +621,7 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 				return false, bindErr
 			}
 			if sourceCaptureDigest != "" {
-				if err := r.validateHashiCorpSourceCaptureReceiptBinding(bundle.Authority, bundle.Native.MigrationID); err != nil {
+				if err := r.validateHashiCorpSourceCaptureReceiptBinding(bundle.Authority, bundle.Native.MigrationID, sourceCapture); err != nil {
 					return false, err
 				}
 				state.FormatVersion = migrationRolloutSourceCaptureReceiptVersion
@@ -1644,51 +1644,55 @@ func (r *MigrationRollout) validateHashiCorpSourceMembership(authorityManifest c
 // to the exact Authority/native bundle before the first durable rollout state.
 // The capture is an observation only; the durable fence remains the source of
 // authorization and is checked by ValidateMigrationSourceCaptureAtSource.
-func (r *MigrationRollout) validateHashiCorpSourceCapture(authorityManifest clusterauthority.AuthorityMigrationManifest, nativeMigrationID string) (string, error) {
+func (r *MigrationRollout) validateHashiCorpSourceCapture(authorityManifest clusterauthority.AuthorityMigrationManifest, nativeMigrationID string) (string, *clusterauthority.MigrationSourceCapture, error) {
 	path := strings.TrimSpace(r.cfg.HashiCorpSourceCapturePath)
 	if path == "" {
-		return "", nil
+		return "", nil, nil
 	}
 	if r.cfg.Destination.Engine != clusterauthority.EngineHashiCorpRaft || authorityManifest.Source.Engine != clusterauthority.EngineWeightedRaft {
-		return "", fmt.Errorf("%w: source capture requires a weighted-to-HashiCorp bundle", ErrMigrationRollout)
+		return "", nil, fmt.Errorf("%w: source capture requires a weighted-to-HashiCorp bundle", ErrMigrationRollout)
 	}
 	if r.hashiCorpFirstStartConfigured() {
-		return "", fmt.Errorf("%w: source capture bridge cannot combine first-start evidence", ErrMigrationRollout)
+		return "", nil, fmt.Errorf("%w: source capture bridge cannot combine first-start evidence", ErrMigrationRollout)
 	}
 	capture, err := clusterauthority.LoadMigrationSourceCapture(path)
 	if err != nil {
-		return "", fmt.Errorf("%w: load HashiCorp source capture: %v", ErrMigrationRollout, err)
+		return "", nil, fmt.Errorf("%w: load HashiCorp source capture: %v", ErrMigrationRollout, err)
 	}
 	if err := clusterauthority.ValidateMigrationSourceCaptureAtSource(r.cfg.AuthoritySourceDirectory, capture, authorityManifest, nativeMigrationID); err != nil {
-		return "", fmt.Errorf("%w: validate HashiCorp source capture at source: %v", ErrMigrationRollout, err)
+		return "", nil, fmt.Errorf("%w: validate HashiCorp source capture at source: %v", ErrMigrationRollout, err)
 	}
 	fenceID, err := r.hashiCorpSourceFenceID(authorityManifest)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if r.hashiCorpConversionReceiptConfigured() {
-		return capture.SHA256, nil
+		return capture.SHA256, &capture, nil
 	}
 	if fenceID == "" || capture.SourceFenceID != fenceID {
-		return "", fmt.Errorf("%w: source capture fence differs from weighted membership evidence", ErrMigrationRollout)
+		return "", nil, fmt.Errorf("%w: source capture fence differs from weighted membership evidence", ErrMigrationRollout)
 	}
-	return capture.SHA256, nil
+	return capture.SHA256, &capture, nil
 }
 
 // validateHashiCorpSourceCaptureReceiptBinding links the two independent
 // source artifacts without treating the capture as a conversion receipt. The
 // receipt still owns native manifest/domain proof; the capture contributes only
 // its authenticated source image and fence identity.
-func (r *MigrationRollout) validateHashiCorpSourceCaptureReceiptBinding(authorityManifest clusterauthority.AuthorityMigrationManifest, nativeMigrationID string) error {
+func (r *MigrationRollout) validateHashiCorpSourceCaptureReceiptBinding(authorityManifest clusterauthority.AuthorityMigrationManifest, nativeMigrationID string, loadedCapture *clusterauthority.MigrationSourceCapture) error {
 	if strings.TrimSpace(r.cfg.HashiCorpSourceCapturePath) == "" || !r.hashiCorpConversionReceiptConfigured() {
 		return nil
 	}
-	capture, err := clusterauthority.LoadMigrationSourceCapture(r.cfg.HashiCorpSourceCapturePath)
-	if err != nil {
-		return fmt.Errorf("%w: load source capture for receipt binding: %v", ErrMigrationRollout, err)
-	}
-	if err := clusterauthority.ValidateMigrationSourceCaptureAtSource(r.cfg.AuthoritySourceDirectory, capture, authorityManifest, nativeMigrationID); err != nil {
-		return fmt.Errorf("%w: validate source capture for receipt binding: %v", ErrMigrationRollout, err)
+	capture := loadedCapture
+	if capture == nil {
+		loaded, err := clusterauthority.LoadMigrationSourceCapture(r.cfg.HashiCorpSourceCapturePath)
+		if err != nil {
+			return fmt.Errorf("%w: load source capture for receipt binding: %v", ErrMigrationRollout, err)
+		}
+		capture = &loaded
+		if err := clusterauthority.ValidateMigrationSourceCaptureAtSource(r.cfg.AuthoritySourceDirectory, *capture, authorityManifest, nativeMigrationID); err != nil {
+			return fmt.Errorf("%w: validate source capture for receipt binding: %v", ErrMigrationRollout, err)
+		}
 	}
 	receipt, err := clusterauthority.LoadAuthorityConversionReceipt(r.cfg.HashiCorpConversionReceiptPath)
 	if err != nil {
@@ -1745,7 +1749,7 @@ func (r *MigrationRollout) validateHashiCorpSourceCaptureForState(state migratio
 		return fmt.Errorf("%w: source capture fence differs from rollout identity", ErrMigrationRolloutState)
 	}
 	if state.FormatVersion == migrationRolloutSourceCaptureReceiptVersion {
-		if err := r.validateHashiCorpSourceCaptureReceiptBinding(authorityManifest, nativeManifest.MigrationID); err != nil {
+		if err := r.validateHashiCorpSourceCaptureReceiptBinding(authorityManifest, nativeManifest.MigrationID, &capture); err != nil {
 			return fmt.Errorf("%w: %v", ErrMigrationRolloutState, err)
 		}
 	}

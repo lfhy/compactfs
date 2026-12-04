@@ -1224,3 +1224,4 @@ ADOPTED `server migration-authority prepare|rollback` at `80f47dac`; its directo
 v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture 漂移负控；state8/first-start 需要另行 versioned consumer，不得复用 v10。
 
 2026-12-04 Authority netns evidence 已绑定当前 HEAD；下一步继续 source operator→target/state8/started fenced rollback 或实际离线 executor，并保持跨物理机/掉电与正式性能边界。
+2026-12-04 下一步继续 HashiCorp source operator→target/state8/started fenced rollback；本步只复用单次 rollout 调用内已验证 capture，跨调用仍重读，不能替代 Authority 原子 fenced operation。离线 executor 的 WAL/native/Node.Start、跨目录事务和跨机/掉电资格仍 OPEN。见[记录](../../docs/migration-rollout-source-capture-reuse-20261204.md)。

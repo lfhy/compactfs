@@ -1221,3 +1221,4 @@ qualification is claimed.
 2026-12-04 OPEN：v10 receipt 交叉绑定仍是 coordinator 输入校验，不是 WAL/native conversion 或 operator drain；receipt/capture 组合不覆盖 first-start/state8/scoped lane。
 
 2026-12-04 CLOSED scoped：Authority HashiCorp 三 namespace/veth 多数派、fence leader-kill 与 read-admission-before-lease-expiry normal/race 已绑定 HEAD `5788e80a`。OPEN：这是同宿主 kernel 网络证据，仍不覆盖跨物理机、掉电、完整 operator rollout、WAL/native conversion 或正式性能。
+2026-12-04 OPEN：source capture 单调用重复读取已修复，但 `validateCurrentSourceFence` 到 transfer/materialize/Start 之间仍无共识持有的原子 fenced operation；started fenced rollback 不能用本地 mutex、TTL 或再次读取冒充闭合。离线 executor 仍不执行 WAL/native 转换、Node.Start 或跨目录事务。见[记录](../../docs/migration-rollout-source-capture-reuse-20261204.md)。

@@ -60,6 +60,8 @@
 
 # cmd/cluster：共享集群进程组装
 
+2026-12-04 `MigrationRollout` 在同一次 Step/状态校验中复用已完整验证的 source-capture，避免再次读取、解码和哈希同一 artifact；跨调用仍从磁盘重读并 fail closed。见 [source-capture reuse](../../docs/migration-rollout-source-capture-reuse-20261204.md)。这不改变 fence、receipt、Sync、外部命令顺序，也不构成 WAL/native、跨机、掉电或正式性能资格。
+
 2026-11-29 `MigrationRollout` 从 durable `starting` intent 恢复时，在 transfer、target materialize 和 `Start` 前重新验证 source-cut 绑定的 Meta/Auth fence evidence；证据被替换或漂移则保持 `starting`、不调用目标命令。回归见 [`migration-rollout-start-resume-fence-revalidation`](../../docs/migration-rollout-start-resume-fence-revalidation-20261129.md)。这只是本机 crash-resume fail-closed，不等同 operator drain/fence、WAL/native conversion、跨机或掉电资格。
 
 2026-11-29 `TestMigrationRolloutWeightedSourceMembershipGatesFirstStep` 用真实单节点 weighted Authority、公开 migration planner、重开后 membership capture、durable source fence 及 Authority/native target executor 组成完整 rollout bundle；缺失或篡改 sidecar 在首次 Step 前不写 rollout state、不调用 Stop/Fence helper，有效 sidecar 进入 `prepared`。normal/race 均通过；证据限同宿主本机 gate，不等同 WAL/native conversion、operator drain/fence、跨机或掉电。见 [`migration-rollout-weighted-source-regression`](../../docs/migration-rollout-weighted-source-regression-20261129.md)。
