@@ -1,3 +1,5 @@
+2026-12-04 disk4隔离目录运行 weighted Auth 三进程 veth/netns normal/race（CGO0/CGO1），2.913s/4.513s；/data1与engine2未触碰。见[记录](auth-weighted-live-stale-netns-20261204.md)。
+
 2026-12-04 disk4隔离目录运行当前Meta HashiCorp iptables/netns normal/race（CGO0/CGO1），9.072s/9.653s；三Meta+三Data真实进程，/data1与用户服务未触碰。见[记录](meta-iptables-network-isolation-20261204.md)。
 
 2026-12-04 本步仅运行 disk2/disk4 私有 Python coordinator 测试，57项全0；未启动 Go workload、未写/data1，未改 engine2。见[记录](old-singlewriter-root-guard-20261204.md)。

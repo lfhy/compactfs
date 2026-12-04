@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "commit": "6d84b2d2",
+  "test": "TestAuthWeightedNetworkIsolationNetNS",
+  "scope": "same-host Linux veth/netns, three weighted AuthServer processes; live stale replacement-cut window only",
+  "normal": {
+    "CGO_ENABLED": "0",
+    "GOWORK": "off",
+    "seconds": 2.913,
+    "log": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-auth-weighted-live-stale-20261204/test.log",
+      "bytes": 713,
+      "sha256": "1e40b854a5fd477ecb451fb4b183738856c28c300ef0eada5754a4db853acd53"
+    }
+  },
+  "race": {
+    "CGO_ENABLED": "1",
+    "GOWORK": "off",
+    "seconds": 4.513,
+    "log": {
+      "path": "/srv/compactfs-xfs/disk4/cpfs-auth-weighted-live-stale-20261204-race/test.log",
+      "bytes": 718,
+      "sha256": "7d7b312d9bbe5270fc56482e01e8784d6e023d5e805db49be57ee74e9bae4632"
+    }
+  },
+  "checks": [
+    "old leader remains alive while veth isolated",
+    "replacement majority commits",
+    "reconnected stale mutation rejected",
+    "stale Last/Committed/Applied do not pass replacement cut",
+    "restart catch-up and catalog readback remain successful"
+  ],
+  "data_root": "/srv/compactfs-xfs/disk4",
+  "data1_touched": false,
+  "engine2_modified": false,
+  "open": [
+    "cross-physical-host and power-loss qualification",
+    "full source operator/HashiCorp target rollout and started rollback",
+    "formal performance and complete 1M operation-record budget"
+  ]
+}

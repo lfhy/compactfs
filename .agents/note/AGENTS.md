@@ -1,3 +1,5 @@
+2026-12-04 网络交接区分 Meta iptables 与 Auth weighted live-stale veth 两个真实多进程门禁；均不替代跨机/掉电。见[记录](../../docs/auth-weighted-live-stale-netns-20261204.md)。
+
 2026-12-04 网络证据须区分真实 Meta iptables/netns 与 weighted Auth 尚缺的 live-stale veth 窗口，均不替代跨机/掉电。见[记录](../../docs/meta-iptables-network-isolation-20261204.md)。
 
 2026-12-04 本步是独立 coordinator 证据完整性修复：宽根/allow-any/symlink 在 build/workload 前拒绝；脚本回归不启动产品。性能矩阵上限仍按每独立矩阵100万完整预算。见[记录](../../docs/old-singlewriter-root-guard-20261204.md)。

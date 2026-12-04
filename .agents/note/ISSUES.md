@@ -1,3 +1,5 @@
+CLOSED scoped：weighted Auth 旧 leader 存活的 veth隔离/replacement/stale mutation/水位边界 normal/race通过，重启追赶保持。OPEN：完整source operator/Hashi target/rollback、正式性能完整cap、在线RAID/EC、跨机掉电。
+
 CLOSED scoped：当前Meta HashiCorp真实iptables/netns多数派隔离与恢复/fencing normal/race通过。OPEN：weighted Auth live-stale veth窗口、完整operator/target/rollback、正式性能/1M完整cap、在线RAID/EC、跨机掉电。
 
 CLOSED scoped：old/current coordinator execute 的宽根/allow-any/symlink escape 会在任何 build/workload 前拒绝，57项脚本测试通过。OPEN：完整矩阵预算、正式性能、HashiCorp target/rollback、在线RAID/EC、跨机与掉电。

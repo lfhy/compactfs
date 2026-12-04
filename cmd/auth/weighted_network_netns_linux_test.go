@@ -157,7 +157,13 @@ func TestAuthWeightedNetworkIsolationNetNS(t *testing.T) {
 	}
 
 	oldLeader := leader
-	active[oldLeader].kill(t)
+	// Keep the former leader alive while its veth is isolated. The surviving
+	// majority must elect and commit without allowing a live stale process to
+	// acknowledge a mutation after its quorum connection is restored.
+	netns.setBlocked(oldLeader, true)
+	if active[oldLeader].exited() {
+		t.Fatalf("isolated weighted Auth leader exited: %v", active[oldLeader].exitError())
+	}
 	leader = waitAuthHashiCorpNetNSLeaderExcept(t, ctx, addresses, active, oldLeader)
 	replacementClient := authRaftTestClient(t, "http://"+addresses[leader], specs[leader].Config, admin.AccessKeyID, admin.SecretAccessKey)
 	if _, err := replacementClient.CreateNamespace(ctx, clusterauth.NamespacePolicy{Name: "weighted-netns-replacement"}); err != nil {
@@ -168,6 +174,40 @@ func TestAuthWeightedNetworkIsolationNetNS(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read weighted Auth replacement status: %v", err)
 	}
+	// Reconnect the still-live old process before catch-up. Its first
+	// authenticated mutation must fail, and its durable sequence cannot pass
+	// the replacement cut. This exercises the weighted Auth HTTP/Raft path.
+	netns.setBlocked(oldLeader, false)
+	if active[oldLeader].exited() {
+		t.Fatalf("weighted Auth leader exited before stale probe: %v", active[oldLeader].exitError())
+	}
+	staleBefore, err := readAuthHashiCorpNetNSStatus(ctx, "http://"+addresses[oldLeader])
+	if err != nil {
+		t.Fatalf("read weighted Auth stale status before rejected mutation: %v", err)
+	}
+	if staleBefore.Last > expectedStatus.Last || staleBefore.Committed > expectedStatus.Committed || staleBefore.Applied > expectedStatus.Applied {
+		t.Fatalf("weighted stale Auth leader advanced beyond replacement cut before probe: stale=%+v replacement=%+v", staleBefore, expectedStatus)
+	}
+	staleCtx, stopStale := context.WithTimeout(ctx, 5*time.Second)
+	staleClient := authRaftTestClient(t, "http://"+addresses[oldLeader], specs[oldLeader].Config, admin.AccessKeyID, admin.SecretAccessKey)
+	_, staleWriteErr := staleClient.CreateNamespace(staleCtx, clusterauth.NamespacePolicy{Name: "weighted-netns-live-stale"})
+	stopStale()
+	if staleWriteErr == nil {
+		t.Fatal("reconnected stale weighted Auth leader acknowledged a namespace mutation")
+	}
+	staleAfter, err := readAuthHashiCorpNetNSStatus(ctx, "http://"+addresses[oldLeader])
+	if err != nil {
+		t.Fatalf("read weighted Auth stale status after rejected mutation: %v", err)
+	}
+	if staleAfter.Last > expectedStatus.Last || staleAfter.Committed > expectedStatus.Committed || staleAfter.Applied > expectedStatus.Applied {
+		t.Fatalf("weighted stale Auth leader advanced beyond replacement cut: stale=%+v replacement=%+v err=%v", staleAfter, expectedStatus, staleWriteErr)
+	}
+	t.Logf("live stale weighted Auth write rejected: before=%+v after=%+v replacement=%+v err=%v", staleBefore, staleAfter, expectedStatus, staleWriteErr)
+	waitAuthHashiCorpNetNSStatus(t, ctx, "http://"+addresses[oldLeader], expectedStatus)
+
+	// Retain the existing process-level restart/readback check after the live
+	// stale probe and catch-up have completed.
+	active[oldLeader].kill(t)
 	active[oldLeader] = start(oldLeader)
 	waitAuthHashiCorpNetNSStatus(t, ctx, "http://"+addresses[oldLeader], expectedStatus)
 	recoveredCatalog, err := authRaftTestClient(t, "http://"+addresses[leader], specs[leader].Config, admin.AccessKeyID, admin.SecretAccessKey).Catalog(ctx)

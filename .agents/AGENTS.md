@@ -1,3 +1,5 @@
+2026-12-04 weighted Auth live-stale veth 窗口 normal/race 已真实验证；记录为同宿主网络门禁，不提升跨机、掉电或正式性能。见[记录](../docs/auth-weighted-live-stale-netns-20261204.md)。
+
 2026-12-04 保留当前 Meta iptables/netns 多数派实测 normal/race 原始日志和资源边界；不把该门禁写成跨机/掉电/正式性能。见[记录](../docs/meta-iptables-network-isolation-20261204.md)。
 
 2026-12-04 old/current coordinator 现在在任何 legacy/current 启动前执行严格 disk2/disk4 root admission；保留原 floor/实际矩阵边界，不把 harness 修复写成性能通过。见[记录](../docs/old-singlewriter-root-guard-20261204.md)。

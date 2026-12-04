@@ -1,3 +1,5 @@
+2026-12-04 weighted Auth live-stale veth 窗口 normal/race通过：旧进程存活、replacement commit、恢复后 stale mutation 拒绝及水位边界核对。仅同宿主证据，跨机/掉电仍OPEN。见[记录](auth-weighted-live-stale-netns-20261204.md)。
+
 2026-12-04 当前Meta HashiCorp真实iptables/netns多数派隔离 normal/race通过；包含少数派拒写、旧writer fencing、替代leader和恢复收敛。仅同宿主网络证据，weighted Auth stale-live窗口及跨机/掉电仍OPEN。见[记录](meta-iptables-network-isolation-20261204.md)。
 
 2026-12-04 old/current coordinator 新增 resolved disk2/disk4 root guard，宽根和 symlink escape 在 legacy/current 任何启动前拒绝；仅证据完整性，不提升正式性能资格。见[记录](old-singlewriter-root-guard-20261204.md)。

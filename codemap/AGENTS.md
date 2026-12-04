@@ -1,3 +1,5 @@
+2026-12-04 地图补充 weighted Auth 旧 leader 存活、veth隔离、replacement cut、恢复后 stale 拒写与重启追赶流程；保持同宿主边界。见[记录](../docs/auth-weighted-live-stale-netns-20261204.md)。
+
 2026-12-04 地图绑定 Meta HashiCorp Raft 端口 iptables/netns 隔离与 replacement cut 收敛；这是同宿主网络证据，不代替跨机/掉电。见[记录](../docs/meta-iptables-network-isolation-20261204.md)。
 
 2026-12-04 architecture/flows 记录 old/current coordinator 在 floor/build/workload 前执行 child 同等 disk2/disk4 resolved root guard；allow-any 不得绕过真实执行安全边界。见[记录](../docs/old-singlewriter-root-guard-20261204.md)。

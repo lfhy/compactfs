@@ -1,3 +1,5 @@
+2026-12-04 weighted Auth live-stale veth 窗口已用真实三进程 normal/race 补测，首个恢复后 mutation 拒绝且水位不越 replacement cut；不构成跨机/掉电/性能资格。见[记录](auth-weighted-live-stale-netns-20261204.md)。
+
 2026-12-04 当前 HEAD 的 Meta HashiCorp iptables/netns 三节点多数派隔离 normal/race 真实门禁通过；记录 HTTP 保活、少数派拒写、旧 writer fencing 和恢复收敛，保持同宿主边界。见[记录](meta-iptables-network-isolation-20261204.md)。
 
 2026-12-04 old/current coordinator work-root 预检拒绝宽根与 symlink escape，避免 legacy 先启动后 current 子 runner 拒绝；本步只修证据/清理顺序，不提供性能资格。见[记录](old-singlewriter-root-guard-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 weighted Auth netns 测试保留旧 leader 进程并隔离 veth，在 replacement commit 后恢复连接验证首个 stale mutation 拒绝及水位边界；随后仍执行原重启追赶。仅同宿主证据，跨机/掉电和完整迁移仍OPEN。见[记录](../../docs/auth-weighted-live-stale-netns-20261204.md)。
+
 2026-12-04 新增migration-source checkpoint，lfhy/flag绑定[auth.migration_source] credentials/capture_file/out/timeout与CLI覆盖；敏感原件输入bounded stable fd，stdout仅五字段摘要。新三Auth实际流程用真实native计划ID绑定fence，Stop/Wait后经原executor/bundle；完整source operator仍OPEN。 见[实现与实测](../../docs/auth-authority-source-checkpoint-20261204.md)。
 
 2026-12-04 weighted/paired Auth路由精确新增capture_source，复用原native quiesce和迁移control context，weighted-only producer拒绝其他engine。真实3weighted Auth与生产CLI覆盖目录变更/原cut拒绝/fresh fence/停后AtSource；仅串行小夹具，Auth quiesce持native applyMu再进Authority的并发锁序风险未复现也未排除，须另验。 见[实现与实测](../../docs/weighted-source-capture-20261204.md)。

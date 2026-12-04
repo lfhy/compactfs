@@ -1,3 +1,5 @@
+父dd4bef8f后补齐weighted Auth live-stale veth窗口：旧leader保活隔离→多数派replacement→恢复后首个CreateNamespace拒绝，Last/Committed/Applied停在3不越replacement4，再重启追赶；normal/race 2.913s/4.513s通过，disk4日志保留。完整operator/target/rollback、正式性能和跨机/掉电仍OPEN。见[记录](../../docs/auth-weighted-live-stale-netns-20261204.md)。
+
 父6d84b2d2后完成当前Meta HashiCorp iptables/netns多数派隔离：三Meta+三Data，normal/race 9.072s/9.653s，HTTP保活、少数派拒写、旧writer fencing、恢复Last=Committed=Applied=50均通过；disk4日志保留，/data1未触碰。weighted Auth live-stale veth窗口、target/rollback、正式性能和跨机/掉电仍OPEN。见[记录](../../docs/meta-iptables-network-isolation-20261204.md)。
 
 父05f3ee82后修复 old/current coordinator work-root admission：execute 在 floor、mkdtemp、legacy build/run 前要求 resolved disk2/disk4，allow-any不再放宽真实执行；55项Python回归全0，无workload/性能结论。完整Auth/Hashi target、rollback、正式矩阵预算和跨机/掉电仍OPEN。见[记录](../../docs/old-singlewriter-root-guard-20261204.md)。

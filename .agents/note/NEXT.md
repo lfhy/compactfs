@@ -1,3 +1,5 @@
+下一步继续 source operator→HashiCorp target/state8/started rollback 的真实串接，或验证远端FSM繁忙窗口；Meta与Auth同宿主网络门禁已分别记录。正式性能仍需完整每矩阵≤1M预算，跨机/掉电保持OPEN。
+
 下一步补 weighted Auth 旧进程存活+veth隔离→替代提交→恢复后首个 stale mutation 拒绝和水位不越 replacement cut；沿用真实多进程边界。之后继续 HashiCorp target/state8/started rollback与完整预算，保持跨机/掉电OPEN。
 
 下一步继续 HashiCorp target 首启/完整 state8 与 started fenced rollback，或补实际网络隔离多数派丢失；性能脚本 root guard 已闭合，但完整1M per-matrix budget仍未证明，不能直接跑正式old/current。
