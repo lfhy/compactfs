@@ -1,3 +1,5 @@
+2026-12-04 增量：当前 HEAD `616d655a` 重新绑定 Meta HashiCorp iptables/netns 三 Meta+三 Data 产品 normal/race 证据，保留 disk4 原始日志和产品 ELF SHA。它只覆盖同宿主多数派隔离、旧 writer fencing 与恢复收敛，不提升跨机、掉电、完整 operator 或正式性能验收。见[记录](meta-iptables-network-isolation-616d655a-20261204.md)。
+
 2026-12-04 补充：Auth source checkpoint新增capture-bound stopped-source只读preflight；真实三Auth fresh fence→Stop/Wait→逐源sequence+ReplicationDigest normal/race通过。该接口不替代外部fence/进程Wait或serving授权。详见[记录](auth-checkpoint-stopped-source-preflight-20261204.md)。
 
 2026-12-04 补充：Meta aligned node.heartbeat 复用已验证JSON，register/epoch漂移仍执行gate ACK和canonical marshal；normal/race cmd/server包测试全通过。该步仅减少编解码分配，不提供端到端吞吐资格。详见[记录](meta-registration-heartbeat-reuse-20261204.md)。

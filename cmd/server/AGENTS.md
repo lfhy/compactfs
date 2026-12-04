@@ -1,3 +1,5 @@
+2026-12-04 HEAD `616d655a` 重跑 `TestMetaHashiCorpIptablesNetworkIsolationNetNS` 的真实产品 normal/race：三 Meta+三 Data namespace、iptables Raft 端口隔离、少数派拒写、旧 writer fencing、替代选主、恢复收敛均通过；保留根和日志在 disk4。证据仍限同宿主，不外推跨机/掉电/正式性能。见[当前证据](../../docs/meta-iptables-network-isolation-616d655a-20261204.md)。
+
 2026-12-04 aligned Meta node.heartbeat now returns already validated request bytes; only register/generation drift re-encodes after gate ACK. No Authority/lease/Sync/registry semantics change. See [micro-optimization record](../../docs/meta-registration-heartbeat-reuse-20261204.md).
 
 2026-12-04 Meta iptables/netns 证据与 Auth weighted veth stale 窗口分开维护；不把同宿主网络测试外推跨机/掉电。见[记录](../../docs/auth-weighted-live-stale-netns-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 下一步继续 HashiCorp production cutover 的 source operator→target/state8/started fenced rollback；当前 Meta iptables/netns 证据已绑定 `616d655a`，仍不可外推跨机、掉电或正式性能。见 `docs/meta-iptables-network-isolation-616d655a-20261204.md`。
+
 2026-12-04 Next: continue HashiCorp production cutover with product-binary migration executor/member-open/snapshot wiring and rollback rehearsal. Keep the new exact incarnation transport gate and same-host-only evidence boundary; cross-host, power-loss and default-engine qualification remain OPEN.
 2026-12-04 state8 path binding 已实现：ConfigDigestVersion=2 覆盖恢复/回滚静态路径与三张 per-member map；旧无版本 state8 fail closed 且不自动重绑。见 [记录](../../docs/hashicorp-transition-path-binding-20261204.md)。
 

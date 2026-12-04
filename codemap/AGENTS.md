@@ -1,3 +1,5 @@
+2026-12-04 codemap 绑定 HEAD `616d655a` 的 Meta HashiCorp iptables/netns 三 Meta+三 Data 产品证据；同宿主 namespace/iptables only，跨机/掉电/正式性能仍未闭合。见[记录](../docs/meta-iptables-network-isolation-616d655a-20261204.md)。
+
 2026-12-04 Auth checkpoint source-preflight复用capture约束与exact-generation inspection，失败即拒绝artifact替换；不改变卷格式或确认边界。见[记录](../docs/auth-checkpoint-stopped-source-preflight-20261204.md)。
 
 2026-12-04 Meta registration flow avoids a second JSON marshal for an already aligned heartbeat; drift still performs authenticated gate ACK and canonical response. This is a local CPU/allocation optimization only. See [record](../docs/meta-registration-heartbeat-reuse-20261204.md).

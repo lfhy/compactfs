@@ -1,3 +1,5 @@
+2026-12-04 当前 HEAD `616d655a` 重跑真实 Meta HashiCorp iptables/netns 三 Meta+三 Data 产品 normal 8.073s、race 10.234s；少数派拒写、旧 writer fencing、替代选主、stale mutation 拒绝和最终 `Last=Committed=Applied=50` 通过。保留根、日志 SHA 与 ELF SHA 在 disk4 记录；仅同宿主证据，跨机/掉电/完整 operator/正式性能仍 OPEN。见 `docs/meta-iptables-network-isolation-616d655a-20261204.md`。
+
 2026-12-04 CLOSED HashiCorp mTLS incarnation admission gap: `verifyPeer` now requires exact `hello.Incarnation == local incarnation` before any Raft payload. Real TLS socket and three-process heterogeneous-incarnation tests pass; the matching pair forms quorum while the foreign node remains outside the group. Same-host only; cross-host, power-loss, certificate lifecycle and default-engine rollout remain OPEN. See [record](../../docs/hashicorp-transport-incarnation-binding-20261204.md).
 2026-12-04 state8 path binding 已实现：ConfigDigestVersion=2 覆盖恢复/回滚静态路径与三张 per-member map；旧无版本 state8 fail closed 且不自动重绑。见 [记录](../../docs/hashicorp-transition-path-binding-20261204.md)。
 

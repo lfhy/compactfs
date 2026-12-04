@@ -1,0 +1,49 @@
+{
+  "format": "compactfs-meta-iptables-netns-evidence",
+  "format_version": 1,
+  "head": "616d655abe5873ad5775d30ff5c751292ed82dae",
+  "binary": {
+    "path": "/root/compactfs/bin/compactfs",
+    "sha256": "85a05f83339aa478cd1069751b6a1189b92ad8ddf5faa9a1724f75c9b9e6d68d"
+  },
+  "runs": [
+    {
+      "mode": "normal",
+      "cgo_enabled": 0,
+      "test_seconds": 8.07,
+      "package_seconds": 8.073,
+      "artifact_root": "/srv/compactfs-xfs/disk4/compactfs-hashicorp-netns-2436982299",
+      "logs_sha256": {
+        "data-1.log": "ba2ff628fa71ebc72956c8e7be4b46b6ccd4060785297489b1dc17770ef4e6f5",
+        "data-2.log": "5a432524c9698c2e4515bca973333430e7a42ff2b51efbcacacccdf7d1c95fa0",
+        "data-3.log": "51adea9b0a1a28a849e856931a5b741593e9c0193e03ddc89ff2354cba95a3f5",
+        "init.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "init.stdout.log": "78fa3e0a116a6abbcd5e5acddec36efe139f5db7abf252d6dc55220154bb6405",
+        "meta-1.log": "f827dcff67b64d0552d0ec42ce2a9154cdda3c5cd3a0583002cd193b50268617",
+        "meta-2.log": "ba29dc936054a225fbda5db60f450f3738718f528b0f21ef04e63ca55f4f51e7",
+        "meta-3.log": "b85ab36e8dad6a4352fbb2100dd5dd265d823789f003b388224977d971e6e128",
+        "meta-restarted.log": "b85ab36e8dad6a4352fbb2100dd5dd265d823789f003b388224977d971e6e128"
+      }
+    },
+    {
+      "mode": "race",
+      "cgo_enabled": 1,
+      "test_seconds": 9.20,
+      "package_seconds": 10.234,
+      "artifact_root": "/srv/compactfs-xfs/disk4/compactfs-hashicorp-netns-163751683",
+      "logs_sha256": {
+        "data-1.log": "fdf86b0c95a2936d818f39eaf101225eae62c67d75c1156978a2770057124c11",
+        "data-2.log": "eb97356d7a7bda533646dd6eb5292b7e20a688366f1018c2df482ac204a03cfb",
+        "data-3.log": "640ff291b6aba60b05ae347dd89b6e4103c1a4b868322286453233242d9015f0",
+        "init.stderr.log": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "init.stdout.log": "181aeb9ea4c558ac3f07ad514dff8d2210def9c1731addf0e3cdebe6ac785d9d",
+        "meta-1.log": "2ec33bcb4ae2f94177a02cc8180f8f1c16932fd11b37b7278505fd29d2559b4f",
+        "meta-2.log": "3fe79943ad5a9943d3e4afcbaafe7e47ba940a0f9a9f90f8c0ff59206572ad23",
+        "meta-3.log": "9d27197f4e4f3bc0ca09bb007269631aa686d483ff5a26a253fae43af5096a08",
+        "meta-restarted.log": "3fe79943ad5a9943d3e4afcbaafe7e47ba940a0f9a9f90f8c0ff59206572ad23"
+      }
+    }
+  ],
+  "scope": "same-host Linux network namespaces and iptables only",
+  "not_qualified": ["cross-host", "power-loss", "operator-drain-fence", "formal-performance", "default-engine-cutover"]
+}

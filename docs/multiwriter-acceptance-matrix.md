@@ -1,3 +1,5 @@
+2026-12-04 当前 HEAD `616d655a` 重跑 Meta HashiCorp iptables/netns 三 Meta+三 Data 产品 normal/race；少数派拒写、旧 writer fencing、替代 leader、恢复和 `Last=Committed=Applied=50` 收敛通过。证据仅限同宿主 Linux，跨机、掉电、完整 operator drain/fence、正式性能仍 OPEN。见[当前记录](meta-iptables-network-isolation-616d655a-20261204.md)。
+
 2026-12-04 weighted Auth live-stale veth 窗口 normal/race通过：旧进程存活、replacement commit、恢复后 stale mutation 拒绝及水位边界核对。仅同宿主证据，跨机/掉电仍OPEN。见[记录](auth-weighted-live-stale-netns-20261204.md)。
 
 2026-12-04 当前Meta HashiCorp真实iptables/netns多数派隔离 normal/race通过；包含少数派拒写、旧writer fencing、替代leader和恢复收敛。仅同宿主网络证据，weighted Auth stale-live窗口及跨机/掉电仍OPEN。见[记录](meta-iptables-network-isolation-20261204.md)。
