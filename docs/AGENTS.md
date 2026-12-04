@@ -1589,3 +1589,5 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 2026-12-04 Added [HashiCorp transport incarnation binding](hashicorp-transport-incarnation-binding-20261204.md): foreign Authority generations are rejected during authenticated hello, with same-host socket/process evidence only.
 
 2026-12-04 新增 [HashiCorp transition leader consensus gate](hashicorp-transition-leader-consensus-gate-20261204.md)，首启 proof/capture 前拒绝错误共识引擎状态。
+
+2026-12-04 Added [HashiCorp state-transfer inventory isolation](hashicorp-state-transfer-inventory-isolation-20261204.md) for symmetric source/destination tree overlap rejection.

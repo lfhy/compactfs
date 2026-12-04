@@ -1198,3 +1198,5 @@ ADOPTED `server migration-authority prepare|rollback` at `80f47dac`; its directo
 下一步优先修复 HashiCorp mTLS hello 对远端 Authority incarnation 只检查非空的问题；比较错误 generation 并补真实三进程异构 incarnation 负控。Files lockOrder 复用已提交，无新吞吐结论。
 
 2026-12-04 Next: exercise the HashiCorp transition consensus gate through the real product-binary rollout/leader-loss path, then implement offline migration executor and fenced rollback evidence. Keep same-host/local proof boundaries explicit.
+
+2026-12-04 Next: continue product-binary HashiCorp migration executor and rollback rehearsal, preserving symmetric inventory path isolation and explicit local-only evidence boundaries.

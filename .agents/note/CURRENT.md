@@ -1511,3 +1511,5 @@ passed on disk4; evidence remains same-host local operator-gate only.
 2026-12-04 Files `publish_commit_close_batch` 已复用 inode lockOrder，去掉成功路径重复 sort/copy；focused normal、files race、全仓/vet/build通过，无新性能矩阵。见 [记录](../../docs/files-publish-close-lock-order-reuse-20261204.md)。
 
 2026-12-04 CLOSED local rollout hint gap: HashiCorp initialization transition now rejects status from a weighted/paired endpoint before whole-proof capture unless `Consensus=hashicorp-raft`; helper positive/negative coverage passes. Product ELF rollout, operator fence, cross-host and power-loss remain OPEN. See [record](../../docs/hashicorp-transition-leader-consensus-gate-20261204.md).
+
+2026-12-04 CLOSED local transfer path gap: HashiCorp target-state migration rejects source/destination inventory paths inside either member-state tree before reads or materialization; cross-tree no-file-creation regressions pass. Cross-directory atomicity, WAL/native conversion, serving, cross-host and power-loss remain OPEN. See [record](../../docs/hashicorp-state-transfer-inventory-isolation-20261204.md).

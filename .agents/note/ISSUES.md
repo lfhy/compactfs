@@ -1195,3 +1195,5 @@ qualification is claimed.
 2026-12-04 OPEN：HashiCorp mTLS `verifyPeer` 尚未比较 hello.Incarnation 与本地 generation；同 CA/cluster/group/epoch 的错误 Authority generation 可能先连通再由 FSM ErrDiverged。下一步补 transport 负控与真实多进程异构 incarnation，保持跨机/掉电边界未验。
 
 2026-12-04 CLOSED local hint identity gap: initialization transition leader status now requires `Consensus=hashicorp-raft` before proof capture. OPEN: product-binary executor/rollback, operator fencing, cross-host networking, power loss and default engine switch.
+
+2026-12-04 CLOSED local transfer path mixing: both inventory paths are checked against source and destination member trees before materialization. OPEN: product-binary executor/rollback, cross-directory atomicity, operator fencing, WAL/native conversion, cross-host networking, power loss and default engine switch.

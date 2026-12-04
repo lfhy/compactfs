@@ -36,6 +36,12 @@ func ExecuteHashiCorpTargetStateMigration(targetManifestPath, sourceInventoryPat
 	if err := rejectHashiCorpTransferInventoryOverlap(destinationInventoryPath, destinations); err != nil {
 		return zero, err
 	}
+	if err := rejectHashiCorpTransferInventoryOverlap(sourceInventoryPath, destinations); err != nil {
+		return zero, err
+	}
+	if err := rejectHashiCorpTransferInventoryOverlap(destinationInventoryPath, sources); err != nil {
+		return zero, err
+	}
 	sourceInventory, err := LoadHashiCorpTargetStateInventory(sourceInventoryPath, target)
 	if err != nil {
 		return zero, err

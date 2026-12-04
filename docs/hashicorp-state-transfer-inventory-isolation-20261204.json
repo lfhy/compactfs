@@ -1,0 +1,7 @@
+{
+  "date": "2026-12-04",
+  "scope": "ExecuteHashiCorpTargetStateMigration inventory paths",
+  "guards": ["source inventory vs sources", "destination inventory vs destinations", "source inventory vs destinations", "destination inventory vs sources"],
+  "failure": "ErrMigrationMismatch before inventory read or materialization",
+  "boundary": "local path isolation; no cross-directory transaction, cross-host, WAL/native conversion, or serving qualification"
+}

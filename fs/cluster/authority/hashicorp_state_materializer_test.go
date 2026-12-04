@@ -106,6 +106,51 @@ func TestExecuteHashiCorpTargetStateMigrationPublishesAndRollsBack(t *testing.T)
 	}
 }
 
+func TestExecuteHashiCorpTargetStateMigrationRejectsCrossTreeInventoryPaths(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		path func(f transferIdempotenceFixture) string
+		call func(f transferIdempotenceFixture, path string) error
+	}{
+		{
+			name: "destination inventory inside source",
+			path: func(f transferIdempotenceFixture) string {
+				return filepath.Join(f.sources[f.target.Members[0].NodeID], "published.json")
+			},
+			call: func(f transferIdempotenceFixture, path string) error {
+				_, err := ExecuteHashiCorpTargetStateMigration(f.manifestPath, f.sourceInventory, f.sources, f.destinations, path)
+				return err
+			},
+		},
+		{
+			name: "source inventory inside destination",
+			path: func(f transferIdempotenceFixture) string {
+				return filepath.Join(f.destinations[f.target.Members[0].NodeID], "source.json")
+			},
+			call: func(f transferIdempotenceFixture, path string) error {
+				_, err := ExecuteHashiCorpTargetStateMigration(f.manifestPath, path, f.sources, f.destinations, f.publishedInventory)
+				return err
+			},
+		},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newTransferIdempotenceFixture(t)
+			path := test.path(f)
+			if err := test.call(f, path); !errors.Is(err, ErrMigrationMismatch) {
+				t.Fatalf("cross-tree inventory path accepted: %v", err)
+			}
+			if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("rejected inventory path was created: %v", err)
+			}
+			for _, destination := range f.destinations {
+				if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("rejected transfer created destination %q: %v", destination, err)
+				}
+			}
+		})
+	}
+}
+
 func TestMaterializeHashiCorpTargetStateCopiesAndQuarantinesEachMember(t *testing.T) {
 	source, _, _ := newMigrationFixture(t)
 	authorityManifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 25, 16, 20, 1, 0, time.UTC))
