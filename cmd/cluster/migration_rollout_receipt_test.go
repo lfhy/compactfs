@@ -13,9 +13,9 @@ import (
 	clusterauthority "github.com/lfhy/compactfs/fs/cluster/authority"
 )
 
-func receiptBoundRolloutFixture(t *testing.T) (MigrationRolloutConfig, clusterauthority.AuthorityConversionReceipt) {
+func receiptBoundRolloutFixture(t *testing.T) (MigrationRolloutConfig, clusterauthority.AuthorityConversionReceipt, string) {
 	t.Helper()
-	cfg, membershipPath, _ := newWeightedMigrationRolloutFixture(t)
+	cfg, membershipPath, capturePath := newWeightedMigrationRolloutFixture(t)
 	root := filepath.Dir(cfg.StatePath)
 	authority, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthoritySourceDirectory)
 	if err != nil {
@@ -34,6 +34,10 @@ func receiptBoundRolloutFixture(t *testing.T) (MigrationRolloutConfig, clusterau
 		t.Fatal(err)
 	}
 	membership, err := clusterauthority.LoadWeightedSourceMembershipEvidence(membershipPath, authority)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture, err := clusterauthority.LoadMigrationSourceCapture(capturePath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -61,7 +65,7 @@ func receiptBoundRolloutFixture(t *testing.T) (MigrationRolloutConfig, clusterau
 		MigrationID: strings.Repeat("c", 32), AuthorityMigrationID: authority.MigrationID, NativeMigrationID: native.MigrationID,
 		SourceCutDigest: authority.SourceDigest, SourceFenceID: fence.MigrationID,
 		SourceFenceDigest: hex.EncodeToString(fenceSum[:]), SourceMembershipDigest: hex.EncodeToString(membershipSum[:]), SourceConfigHash: membership.ConfigHash,
-		ImageSHA256: strings.Repeat("f", 64), ImageBytes: 1, JournalEntries: 1, JournalHeadHash: strings.Repeat("1", 64),
+		ImageSHA256: capture.SourceImageSHA256, ImageBytes: int64(len(capture.SourceImage)), JournalEntries: 1, JournalHeadHash: strings.Repeat("1", 64),
 		NativeManifestDigest: hex.EncodeToString(nativeSum[:]), NativeDomains: domains,
 		TargetDigest: target.TargetDigest, TargetGroupID: target.GroupID, TargetGeneration: target.Generation, TargetEpoch: target.Epoch, TargetMembers: target.Members,
 		FreshAppliedIndex: 1, FreshAppliedTerm: 1, Phase: "prepared", CreatedAt: "2026-12-03T01:02:03Z",
@@ -98,14 +102,15 @@ func receiptBoundRolloutFixture(t *testing.T) (MigrationRolloutConfig, clusterau
 	cfg.HashiCorpConversionReceiptPath = receiptPath
 	cfg.HashiCorpAuthorityDestinationDirectories = destinations
 	cfg.HashiCorpAuthorityQuarantineDirectories = quarantines
-	return cfg, receipt
+	return cfg, receipt, capturePath
 }
 
 // This fixture exercises the source-fence identity binding with a real
 // weighted fence, membership sidecar and native manifest. Its conversion
 // payload fields are intentionally synthetic; it is not conversion evidence.
 func TestMigrationRolloutSyntheticReceiptSourceFenceBindsInitialStateID(t *testing.T) {
-	cfg, receipt := receiptBoundRolloutFixture(t)
+	cfg, receipt, capturePath := receiptBoundRolloutFixture(t)
+	cfg.HashiCorpSourceCapturePath = capturePath
 	r, err := NewMigrationRollout(cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -119,6 +124,9 @@ func TestMigrationRolloutSyntheticReceiptSourceFenceBindsInitialStateID(t *testi
 	}
 	if state.MigrationID != receipt.SourceFenceID {
 		t.Fatalf("initial rollout ID=%q want durable source fence=%q", state.MigrationID, receipt.SourceFenceID)
+	}
+	if state.FormatVersion != migrationRolloutSourceCaptureReceiptVersion || state.HashiCorpSourceCaptureSHA256 == "" {
+		t.Fatalf("source capture receipt lane did not persist v10 identity: %+v", state)
 	}
 	if state.Phase != migrationRolloutPhaseReady {
 		t.Fatalf("initial phase=%q", state.Phase)
@@ -139,9 +147,15 @@ func TestMigrationRolloutSyntheticReceiptSourceFenceRejectsBeforeStateAndCommand
 		{name: "membership-digest", mutate: func(receipt *clusterauthority.AuthorityConversionReceipt) {
 			receipt.SourceMembershipDigest = strings.Repeat("e", 64)
 		}},
+		{name: "capture-image", mutate: func(receipt *clusterauthority.AuthorityConversionReceipt) {
+			receipt.ImageSHA256 = strings.Repeat("0", 64)
+		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg, receipt := receiptBoundRolloutFixture(t)
+			cfg, receipt, capturePath := receiptBoundRolloutFixture(t)
+			if tc.name == "capture-image" {
+				cfg.HashiCorpSourceCapturePath = capturePath
+			}
 			tc.mutate(&receipt)
 			if err := os.Remove(cfg.HashiCorpConversionReceiptPath); err != nil {
 				t.Fatal(err)
@@ -167,7 +181,7 @@ func TestMigrationRolloutSyntheticReceiptSourceFenceRejectsBeforeStateAndCommand
 }
 
 func TestMigrationRolloutReceiptStateIDMismatchBlocksStepButStatusAndRollbackRemainAvailable(t *testing.T) {
-	cfg, _ := receiptBoundRolloutFixture(t)
+	cfg, _, _ := receiptBoundRolloutFixture(t)
 	r, err := NewMigrationRollout(cfg)
 	if err != nil {
 		t.Fatal(err)

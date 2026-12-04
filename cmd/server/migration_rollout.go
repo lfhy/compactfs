@@ -172,8 +172,8 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 		if c.authorityService != "" {
 			return errors.New("hashicorp-source-capture requires the legacy unscoped rollout")
 		}
-		if c.hashicorpConversionReceipt != "" || c.hashicorpFirstStartRestoreBundle != "" || c.hashicorpFirstStartSeedInventory != "" {
-			return errors.New("hashicorp-source-capture cannot combine first-start or conversion-receipt evidence")
+		if c.hashicorpFirstStartRestoreBundle != "" || c.hashicorpFirstStartSeedInventory != "" {
+			return errors.New("hashicorp-source-capture cannot combine first-start evidence")
 		}
 	}
 	if (c.hashicorpTargetSourceInventory == "") != (c.hashicorpTargetSourceStateDirs == "") {

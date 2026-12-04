@@ -1611,3 +1611,5 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 2026-12-04 新增 whole-transition 同一 leader initial/final SeedHistory/SeedTree 绑定记录；跨成员 LogsSHA/FSM 差异仍按既有契约允许。未扩展为 serving、跨机、掉电或性能资格。见 [记录](hashicorp-whole-leader-window-history-20261204.md)。
 
 2026-12-04 新增 [MigrationRollout source-capture bridge](migration-rollout-source-capture-bridge-20261204.md) 及 JSON 证据，记录 v9 状态、CLI/TOML 接线、真实 weighted fixture 与明确未覆盖的 operator/跨机/掉电边界。
+
+2026-12-04 source-capture bridge 记录补充 v10 receipt 交叉绑定边界；receipt 仍提供 native manifest/domain 证明，capture 不替代转换 receipt。

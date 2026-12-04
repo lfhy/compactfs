@@ -20,3 +20,10 @@ fixture uses one weighted source Authority with a registered snapshot
 participant, a committed namespace record, a canonical capture, membership
 sidecar and durable fence. `TestMigrationRolloutSourceCaptureBridgeBindsState`
 passes normal and race runs, including artifact replacement rejection.
+
+The follow-up v10 lane also accepts a conversion receipt with the capture,
+while retaining the same unscoped weighted source restriction. It requires the
+receipt's source fence, source cut, Authority/native IDs and image SHA/byte
+count to match the capture. The receipt remains responsible for native
+manifest/domain proof; the capture cannot mint or replace it. First-start,
+serving-hold/state8 and scoped lanes remain rejected.

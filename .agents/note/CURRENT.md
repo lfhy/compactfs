@@ -1533,3 +1533,5 @@ passed on disk4; evidence remains same-host local operator-gate only.
 2026-12-04 rollout 在 weighted/HashiCorp source 的 fence/start 边界复读 durable MigrationFence，清除 source fence 后拒绝继续 transfer/materialize/Start；真实 weighted ClearMigrationFence 回归 normal/race 通过。见[记录](../../docs/migration-rollout-current-source-fence-20261204.md)。
 2026-12-04 修复无 receipt weighted→HashiCorp rollout 随机 ID 与 SourceFenceID 断路：首个 durable state 现在复用 membership fence ID，真实 fixture 回归通过。见[记录](../../docs/migration-rollout-source-fence-id-20261204.md)。
 2026-12-04 whole-target collector now rejects same-leader initial/final SeedHistory or SeedTree drift before proof sealing; cross-member local LogsSHA/FSM/snapshot differences remain allowed by contract. 见[记录](../../docs/hashicorp-whole-leader-window-history-20261204.md)。
+
+2026-12-04 v10 增量：source capture 可与 legacy conversion receipt 组合；capture 的 fence/source cut/Authority-native IDs 与 receipt image SHA/bytes 交叉绑定，receipt 仍保留 native manifest/domain 证明。first-start/state8/scoped lane 未扩展。focused MigrationRollout normal 通过，待 race/full 门禁后独立提交。

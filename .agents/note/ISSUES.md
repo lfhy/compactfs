@@ -1217,3 +1217,5 @@ qualification is claimed.
 2026-12-04 CLOSED rollout stale durable-fence gap: weighted/HashiCorp PhaseFence/PhaseStart now reread exact source fence before target side effects; cleared source fence fails closed. Operator drain/fence, cross-host and physical qualifications remain OPEN.
 2026-12-04 CLOSED legacy weighted→HashiCorp no-receipt fence-ID integration gap: initial rollout state now reuses membership SourceFenceID, so durable fence reread can reach valid Start. Operator drain/fence and physical qualifications remain OPEN.
 2026-12-04 CLOSED same-leader whole-transition window drift: initial/final captures now require equal SeedHistory and SeedTree; follower-local retained-log digests remain intentionally independent. Serving, operator drain, cross-host and power-loss remain OPEN.
+
+2026-12-04 OPEN：v10 receipt 交叉绑定仍是 coordinator 输入校验，不是 WAL/native conversion 或 operator drain；receipt/capture 组合不覆盖 first-start/state8/scoped lane。

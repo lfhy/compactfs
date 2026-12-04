@@ -26,7 +26,7 @@ type syntheticFreshRolloutRoots struct {
 // they do not prove conversion, Node.Start, activation, or serving.
 func syntheticFreshRolloutRootFixture(t *testing.T) syntheticFreshRolloutRoots {
 	t.Helper()
-	cfg, receipt := receiptBoundRolloutFixture(t)
+	cfg, receipt, _ := receiptBoundRolloutFixture(t)
 	root := filepath.Dir(cfg.StatePath)
 	authority, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthoritySourceDirectory)
 	if err != nil {

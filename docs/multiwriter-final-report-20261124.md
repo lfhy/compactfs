@@ -317,3 +317,5 @@ loop/dm/ext4 证据，仍不等同物理市电掉电或 torn write。
 2026-12-04 增量：whole-target collector 现在绑定同一 leader 两次采集的 SeedHistory/SeedTree，漂移在 ProofSet seal 前拒绝；跨成员本地 LogsSHA/FSM/snapshot 仍按契约独立验证。整体切换、operator drain、跨机、掉电和正式性能仍未闭合。详见 [记录](hashicorp-whole-leader-window-history-20261204.md)。
 
 2026-12-04 增量：MigrationRollout 新增 state v9 source-capture bridge。`LoadMigrationSourceCapture` 与 source-side validator 在首次状态前绑定真实 weighted capture、Authority manifest、membership、native migration ID 和 durable fence；状态持久化 capture SHA，后续 Status/Step/Rollback 复读 artifact 并拒绝替换。CLI/TOML 已接线，真实 weighted fixture normal/race 与完整 cmd/cluster、cmd/server/full repo/vet/pure build 通过。该步仅覆盖 legacy unscoped weighted→HashiCorp，明确不覆盖 owner drain、conversion receipt/first-start/state8 consumer、WAL/native conversion、跨物理机、掉电或正式性能资格。详见 [bridge record](migration-rollout-source-capture-bridge-20261204.md)。
+
+2026-12-04 v10 增量：legacy unscoped weighted→HashiCorp 可同时消费 source capture 与 conversion receipt；交叉校验 source fence、source cut、Authority/native ID、image SHA/bytes，native manifest/domain 仍由 receipt 单独证明。first-start/state8/scoped 不复用，完整 operator/WAL/native/跨机/掉电仍未完成。

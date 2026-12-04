@@ -225,3 +225,5 @@ manifest，`RollbackHashiCorpAuthorityRootSetToQuarantines` 对完整 map 做 ex
 2026-12-04 legacy weighted→HashiCorp 无 receipt 首步复用 authenticated membership 的 SourceFenceID，避免随机 rollout ID 与 durable fence 断开；receipt/paired lane 保持原契约。见[记录](../../docs/migration-rollout-source-fence-id-20261204.md)。
 
 2026-12-04 新增 MigrationRollout state v9 source-capture bridge：`HashiCorpSourceCapturePath` 接受 bounded canonical weighted capture，首次状态绑定 Authority/native/fence 后记录 capture SHA256；Status/Step/Rollback 复读 artifact、manifest、membership 与 durable fence，漂移 fail closed。仅 legacy unscoped weighted→HashiCorp；scoped、receipt、first-start/state8 组合显式拒绝。见 [bridge record](../../docs/migration-rollout-source-capture-bridge-20261204.md)。
+
+2026-12-04 后续 v10 允许 source capture 与 conversion receipt 同时绑定：receipt 的 source fence/cut、Authority/native ID、image SHA/bytes 必须与 capture 精确一致；receipt 仍独立承担 native manifest/domain 证明。first-start/state8/scoped lane 继续拒绝，见同一 [bridge record](../../docs/migration-rollout-source-capture-bridge-20261204.md)。
