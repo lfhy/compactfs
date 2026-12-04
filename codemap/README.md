@@ -1,3 +1,5 @@
+2026-12-04 Files.QuiesceProof queued-writer deadlock is repaired by a fixed callback namespace scope; original mutation/flush and v1 semantics retained. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).
+
 2026-12-04 actual state8 Meta/Auth public Step now has owned coordinator OS-process recovery qualification; parent owns products/lifecycle, coordinator phases and exact SIGKILL Wait are separately recorded. 见[record](../docs/hashicorp-coordinator-process-recovery-20261204.md)。
 
 2026-12-04 显式state8/proof5消费者连接固定activation、认证whole proof、固定serving plan与release_pending；下一次Step授权，旧lane不升级。 见[record](../docs/hashicorp-rollout-initialization-transition-20261204.md)。

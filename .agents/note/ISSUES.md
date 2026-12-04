@@ -1,3 +1,5 @@
+2026-12-04 实际Files proof递归namespace RLock/queued writer死锁已复现并修复；主门禁与范围见报告。新scope只是local callback生命周期，不关闭session/handle/lease/cleanup；完整source capture/operator与membership cluster/group分离、started fenced rollback、正式性能与物理验收仍OPEN。source私稿未集成/执行，不可宣称生产捕获已完成。见[记录](../../docs/files-quiesce-proof-writer-lock-20261204.md)。
+
 2026-12-04 已新增phase-boundary真实coordinator OS SIGKILL回归，测试范围仅public Step/Status返回及磁盘phase核对之后，不能闭合Step内/Sync/grant中途或物理故障。source真实operator仍OPEN：现Step先需prefenced receipt/seed再Stop/Fence；planner不能抢live bbolt/native锁，fence需预绑定最终native ID，Files.Quiesce不关闭所有session/handle。需实际认证capture→原cut fence→Stop/Wait的完整producer/consumer。started fenced rollback、busy capture、当前正式性能、跨物理机/掉电仍OPEN。 见[进程恢复与实测](../../docs/hashicorp-coordinator-process-recovery-20261204.md)。
 
 2026-12-04 state8显式lane已用真实目标Meta/Auth公开Step越过原post-activation live inventory冲突，旧1..7不自动迁移；focused正常已通过，主门禁结果见本步记录。OPEN：Meta源service-quiesce夹具、stopped-source native drain、单leader grant前缀并非发布SIGKILL、coordinator未做进程kill、繁忙Meta采集、started fenced rollback、closed后源推进Status、正式当前ELF性能、跨物理机/物理掉电。 见[实现与实测范围](../../docs/hashicorp-rollout-initialization-transition-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 Files.QuiesceProof 不得重入 Quiesce 已持有的 namespace RLock：排队 AddNamespace/Close 写锁会使内层读锁死锁。proof 只消费本次实际 callback 的固定 service scope，保留原 mutation/flush/错误优先级；defer 撤销范围，v1 与确认边界不变。见[修复与实测](docs/files-quiesce-proof-writer-lock-20261204.md)。
+
 2026-12-04 state8真实产品测试的每次Step使用独立owned coordinator OS进程；仅在Step/Status返回并核磁盘状态后SIGKILL pending及首次serving，精确Wait+原件恢复。不能称Step内/Sync中/grant中途或掉电；生产默认/协议不变。 见[进程恢复与验证](docs/hashicorp-coordinator-process-recovery-20261204.md)。
 
 2026-12-04 显式 state8/proof5 将原 activation intent、认证 whole collector 与固定 serving plan 接入公开 Step；release_pending 持久化后下一次 Step 才发授权。旧1..7不自动升级，启动后拒绝旧离线rollback；原始工件/时间不能刷新。 见[实现与验证范围](docs/hashicorp-rollout-initialization-transition-20261204.md)。

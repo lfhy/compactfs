@@ -1,3 +1,5 @@
+2026-12-04 交接须区分实际旧源死锁与最终门禁；新 callback scope 仅本地生命周期，source capture/membership v2 仍为独立未验证草稿。见[记录](../../docs/files-quiesce-proof-writer-lock-20261204.md)。
+
 2026-12-04 协调器phase-boundary OS SIGKILL记录须含PID/phase/exactsignal/Wait/pipe reader回收，恢复继续原四工件/plan/time/completion；不能从此推导中途grant、完整source operator或物理资格。 见[进程恢复与验证](../../docs/hashicorp-coordinator-process-recovery-20261204.md)。
 
 2026-12-04 state8恢复必须保留原intent/inventory/whole proof/plan/AuthorizedAt/completion；release_pending有业务可能，缺grant不可作零写判断。独立性能矩阵上限1M，不沿用累计账本阻断后续新矩阵。 见[实现与验证范围](../../docs/hashicorp-rollout-initialization-transition-20261204.md)。

@@ -1,3 +1,5 @@
+2026-12-04 Files.QuiesceProof consumes only its actual callback scope, avoiding namespace RLock recursion with queued AddNamespace/Close. Original v1/barriers/Sync stay; source migration remains separate. See [record](../../docs/files-quiesce-proof-writer-lock-20261204.md).
+
 2026-12-04 activation transition的本地不可变intent/codec/逐成员重放归authority；父cluster无业务反向依赖和新RPC。局部文件Sync恢复不是分布式一致性或跨目录原子切换。 见[实现与实测记录](../../docs/hashicorp-activation-transition-intent-20261204.md)。
 
 2026-12-04 authority新增whole初始化collector，父包只提供原RPC传输；service control identity与目标Raft member身份分开。Meta/Auth origin按精确control path访问，无新增RPC或父包反向业务导入；本地摘要不构成认证/授权。 见[实现与实测记录](../../docs/hashicorp-whole-initialization-transition-20261204.md)。
@@ -50,7 +52,7 @@
 
 2026-12-02 Files adds an optional `CreatePrepare` control capability that composes existing create-with-lease and begin/prepare handlers without merging either Authority range. Its method is a dispatched mutation. The fused response retains the exact handle after create and never turns post-send ambiguity into a second name; busy/fallback objects and malformed plans fail closed, clean fallback alone is replayable, and RF3/native Apply/Sync/Lease/Fencing/CAS/final Close remain. See [record](../../docs/files-create-prepare-fusion-20261202.md).
 
-2026-12-02 Files adds a distinct generation-bound batch issuer contract. It proves the captured Files term/activation and signs credentials in one fresh Authority view; plain `BatchIssuer` remains weaker and cannot skip the middle begin/prepare Gate. Canonical hits take a post-prepare Gate. Lease/Fencing, RF3, native Apply/Sync and quorum are unchanged. See [record](../docs/direct-begin-prepare-gate-reuse-20261202.md).
+2026-12-02 Files adds a distinct generation-bound batch issuer contract. It proves the captured Files term/activation and signs credentials in one fresh Authority view; plain `BatchIssuer` remains weaker and cannot skip the middle begin/prepare Gate. Canonical hits take a post-prepare Gate. Lease/Fencing, RF3, native Apply/Sync and quorum are unchanged. See [record](../../docs/direct-begin-prepare-gate-reuse-20261202.md).
 
 
 2026-12-01 Files consumes weighted `TransactBatch` for `direct.publish_commit`: the placement publication and its dependent namespace mapping share one durable Raft range while each native domain keeps its own Apply and Sync. Batch committers must preserve caller domains; no HashiCorp/paired emulation, no cross-domain atomicity and no reduction in native durability steps is claimed.
@@ -115,7 +117,7 @@
 
 2026-11-28 files format-2 reads now use the existing BatchIssuer for at most three independently approved target/pages per fresh Meta view; exact token scopes and independent external Auth admission remain. See [read-page batch](../../docs/read-page-grant-batch-20261128.md).
 
-2026-11-28 Authority migration fence 的 quiesce handler 现在覆盖“durable fence 后 evidence 写回前崩溃”的重试：同一 canonical fence 重新取 quiesce evidence 并 idempotent 返回原 source cut，不同 fence 仍拒绝。首次 fence 的 active/stable/quorum/native watermark gate 不变；不提供跨机 fencing、WAL/native conversion 或掉电资格。见 [`../docs/authority-fence-evidence-retry-20261128.md`](../docs/authority-fence-evidence-retry-20261128.md)。
+2026-11-28 Authority migration fence 的 quiesce handler 现在覆盖“durable fence 后 evidence 写回前崩溃”的重试：同一 canonical fence 重新取 quiesce evidence 并 idempotent 返回原 source cut，不同 fence 仍拒绝。首次 fence 的 active/stable/quorum/native watermark gate 不变；不提供跨机 fencing、WAL/native conversion 或掉电资格。见 [`../docs/authority-fence-evidence-retry-20261128.md`](../../docs/authority-fence-evidence-retry-20261128.md)。
 
 2026-11-27 `validateConsensus` 对显式 HashiCorp engine 要求 consensus 成员是等正权、正 priority 的静态 voter，HashiCorp/HTTP 成员 ID 与 pins 精确对应，并要求本地 Advertise 命中静态 Raft 地址；HTTP endpoint 与 Raft address 不做字符串比较。启动前 fail-closed 记录见 [配置门禁](../../docs/hashicorp-consensus-membership-gate-20261127.md)。
 

@@ -1,3 +1,5 @@
+2026-12-04 fs/cluster/files adds quiesce_proof_namespace_writer_test.go and quiesce_proof_scope_test.go; scope ownership lives in existing server/direct/proof files, no new package. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).
+
 2026-12-04 cmd/server and cmd/auth test helpers each add initialization_transition_coordinator_process_linux_test.go; existing rollout test wrapper owns stages/runtime recording. No new package or production dependency. 见[record](../docs/hashicorp-coordinator-process-recovery-20261204.md)。
 
 2026-12-04 migration_rollout_transition*.go adds the real versioned consumer in cmd/cluster; cmd/server migration_rollout adds explicit CLI/TOML; existing Meta/Auth process suites gain independent opt-in public-Step lanes. No new directory/dependency. 见[record](../docs/hashicorp-rollout-initialization-transition-20261204.md)。

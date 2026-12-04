@@ -1,3 +1,5 @@
+2026-12-04 RWMutex writer preference makes recursive RLock unsafe while a writer waits. Files proof now uses a unique immutable per-callback scope and final identity/state recheck; original locking/Sync remains. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).
+
 2026-12-04 Linux actual coordinator test uses private stdin + close-on-exec extra FD, exact SIGKILL WaitStatus, one Wait owner and joined result reader. Unexpected cleanup uses SIGTERM cancellation before bounded forced cleanup, which must report failure; no process-group product kill. 见[record](../docs/hashicorp-coordinator-process-recovery-20261204.md)。
 
 2026-12-04 state8/proof5 is explicit coordination metadata, preserving old1..7/proof2..4 and volume format. Same-file bounded verification, no-replace publication and exact file/parent Sync repair handle local publication failures; this is not a distributed mutex or multi-directory transaction. 见[record](../docs/hashicorp-rollout-initialization-transition-20261204.md)。

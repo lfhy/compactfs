@@ -1,3 +1,5 @@
+2026-12-04 Added exact queued-writer QuiesceProof deadlock and callback-scope repair record; preserve original failure and evidence boundaries. See [record](files-quiesce-proof-writer-lock-20261204.md).
+
 2026-12-04 coordinator进程恢复报告须分开计36协调器启动/8检查点SIGKILL与原52产品/8源/16lifecycle命令，实值以最终审计为准。不得把Step返回后的kill称写状态或grant中途kill；原source/前缀fixture范围保持。 见[进程恢复与验证](hashicorp-coordinator-process-recovery-20261204.md)。
 
 2026-12-04 state8报告区分真实目标产品Step、源weighted/native helper、Meta源quiesce fixture、Auth实际adapter、stopped-source drain与精确grant前缀fixture；主门禁/失败/资源数以实测绑定，不能称完整source operator/跨机/掉电或性能资格。 见[实现与验证范围](hashicorp-rollout-initialization-transition-20261204.md)。

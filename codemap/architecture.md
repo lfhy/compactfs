@@ -1,3 +1,5 @@
+2026-12-04 Files owns namespace RLock across Quiesce, then publishes immutable callback scope under existing Server.mu; proof reads the scope instead of recursively locking namespaceMu. No new distributed gate/API. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).
+
 2026-12-04 Test ownership: parent test → owned per-Step coordinator → external lifecycle request → parent-owned product startup. FD checkpoint follows public Step/Status; only then may coordinator PID receive expected SIGKILL. Product lifetimes remain parent-owned. 见[record](../docs/hashicorp-coordinator-process-recovery-20261204.md)。
 
 2026-12-04 cmd/cluster owns versioned initialization transition coordinator; authority owns original intent, authenticated collector and exact release plan. RPC credentials are runtime-only, source/native/fence binding persists, no reverse command imports. 见[record](../docs/hashicorp-rollout-initialization-transition-20261204.md)。

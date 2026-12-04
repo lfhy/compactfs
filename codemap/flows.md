@@ -1,3 +1,5 @@
+2026-12-04 Quiesce flow: pin namespace set → original child/root barriers and flush → publish callback scope → proof state checks and scope recheck → defer clear scope → release barriers and namespace RLock → queued AddNamespace/Close continues. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).
+
 2026-12-04 Test recovery flow: bounded stdin config → actual public Step/Status → typed PID/phase checkpoint → disk phase check → pending/first-serving SIGKILL + exact Wait → new coordinator PID consumes original state/intent/inventory/proof/plan. Ordinary steps exit via typed handshake. 见[record](../docs/hashicorp-coordinator-process-recovery-20261204.md)。
 
 2026-12-04 scoped fresh-root state8: durable source evidence → original activation intent/inventory/time → genuine Complete → authenticated whole proof → original plan/time/member → durable release_pending → next Step exact grants → proof5/serving. Existing original files precede RPC; business/failover recovery never replaces evidence. 见[record](../docs/hashicorp-rollout-initialization-transition-20261204.md)。

@@ -37,16 +37,46 @@ type QuiesceProof struct {
 	Namespaces []QuiesceNamespaceProof `json:"namespaces"`
 }
 
+// A distinct immutable scope binds a proof to one callback and its already
+// pinned namespace set. Quiesce keeps the namespace read lock; taking it again
+// here could deadlock behind an AddNamespace or Close writer waiting for that
+// same callback to return.
+type quiesceProofScope struct {
+	services []*Server
+}
+
+// quiesceProofStateErrorLocked preserves the existing state-error precedence
+// even while Quiesce is still draining and has not entered its callback.
+func (s *Server) quiesceProofStateErrorLocked() error {
+	if s.closed {
+		return syscall.ESHUTDOWN
+	}
+	if !s.quiescing {
+		return ErrQuiesceProofUnavailable
+	}
+	if s.recoveryRequired || s.mutationOps != 0 {
+		return syscall.EBUSY
+	}
+	return nil
+}
+
 // QuiesceProof returns a stable snapshot only from inside a Quiesce callback.
 // Every published namespace service, including the default service, must have
 // its mutation barrier installed and no admitted mutation may remain. The
 // method does not install or release a barrier itself.
 func (s *Server) QuiesceProof() (QuiesceProof, error) {
-	s.namespaceMu.RLock()
-	defer s.namespaceMu.RUnlock()
-	services := make([]*Server, 0, 1+len(s.cfg.Namespaces))
-	services = append(services, s)
-	services = append(services, s.namespaceChildrenLocked()...)
+	s.mu.Lock()
+	if err := s.quiesceProofStateErrorLocked(); err != nil {
+		s.mu.Unlock()
+		return QuiesceProof{}, err
+	}
+	scope := s.quiesceProofScope
+	if scope == nil {
+		s.mu.Unlock()
+		return QuiesceProof{}, ErrQuiesceProofUnavailable
+	}
+	services := scope.services
+	s.mu.Unlock()
 	proof := QuiesceProof{
 		Version:    QuiesceProofVersion,
 		ClusterID:  s.cfg.ClusterID,
@@ -55,27 +85,25 @@ func (s *Server) QuiesceProof() (QuiesceProof, error) {
 	}
 	for _, service := range services {
 		service.mu.Lock()
-		if service.closed {
+		if err := service.quiesceProofStateErrorLocked(); err != nil {
 			service.mu.Unlock()
-			return QuiesceProof{}, syscall.ESHUTDOWN
-		}
-		if !service.quiescing {
-			service.mu.Unlock()
-			return QuiesceProof{}, ErrQuiesceProofUnavailable
-		}
-		if service.recoveryRequired {
-			service.mu.Unlock()
-			return QuiesceProof{}, syscall.EBUSY
-		}
-		if service.mutationOps != 0 {
-			service.mu.Unlock()
-			return QuiesceProof{}, syscall.EBUSY
+			return QuiesceProof{}, err
 		}
 		proof.Namespaces = append(proof.Namespaces, QuiesceNamespaceProof{
 			NamespaceID: service.cfg.NamespaceID, MetadataInstance: service.metadataInstance,
 			MutationOps: 0,
 		})
 		service.mu.Unlock()
+	}
+	// A concurrent caller may outlive the capture callback while inspecting a
+	// child. It must not return a proof from an ended or replacement window.
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.quiesceProofScope != scope {
+		return QuiesceProof{}, ErrQuiesceProofUnavailable
+	}
+	if err := s.quiesceProofStateErrorLocked(); err != nil {
+		return QuiesceProof{}, err
 	}
 	return proof, nil
 }

@@ -1,3 +1,5 @@
+2026-12-04 Files migration proof uses an immutable callback-owned namespace scope after original drain/flush; never recursively acquire the pinned namespace RLock behind a queued writer. Local lifecycle repair only; no owner-drain or distributed qualification. See [record](../docs/files-quiesce-proof-writer-lock-20261204.md).
+
 2026-12-04 Authority activation intent只固定本地转换/激活重放；不改变core、FUSE/Afero/NBD选项、RF3、Lease/Fencing、卷格式或确认边界。完整生产切换仍需coordinator原proof/plan消费者。 见[实现与实测记录](../docs/hashicorp-activation-transition-intent-20261204.md)。
 
 2026-12-04 whole-target collector归cluster/authority，直接使用父cluster认证RPC，不引入导出协议依赖。原source/seed/工件与跨成员identity/application绑定，不改变FUSE/Afero/NBD、RF3、Lease/Fencing或确认边界；授权协调器仍OPEN。 见[实现与实测记录](../docs/hashicorp-whole-initialization-transition-20261204.md)。

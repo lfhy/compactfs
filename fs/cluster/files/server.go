@@ -300,6 +300,10 @@ type Server struct {
 	recoveryRequired bool
 	mutationOps      int
 	quiesceDrained   chan struct{}
+	// quiesceProofScope is non-nil only while the actual Quiesce capture
+	// callback runs after all fixed namespace barriers have drained/flushed.
+	// Its immutable service set and identity are protected by mu.
+	quiesceProofScope *quiesceProofScope
 	// pendingHandles reserves handle budget for an open or create_data whose
 	// core DataFile call is running after Server.mu is released. It is protected
 	// by Server.mu and is included in every handle/reference admission check.

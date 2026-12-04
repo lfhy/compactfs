@@ -1,3 +1,5 @@
+2026-12-04 记录 Files proof 真实排队写锁死锁、原源码负控与 callback 范围修复；source capture 草稿保持未集成/未执行，不冒充完整源切换。见[记录](../docs/files-quiesce-proof-writer-lock-20261204.md)。
+
 2026-12-04 本步证据根cpfs-coordinator-kill-20261204-0cedkrmw；root唯一Go/gofmt/product执行者，代理仅私有草稿及审计。边界kill与publication/Sync/物理故障严格区分，保留每版失败源码、ELF、日志。 见[进程恢复与验证](../docs/hashicorp-coordinator-process-recovery-20261204.md)。
 
 2026-12-04 本步根 cpfs-rollout-transition-20261204-ij9keppa；root唯一执行Go并冻结每版源码/ELF/日志，子agent只交私有草稿/审查。保留源夹具范围，不用state8局部接线提升完整源生命周期/物理或性能资格。 见[实现与验证范围](../docs/hashicorp-rollout-initialization-transition-20261204.md)。

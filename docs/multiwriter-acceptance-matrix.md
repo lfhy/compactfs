@@ -1,3 +1,5 @@
+2026-12-04 新增Files.QuiesceProof真实queued writer死锁负控与callback scope修复；仅本地迁移proof活性，完整门禁实值见报告，不提升source operator/owner drain、正式性能或跨机掉电资格。见[记录](files-quiesce-proof-writer-lock-20261204.md)。
+
 2026-12-04 新增实际coordinator OS重启验收：state8每次Step新PID，pending/首次serving返回后精确SIGKILL、真实Wait/管道回收与原件恢复；实测及五门禁/独审见本步报告。仅此phase-boundary本机证据，未提升完整source operator、Step内/Sync/grant中途、started fenced rollback、正式性能/物理资格。 见[进程恢复与实测](hashicorp-coordinator-process-recovery-20261204.md)。
 
 2026-12-04 新增显式state8/proof5公开Step consumer与release_pending，真实同宿主Meta/Auth激活/全员认证采集/原计划业务后恢复、五主门禁与独立八变体464项资源审计通过；精确实值见本步报告。仅此lane修复原live inventory恢复冲突；完整source operator、started fenced rollback、正式性能及物理项继续OPEN，总体验收不提升为完成。 见[实现与实测范围](hashicorp-rollout-initialization-transition-20261204.md)。

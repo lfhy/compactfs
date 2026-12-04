@@ -894,10 +894,24 @@ func (s *Server) Quiesce(ctx context.Context, capture func() error) error {
 	s.namespaceMu.RLock()
 	defer s.namespaceMu.RUnlock()
 	children := s.namespaceChildrenLocked()
+	services := make([]*Server, 0, 1+len(children))
+	services = append(services, s)
+	services = append(services, children...)
 	var quiesce func(int) error
 	quiesce = func(i int) error {
 		if i == len(children) {
-			return s.quiesce(ctx, capture)
+			return s.quiesce(ctx, func() error {
+				scope := &quiesceProofScope{services: services}
+				s.mu.Lock()
+				s.quiesceProofScope = scope
+				s.mu.Unlock()
+				defer func() {
+					s.mu.Lock()
+					s.quiesceProofScope = nil
+					s.mu.Unlock()
+				}()
+				return capture()
+			})
 		}
 		return children[i].Quiesce(ctx, func() error { return quiesce(i + 1) })
 	}
