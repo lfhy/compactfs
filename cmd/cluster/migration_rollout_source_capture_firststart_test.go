@@ -220,6 +220,9 @@ func TestMigrationRolloutBindsPreStartPlanBeforeStart(t *testing.T) {
 	if err := os.WriteFile(materializationPath, append(raw, '\n'), 0600); err != nil {
 		t.Fatal(err)
 	}
+	if err := r.validateHashiCorpMaterializationBeforeTargetReadback(state, f.authority); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("materialization checkpoint drift was accepted before target readback: %v", err)
+	}
 	if _, _, err := r.Status(); !errors.Is(err, ErrMigrationRolloutState) {
 		t.Fatalf("materialization checkpoint drift was accepted: %v", err)
 	}

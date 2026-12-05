@@ -962,11 +962,17 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 				return false, err
 			}
 		}
+		if err := r.validateHashiCorpMaterializationBeforeTargetReadback(state, bundle.Authority); err != nil {
+			return false, err
+		}
 		if state.HashiCorpInitializationTransition != nil {
 			return r.stepHashiCorpInitializationTransition(ctx, &state, defaultMigrationInitializationTransitionIO())
 		}
 		proofRaw, readbackDigest, err := r.runProofCommand(ctx, state)
 		if err != nil {
+			return false, err
+		}
+		if err := r.validateHashiCorpMaterializationBeforeTargetReadback(state, bundle.Authority); err != nil {
 			return false, err
 		}
 		proof, err := decodeMigrationTargetProof(proofRaw)

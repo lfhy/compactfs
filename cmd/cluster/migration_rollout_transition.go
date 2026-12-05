@@ -169,6 +169,9 @@ func (r *MigrationRollout) stepHashiCorpInitializationTransition(ctx context.Con
 		if err := r.runCommand(ctx, *state, r.cfg.ConfirmCommand); err != nil {
 			return false, err
 		}
+		if err := r.validateHashiCorpMaterializationBeforeTargetReadback(*state, chain.Authority); err != nil {
+			return false, err
+		}
 		evidence, err := r.initializationTransitionEvidence(*state, chain.Authority.Source)
 		if err != nil {
 			return false, err

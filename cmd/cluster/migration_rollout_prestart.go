@@ -121,6 +121,24 @@ func (r *MigrationRollout) inspectHashiCorpMaterializationPackage(authority cm.A
 	return cm.HashiCorpMaterializationCheckpointSHA256(marker)
 }
 
+// validateHashiCorpMaterializationBeforeTargetReadback closes the window
+// between StartCommand and target confirmation. The marker was checked before
+// Start, but target readback must bind to the same immutable offline package
+// before any proof or serving transition can advance.
+func (r *MigrationRollout) validateHashiCorpMaterializationBeforeTargetReadback(state migrationRolloutState, authority cm.AuthorityMigrationManifest) error {
+	if state.HashiCorpMaterializationCheckpointPath == "" {
+		return nil
+	}
+	markerSHA, err := r.inspectHashiCorpMaterializationPackage(authority)
+	if err != nil {
+		return err
+	}
+	if markerSHA != state.HashiCorpMaterializationCheckpointSHA256 {
+		return fmt.Errorf("%w: HashiCorp materialization checkpoint changed before target readback", ErrMigrationRolloutProof)
+	}
+	return nil
+}
+
 func (r *MigrationRollout) validateHashiCorpPreStartPlanMaps(plan cm.HashiCorpPreStartPlan) error {
 	wantRoots := make(map[string]string, len(plan.Members))
 	wantStates := make(map[string]string, len(plan.Members))
