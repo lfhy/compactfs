@@ -1,0 +1,184 @@
+package authority
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+)
+
+func newHashiCorpTargetStopIntentTestDir(t *testing.T) string {
+	t.Helper()
+	root := "/srv/compactfs-xfs/disk4"
+	if err := os.MkdirAll(root, 0700); err != nil {
+		t.Fatal(err)
+	}
+	dir, err := os.MkdirTemp(root, "compactfs-target-stop-intent-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
+func hashicorpTargetStopIntentTestTarget(t *testing.T) HashiCorpTargetManifest {
+	t.Helper()
+	target := HashiCorpTargetManifest{
+		Format: hashicorpTargetManifestFormat, FormatVersion: hashicorpTargetManifestVersion,
+		MigrationID: strings.Repeat("a", 32), ClusterID: "cluster-stop-intent", GroupID: "group-stop-intent",
+		Generation: 4, Epoch: 7, Members: targetManifestMembers(),
+		CreatedAt: time.Date(2026, 12, 6, 8, 9, 10, 0, time.UTC).Format(time.RFC3339),
+	}
+	sort.Slice(target.Members, func(i, j int) bool { return target.Members[i].NodeID < target.Members[j].NodeID })
+	var err error
+	target.TargetDigest, err = hashicorpTargetDigest(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateHashiCorpTargetManifest(target); err != nil {
+		t.Fatal(err)
+	}
+	return target
+}
+
+func TestHashiCorpTargetStopIntentRoundTripAndBinding(t *testing.T) {
+	target := hashicorpTargetStopIntentTestTarget(t)
+	rolloutID := strings.Repeat("b", 32)
+	fence := strings.Repeat("c", 64)
+	requested := time.Date(2026, 12, 6, 8, 11, 12, 0, time.UTC)
+	intent, err := BuildHashiCorpTargetStopIntent(target, rolloutID, fence, "node-b", requested)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := MarshalHashiCorpTargetStopIntent(intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) == 0 || !bytes.Equal(raw, mustMarshalJSON(t, intent)) {
+		t.Fatalf("marker is not canonical: %s", raw)
+	}
+	digest, err := HashiCorpTargetStopIntentSHA256(intent)
+	if err != nil || len(digest) != 64 {
+		t.Fatalf("intent digest=%q err=%v", digest, err)
+	}
+	dir := newHashiCorpTargetStopIntentTestDir(t)
+	if err := PublishHashiCorpTargetStopIntent(dir, intent); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadHashiCorpTargetStopIntent(HashiCorpTargetStopIntentPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded != intent {
+		t.Fatalf("loaded intent=%+v want=%+v", loaded, intent)
+	}
+	inspected, err := InspectHashiCorpTargetStopIntent(HashiCorpTargetStopIntentPath(dir), target, rolloutID, fence, "node-b")
+	if err != nil || inspected != intent {
+		t.Fatalf("inspect=%+v err=%v want=%+v", inspected, err, intent)
+	}
+	if err := PublishHashiCorpTargetStopIntent(dir, intent); err != nil {
+		t.Fatalf("exact retry: %v", err)
+	}
+	fork := intent
+	fork.FenceSHA256 = strings.Repeat("d", 64)
+	if err := PublishHashiCorpTargetStopIntent(dir, fork); !errors.Is(err, ErrMigrationFork) {
+		t.Fatalf("changed intent err=%v, want ErrMigrationFork", err)
+	}
+}
+
+func TestHashiCorpTargetStopIntentRejectsInvalidBindings(t *testing.T) {
+	target := hashicorpTargetStopIntentTestTarget(t)
+	cases := []struct {
+		name                   string
+		rollout, fence, member string
+	}{
+		{"rollout", "bad", strings.Repeat("c", 64), "node-a"},
+		{"fence", strings.Repeat("b", 32), "not-hex", "node-a"},
+		{"member", strings.Repeat("b", 32), strings.Repeat("c", 64), "missing"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := BuildHashiCorpTargetStopIntent(target, tc.rollout, tc.fence, tc.member, time.Now().UTC()); !errors.Is(err, ErrMigrationMismatch) {
+				t.Fatalf("invalid binding accepted: %v", err)
+			}
+		})
+	}
+	intent, err := BuildHashiCorpTargetStopIntent(target, strings.Repeat("b", 32), strings.Repeat("c", 64), "node-a", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := newHashiCorpTargetStopIntentTestDir(t)
+	if err := PublishHashiCorpTargetStopIntent(dir, intent); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InspectHashiCorpTargetStopIntent(HashiCorpTargetStopIntentPath(dir), target, strings.Repeat("d", 32), intent.FenceSHA256, intent.NodeID); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("wrong rollout accepted: %v", err)
+	}
+	if _, err := InspectHashiCorpTargetStopIntent(HashiCorpTargetStopIntentPath(dir), target, intent.RolloutMigrationID, strings.Repeat("d", 64), intent.NodeID); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("wrong fence accepted: %v", err)
+	}
+}
+
+func TestHashiCorpTargetStopIntentStrictFileAndSymlinkGuards(t *testing.T) {
+	target := hashicorpTargetStopIntentTestTarget(t)
+	intent, err := BuildHashiCorpTargetStopIntent(target, strings.Repeat("b", 32), strings.Repeat("c", 64), "node-a", time.Now().UTC())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := newHashiCorpTargetStopIntentTestDir(t)
+	path := HashiCorpTargetStopIntentPath(dir)
+	raw, err := MarshalHashiCorpTargetStopIntent(intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name string
+		raw  []byte
+	}{
+		{"duplicate", []byte(`{"format":"compactfs-hashicorp-target-stop-intent","format":"compactfs-hashicorp-target-stop-intent"}`)},
+		{"unknown", append(append([]byte(nil), raw[:len(raw)-1]...), []byte(`,"unknown":true}`)...)},
+		{"trailing", append(append([]byte(nil), raw...), []byte(" {}")...)},
+		{"noncanonical", append([]byte(" "), raw...)},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(path, tc.raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := LoadHashiCorpTargetStopIntent(path); !errors.Is(err, ErrMigrationMismatch) {
+				t.Fatalf("malformed marker err=%v", err)
+			}
+		})
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	alias, err := os.MkdirTemp(filepath.Dir(dir), "target-stop-intent-alias-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(alias); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Remove(alias) })
+	if err := os.Symlink(dir, alias); err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishHashiCorpTargetStopIntent(alias, intent); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("symlinked target root accepted: %v", err)
+	}
+}
+
+func mustMarshalJSON(t *testing.T, value any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
