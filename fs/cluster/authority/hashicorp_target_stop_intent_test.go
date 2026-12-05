@@ -122,6 +122,15 @@ func TestHashiCorpTargetStopIntentRejectsInvalidBindings(t *testing.T) {
 	if _, err := InspectHashiCorpTargetStopIntent(HashiCorpTargetStopIntentPath(dir), target, intent.RolloutMigrationID, strings.Repeat("d", 64), intent.NodeID); !errors.Is(err, ErrMigrationMismatch) {
 		t.Fatalf("wrong fence accepted: %v", err)
 	}
+	invalid := target
+	invalid.ClusterID = string([]byte{0xff})
+	invalid.TargetDigest, err = hashicorpTargetDigest(invalid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := BuildHashiCorpTargetStopIntent(invalid, intent.RolloutMigrationID, intent.FenceSHA256, intent.NodeID, time.Now().UTC()); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("invalid UTF-8 identity accepted: %v", err)
+	}
 }
 
 func TestHashiCorpTargetStopIntentStrictFileAndSymlinkGuards(t *testing.T) {
@@ -155,6 +164,18 @@ func TestHashiCorpTargetStopIntentStrictFileAndSymlinkGuards(t *testing.T) {
 			}
 		})
 	}
+	badTimestamp := intent
+	badTimestamp.RequestedAt = strings.TrimSuffix(intent.RequestedAt, "Z") + "+00:00"
+	badTimestampRaw, err := json.Marshal(badTimestamp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, badTimestampRaw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadHashiCorpTargetStopIntent(path); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("non-UTC timestamp accepted: %v", err)
+	}
 	if err := os.Remove(path); err != nil {
 		t.Fatal(err)
 	}
@@ -166,11 +187,24 @@ func TestHashiCorpTargetStopIntentStrictFileAndSymlinkGuards(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Remove(alias) })
+	outside := newHashiCorpTargetStopIntentTestDir(t)
 	if err := os.Symlink(dir, alias); err != nil {
 		t.Fatal(err)
 	}
 	if err := PublishHashiCorpTargetStopIntent(alias, intent); !errors.Is(err, ErrMigrationMismatch) {
 		t.Fatalf("symlinked target root accepted: %v", err)
+	}
+	if err := os.RemoveAll(alias); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "redirected-marker"), path); err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishHashiCorpTargetStopIntent(dir, intent); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("final marker symlink accepted: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(outside, "redirected-marker")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("final marker symlink target changed: %v", err)
 	}
 }
 

@@ -1,0 +1,163 @@
+package authority
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"path/filepath"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+)
+
+const MethodHashiCorpTargetStop = "authority.hashicorp.target.stop"
+
+const (
+	hashicorpTargetStopAcceptedFormat  = "compactfs-hashicorp-target-stop-accepted"
+	hashicorpTargetStopAcceptedVersion = uint32(1)
+	hashicorpTargetStopAcceptedPhase   = "accepted"
+)
+
+// HashiCorpTargetStopRequest asks a target member to accept a previously
+// persisted stop intent. The path and digest identify the exact immutable
+// marker the target must inspect; CallerID is checked against the
+// authenticated RPC principal. Acceptance does not mean the process stopped.
+type HashiCorpTargetStopRequest struct {
+	IntentPath   string `json:"intent_path"`
+	IntentSHA256 string `json:"intent_sha256"`
+	MemberID     string `json:"member_id"`
+	CallerID     string `json:"caller_id"`
+}
+
+// HashiCorpTargetStopAccepted is the target's authenticated acknowledgement
+// that it found and validated the exact durable intent. It intentionally has
+// no stopped, drained, exit or inventory fields; the supervisor must perform
+// those observations out of band after this response.
+type HashiCorpTargetStopAccepted struct {
+	Format        string `json:"format"`
+	FormatVersion uint32 `json:"format_version"`
+	Phase         string `json:"phase"`
+	IntentPath    string `json:"intent_path"`
+	IntentSHA256  string `json:"intent_sha256"`
+	MemberID      string `json:"member_id"`
+	CallerID      string `json:"caller_id"`
+	AcceptedAt    string `json:"accepted_at"`
+}
+
+// NewHashiCorpTargetStopRequest builds a canonical request from one marker.
+func NewHashiCorpTargetStopRequest(intentPath, intentSHA256, memberID, callerID string) (HashiCorpTargetStopRequest, error) {
+	request := HashiCorpTargetStopRequest{IntentPath: intentPath, IntentSHA256: intentSHA256, MemberID: memberID, CallerID: callerID}
+	if err := ValidateHashiCorpTargetStopRequest(request); err != nil {
+		return HashiCorpTargetStopRequest{}, err
+	}
+	return request, nil
+}
+
+func ValidateHashiCorpTargetStopRequest(request HashiCorpTargetStopRequest) error {
+	path, err := normalizeHashiCorpTargetStopPath(request.IntentPath)
+	if err != nil {
+		return err
+	}
+	if path != request.IntentPath {
+		return fmt.Errorf("%w: target stop intent path is not canonical", ErrMigrationMismatch)
+	}
+	if !isLowerHex(request.IntentSHA256, 64) {
+		return fmt.Errorf("%w: invalid target stop intent digest", ErrMigrationMismatch)
+	}
+	if err := validateHashiCorpStopIdentity(request.MemberID, "member"); err != nil {
+		return err
+	}
+	if err := validateHashiCorpStopIdentity(request.CallerID, "caller"); err != nil {
+		return err
+	}
+	return nil
+}
+
+func ValidateHashiCorpTargetStopAccepted(accepted HashiCorpTargetStopAccepted, request HashiCorpTargetStopRequest) error {
+	if err := ValidateHashiCorpTargetStopRequest(request); err != nil {
+		return err
+	}
+	if accepted.Format != hashicorpTargetStopAcceptedFormat || accepted.FormatVersion != hashicorpTargetStopAcceptedVersion || accepted.Phase != hashicorpTargetStopAcceptedPhase {
+		return fmt.Errorf("%w: unsupported target stop acceptance", ErrMigrationMismatch)
+	}
+	if accepted.IntentPath != request.IntentPath || accepted.IntentSHA256 != request.IntentSHA256 || accepted.MemberID != request.MemberID || accepted.CallerID != request.CallerID {
+		return fmt.Errorf("%w: target stop acceptance differs from request", ErrMigrationMismatch)
+	}
+	at, err := time.Parse(time.RFC3339, accepted.AcceptedAt)
+	if err != nil || at.UTC().Format(time.RFC3339) != accepted.AcceptedAt {
+		return fmt.Errorf("%w: invalid target stop acceptance timestamp", ErrMigrationMismatch)
+	}
+	return nil
+}
+
+// HashiCorpTargetStopHandler validates an authenticated request against the
+// exact local marker and returns Accepted. It deliberately does not cancel a
+// service, wait for Run, or publish stopped/readback evidence. The process
+// supervisor owns those lifecycle operations after receiving this response.
+func HashiCorpTargetStopHandler(intentPath, memberID string) cluster.RPCHandler {
+	expectedPath, pathErr := normalizeHashiCorpTargetStopPath(intentPath)
+	return func(ctx context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
+		if method != MethodHashiCorpTargetStop {
+			return nil, cluster.Error(cluster.CodeNotFound, "unknown HashiCorp target stop method")
+		}
+		if !hasPrincipalRole(principal, "admin") {
+			return nil, cluster.Error(cluster.CodePermissionDenied, "target stop requires admin role")
+		}
+		if pathErr != nil {
+			return nil, cluster.Error(cluster.CodeUnavailable, pathErr.Error())
+		}
+		var request HashiCorpTargetStopRequest
+		if err := decodeMigrationObject(raw, &request); err != nil {
+			return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid HashiCorp target stop request")
+		}
+		if err := ValidateHashiCorpTargetStopRequest(request); err != nil {
+			return nil, cluster.Error(cluster.CodeInvalidArgument, err.Error())
+		}
+		if request.CallerID != principal.ID {
+			return nil, cluster.Error(cluster.CodePermissionDenied, "target stop caller identity differs from authenticated principal")
+		}
+		if request.IntentPath != expectedPath || request.MemberID != memberID {
+			return nil, cluster.Error(cluster.CodeInvalidArgument, "target stop request is not bound to this member")
+		}
+		intent, err := LoadHashiCorpTargetStopIntent(expectedPath)
+		if err != nil {
+			return nil, migrationRPCError(err)
+		}
+		intentSHA, err := HashiCorpTargetStopIntentSHA256(intent)
+		if err != nil || intentSHA != request.IntentSHA256 || intent.NodeID != request.MemberID {
+			return nil, cluster.Error(cluster.CodeConflict, "target stop intent digest or member differs")
+		}
+		accepted := HashiCorpTargetStopAccepted{
+			Format: hashicorpTargetStopAcceptedFormat, FormatVersion: hashicorpTargetStopAcceptedVersion,
+			Phase: hashicorpTargetStopAcceptedPhase, IntentPath: request.IntentPath,
+			IntentSHA256: request.IntentSHA256, MemberID: request.MemberID,
+			CallerID: request.CallerID, AcceptedAt: time.Now().UTC().Format(time.RFC3339),
+		}
+		return accepted, nil
+	}
+}
+
+func normalizeHashiCorpTargetStopPath(path string) (string, error) {
+	if strings.TrimSpace(path) == "" {
+		return "", fmt.Errorf("%w: target stop intent path is empty", ErrMigrationMismatch)
+	}
+	abs, err := filepath.Abs(path)
+	if err != nil || abs == "." || abs == string(filepath.Separator) || filepath.Clean(abs) != abs {
+		return "", fmt.Errorf("%w: target stop intent path must be canonical absolute path", ErrMigrationMismatch)
+	}
+	return abs, nil
+}
+
+func validateHashiCorpStopIdentity(value, label string) error {
+	if value == "" || strings.TrimSpace(value) != value {
+		return fmt.Errorf("%w: target stop %s identity is empty or padded", ErrMigrationMismatch, label)
+	}
+	for _, r := range value {
+		if unicode.IsControl(r) {
+			return fmt.Errorf("%w: target stop %s identity contains control character", ErrMigrationMismatch, label)
+		}
+	}
+	return nil
+}

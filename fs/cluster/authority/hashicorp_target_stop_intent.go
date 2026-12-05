@@ -10,6 +10,7 @@ import (
 	"io"
 	"path/filepath"
 	"time"
+	"unicode/utf8"
 )
 
 const (
@@ -213,6 +214,14 @@ func validateHashiCorpTargetStopIntent(intent HashiCorpTargetStopIntent) error {
 	}
 	if intent.ClusterID == "" || intent.GroupID == "" || intent.Generation == 0 || intent.Epoch == 0 || intent.NodeID == "" || intent.PeerNodeID == "" || intent.Incarnation == "" {
 		return fmt.Errorf("%w: incomplete target stop intent identity", ErrMigrationMismatch)
+	}
+	for label, value := range map[string]string{
+		"cluster": intent.ClusterID, "group": intent.GroupID,
+		"node": intent.NodeID, "peer": intent.PeerNodeID, "incarnation": intent.Incarnation,
+	} {
+		if !utf8.ValidString(value) {
+			return fmt.Errorf("%w: invalid UTF-8 in target stop %s identity", ErrMigrationMismatch, label)
+		}
 	}
 	requested, err := time.Parse(time.RFC3339, intent.RequestedAt)
 	if err != nil || requested.UTC().Format(time.RFC3339) != intent.RequestedAt {
