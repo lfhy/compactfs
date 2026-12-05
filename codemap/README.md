@@ -1123,3 +1123,4 @@ The target proof codec recomputes the sorted member-ID digest internally; remote
 2026-12-06 Started rollback ended checkpoint stages now bind authenticated live End responses with empty-token and stable base digest; this does not provide the lifecycle executor or cross-directory/distributed guarantees. See [record](../docs/migration-rollout-live-end-checkpoint-20261206.md).
 2026-12-06 Started rollback checkpoint binding now rejects owner/target active stages without HoldStarted; prepared remains the pre-bind stage.
 2026-12-06 Authority HashiCorp owned netns/veth majority isolation rerun at e0bd6eff passed normal 1.408s and race 3.624s; same-host Linux only. See [record](../docs/authority-hashicorp-netns-e0bd6eff-20261206.md).
+2026-12-06 Meta/Auth HashiCorp product netns/veth rerun at 55be213f passed normal/race on disk4; see [record](../docs/meta-auth-hashicorp-netns-55be213f-20261206.md). Scope remains same-host Linux.
