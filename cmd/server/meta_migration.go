@@ -15,7 +15,7 @@ import (
 // local Files.Quiesce barrier for the fence path.
 func isMigrationAdminMethod(method string) bool {
 	switch method {
-	case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodMigrationCaptureSource, cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects, cm.MethodMigrationCaptureMember, cm.MethodMigrationCaptureInitTransition, cm.MethodMigrationCaptureMemberInitTransition:
+	case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationCaptureSource, cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects, cm.MethodMigrationCaptureMember, cm.MethodMigrationCaptureInitTransition, cm.MethodMigrationCaptureMemberInitTransition:
 		return true
 	default:
 		return false

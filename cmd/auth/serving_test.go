@@ -102,7 +102,7 @@ func TestAuthServingOrdinaryRPCHealthAndAuthenticatedControl(t *testing.T) {
 		method  string
 		allowed bool
 	}{
-		{admin, cm.MethodMigrationStatus, true}, {meta, cm.MethodMigrationStatus, false},
+		{admin, cm.MethodMigrationStatus, true}, {admin, cm.MethodMigrationOperationBegin, true}, {admin, cm.MethodMigrationOperationEnd, true}, {meta, cm.MethodMigrationOperationBegin, false}, {meta, cm.MethodMigrationStatus, false},
 		{meta, "authority.raft", true}, {admin, "authority.raft", false},
 	} {
 		var result any
@@ -117,7 +117,7 @@ func TestAuthServingOrdinaryRPCHealthAndAuthenticatedControl(t *testing.T) {
 			}
 		}
 	}
-	if internal.Load() != 2 || fresh.Load() != 0 {
+	if internal.Load() != 4 || fresh.Load() != 0 {
 		t.Fatalf("control bypass widened: internal=%d fresh=%d", internal.Load(), fresh.Load())
 	}
 	held.Store(false)

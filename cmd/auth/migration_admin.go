@@ -10,6 +10,15 @@ import (
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
 
+func isAuthMigrationAdminMethod(method string) bool {
+	switch method {
+	case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationCaptureSource:
+		return true
+	default:
+		return false
+	}
+}
+
 // authMigrationAdmin binds the authenticated Authority fence to the local
 // Auth catalog mutation barrier. The barrier is process-local evidence only;
 // the Authority handler still performs the quorum barrier and native

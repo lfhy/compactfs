@@ -109,9 +109,10 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 				return nil, cluster.Error(cluster.CodeUnavailable, "Auth initialization capture unavailable")
 			}
 			return captureInit(ctx, p, method, raw)
-		case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodMigrationCaptureSource:
-			return migrationAdmin(ctx, p, method, raw)
 		default:
+			if isAuthMigrationAdminMethod(method) {
+				return migrationAdmin(ctx, p, method, raw)
+			}
 			return authority.HandleRPC(ctx, p, method, raw)
 		}
 	}
