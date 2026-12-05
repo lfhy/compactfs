@@ -477,3 +477,5 @@ Authority operation response validators are mapped as the live-safe alternative 
 2026-12-06 Map checkpoint binding as requiring a durable operation hold for every stage after prepared; this is a local fail-closed invariant, not a drain/stop proof.
 2026-12-06 Map current e0bd6eff Authority HashiCorp netns/veth regression: normal/race pass with same-host scope only; retain production rollout and physical qualification as open.
 2026-12-06 Map current 55be213f Meta/Auth HashiCorp product netns/veth evidence as disk4 same-host regression only; no cross-host, power-loss or production-rollout qualification.
+
+2026-12-06 `cmd/cluster/migration_rollout_started_rollback_executor.go` maps the retry coordinator between live Authority response validators, started proof validation and the fsynced checkpoint sidecar. It snapshots state, calls owner/target/quarantine integrations outside the rollout flock, skips completed member IDs after a retry, and consumes exact End responses for hold_ended/closed. It remains an integration boundary rather than a producer of lifecycle evidence. See [record](../docs/migration-rollout-started-rollback-executor-20261206.md).

@@ -1,0 +1,316 @@
+package clusterruntime
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	"github.com/lfhy/compactfs/utils"
+)
+
+// StartedRollbackExecutor is the callback boundary for a started rollback.
+// Callers own the authenticated owner/target lifecycle clients; this type only
+// orders their responses, the Authority operation hold, and the durable
+// checkpoint. Every callback runs outside the rollout flock.
+//
+// Begin is used only before HoldStarted. LiveStatus is used for retries while
+// the operation is active and may return a token-absent End observation after
+// an End acknowledgement was lost. EndStatus is the explicit recovery path
+// once HoldEnded is already durable. QuarantineMember must be idempotent for
+// the member ID and target proof digest because a crash can occur before its
+// checkpoint write.
+type StartedRollbackExecutor struct {
+	Rollout          *MigrationRollout
+	CheckpointPath   string
+	Begin            func(context.Context) (cm.MigrationAdminResult, error)
+	LiveStatus       func(context.Context) (cm.MigrationAdminResult, error)
+	OwnerProof       func(context.Context) (MigrationStartedRollbackProof, error)
+	TargetProof      func(context.Context) (MigrationStartedRollbackProof, error)
+	QuarantineMember func(context.Context, MigrationStartedRollbackMemberProof) error
+	End              func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
+	EndStatus        func(context.Context) (cm.MigrationAdminResult, error)
+}
+
+// Run advances one retryable started rollback attempt. Missing callbacks fail
+// closed at the stage where they are required; status-only callbacks never
+// manufacture owner-drained or target-stopped proof.
+func (e *StartedRollbackExecutor) Run(ctx context.Context) error {
+	if ctx == nil {
+		return fmt.Errorf("%w: started rollback executor context is nil", ErrMigrationRolloutState)
+	}
+	if e == nil || e.Rollout == nil {
+		return fmt.Errorf("%w: started rollback executor rollout is nil", ErrMigrationRolloutState)
+	}
+	if err := e.Rollout.validateManagedPaths(); err != nil {
+		return err
+	}
+	if err := validateMigrationRolloutPath("started rollback checkpoint", e.CheckpointPath); err != nil {
+		return err
+	}
+	state, checkpoint, checkpointExists, err := e.snapshot()
+	if err != nil {
+		return err
+	}
+	if state.StartedRollbackIntent == nil {
+		return fmt.Errorf("%w: started rollback intent is missing", ErrMigrationRolloutState)
+	}
+	if checkpointExists && checkpoint.Stage == startedRollbackStageClosed {
+		return nil
+	}
+	intent := *state.StartedRollbackIntent
+	operation := cm.MigrationOperation{MigrationID: intent.MigrationID, Token: intent.OperationToken, FenceSHA256: intent.OperationFenceSHA256}
+
+	if intent.HoldEnded {
+		if checkpoint == nil || startedRollbackCheckpointStageIndex(checkpoint.Stage) < startedRollbackCheckpointStageIndex(startedRollbackStageQuarantine) {
+			return fmt.Errorf("%w: ended started rollback lacks a completed quarantine checkpoint", ErrMigrationRolloutState)
+		}
+		return e.finishEnded(ctx, checkpoint, operation)
+	}
+
+	liveBegin, ended, err := e.acquireLiveOperation(ctx, intent, operation)
+	if err != nil {
+		return err
+	}
+	if ended {
+		if checkpoint == nil || startedRollbackCheckpointStageIndex(checkpoint.Stage) < startedRollbackCheckpointStageIndex(startedRollbackStageQuarantine) {
+			return fmt.Errorf("%w: Authority operation ended before quarantine completed", ErrMigrationRolloutState)
+		}
+		return e.finishEndedResult(ctx, checkpoint, operation, liveBegin)
+	}
+
+	if checkpoint == nil {
+		prepared := makeStartedRollbackExecutorCheckpoint(intent, startedRollbackStagePrepared, "", "")
+		if err := e.Rollout.AdvanceStartedRollbackCheckpointResult(ctx, e.CheckpointPath, prepared, liveBegin); err != nil {
+			return err
+		}
+		_, checkpoint, _, err = e.snapshot()
+		if err != nil {
+			return err
+		}
+	}
+	if checkpoint == nil {
+		return fmt.Errorf("%w: prepared checkpoint was not persisted", ErrMigrationRolloutState)
+	}
+	stage := startedRollbackCheckpointStageIndex(checkpoint.Stage)
+	if stage < startedRollbackCheckpointStageIndex(startedRollbackStageOwnerDrained) {
+		if e.OwnerProof == nil {
+			return fmt.Errorf("%w: owner proof callback is required", ErrMigrationRolloutProof)
+		}
+		proof, err := e.OwnerProof(ctx)
+		if err != nil {
+			return err
+		}
+		digest, err := e.Rollout.ValidateStartedRollbackProofResult(ctx, proof, liveBegin)
+		if err != nil {
+			return err
+		}
+		owner := makeStartedRollbackExecutorCheckpoint(intent, startedRollbackStageOwnerDrained, startedRollbackProofOwner, digest)
+		if err := e.Rollout.AdvanceStartedRollbackCheckpointResult(ctx, e.CheckpointPath, owner, liveBegin); err != nil {
+			return err
+		}
+		_, checkpoint, _, err = e.snapshot()
+		if err != nil {
+			return err
+		}
+		stage = startedRollbackCheckpointStageIndex(checkpoint.Stage)
+	}
+
+	if e.TargetProof == nil {
+		return fmt.Errorf("%w: target proof callback is required", ErrMigrationRolloutProof)
+	}
+	targetProof, err := e.TargetProof(ctx)
+	if err != nil {
+		return err
+	}
+	targetDigest, err := e.Rollout.ValidateStartedRollbackProofResult(ctx, targetProof, liveBegin)
+	if err != nil {
+		return err
+	}
+	if targetProof.Target == nil {
+		return fmt.Errorf("%w: target proof payload is missing", ErrMigrationRolloutProof)
+	}
+	if stage < startedRollbackCheckpointStageIndex(startedRollbackStageTargetStopped) {
+		target := makeStartedRollbackExecutorCheckpoint(intent, startedRollbackStageTargetStopped, startedRollbackProofTarget, targetDigest)
+		if err := e.Rollout.AdvanceStartedRollbackCheckpointResult(ctx, e.CheckpointPath, target, liveBegin); err != nil {
+			return err
+		}
+		_, checkpoint, _, err = e.snapshot()
+		if err != nil {
+			return err
+		}
+	}
+	if checkpoint == nil {
+		return fmt.Errorf("%w: target checkpoint was not persisted", ErrMigrationRolloutState)
+	}
+	if checkpoint.ProofSHA256 != targetDigest {
+		return fmt.Errorf("%w: target proof changed after checkpoint", ErrMigrationRolloutProof)
+	}
+	if startedRollbackCheckpointStageIndex(checkpoint.Stage) < startedRollbackCheckpointStageIndex(startedRollbackStageQuarantine) {
+		quarantine := makeStartedRollbackExecutorCheckpoint(intent, startedRollbackStageQuarantine, startedRollbackProofTarget, targetDigest)
+		if err := e.Rollout.AdvanceStartedRollbackCheckpointResult(ctx, e.CheckpointPath, quarantine, liveBegin); err != nil {
+			return err
+		}
+		_, checkpoint, _, err = e.snapshot()
+		if err != nil {
+			return err
+		}
+	}
+
+	completed := make(map[string]struct{}, len(checkpoint.CompletedMemberIDs))
+	for _, memberID := range checkpoint.CompletedMemberIDs {
+		completed[memberID] = struct{}{}
+	}
+	for _, member := range targetProof.Target.Members {
+		if _, ok := completed[member.MemberID]; ok {
+			continue
+		}
+		if e.QuarantineMember == nil {
+			return fmt.Errorf("%w: quarantine callback is required", ErrMigrationRolloutState)
+		}
+		if err := e.QuarantineMember(ctx, member); err != nil {
+			return err
+		}
+		checkpoint.CompletedMemberIDs = append(checkpoint.CompletedMemberIDs, member.MemberID)
+		if err := e.Rollout.AdvanceStartedRollbackCheckpointResult(ctx, e.CheckpointPath, *checkpoint, liveBegin); err != nil {
+			return err
+		}
+		completed[member.MemberID] = struct{}{}
+	}
+	if len(completed) != len(targetProof.Target.Members) {
+		return fmt.Errorf("%w: target quarantine member set is incomplete", ErrMigrationRolloutState)
+	}
+	if e.End == nil {
+		return fmt.Errorf("%w: Authority End callback is required", ErrMigrationRolloutState)
+	}
+	endResult, err := e.End(ctx, operation)
+	if err != nil {
+		return err
+	}
+	return e.finishEndedResult(ctx, checkpoint, operation, endResult)
+}
+
+func (e *StartedRollbackExecutor) acquireLiveOperation(ctx context.Context, intent MigrationStartedRollbackIntent, operation cm.MigrationOperation) (cm.MigrationAdminResult, bool, error) {
+	if intent.HoldStarted {
+		if e.LiveStatus == nil {
+			return cm.MigrationAdminResult{}, false, fmt.Errorf("%w: live Authority status callback is required", ErrMigrationRolloutState)
+		}
+		result, err := e.LiveStatus(ctx)
+		if err != nil {
+			return cm.MigrationAdminResult{}, false, err
+		}
+		if result.Operation == nil && result.Fence != nil && result.Fence.OperationToken == "" {
+			if err := cm.ValidateMigrationOperationEndResult(result, operation); err != nil {
+				return cm.MigrationAdminResult{}, false, fmt.Errorf("%w: validate ended live Authority status: %v", ErrMigrationRolloutProof, err)
+			}
+			return result, true, nil
+		}
+		if err := e.Rollout.BindStartedRollbackOperationResult(ctx, result); err != nil {
+			return cm.MigrationAdminResult{}, false, err
+		}
+		return result, false, nil
+	}
+	if e.Begin == nil {
+		return cm.MigrationAdminResult{}, false, fmt.Errorf("%w: Authority Begin callback is required", ErrMigrationRolloutState)
+	}
+	result, err := e.Begin(ctx)
+	if err != nil {
+		// A Begin RPC may have committed the durable hold before its response
+		// was lost. A live status read can recover that exact operation without
+		// minting another token; otherwise retain the original Begin error.
+		if e.LiveStatus == nil {
+			return cm.MigrationAdminResult{}, false, err
+		}
+		status, statusErr := e.LiveStatus(ctx)
+		if statusErr != nil {
+			return cm.MigrationAdminResult{}, false, fmt.Errorf("%w: begin response lost and live status failed: %v", err, statusErr)
+		}
+		if status.Operation == nil || status.Fence == nil || status.Fence.OperationToken != operation.Token {
+			return cm.MigrationAdminResult{}, false, err
+		}
+		if bindErr := e.Rollout.BindStartedRollbackOperationResult(ctx, status); bindErr != nil {
+			return cm.MigrationAdminResult{}, false, bindErr
+		}
+		return status, false, nil
+	}
+	if err := e.Rollout.BindStartedRollbackOperationResult(ctx, result); err != nil {
+		return cm.MigrationAdminResult{}, false, err
+	}
+	return result, false, nil
+}
+
+func (e *StartedRollbackExecutor) finishEnded(ctx context.Context, checkpoint *MigrationStartedRollbackCheckpoint, operation cm.MigrationOperation) error {
+	if e.EndStatus == nil {
+		return fmt.Errorf("%w: ended Authority status callback is required", ErrMigrationRolloutState)
+	}
+	result, err := e.EndStatus(ctx)
+	if err != nil {
+		return err
+	}
+	return e.finishEndedResult(ctx, checkpoint, operation, result)
+}
+
+func (e *StartedRollbackExecutor) finishEndedResult(ctx context.Context, checkpoint *MigrationStartedRollbackCheckpoint, operation cm.MigrationOperation, result cm.MigrationAdminResult) error {
+	if err := e.Rollout.ObserveStartedRollbackOperationResult(ctx, operation, result); err != nil {
+		return err
+	}
+	state, next, exists, err := e.snapshot()
+	if err != nil {
+		return err
+	}
+	if !exists || next == nil {
+		return fmt.Errorf("%w: ended checkpoint is missing", ErrMigrationRolloutState)
+	}
+	if next.Stage == startedRollbackStageQuarantine {
+		holdEnded := makeStartedRollbackExecutorCheckpoint(*state.StartedRollbackIntent, startedRollbackStageHoldEnded, startedRollbackProofTarget, next.ProofSHA256, next.CompletedMemberIDs...)
+		if err := e.Rollout.AdvanceStartedRollbackCheckpointEndResult(ctx, e.CheckpointPath, holdEnded, operation, result); err != nil {
+			return err
+		}
+		next = &holdEnded
+	}
+	if next.Stage == startedRollbackStageHoldEnded {
+		closed := *next
+		closed.Stage = startedRollbackStageClosed
+		return e.Rollout.AdvanceStartedRollbackCheckpointEndResult(ctx, e.CheckpointPath, closed, operation, result)
+	}
+	if next.Stage != startedRollbackStageClosed {
+		return fmt.Errorf("%w: ended checkpoint stage is %q", ErrMigrationRolloutState, next.Stage)
+	}
+	return nil
+}
+
+func (e *StartedRollbackExecutor) snapshot() (migrationRolloutState, *MigrationStartedRollbackCheckpoint, bool, error) {
+	var state migrationRolloutState
+	release, err := utils.LockState(e.Rollout.cfg.StatePath)
+	if err != nil {
+		return state, nil, false, err
+	}
+	state, exists, err := readMigrationRolloutState(e.Rollout.cfg.StatePath)
+	release()
+	if err != nil {
+		return state, nil, false, err
+	}
+	if !exists {
+		return state, nil, false, ErrMigrationRolloutState
+	}
+	checkpoint, err := LoadMigrationStartedRollbackCheckpoint(e.CheckpointPath)
+	if err == nil {
+		return state, &checkpoint, true, nil
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		return state, nil, false, nil
+	}
+	return state, nil, false, err
+}
+
+func makeStartedRollbackExecutorCheckpoint(intent MigrationStartedRollbackIntent, stage, kind, proofSHA string, completed ...string) MigrationStartedRollbackCheckpoint {
+	return MigrationStartedRollbackCheckpoint{
+		Format: startedRollbackCheckpointFormat, FormatVersion: startedRollbackCheckpointVersion,
+		Stage: stage, MigrationID: intent.MigrationID, AuthorityMigrationID: intent.AuthorityMigrationID,
+		NativeMigrationID: intent.NativeMigrationID, Destination: intent.Destination,
+		OperationToken: intent.OperationToken, SourceFenceSHA256: intent.SourceFenceSHA256,
+		OperationFenceSHA256: intent.OperationFenceSHA256, ProofKind: kind, ProofSHA256: proofSHA,
+		CompletedMemberIDs: completed,
+	}
+}

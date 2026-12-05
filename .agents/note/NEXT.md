@@ -1299,3 +1299,5 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-06 Next: connect active live checkpoint updates to real owner drain/target stop/readback and per-member quarantine callbacks, then consume a real End result before hold_ended/closed.
 2026-12-06 Next: consume live Begin/End checkpoint APIs from a real owner/target rollback executor; do not infer quarantine completion or serving shutdown from response shape alone.
 2026-12-06 Next: keep the HoldStarted requirement when wiring real owner/target callbacks; no active checkpoint may bypass the live Begin response.
+
+2026-12-06 After the retry coordinator lands, replace its caller-owned proof/quarantine callbacks with authenticated Meta/Auth owner drain, target Stop/readback and per-member quarantine clients. Keep the exact operation hold through those callbacks, and preserve cross-directory, cross-host and power-loss gaps as explicit OPEN items.

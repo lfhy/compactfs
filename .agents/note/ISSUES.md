@@ -1303,3 +1303,5 @@ qualification is claimed.
 2026-12-06 CLOSED scoped: checkpoint active stages can no longer be advanced from an unbound intent; HoldStarted is required after prepared. OPEN lifecycle executor, cross-directory, cross-host and power-loss qualification remain absent.
 2026-12-06 CLOSED scoped：e0bd6eff 当前源码的 Authority HashiCorp owned netns/veth normal/race 多数派回归通过。OPEN：跨物理机、掉电、operator drain/fence、完整 production rollout 和正式性能资格。见[记录](../../docs/authority-hashicorp-netns-e0bd6eff-20261206.md)。
 2026-12-06 CLOSED scoped：55be213f 的 Meta/Auth HashiCorp product netns/veth normal/race 在 disk4 通过。OPEN：跨物理机、掉电、operator drain/fence、完整 production rollout 和正式性能资格。见[记录](../../docs/meta-auth-hashicorp-netns-55be213f-20261206.md)。
+
+2026-12-06 CLOSED scoped: `StartedRollbackExecutor` now provides retryable orchestration and fsynced partial-member recovery around authenticated Authority responses. OPEN: Meta/Auth still must supply authenticated owner drain, target Stop/readback and quarantine producers; the coordinator does not add cross-directory atomicity, cross-host or power-loss qualification. See [record](../../docs/migration-rollout-started-rollback-executor-20261206.md).

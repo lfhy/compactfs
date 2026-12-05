@@ -1,0 +1,150 @@
+package clusterruntime
+
+import (
+	"context"
+	"errors"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+)
+
+func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T) {
+	cfg, _, _ := newWeightedMigrationRolloutFixture(t)
+	a := openStartedRollbackWeightedSource(t, cfg)
+	manifest, err := cm.LoadAuthorityMigrationManifest(cfg.AuthoritySourceDirectory)
+	if err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
+	nativeManifest, err := readNativeMigrationManifest(cfg.NativeManifestPath)
+	if err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
+	targetManifest, err := cm.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
+	migrationID := strings.Repeat("a", 32)
+	operation, err := a.BeginMigrationOperation(t.Context(), migrationID, strings.Repeat("9", 64))
+	if err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
+	fence, ok := a.MigrationFence()
+	if !ok {
+		a.Close()
+		t.Fatal("live begin fence missing")
+	}
+	liveBegin := cm.MigrationAdminResult{Status: a.Status(), Fence: &fence, Operation: &operation}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	state := migrationRolloutState{
+		Format: migrationRolloutFormat, FormatVersion: migrationRolloutVersion,
+		MigrationID: migrationID, Phase: migrationRolloutPhaseTarget,
+		AuthorityMigrationID: manifest.MigrationID, NativeMigrationID: nativeManifest.MigrationID,
+		HashiCorpTargetID: targetManifest.MigrationID, HashiCorpTargetDigest: targetManifest.TargetDigest,
+		Destination: cfg.Destination, StartAttempted: true,
+	}
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	intent := MigrationStartedRollbackIntent{
+		MigrationID: migrationID, AuthorityMigrationID: manifest.MigrationID,
+		NativeMigrationID: nativeManifest.MigrationID, Destination: cfg.Destination,
+		SourceFenceSHA256: operation.FenceSHA256, OperationToken: operation.Token,
+		OperationFenceSHA256: operation.FenceSHA256, TargetStateDigest: strings.Repeat("a", 64),
+		AuthorityDestinationSHA256: strings.Repeat("b", 64), AuthorityQuarantineSHA256: strings.Repeat("c", 64),
+	}
+	r := &MigrationRollout{cfg: cfg}
+	if err := r.PrepareStartedRollbackIntent(t.Context(), intent); err != nil {
+		t.Fatal(err)
+	}
+
+	targetProof := startedRollbackExecutorTargetProof(intent)
+	checkpointPath := filepath.Join(filepath.Dir(cfg.StatePath), "started-rollback.checkpoint.json")
+	var quarantined []string
+	failedMember := true
+	executor := &StartedRollbackExecutor{
+		Rollout: r, CheckpointPath: checkpointPath,
+		Begin: func(context.Context) (cm.MigrationAdminResult, error) {
+			return liveBegin, errors.New("begin acknowledgement lost")
+		},
+		LiveStatus: func(context.Context) (cm.MigrationAdminResult, error) { return liveBegin, nil },
+		OwnerProof: func(context.Context) (MigrationStartedRollbackProof, error) {
+			return startedRollbackOwnerProof(intent), nil
+		},
+		TargetProof: func(context.Context) (MigrationStartedRollbackProof, error) { return targetProof, nil },
+		QuarantineMember: func(_ context.Context, member MigrationStartedRollbackMemberProof) error {
+			if member.MemberID == "member-b" && failedMember {
+				failedMember = false
+				return errors.New("target member unavailable")
+			}
+			quarantined = append(quarantined, member.MemberID)
+			return nil
+		},
+		End: func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+			ended := fence
+			ended.OperationToken = ""
+			return cm.MigrationAdminResult{Fence: &ended}, nil
+		},
+	}
+	if err := executor.Run(t.Context()); err == nil || !strings.Contains(err.Error(), "target member unavailable") {
+		t.Fatalf("first executor run err=%v", err)
+	}
+	partial, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if partial.Stage != startedRollbackStageQuarantine || !reflect.DeepEqual(partial.CompletedMemberIDs, []string{"member-a"}) {
+		t.Fatalf("partial checkpoint=%+v", partial)
+	}
+
+	if err := executor.Run(t.Context()); err != nil {
+		t.Fatalf("retry executor run: %v", err)
+	}
+	if !reflect.DeepEqual(quarantined, []string{"member-a", "member-b"}) {
+		t.Fatalf("quarantine callbacks=%v", quarantined)
+	}
+	closed, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closed.Stage != startedRollbackStageClosed || !reflect.DeepEqual(closed.CompletedMemberIDs, []string{"member-a", "member-b"}) {
+		t.Fatalf("closed checkpoint=%+v", closed)
+	}
+	current, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || current.StartedRollbackIntent == nil {
+		t.Fatalf("state readback exists=%t err=%v state=%+v", exists, err, current)
+	}
+	if !current.StartedRollbackIntent.HoldStarted || !current.StartedRollbackIntent.HoldEnded {
+		t.Fatalf("operation hold lifecycle=%+v", current.StartedRollbackIntent)
+	}
+}
+
+func startedRollbackExecutorTargetProof(intent MigrationStartedRollbackIntent) MigrationStartedRollbackProof {
+	members := []MigrationStartedRollbackMemberProof{
+		{MemberID: "member-a", Identity: "member-a-inc", Stopped: true, ExitEvidenceSHA256: strings.Repeat("5", 64)},
+		{MemberID: "member-b", Identity: "member-b-inc", Stopped: true, ExitEvidenceSHA256: strings.Repeat("6", 64)},
+	}
+	memberIDs := []string{members[0].MemberID, members[1].MemberID}
+	memberSetDigest, _ := MigrationStartedRollbackMemberSetSHA256(memberIDs)
+	return MigrationStartedRollbackProof{
+		Format: startedRollbackProofFormat, FormatVersion: startedRollbackProofVersion, Kind: startedRollbackProofTarget,
+		MigrationID: intent.MigrationID, AuthorityMigrationID: intent.AuthorityMigrationID, NativeMigrationID: intent.NativeMigrationID,
+		Destination: intent.Destination, OperationToken: intent.OperationToken,
+		SourceFenceSHA256: intent.SourceFenceSHA256, OperationFenceSHA256: intent.OperationFenceSHA256,
+		Target: &MigrationStartedRollbackTarget{
+			TargetIdentity: "target-a", MemberSetSHA256: memberSetDigest, Stopped: true,
+			PreStopFrontierSHA256: strings.Repeat("3", 64), PostStopInventorySHA256: strings.Repeat("4", 64),
+			DestinationMapSHA256: intent.AuthorityDestinationSHA256, QuarantineMapSHA256: intent.AuthorityQuarantineSHA256,
+			Members: members,
+		},
+	}
+}
