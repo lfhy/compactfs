@@ -1,0 +1,280 @@
+package clusterruntime
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	"github.com/lfhy/compactfs/utils"
+)
+
+const (
+	startedRollbackProofFormat  = "compactfs-migration-started-rollback-proof"
+	startedRollbackProofVersion = uint32(1)
+	startedRollbackProofOwner   = "owner_drain"
+	startedRollbackProofTarget  = "target_stop"
+)
+
+// MigrationStartedRollbackProof is a caller-owned, strict evidence envelope.
+// It records observations made after the started rollback intent was bound; it
+// does not stop a service, release an Authority hold, or quarantine a path.
+// Owner and target evidence are separate typed payloads so zero values cannot
+// accidentally stand in for a missing stopped/drained observation.
+type MigrationStartedRollbackProof struct {
+	Format               string                          `json:"format"`
+	FormatVersion        uint32                          `json:"format_version"`
+	Kind                 string                          `json:"kind"`
+	MigrationID          string                          `json:"migration_id"`
+	AuthorityMigrationID string                          `json:"authority_migration_id"`
+	NativeMigrationID    string                          `json:"native_migration_id"`
+	Destination          cm.MigrationEngine              `json:"destination"`
+	OperationToken       string                          `json:"operation_token"`
+	SourceFenceSHA256    string                          `json:"source_fence_sha256"`
+	OperationFenceSHA256 string                          `json:"operation_fence_sha256"`
+	Owner                *MigrationStartedRollbackOwner  `json:"owner,omitempty"`
+	Target               *MigrationStartedRollbackTarget `json:"target,omitempty"`
+}
+
+// MigrationStartedRollbackOwner is the proof emitted by the owner service
+// after its durable drain/quiesce boundary. The evidence digest points to the
+// independently retained service proof; an exit status or callback return is
+// not accepted as a substitute.
+type MigrationStartedRollbackOwner struct {
+	AuthorityService      string `json:"authority_service"`
+	OwnerIdentity         string `json:"owner_identity"`
+	OwnerIncarnation      string `json:"owner_incarnation"`
+	Drained               bool   `json:"drained"`
+	AcceptedWrites        uint64 `json:"accepted_writes"`
+	Serving               bool   `json:"serving"`
+	QuiesceEvidenceSHA256 string `json:"quiesce_evidence_sha256"`
+}
+
+// MigrationStartedRollbackTarget is the proof emitted after every target
+// member has been stopped and its post-stop inventory has been reread. Members
+// are sorted by MemberID and must be complete and unique. Map/inventory
+// digests are checked against the immutable started intent by the rollout
+// validator; this codec never trusts command stdout.
+type MigrationStartedRollbackTarget struct {
+	TargetIdentity          string                                `json:"target_identity"`
+	MemberSetSHA256         string                                `json:"member_set_sha256"`
+	Stopped                 bool                                  `json:"stopped"`
+	AcceptedWrites          uint64                                `json:"accepted_writes"`
+	Serving                 bool                                  `json:"serving"`
+	PreStopFrontierSHA256   string                                `json:"pre_stop_frontier_sha256"`
+	PostStopInventorySHA256 string                                `json:"post_stop_inventory_sha256"`
+	DestinationMapSHA256    string                                `json:"destination_map_sha256"`
+	QuarantineMapSHA256     string                                `json:"quarantine_map_sha256"`
+	Members                 []MigrationStartedRollbackMemberProof `json:"members"`
+}
+
+// MigrationStartedRollbackMemberProof binds one target member identity to
+// its stopped/readback observation. A missing member, duplicate ID, serving
+// member, or accepted write is rejected before any later executor step.
+type MigrationStartedRollbackMemberProof struct {
+	MemberID           string `json:"member_id"`
+	Identity           string `json:"identity"`
+	Stopped            bool   `json:"stopped"`
+	AcceptedWrites     uint64 `json:"accepted_writes"`
+	Serving            bool   `json:"serving"`
+	ExitEvidenceSHA256 string `json:"exit_evidence_sha256"`
+}
+
+// EncodeMigrationStartedRollbackProof returns the only durable representation
+// accepted by the started rollback boundary. The output is canonical JSON.
+func EncodeMigrationStartedRollbackProof(proof MigrationStartedRollbackProof) ([]byte, error) {
+	if err := validateMigrationStartedRollbackProofShape(proof); err != nil {
+		return nil, err
+	}
+	raw, err := json.Marshal(proof)
+	if err != nil {
+		return nil, fmt.Errorf("%w: encode started rollback proof: %v", ErrMigrationRolloutProof, err)
+	}
+	return raw, nil
+}
+
+// DecodeMigrationStartedRollbackProof accepts one bounded canonical JSON
+// object and rejects duplicate keys, unknown fields, trailing bytes, and
+// non-canonical whitespace/order/escaping.
+func DecodeMigrationStartedRollbackProof(raw []byte) (MigrationStartedRollbackProof, error) {
+	var proof MigrationStartedRollbackProof
+	if len(raw) == 0 || int64(len(raw)) > migrationRolloutMaxBytes {
+		return proof, fmt.Errorf("%w: started rollback proof size is outside 1..%d", ErrMigrationRolloutProof, migrationRolloutMaxBytes)
+	}
+	if err := rejectDuplicateNativeJSONKeys(raw); err != nil {
+		return proof, fmt.Errorf("%w: started rollback proof has duplicate or malformed JSON: %v", ErrMigrationRolloutProof, err)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&proof); err != nil {
+		return proof, fmt.Errorf("%w: decode started rollback proof: %v", ErrMigrationRolloutProof, err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return proof, fmt.Errorf("%w: started rollback proof has trailing data", ErrMigrationRolloutProof)
+	}
+	canonical, err := json.Marshal(proof)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return proof, fmt.Errorf("%w: started rollback proof is not canonical JSON", ErrMigrationRolloutProof)
+	}
+	if err := validateMigrationStartedRollbackProofShape(proof); err != nil {
+		return proof, err
+	}
+	return proof, nil
+}
+
+// MigrationStartedRollbackProofSHA256 hashes the canonical proof bytes. The
+// digest excludes no fields and is therefore stable across retries.
+func MigrationStartedRollbackProofSHA256(proof MigrationStartedRollbackProof) (string, error) {
+	raw, err := EncodeMigrationStartedRollbackProof(proof)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func validateMigrationStartedRollbackProofShape(proof MigrationStartedRollbackProof) error {
+	if proof.Format != startedRollbackProofFormat || proof.FormatVersion != startedRollbackProofVersion {
+		return fmt.Errorf("%w: unsupported started rollback proof format", ErrMigrationRolloutProof)
+	}
+	if proof.Kind != startedRollbackProofOwner && proof.Kind != startedRollbackProofTarget {
+		return fmt.Errorf("%w: unknown started rollback proof kind", ErrMigrationRolloutProof)
+	}
+	if proof.MigrationID == "" || proof.AuthorityMigrationID == "" || proof.NativeMigrationID == "" || proof.Destination.Engine == "" || proof.Destination.Version == 0 {
+		return fmt.Errorf("%w: incomplete started rollback proof identity", ErrMigrationRolloutProof)
+	}
+	if err := validateStartedRollbackToken(proof.OperationToken); err != nil {
+		return fmt.Errorf("%w: invalid started rollback proof operation token", ErrMigrationRolloutProof)
+	}
+	for name, digest := range map[string]string{
+		"source fence": proof.SourceFenceSHA256, "operation fence": proof.OperationFenceSHA256,
+	} {
+		if err := validateSHA256Digest("started rollback "+name, digest); err != nil {
+			return err
+		}
+	}
+	if (proof.Kind == startedRollbackProofOwner) != (proof.Owner != nil) {
+		return fmt.Errorf("%w: started rollback owner payload does not match proof kind", ErrMigrationRolloutProof)
+	}
+	if (proof.Kind == startedRollbackProofTarget) != (proof.Target != nil) {
+		return fmt.Errorf("%w: started rollback target payload does not match proof kind", ErrMigrationRolloutProof)
+	}
+	if proof.Owner != nil {
+		if err := validateMigrationStartedRollbackOwner(*proof.Owner); err != nil {
+			return err
+		}
+	}
+	if proof.Target != nil {
+		if err := validateMigrationStartedRollbackTarget(*proof.Target); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateMigrationStartedRollbackOwner(owner MigrationStartedRollbackOwner) error {
+	if owner.AuthorityService != "meta" && owner.AuthorityService != "auth" {
+		return fmt.Errorf("%w: owner proof requires meta or auth service", ErrMigrationRolloutProof)
+	}
+	if strings.TrimSpace(owner.OwnerIdentity) == "" || strings.TrimSpace(owner.OwnerIncarnation) == "" || !owner.Drained || owner.AcceptedWrites != 0 || owner.Serving {
+		return fmt.Errorf("%w: owner proof is not drained", ErrMigrationRolloutProof)
+	}
+	return validateSHA256Digest("owner quiesce evidence", owner.QuiesceEvidenceSHA256)
+}
+
+func validateMigrationStartedRollbackTarget(target MigrationStartedRollbackTarget) error {
+	if strings.TrimSpace(target.TargetIdentity) == "" || !target.Stopped || target.AcceptedWrites != 0 || target.Serving {
+		return fmt.Errorf("%w: target proof is still serving or accepted writes", ErrMigrationRolloutProof)
+	}
+	for name, digest := range map[string]string{
+		"target member set": target.MemberSetSHA256, "pre-stop frontier": target.PreStopFrontierSHA256,
+		"post-stop inventory": target.PostStopInventorySHA256, "destination map": target.DestinationMapSHA256,
+		"quarantine map": target.QuarantineMapSHA256,
+	} {
+		if err := validateSHA256Digest("target "+name, digest); err != nil {
+			return err
+		}
+	}
+	if len(target.Members) == 0 {
+		return fmt.Errorf("%w: target proof has no members", ErrMigrationRolloutProof)
+	}
+	previous := ""
+	for _, member := range target.Members {
+		if strings.TrimSpace(member.MemberID) == "" || strings.TrimSpace(member.Identity) == "" || member.MemberID <= previous || !member.Stopped || member.AcceptedWrites != 0 || member.Serving {
+			return fmt.Errorf("%w: target member proof is missing, unsorted, serving, or accepting writes", ErrMigrationRolloutProof)
+		}
+		if err := validateSHA256Digest("target member exit evidence", member.ExitEvidenceSHA256); err != nil {
+			return err
+		}
+		previous = member.MemberID
+	}
+	return nil
+}
+
+// ValidateStartedRollbackProof checks a proof against the currently durable
+// started rollback intent. It is read-only: callers must perform owner drain,
+// target stop/readback, quarantine, and Authority End as separate durable
+// steps. The returned digest is the canonical proof identity for a checkpoint.
+func (r *MigrationRollout) ValidateStartedRollbackProof(ctx context.Context, proof MigrationStartedRollbackProof) (string, error) {
+	_ = ctx
+	if err := r.validateManagedPaths(); err != nil {
+		return "", err
+	}
+	release, err := utils.LockState(r.cfg.StatePath)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	state, exists, err := readMigrationRolloutState(r.cfg.StatePath)
+	if err != nil || !exists {
+		if err == nil {
+			err = ErrMigrationRolloutState
+		}
+		return "", err
+	}
+	if err := r.validateStateConfig(state); err != nil {
+		return "", err
+	}
+	intent := state.StartedRollbackIntent
+	if intent == nil || !intent.HoldStarted || intent.HoldEnded {
+		return "", fmt.Errorf("%w: started rollback operation is not actively held", ErrMigrationRolloutState)
+	}
+	if err := validateMigrationStartedRollbackProofShape(proof); err != nil {
+		return "", err
+	}
+	if proof.MigrationID != intent.MigrationID || proof.AuthorityMigrationID != intent.AuthorityMigrationID || proof.NativeMigrationID != intent.NativeMigrationID || proof.Destination != intent.Destination || proof.OperationToken != intent.OperationToken || proof.SourceFenceSHA256 != intent.SourceFenceSHA256 || proof.OperationFenceSHA256 != intent.OperationFenceSHA256 {
+		return "", fmt.Errorf("%w: started rollback proof differs from durable intent", ErrMigrationRolloutProof)
+	}
+	fence, err := cm.ReadMigrationFence(r.cfg.AuthoritySourceDirectory, state.MigrationID)
+	if err != nil {
+		return "", fmt.Errorf("%w: read source fence for started rollback proof: %v", ErrMigrationRolloutProof, err)
+	}
+	if fence.AuthorityMigrationID != state.AuthorityMigrationID || fence.NativeMigrationID != state.NativeMigrationID || fence.Destination != state.Destination || fence.OperationToken != intent.OperationToken {
+		return "", fmt.Errorf("%w: source fence does not match started rollback proof", ErrMigrationRolloutProof)
+	}
+	fenceDigest, err := cm.MigrationFenceSHA256(fence)
+	if err != nil || fenceDigest != intent.SourceFenceSHA256 {
+		return "", fmt.Errorf("%w: source fence digest does not match started rollback proof", ErrMigrationRolloutProof)
+	}
+	switch proof.Kind {
+	case startedRollbackProofOwner:
+		if state.AuthorityService != "" && proof.Owner.AuthorityService != state.AuthorityService {
+			return "", fmt.Errorf("%w: owner proof Authority service differs from durable state", ErrMigrationRolloutProof)
+		}
+	case startedRollbackProofTarget:
+		if proof.Target.DestinationMapSHA256 != intent.AuthorityDestinationSHA256 || proof.Target.QuarantineMapSHA256 != intent.AuthorityQuarantineSHA256 {
+			return "", fmt.Errorf("%w: target map proof differs from durable intent", ErrMigrationRolloutProof)
+		}
+	}
+	digest, err := MigrationStartedRollbackProofSHA256(proof)
+	if err != nil {
+		return "", err
+	}
+	return digest, nil
+}

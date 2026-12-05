@@ -1,6 +1,7 @@
 package clusterruntime
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,6 +15,86 @@ import (
 	clusterauthority "github.com/lfhy/compactfs/fs/cluster/authority"
 	"github.com/lfhy/compactfs/utils/raft"
 )
+
+func startedRollbackOwnerProof(intent MigrationStartedRollbackIntent) MigrationStartedRollbackProof {
+	return MigrationStartedRollbackProof{
+		Format: startedRollbackProofFormat, FormatVersion: startedRollbackProofVersion, Kind: startedRollbackProofOwner,
+		MigrationID: intent.MigrationID, AuthorityMigrationID: intent.AuthorityMigrationID, NativeMigrationID: intent.NativeMigrationID,
+		Destination: intent.Destination, OperationToken: intent.OperationToken,
+		SourceFenceSHA256: intent.SourceFenceSHA256, OperationFenceSHA256: intent.OperationFenceSHA256,
+		Owner: &MigrationStartedRollbackOwner{
+			AuthorityService: "meta", OwnerIdentity: "meta-a", OwnerIncarnation: "inc-1",
+			Drained: true, AcceptedWrites: 0, Serving: false, QuiesceEvidenceSHA256: strings.Repeat("1", 64),
+		},
+	}
+}
+
+func TestStartedRollbackProofCodecIsCanonicalAndStrict(t *testing.T) {
+	_, intent := startedRollbackTestState()
+	proof := startedRollbackOwnerProof(intent)
+	raw, err := EncodeMigrationStartedRollbackProof(proof)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := DecodeMigrationStartedRollbackProof(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decoded.Owner == nil || *decoded.Owner != *proof.Owner {
+		t.Fatalf("proof round trip changed owner: %+v", decoded.Owner)
+	}
+	digest, err := MigrationStartedRollbackProofSHA256(proof)
+	if err != nil || len(digest) != 64 {
+		t.Fatalf("proof digest=%q err=%v", digest, err)
+	}
+	for name, candidate := range map[string][]byte{
+		"unknown":   bytes.Replace(raw, []byte(`"kind":"owner_drain"`), []byte(`"kind":"owner_drain","unknown":1`), 1),
+		"duplicate": bytes.Replace(raw, []byte(`"kind":"owner_drain"`), []byte(`"kind":"kind","kind":"owner_drain"`), 1),
+		"trailing":  append(append([]byte(nil), raw...), []byte(" ")...),
+		"spacing":   append([]byte(" "), raw...),
+	} {
+		if _, err := DecodeMigrationStartedRollbackProof(candidate); err == nil {
+			t.Fatalf("%s malformed proof accepted", name)
+		}
+	}
+	bad := proof
+	bad.Owner = &MigrationStartedRollbackOwner{AuthorityService: "meta", OwnerIdentity: "meta-a", OwnerIncarnation: "inc-1", Drained: true, Serving: false, QuiesceEvidenceSHA256: strings.Repeat("1", 64)}
+	bad.Owner.AcceptedWrites = 1
+	if _, err := EncodeMigrationStartedRollbackProof(bad); err == nil {
+		t.Fatal("owner proof with accepted writes was accepted")
+	}
+	target := proof
+	target.Kind = startedRollbackProofTarget
+	target.Owner = nil
+	target.Target = &MigrationStartedRollbackTarget{
+		TargetIdentity: "target-a", MemberSetSHA256: strings.Repeat("2", 64), Stopped: true,
+		PreStopFrontierSHA256: strings.Repeat("3", 64), PostStopInventorySHA256: strings.Repeat("4", 64),
+		DestinationMapSHA256: intent.AuthorityDestinationSHA256, QuarantineMapSHA256: intent.AuthorityQuarantineSHA256,
+		Members: []MigrationStartedRollbackMemberProof{{
+			MemberID: "member-a", Identity: "member-a-inc", Stopped: true, ExitEvidenceSHA256: strings.Repeat("5", 64),
+		}},
+	}
+	if _, err := EncodeMigrationStartedRollbackProof(target); err != nil {
+		t.Fatalf("target proof encode: %v", err)
+	}
+	for name, mutate := range map[string]func(*MigrationStartedRollbackProof){
+		"target serving": func(p *MigrationStartedRollbackProof) { p.Target.Serving = true },
+		"member serving": func(p *MigrationStartedRollbackProof) { p.Target.Members[0].Serving = true },
+		"member duplicate": func(p *MigrationStartedRollbackProof) {
+			p.Target.Members = append(p.Target.Members, p.Target.Members[0])
+		},
+	} {
+		candidate := target
+		memberCopy := append([]MigrationStartedRollbackMemberProof(nil), target.Target.Members...)
+		targetCopy := *target.Target
+		targetCopy.Members = memberCopy
+		candidate.Target = &targetCopy
+		mutate(&candidate)
+		if _, err := EncodeMigrationStartedRollbackProof(candidate); err == nil {
+			t.Fatalf("%s accepted", name)
+		}
+	}
+}
 
 func startedRollbackTestState() (migrationRolloutState, MigrationStartedRollbackIntent) {
 	state := migrationRolloutState{
@@ -257,6 +338,18 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 	}
 	if current.Phase != migrationRolloutPhaseRoll || current.StartedRollbackIntent == nil || !current.StartedRollbackIntent.HoldStarted {
 		t.Fatalf("durable operation binding missing: %+v", current)
+	}
+	proof := startedRollbackOwnerProof(*current.StartedRollbackIntent)
+	proofDigest, err := r.ValidateStartedRollbackProof(t.Context(), proof)
+	if err != nil {
+		t.Fatalf("real durable owner proof validation: %v", err)
+	}
+	if len(proofDigest) != 64 {
+		t.Fatalf("owner proof digest=%q", proofDigest)
+	}
+	proof.Owner.Drained = false
+	if _, err := r.ValidateStartedRollbackProof(t.Context(), proof); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("undrained owner proof err=%v", err)
 	}
 }
 
