@@ -1,3 +1,5 @@
+2026-12-05 Map `cmd/server migration-authority-first-start` as the operator assembly for the Authority pre-start package plan/checkpoint executor. The command loads canonical path maps and source identity, while `fs/cluster/authority` owns exact digest validation and quarantine ordering; no Node.Start, WAL/native conversion or serving grant is hidden in the CLI. See [record](../docs/hashicorp-prestart-package-cli-20261205.md).
+
 2026-12-05 `f4a764f2` 新增连接私有 RPC JSON frame encoder/buffer reuse：标准 JSON 字节保持不变，64KiB 后释放大 buffer；仅局部分配 micro 证据，正式吞吐/生产切换边界不变。见[记录](../docs/rpc-frame-encoder-reuse-20261205.md)。
 2026-12-05 当前 HEAD `115a7b5d` 的 docs 记录绑定源码 `6668b50d` 完成 disk4-only 3×1,000 old/current c=1 独立 verifier PASS；它是同宿主结构性基线，不能写成局部 encoder 的端到端收益。见[资格](../docs/old-singlewriter-f4a764f2-3x1-qualification-20261205.md)。
 

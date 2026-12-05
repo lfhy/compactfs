@@ -33,6 +33,35 @@ func initializedCluster(t *testing.T) string {
 	}
 	return directory
 }
+
+func TestMigrationAuthorityFirstStartCommandParsesOfflineBoundary(t *testing.T) {
+	root := t.TempDir()
+	args := []string{
+		"migration-authority-first-start", "prepare",
+		"--source", filepath.Join(root, "source"),
+		"--target-manifest", filepath.Join(root, "target.json"),
+		"--receipt", filepath.Join(root, "receipt.json"),
+		"--seed-inventory", filepath.Join(root, "seed.json"),
+		"--restore-bundle", filepath.Join(root, "bundle.json"),
+		"--authority-dirs", filepath.Join(root, "authority-map.json"),
+		"--state-dirs", filepath.Join(root, "state-map.json"),
+		"--authority-quarantines", filepath.Join(root, "authority-quarantine-map.json"),
+		"--seed-quarantine", filepath.Join(root, "seed-quarantine"),
+		"--plan", filepath.Join(root, "plan.json"),
+		"--checkpoint", filepath.Join(root, "checkpoint.json"),
+	}
+	command := &Command{}
+	if err := command.Init(args...); err != nil {
+		t.Fatal(err)
+	}
+	if command.migrationAuthorityFirstStart == nil || command.migrationAuthorityFirstStart.action != "prepare" {
+		t.Fatalf("first-start command was not selected: %#v", command.migrationAuthorityFirstStart)
+	}
+	if err := (&Command{}).Init("migration-authority-first-start", "invalid"); err == nil {
+		t.Fatal("invalid first-start action was accepted")
+	}
+}
+
 func TestClusterInitScopedIdentitiesAndNoOverwrite(t *testing.T) {
 	dir := initializedCluster(t)
 	meta, err := cluster.LoadConfig(filepath.Join(dir, "meta.json"))

@@ -1,3 +1,5 @@
+2026-12-05 Added the `migration-authority-first-start` server CLI for offline HashiCorp pre-start package prepare, inspect and unstarted rollback. It is bound to the exact source fence/membership and existing package artifacts; it does not claim Node.Start, WAL/native conversion, serving authorization, cross-directory atomicity, cross-host or power-loss evidence. See [record](hashicorp-prestart-package-cli-20261205.md).
+
 2026-12-05 Data `RequestTransfer` now reuses an exact-header-bound decode inside one request, removing the second parse added by response-scope hardening. Fixed micro is 6.15--6.93us/19 allocs to 89.1ns/0 alloc; PUT remains sync-dominated. No wire/Sync/RF3 change. See [record](data-request-transfer-cache-20261205.md).
 
 2026-12-05 Request-auth context review closed an exact-request binding gap: response-secret reuse now includes the signature and original request/scope, while changed verified contexts fail closed. Normal/race package regressions pass; this is a correctness/hot-path boundary only, not end-to-end performance or distributed evidence. See [record](request-auth-context-binding-20261205.md).

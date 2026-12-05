@@ -1,3 +1,5 @@
+2026-12-05 pre-start package 已有 `server migration-authority-first-start` 操作入口；下一步必须把多成员 WAL/native materialization、真实 Node.Start/serving hold 消费、owner drain/fence 和 started fenced rollback 接到生产流程，再做三节点实际切换。CLI本身不提供这些语义，跨机/掉电/正式性能仍OPEN。
+
 2026-12-05 新增 pre-start package plan/checkpoint 已绑定 exact fence/membership 并覆盖未启动 rollback；下一步继续真实 Node.Start/WAL-native executor、source operator drain/fence 与 started fenced rollback。此步不关闭跨目录原子性、跨机、掉电或正式性能。
 
 2026-12-05 Authority fixture端口冲突已修复；下一步继续HashiCorp转换executor/started rollback和Meta/Data热点优化，保持跨机/掉电OPEN。

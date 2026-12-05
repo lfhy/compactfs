@@ -1,3 +1,5 @@
+2026-12-05 新增 `compactfs server migration-authority-first-start prepare|inspect|rollback`，把已有 HashiCorp pre-start plan/checkpoint/未启动 rollback 暴露为操作入口；CLI只加载规范路径 map 并委托 Authority，命令回归覆盖 dispatch/action validation，Authority三成员真实 package 测试已通过。仍不创建 root/seed、不转换 WAL/native、不执行 Node.Start、operator drain/fence、serving grant 或跨目录事务。见[记录](../../docs/hashicorp-prestart-package-cli-20261205.md)。
+
 2026-12-05 新增 Authority `HashiCorpPreStartExecutorSpec` 离线 plan/checkpoint：exact source fence/membership digest、manifest/receipt/seed/bundle/root/state/sidecar 全量复读，immutable no-replace plan+prepared checkpoint；未启动 rollback 先移 nested seed 再移 Authority root。真实 weighted source+CPFSAIM1+三成员 initializing package normal 通过，drift/fork/opened-marker 负例通过。仅已有物料离线验证，不执行 root/seed materialization、WAL/native、Node.Start、fence/serving、跨机/掉电。见[记录](../../docs/hashicorp-prestart-package-executor-20261205.md)。
 
 2026-12-05 修复Authority HashiCorp单voter fixture固定23001导致的独立测试进程端口冲突：helper现从kernel取fresh loopback地址并用于Bind/Advertise。生产传输/共识/格式未变；单独受影响package已通过，后续完整suite在无并发测试进程下重跑。见[记录](../../docs/authority-fixture-ephemeral-port-20261205.md)。

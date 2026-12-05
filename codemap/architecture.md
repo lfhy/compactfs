@@ -1,3 +1,5 @@
+2026-12-05 `cmd/server migration-authority-first-start` only assembles the offline `fs/cluster/authority` pre-start plan/checkpoint/rollback API. Source fence and membership digests, target/receipt/seed/bundle/root maps and quarantine ordering remain authority-owned; command execution cannot start Raft, convert WAL/native state or authorize serving. See [record](../docs/hashicorp-prestart-package-cli-20261205.md).
+
 2026-12-04 cmd/auth离线checkpoint→fs/cluster/auth.MaterializeAuthorityCheckpoint→原Authority image/native校验；Auth签票header与Authority共识身份分别验证。无反向cluster/authority→Auth导入；本地no-replace/Sync不代替分布式fence。 见[实现与实测](../docs/auth-authority-source-checkpoint-20261204.md)。
 
 2026-12-04 Auth quiesce保持native applyMu到callback结束；迁移fence/source capture通过try现有Authority gate/Apply拒绝反序争用。Authority不反向依赖Auth/Files；原分布式准入/持久化与普通/FSM/Clear路径保持。 见[修复与实测](../docs/authority-migration-quiesce-lock-order-20261204.md)。
