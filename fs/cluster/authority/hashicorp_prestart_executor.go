@@ -705,6 +705,41 @@ func hashicorpPreStartJSON(value any) (string, error) {
 	return hex.EncodeToString(sum[:]), nil
 }
 
+// HashiCorpPreStartPlanSHA256 returns the canonical digest bound by a
+// pre-start checkpoint. Callers that persist rollout state should use this
+// helper instead of re-encoding the plan themselves, so the checkpoint and
+// coordinator bind the exact validated JSON representation.
+func HashiCorpPreStartPlanSHA256(plan HashiCorpPreStartPlan) (string, error) {
+	if err := validateHashiCorpPreStartPlan(plan); err != nil {
+		return "", err
+	}
+	return hashicorpPreStartJSON(plan)
+}
+
+// ValidateHashiCorpPreStartCheckpoint binds a loaded checkpoint to one
+// validated immutable plan. It is intentionally side-effect free and is used
+// by the rollout coordinator before an external target start.
+func ValidateHashiCorpPreStartCheckpoint(plan HashiCorpPreStartPlan, checkpoint HashiCorpPreStartCheckpoint) error {
+	if err := validateHashiCorpPreStartPlan(plan); err != nil {
+		return err
+	}
+	if checkpoint.Format != hashicorpPreStartCheckpointFormat || checkpoint.FormatVersion != hashicorpPreStartCheckpointVersion || checkpoint.Phase != hashicorpPreStartCheckpointPhase || !isLowerHex(checkpoint.PlanSHA256, 64) {
+		return fmt.Errorf("%w: invalid HashiCorp pre-start checkpoint", ErrMigrationMismatch)
+	}
+	created, err := time.Parse(time.RFC3339, checkpoint.CreatedAt)
+	if err != nil || created.UTC().Format(time.RFC3339) != checkpoint.CreatedAt {
+		return fmt.Errorf("%w: invalid HashiCorp pre-start checkpoint timestamp", ErrMigrationMismatch)
+	}
+	planSHA, err := hashicorpPreStartJSON(plan)
+	if err != nil {
+		return err
+	}
+	if checkpoint.PlanSHA256 != planSHA {
+		return fmt.Errorf("%w: pre-start checkpoint is bound to a different plan", ErrMigrationMismatch)
+	}
+	return nil
+}
+
 func LoadHashiCorpPreStartPlan(path string) (HashiCorpPreStartPlan, error) {
 	var plan HashiCorpPreStartPlan
 	raw, err := readHashiCorpPreStartFile(path, maxHashicorpPreStartPlanBytes)

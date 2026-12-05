@@ -107,3 +107,63 @@ func TestMigrationRolloutSourceCaptureFirstStartRequiresVersionedTransition(t *t
 		t.Fatalf("legacy v10 state carried transition evidence: %v", err)
 	}
 }
+
+func TestMigrationRolloutBindsPreStartPlanBeforeStart(t *testing.T) {
+	f, _ := sourceCaptureFirstStartRolloutFixture(t, "meta")
+	root := filepath.Dir(f.cfg.StatePath)
+	planPath := filepath.Join(root, "pre-start-plan.json")
+	checkpointPath := filepath.Join(root, "pre-start-checkpoint.json")
+	missingPair := f.cfg
+	missingPair.HashiCorpPreStartPlanPath = planPath
+	if _, err := NewMigrationRollout(missingPair); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("pre-start plan without checkpoint was accepted: %v", err)
+	}
+	missingCapture := f.cfg
+	missingCapture.HashiCorpSourceCapturePath = ""
+	missingCapture.HashiCorpPreStartPlanPath = planPath
+	missingCapture.HashiCorpPreStartCheckpointPath = checkpointPath
+	if _, err := NewMigrationRollout(missingCapture); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("pre-start package without v11 source capture was accepted: %v", err)
+	}
+	seedQuarantine := filepath.Join(root, "pre-start-seed-quarantine")
+	spec := clusterauthority.HashiCorpPreStartExecutorSpec{
+		SourceDirectory: f.cfg.AuthoritySourceDirectory, Authority: f.authority, Target: f.target,
+		ReceiptPath: f.cfg.HashiCorpConversionReceiptPath, SourceCapturePath: f.cfg.HashiCorpSourceCapturePath,
+		SourceMembershipPath: f.cfg.HashiCorpSourceMembershipEvidencePath, SeedInventoryPath: f.cfg.HashiCorpFirstStartSeedInventoryPath,
+		RestoreBundlePath: f.cfg.HashiCorpFirstStartRestoreBundlePath, AuthorityDirectories: f.cfg.HashiCorpAuthorityDestinationDirectories,
+		StateDirectories: f.cfg.HashiCorpTargetStateDirectories, AuthorityQuarantines: f.cfg.HashiCorpAuthorityQuarantineDirectories,
+		SeedQuarantineRoot: seedQuarantine, PlanPath: planPath, CheckpointPath: checkpointPath,
+	}
+	plan, err := clusterauthority.PrepareHashiCorpPreStartPlan(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := clusterauthority.CheckpointHashiCorpPreStartPlan(spec); err != nil {
+		t.Fatal(err)
+	}
+	f.cfg.HashiCorpPreStartPlanPath = planPath
+	f.cfg.HashiCorpPreStartCheckpointPath = checkpointPath
+	r, err := NewMigrationRollout(f.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done, err := r.Step(t.Context()); err != nil || done {
+		t.Fatalf("pre-start plan binding step: done=%t err=%v", done, err)
+	}
+	state, exists, err := readMigrationRolloutState(f.cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("state exists=%t err=%v", exists, err)
+	}
+	planSHA, err := clusterauthority.HashiCorpPreStartPlanSHA256(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.HashiCorpPreStartPlanPath != planPath || state.HashiCorpPreStartCheckpointPath != checkpointPath || state.HashiCorpPreStartPlanSHA256 != planSHA || state.HashiCorpInitializationTransition.ConfigDigestVersion != migrationInitializationTransitionConfigDigestVersionWithPreStart {
+		t.Fatalf("pre-start binding was not persisted: %+v", state)
+	}
+	changed := r.cfg
+	changed.HashiCorpPreStartPlanPath = planPath + ".replacement"
+	if _, _, err := (&MigrationRollout{cfg: changed}).Status(); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("pre-start plan path drift was accepted: %v", err)
+	}
+}

@@ -133,7 +133,12 @@ type MigrationRolloutConfig struct {
 	// the exact Authority/native bundle before the first rollout state. The
 	// v9/v10 are legacy weighted-to-HashiCorp lanes. v11 binds the same
 	// authenticated capture to the scoped first-start/state8 transition.
-	HashiCorpSourceCapturePath         string
+	HashiCorpSourceCapturePath string
+	// HashiCorpPreStartPlanPath and CheckpointPath bind the offline fresh-root
+	// package to this rollout. They are consumed immediately before
+	// StartCommand and are required together for the scoped state8 lane.
+	HashiCorpPreStartPlanPath          string
+	HashiCorpPreStartCheckpointPath    string
 	HashiCorpTargetQuarantineDirectory string
 	Destination                        clusterauthority.MigrationEngine
 	StopCommand                        []string
@@ -241,6 +246,9 @@ type migrationRolloutState struct {
 	HashiCorpTargetDigest               string                                           `json:"hashicorp_target_digest,omitempty"`
 	HashiCorpSourceDigest               string                                           `json:"hashicorp_source_digest,omitempty"`
 	HashiCorpSourceCaptureSHA256        string                                           `json:"hashicorp_source_capture_sha256,omitempty"`
+	HashiCorpPreStartPlanPath           string                                           `json:"hashicorp_pre_start_plan_path,omitempty"`
+	HashiCorpPreStartCheckpointPath     string                                           `json:"hashicorp_pre_start_checkpoint_path,omitempty"`
+	HashiCorpPreStartPlanSHA256         string                                           `json:"hashicorp_pre_start_plan_sha256,omitempty"`
 	HashiCorpTargetTransferStarted      bool                                             `json:"hashicorp_target_transfer_started,omitempty"`
 	HashiCorpConversionReceiptRequired  bool                                             `json:"hashicorp_conversion_receipt_required,omitempty"`
 	HashiCorpConversionReceiptSHA256    string                                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
@@ -278,6 +286,9 @@ type MigrationRolloutStatus struct {
 	HashiCorpTargetDigest               string                                           `json:"hashicorp_target_digest,omitempty"`
 	HashiCorpSourceDigest               string                                           `json:"hashicorp_source_digest,omitempty"`
 	HashiCorpSourceCaptureSHA256        string                                           `json:"hashicorp_source_capture_sha256,omitempty"`
+	HashiCorpPreStartPlanPath           string                                           `json:"hashicorp_pre_start_plan_path,omitempty"`
+	HashiCorpPreStartCheckpointPath     string                                           `json:"hashicorp_pre_start_checkpoint_path,omitempty"`
+	HashiCorpPreStartPlanSHA256         string                                           `json:"hashicorp_pre_start_plan_sha256,omitempty"`
 	HashiCorpTargetTransferStarted      bool                                             `json:"hashicorp_target_transfer_started,omitempty"`
 	HashiCorpConversionReceiptRequired  bool                                             `json:"hashicorp_conversion_receipt_required,omitempty"`
 	HashiCorpConversionReceiptSHA256    string                                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
@@ -300,6 +311,31 @@ type MigrationRolloutStatus struct {
 func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) {
 	if err := ownMigrationInitializationTransitionConfig(&cfg); err != nil {
 		return nil, err
+	}
+	preStartPlan := strings.TrimSpace(cfg.HashiCorpPreStartPlanPath)
+	preStartCheckpoint := strings.TrimSpace(cfg.HashiCorpPreStartCheckpointPath)
+	if (preStartPlan == "") != (preStartCheckpoint == "") {
+		return nil, fmt.Errorf("%w: HashiCorp pre-start plan and checkpoint must be provided together", ErrMigrationRollout)
+	}
+	if preStartPlan != "" {
+		firstStartConfigured := strings.TrimSpace(cfg.HashiCorpFirstStartRestoreBundlePath) != "" && strings.TrimSpace(cfg.HashiCorpFirstStartSeedInventoryPath) != ""
+		if cfg.Destination.Engine != clusterauthority.EngineHashiCorpRaft || strings.TrimSpace(cfg.HashiCorpSourceCapturePath) == "" || !firstStartConfigured || cfg.HashiCorpInitializationTransition == nil || !cfg.HashiCorpFirstStartServingHold || !cfg.HashiCorpFirstStartServingHistory || strings.TrimSpace(cfg.HashiCorpConversionReceiptPath) == "" {
+			return nil, fmt.Errorf("%w: HashiCorp pre-start package requires scoped v11 source-capture first-start with serving hold/history and receipt", ErrMigrationRollout)
+		}
+		for label, path := range map[string]string{"HashiCorp pre-start plan": preStartPlan, "HashiCorp pre-start checkpoint": preStartCheckpoint} {
+			absolute, err := filepath.Abs(filepath.Clean(path))
+			if err != nil || absolute == "." || absolute == string(filepath.Separator) {
+				return nil, fmt.Errorf("%w: invalid %s path", ErrMigrationRollout, label)
+			}
+			if err := validateMigrationRolloutPath(label, absolute); err != nil {
+				return nil, err
+			}
+			if label == "HashiCorp pre-start plan" {
+				cfg.HashiCorpPreStartPlanPath = absolute
+			} else {
+				cfg.HashiCorpPreStartCheckpointPath = absolute
+			}
+		}
 	}
 	if err := validateMigrationAuthorityEvidencePaths(cfg); err != nil {
 		return nil, err
@@ -356,6 +392,10 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 	if strings.TrimSpace(cfg.HashiCorpSourceCapturePath) != "" {
 		evidencePaths["HashiCorp source capture"] = cfg.HashiCorpSourceCapturePath
 	}
+	if strings.TrimSpace(cfg.HashiCorpPreStartPlanPath) != "" {
+		evidencePaths["HashiCorp pre-start plan"] = cfg.HashiCorpPreStartPlanPath
+		evidencePaths["HashiCorp pre-start checkpoint"] = cfg.HashiCorpPreStartCheckpointPath
+	}
 	seenEvidencePaths := make(map[string]string, len(evidencePaths))
 	for name, path := range evidencePaths {
 		clean := filepath.Clean(path)
@@ -387,12 +427,14 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 	}
 	if strings.TrimSpace(cfg.HashiCorpFirstStartRestoreBundlePath) != "" || strings.TrimSpace(cfg.HashiCorpFirstStartSeedInventoryPath) != "" {
 		paths := map[string]string{
-			"HashiCorp target manifest":    cfg.HashiCorpTargetManifestPath,
-			"HashiCorp target inventory":   cfg.HashiCorpTargetInventoryPath,
-			"HashiCorp conversion receipt": cfg.HashiCorpConversionReceiptPath,
-			"HashiCorp first-start bundle": cfg.HashiCorpFirstStartRestoreBundlePath,
-			"HashiCorp first-start seed":   cfg.HashiCorpFirstStartSeedInventoryPath,
-			"HashiCorp source capture":     cfg.HashiCorpSourceCapturePath,
+			"HashiCorp target manifest":      cfg.HashiCorpTargetManifestPath,
+			"HashiCorp target inventory":     cfg.HashiCorpTargetInventoryPath,
+			"HashiCorp conversion receipt":   cfg.HashiCorpConversionReceiptPath,
+			"HashiCorp first-start bundle":   cfg.HashiCorpFirstStartRestoreBundlePath,
+			"HashiCorp first-start seed":     cfg.HashiCorpFirstStartSeedInventoryPath,
+			"HashiCorp source capture":       cfg.HashiCorpSourceCapturePath,
+			"HashiCorp pre-start plan":       cfg.HashiCorpPreStartPlanPath,
+			"HashiCorp pre-start checkpoint": cfg.HashiCorpPreStartCheckpointPath,
 		}
 		seen := make(map[string]string, len(paths))
 		for name, path := range paths {
@@ -498,6 +540,9 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 		HashiCorpTargetID: state.HashiCorpTargetID, HashiCorpTargetDigest: state.HashiCorpTargetDigest,
 		HashiCorpSourceDigest:               state.HashiCorpSourceDigest,
 		HashiCorpSourceCaptureSHA256:        state.HashiCorpSourceCaptureSHA256,
+		HashiCorpPreStartPlanPath:           state.HashiCorpPreStartPlanPath,
+		HashiCorpPreStartCheckpointPath:     state.HashiCorpPreStartCheckpointPath,
+		HashiCorpPreStartPlanSHA256:         state.HashiCorpPreStartPlanSHA256,
 		HashiCorpTargetTransferStarted:      state.HashiCorpTargetTransferStarted,
 		HashiCorpConversionReceiptRequired:  state.HashiCorpConversionReceiptRequired,
 		HashiCorpConversionReceiptSHA256:    state.HashiCorpConversionReceiptSHA256,
@@ -562,11 +607,23 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			// identity before the first external command.
 			migrationID = sourceFenceID
 		}
+		var preStartPlanSHA string
+		if strings.TrimSpace(r.cfg.HashiCorpPreStartPlanPath) != "" {
+			_, preStartPlanSHA, err = r.loadHashiCorpPreStartPlanBinding(bundle.Authority)
+			if err != nil {
+				return false, err
+			}
+		}
 		state = migrationRolloutState{
 			Format: migrationRolloutFormat, FormatVersion: migrationRolloutVersion,
 			MigrationID: migrationID, Phase: migrationRolloutPhaseReady,
 			AuthorityMigrationID: bundle.Authority.MigrationID, NativeMigrationID: bundle.Native.MigrationID,
 			Destination: r.cfg.Destination,
+		}
+		if preStartPlanSHA != "" {
+			state.HashiCorpPreStartPlanPath = r.cfg.HashiCorpPreStartPlanPath
+			state.HashiCorpPreStartCheckpointPath = r.cfg.HashiCorpPreStartCheckpointPath
+			state.HashiCorpPreStartPlanSHA256 = preStartPlanSHA
 		}
 		if sourceCaptureDigest != "" {
 			state.FormatVersion = migrationRolloutSourceCaptureVersion
@@ -663,6 +720,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			if strings.TrimSpace(r.cfg.HashiCorpSourceCapturePath) != "" {
 				transitionVersion = migrationRolloutSourceCaptureFirstStartVersion
 				digestVersion = migrationInitializationTransitionConfigDigestVersionWithSourceCapture
+			}
+			if strings.TrimSpace(r.cfg.HashiCorpPreStartPlanPath) != "" {
+				digestVersion = migrationInitializationTransitionConfigDigestVersionWithPreStart
 			}
 			state.FormatVersion = transitionVersion
 			state.HashiCorpInitializationTransition = &MigrationHashiCorpInitializationTransitionState{ConfigDigestVersion: digestVersion, ConfigSHA256: digest}
@@ -809,6 +869,15 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		if r.hashiCorpTargetTransferConfigured() {
 			if _, err := r.validateBundleForStateWithTarget(state); err != nil {
 				return false, err
+			}
+		}
+		if state.HashiCorpPreStartPlanPath != "" {
+			planSHA, inspectErr := r.inspectHashiCorpPreStartPackage(bundle.Authority)
+			if inspectErr != nil {
+				return false, inspectErr
+			}
+			if planSHA != state.HashiCorpPreStartPlanSHA256 {
+				return false, fmt.Errorf("%w: HashiCorp pre-start plan changed before Start", ErrMigrationRolloutProof)
 			}
 		}
 		state.StartAttempted = true
@@ -2470,6 +2539,25 @@ func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) erro
 		state.AuthorityMigrationID == "" || state.NativeMigrationID == "" || state.Destination != r.cfg.Destination {
 		return fmt.Errorf("%w: state does not match rollout configuration", ErrMigrationRolloutState)
 	}
+	if (state.HashiCorpPreStartPlanPath == "") != (state.HashiCorpPreStartCheckpointPath == "") {
+		return fmt.Errorf("%w: HashiCorp pre-start state paths are incomplete", ErrMigrationRolloutState)
+	}
+	if state.HashiCorpPreStartPlanPath != "" {
+		if state.Destination.Engine != clusterauthority.EngineHashiCorpRaft || !migrationRolloutHasInitializationTransition(state.FormatVersion) || state.HashiCorpPreStartPlanSHA256 == "" {
+			return fmt.Errorf("%w: HashiCorp pre-start state requires scoped initialization transition", ErrMigrationRolloutState)
+		}
+		if len(state.HashiCorpPreStartPlanSHA256) != sha256.Size*2 || strings.ToLower(state.HashiCorpPreStartPlanSHA256) != state.HashiCorpPreStartPlanSHA256 {
+			return fmt.Errorf("%w: invalid HashiCorp pre-start plan digest", ErrMigrationRolloutState)
+		}
+		if _, err := hex.DecodeString(state.HashiCorpPreStartPlanSHA256); err != nil {
+			return fmt.Errorf("%w: invalid HashiCorp pre-start plan digest", ErrMigrationRolloutState)
+		}
+	} else if state.HashiCorpPreStartPlanSHA256 != "" {
+		return fmt.Errorf("%w: HashiCorp pre-start digest exists without paths", ErrMigrationRolloutState)
+	}
+	if err := r.validateHashiCorpPreStartState(state); err != nil {
+		return err
+	}
 	if r.cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft &&
 		(state.HashiCorpTargetID == "" || state.HashiCorpTargetDigest == "") {
 		return fmt.Errorf("%w: state lacks HashiCorp target identity", ErrMigrationRolloutState)
@@ -2756,6 +2844,17 @@ func validateMigrationRolloutManagedPaths(cfg MigrationRolloutConfig) error {
 				name string
 				path string
 			}{name: "HashiCorp first-start seed inventory", path: cfg.HashiCorpFirstStartSeedInventoryPath})
+		}
+		if cfg.HashiCorpPreStartPlanPath != "" {
+			paths = append(paths,
+				struct {
+					name string
+					path string
+				}{name: "HashiCorp pre-start plan", path: cfg.HashiCorpPreStartPlanPath},
+				struct {
+					name string
+					path string
+				}{name: "HashiCorp pre-start checkpoint", path: cfg.HashiCorpPreStartCheckpointPath})
 		}
 		for nodeID, directory := range cfg.HashiCorpAuthorityDestinationDirectories {
 			paths = append(paths, struct {

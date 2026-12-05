@@ -190,6 +190,16 @@ func TestHashiCorpPreStartPlanCheckpointInspectAndRollback(t *testing.T) {
 	if checkpoint.Phase != hashicorpPreStartCheckpointPhase {
 		t.Fatalf("checkpoint phase=%q", checkpoint.Phase)
 	}
+	planSHA, err := HashiCorpPreStartPlanSHA256(plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checkpoint.PlanSHA256 != planSHA {
+		t.Fatalf("checkpoint plan digest=%q want=%q", checkpoint.PlanSHA256, planSHA)
+	}
+	if err := ValidateHashiCorpPreStartCheckpoint(plan, checkpoint); err != nil {
+		t.Fatalf("exported checkpoint binding rejected valid plan: %v", err)
+	}
 	forkCheckpoint := checkpoint
 	forkCheckpoint.PlanSHA256 = strings.Repeat("f", 64)
 	if err := PublishHashiCorpPreStartCheckpoint(f.spec.CheckpointPath, forkCheckpoint); !errors.Is(err, ErrMigrationFork) {
