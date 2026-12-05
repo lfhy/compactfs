@@ -41,6 +41,7 @@ func TestMigrationAuthorityFirstStartCommandParsesOfflineBoundary(t *testing.T) 
 		"--source", filepath.Join(root, "source"),
 		"--target-manifest", filepath.Join(root, "target.json"),
 		"--receipt", filepath.Join(root, "receipt.json"),
+		"--source-capture", filepath.Join(root, "source-capture.json"),
 		"--seed-inventory", filepath.Join(root, "seed.json"),
 		"--restore-bundle", filepath.Join(root, "bundle.json"),
 		"--authority-dirs", filepath.Join(root, "authority-map.json"),
@@ -56,6 +57,9 @@ func TestMigrationAuthorityFirstStartCommandParsesOfflineBoundary(t *testing.T) 
 	}
 	if command.migrationAuthorityFirstStart == nil || command.migrationAuthorityFirstStart.action != "prepare" {
 		t.Fatalf("first-start command was not selected: %#v", command.migrationAuthorityFirstStart)
+	}
+	if command.migrationAuthorityFirstStart.sourceCapture != filepath.Join(root, "source-capture.json") {
+		t.Fatalf("source capture path=%q", command.migrationAuthorityFirstStart.sourceCapture)
 	}
 	if err := (&Command{}).Init("migration-authority-first-start", "invalid"); err == nil {
 		t.Fatal("invalid first-start action was accepted")

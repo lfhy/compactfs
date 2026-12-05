@@ -1,3 +1,5 @@
+2026-12-05 Next: connect the pre-start evidence package to a real multi-process transition executor and first-start open/readback. The v2 capture binding closes only offline association; it does not perform WAL/native conversion, operator fencing or serving authorization.
+
 2026-12-05 Next: exercise v11 with the real multi-process Authority transition producer/consumer and complete operator Stop/Fence/Start/serving proof. The coordinator bridge is now versioned but does not claim WAL/native conversion, cross-directory atomicity, started fenced rollback, cross-host or power-loss semantics.
 
 2026-12-05 pre-start rollback 已能跨 per-directory rename/Sync 中断恢复；下一步仍需把多成员 WAL/native materialization、真实 Node.Start/serving hold 消费、owner drain/fence 和 started fenced rollback 接到生产流程。跨目录原子性、跨机/掉电/正式性能保持 OPEN。

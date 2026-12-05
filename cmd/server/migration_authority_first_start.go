@@ -23,6 +23,7 @@ type migrationAuthorityFirstStartCommand struct {
 	source               string
 	targetManifest       string
 	receipt              string
+	sourceCapture        string
 	sourceMembership     string
 	seedInventory        string
 	restoreBundle        string
@@ -49,6 +50,7 @@ func (c *migrationAuthorityFirstStartCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.source, "source", group, "source", "", "stopped source Authority directory")
 	f.StringConfigVar(&c.targetManifest, "target-manifest", group, "target_manifest", "", "canonical HashiCorp target manifest JSON")
 	f.StringConfigVar(&c.receipt, "receipt", group, "receipt", "", "conversion receipt JSON")
+	f.StringConfigVar(&c.sourceCapture, "source-capture", group, "source_capture", "", "optional authenticated weighted source capture JSON")
 	f.StringConfigVar(&c.sourceMembership, "source-membership", group, "source_membership", "", "weighted source membership evidence JSON")
 	f.StringConfigVar(&c.seedInventory, "seed-inventory", group, "seed_inventory", "", "initializing HashiCorp seed inventory JSON")
 	f.StringConfigVar(&c.restoreBundle, "restore-bundle", group, "restore_bundle", "", "first-start restore bundle JSON")
@@ -122,6 +124,7 @@ func (c *migrationAuthorityFirstStartCommand) spec() (authority.HashiCorpPreStar
 	return authority.HashiCorpPreStartExecutorSpec{
 		SourceDirectory: source, Authority: authorityManifest, Target: target,
 		ReceiptPath: conf.ExpandUser(c.receipt), SourceMembershipPath: optionalExpanded(c.sourceMembership),
+		SourceCapturePath: optionalExpanded(c.sourceCapture),
 		SeedInventoryPath: conf.ExpandUser(c.seedInventory), RestoreBundlePath: conf.ExpandUser(c.restoreBundle),
 		AuthorityDirectories: authorityDirectories, StateDirectories: stateDirectories, AuthorityQuarantines: authorityQuarantines,
 		SeedQuarantineRoot: conf.ExpandUser(c.seedQuarantine), PlanPath: conf.ExpandUser(c.plan), CheckpointPath: conf.ExpandUser(c.checkpoint),

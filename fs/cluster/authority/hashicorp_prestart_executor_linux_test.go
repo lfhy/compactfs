@@ -9,12 +9,15 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	bolt "go.etcd.io/bbolt"
 )
 
 type preStartPackageFixture struct {
-	spec HashiCorpPreStartExecutorSpec
-	root string
-	ids  []string
+	spec        HashiCorpPreStartExecutorSpec
+	root        string
+	ids         []string
+	capturePath string
 }
 
 func newPreStartPackageFixture(t *testing.T) preStartPackageFixture {
@@ -35,9 +38,38 @@ func newPreStartPackageFixture(t *testing.T) preStartPackageFixture {
 	source := filepath.Join(root, "source")
 	seedHashiCorpRootSetSource(t, source, manifest, image)
 	fenceID := seedDurableMigrationFence(t, source, manifest)
+	db, err := bolt.Open(filepath.Join(source, authorityDatabaseFileName), 0o600, &bolt.Options{Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Update(func(tx *bolt.Tx) error {
+		var fence MigrationFence
+		if err := json.Unmarshal(tx.Bucket(migrationFenceBucket).Get(migrationFenceKey), &fence); err != nil {
+			return err
+		}
+		fence.Destination = manifest.Destination
+		raw, err := json.Marshal(fence)
+		if err != nil {
+			return err
+		}
+		return tx.Bucket(migrationFenceBucket).Put(migrationFenceKey, raw)
+	})
+	err = errors.Join(err, db.Sync(), db.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
 	membershipPath := seedWeightedSourceMembershipEvidence(t, source, manifest, fenceID)
 	membership, err := LoadWeightedSourceMembershipEvidence(membershipPath, manifest)
 	if err != nil {
+		t.Fatal(err)
+	}
+	membership.FormatVersion = weightedSourceMembershipEvidenceGroupVersion
+	membership.RaftGroupID = membership.ClusterID
+	membership.CreatedAt = manifest.CreatedAt
+	if err := os.Remove(membershipPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishWeightedSourceMembershipEvidence(membershipPath, manifest, membership); err != nil {
 		t.Fatal(err)
 	}
 	ids := []string{"prestart-1", "prestart-2", "prestart-3"}
@@ -104,11 +136,33 @@ func newPreStartPackageFixture(t *testing.T) preStartPackageFixture {
 	if err := PublishHashiCorpFirstStartRestoreBundle(bundlePath, bundle); err != nil {
 		t.Fatal(err)
 	}
+	capture := MigrationSourceCapture{
+		Version: MigrationSourceCaptureVersion, AuthorityService: "meta", SourceFenceID: fenceID,
+		MaxImageBytes: SourceCaptureMaxImageBytes, Live: Status{
+			Version: Version, ClusterID: image.ClusterID, NodeID: image.SourceNodeID, PeerNodeID: "raft:" + image.ClusterID,
+			Incarnation: image.SourceIncarnation, Epoch: image.SourceEpoch, Role: Leader, Term: 1, Activation: 1,
+			LeaderID: image.SourceNodeID, Last: image.Last, Committed: image.Committed, Applied: image.Applied, Consensus: string(EngineWeightedRaft),
+			HeadHash: image.HeadHash, Ready: true, Active: true, DomainApplied: image.DomainApplied,
+		}, Authority: manifest, Membership: membership, SourceImage: imagePayload,
+		SourceImageSHA256: AuthoritySnapshotImageSHA256(imagePayload), QuiesceEvidence: json.RawMessage(`{"fixture":true}`),
+	}
+	capture.SHA256, err = migrationSourceCaptureDigest(capture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capturePath := filepath.Join(root, "source-capture.json")
+	captureRaw, err := MarshalMigrationSourceCapture(capture)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(capturePath, captureRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	return preStartPackageFixture{root: root, ids: ids, spec: HashiCorpPreStartExecutorSpec{
-		SourceDirectory: source, Authority: manifest, Target: target, ReceiptPath: receiptPath, SourceMembershipPath: membershipPath, SeedInventoryPath: seedPath, RestoreBundlePath: bundlePath,
+		SourceDirectory: source, Authority: manifest, Target: target, ReceiptPath: receiptPath, SourceMembershipPath: membershipPath, SourceCapturePath: capturePath, SeedInventoryPath: seedPath, RestoreBundlePath: bundlePath,
 		AuthorityDirectories: roots, StateDirectories: states, AuthorityQuarantines: quarantines, SeedQuarantineRoot: filepath.Join(root, "seed-quarantine-result"),
 		PlanPath: filepath.Join(root, "pre-start-plan.json"), CheckpointPath: filepath.Join(root, "pre-start-checkpoint.json"), Now: time.Date(2026, 12, 5, 1, 0, 5, 0, time.UTC),
-	}}
+	}, capturePath: capturePath}
 }
 
 func TestHashiCorpPreStartPlanCheckpointInspectAndRollback(t *testing.T) {
@@ -116,6 +170,9 @@ func TestHashiCorpPreStartPlanCheckpointInspectAndRollback(t *testing.T) {
 	plan, err := PrepareHashiCorpPreStartPlan(f.spec)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if plan.FormatVersion != hashicorpPreStartPlanVersionV2 || plan.SourceCapturePath == "" || plan.SourceCaptureSHA256 == "" {
+		t.Fatalf("source capture was not bound into v2 pre-start plan: %+v", plan)
 	}
 	retry, err := PrepareHashiCorpPreStartPlan(f.spec)
 	if err != nil || !reflect.DeepEqual(retry, plan) {
@@ -157,6 +214,24 @@ func TestHashiCorpPreStartPlanCheckpointInspectAndRollback(t *testing.T) {
 	}
 	if _, err := InspectHashiCorpPreStartPlan(f.spec); err != nil {
 		t.Fatalf("fresh package inspection failed: %v", err)
+	}
+	captureRaw, err := os.ReadFile(f.capturePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.capturePath, append(append([]byte(nil), captureRaw...), '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InspectHashiCorpPreStartPlan(f.spec); err == nil {
+		t.Fatalf("drifted source capture was accepted: %v", err)
+	}
+	if err := os.WriteFile(f.capturePath, captureRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	missingCapture := f.spec
+	missingCapture.SourceCapturePath = f.capturePath + ".missing"
+	if _, err := InspectHashiCorpPreStartPlan(missingCapture); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("missing source capture was accepted: %v", err)
 	}
 	first := f.spec.AuthorityDirectories[f.ids[0]]
 	raw, err := os.ReadFile(HashiCorpFirstStartRestorePath(first))

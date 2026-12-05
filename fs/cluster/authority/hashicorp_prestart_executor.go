@@ -25,6 +25,7 @@ import (
 const (
 	hashicorpPreStartPlanFormat        = "compactfs-hashicorp-pre-start-plan"
 	hashicorpPreStartPlanVersion       = uint32(1)
+	hashicorpPreStartPlanVersionV2     = uint32(2)
 	hashicorpPreStartCheckpointFormat  = "compactfs-hashicorp-pre-start-checkpoint"
 	hashicorpPreStartCheckpointVersion = uint32(1)
 	hashicorpPreStartCheckpointPhase   = "prepared"
@@ -39,6 +40,7 @@ type HashiCorpPreStartExecutorSpec struct {
 	Authority            AuthorityMigrationManifest
 	Target               HashiCorpTargetManifest
 	ReceiptPath          string
+	SourceCapturePath    string
 	SourceMembershipPath string
 	SeedInventoryPath    string
 	RestoreBundlePath    string
@@ -82,6 +84,8 @@ type HashiCorpPreStartPlan struct {
 	TargetDigest            string                        `json:"target_digest"`
 	ReceiptPath             string                        `json:"receipt_path"`
 	ReceiptSHA256           string                        `json:"receipt_sha256"`
+	SourceCapturePath       string                        `json:"source_capture_path,omitempty"`
+	SourceCaptureSHA256     string                        `json:"source_capture_sha256,omitempty"`
 	SeedInventoryPath       string                        `json:"seed_inventory_path"`
 	SeedInventorySHA256     string                        `json:"seed_inventory_sha256"`
 	RestoreBundlePath       string                        `json:"restore_bundle_path"`
@@ -102,22 +106,24 @@ type HashiCorpPreStartCheckpoint struct {
 }
 
 type hashicorpPreStartObserved struct {
-	sourceManifest AuthorityMigrationManifest
-	receipt        AuthorityConversionReceipt
-	seed           HashiCorpAuthoritySeedInventory
-	bundle         HashiCorpFirstStartRestoreBundle
-	roots          map[string]string
-	states         map[string]string
-	quarantines    map[string]string
-	seedQuarantine string
-	sidecars       map[string]HashiCorpFirstStartRestore
-	receiptSHA     string
-	seedSHA        string
-	bundleSHA      string
-	authoritySHA   string
-	targetSHA      string
-	fenceSHA       string
-	membershipSHA  string
+	sourceManifest    AuthorityMigrationManifest
+	receipt           AuthorityConversionReceipt
+	seed              HashiCorpAuthoritySeedInventory
+	bundle            HashiCorpFirstStartRestoreBundle
+	roots             map[string]string
+	states            map[string]string
+	quarantines       map[string]string
+	seedQuarantine    string
+	sidecars          map[string]HashiCorpFirstStartRestore
+	receiptSHA        string
+	sourceCapturePath string
+	sourceCaptureSHA  string
+	seedSHA           string
+	bundleSHA         string
+	authoritySHA      string
+	targetSHA         string
+	fenceSHA          string
+	membershipSHA     string
 }
 
 // PrepareHashiCorpPreStartPlan validates all pre-start artifacts and
@@ -366,6 +372,18 @@ func observeHashiCorpPreStart(spec HashiCorpPreStartExecutorSpec) (hashicorpPreS
 	}
 	_ = planPath
 	_ = checkpointPath
+	sourceCapturePath := ""
+	if strings.TrimSpace(spec.SourceCapturePath) != "" {
+		sourceCapturePath, err = normalizeHashiCorpInventoryPath(spec.SourceCapturePath)
+		if err != nil {
+			return out, err
+		}
+		for label, path := range map[string]string{"receipt": receiptPath, "seed": seedPath, "bundle": bundlePath, "plan": planPath, "checkpoint": checkpointPath} {
+			if sourceCapturePath == path {
+				return out, fmt.Errorf("%w: source capture path aliases %s", ErrMigrationMismatch, label)
+			}
+		}
+	}
 	receipt, err := LoadAuthorityConversionReceipt(receiptPath)
 	if err != nil {
 		return out, err
@@ -393,6 +411,20 @@ func observeHashiCorpPreStart(spec HashiCorpPreStartExecutorSpec) (hashicorpPreS
 		if receipt.SourceMembershipDigest != membershipSHA {
 			return out, fmt.Errorf("%w: source membership digest differs from receipt", ErrMigrationMismatch)
 		}
+	}
+	sourceCaptureSHA := ""
+	if sourceCapturePath != "" {
+		capture, loadErr := LoadMigrationSourceCapture(sourceCapturePath)
+		if loadErr != nil {
+			return out, loadErr
+		}
+		if err := ValidateMigrationSourceCaptureAtSource(source, capture, loadedAuthority, receipt.NativeMigrationID); err != nil {
+			return out, err
+		}
+		if capture.SourceFenceID != receipt.SourceFenceID || capture.SourceImageSHA256 != receipt.ImageSHA256 || int64(len(capture.SourceImage)) != receipt.ImageBytes {
+			return out, fmt.Errorf("%w: source capture differs from conversion receipt", ErrMigrationMismatch)
+		}
+		sourceCaptureSHA = capture.SHA256
 	}
 	seed, err := LoadHashiCorpAuthoritySeedInventory(seedPath, spec.Target)
 	if err != nil {
@@ -497,18 +529,22 @@ func observeHashiCorpPreStart(spec HashiCorpPreStartExecutorSpec) (hashicorpPreS
 	if err != nil {
 		return out, err
 	}
-	out = hashicorpPreStartObserved{sourceManifest: loadedAuthority, receipt: receipt, seed: seed, bundle: bundle, roots: roots, states: states, quarantines: quarantines, seedQuarantine: seedQuarantine, sidecars: sidecars, receiptSHA: receiptSHA, seedSHA: seedSHA, bundleSHA: bundleSHA, authoritySHA: authoritySHA, targetSHA: targetSHA, fenceSHA: fenceSHA, membershipSHA: membershipSHA}
+	out = hashicorpPreStartObserved{sourceManifest: loadedAuthority, receipt: receipt, seed: seed, bundle: bundle, roots: roots, states: states, quarantines: quarantines, seedQuarantine: seedQuarantine, sidecars: sidecars, receiptSHA: receiptSHA, sourceCapturePath: sourceCapturePath, sourceCaptureSHA: sourceCaptureSHA, seedSHA: seedSHA, bundleSHA: bundleSHA, authoritySHA: authoritySHA, targetSHA: targetSHA, fenceSHA: fenceSHA, membershipSHA: membershipSHA}
 	return out, nil
 }
 
 func buildHashiCorpPreStartPlan(spec HashiCorpPreStartExecutorSpec, observed hashicorpPreStartObserved, created time.Time) (HashiCorpPreStartPlan, error) {
-	plan := HashiCorpPreStartPlan{Format: hashicorpPreStartPlanFormat, FormatVersion: hashicorpPreStartPlanVersion,
+	planVersion := hashicorpPreStartPlanVersion
+	if observed.sourceCapturePath != "" {
+		planVersion = hashicorpPreStartPlanVersionV2
+	}
+	plan := HashiCorpPreStartPlan{Format: hashicorpPreStartPlanFormat, FormatVersion: planVersion,
 		Authority:            observed.sourceManifest,
 		AuthorityMigrationID: observed.sourceManifest.MigrationID, AuthorityManifestSHA256: observed.authoritySHA,
 		SourceDirectory: mustAbs(spec.SourceDirectory), SourceFenceID: observed.receipt.SourceFenceID, SourceFenceSHA256: observed.fenceSHA, SourceMembershipPath: absOptional(spec.SourceMembershipPath), SourceMembershipSHA256: observed.membershipSHA, SourceCutDigest: observed.sourceManifest.SourceDigest,
 		TargetMigrationID: spec.Target.MigrationID, TargetManifestSHA256: observed.targetSHA, TargetDigest: spec.Target.TargetDigest,
 		ReceiptPath: mustAbs(spec.ReceiptPath), ReceiptSHA256: observed.receiptSHA, SeedInventoryPath: mustAbs(spec.SeedInventoryPath), SeedInventorySHA256: observed.seedSHA,
-		RestoreBundlePath: mustAbs(spec.RestoreBundlePath), RestoreBundleSHA256: observed.bundleSHA, SeedQuarantineRoot: observed.seedQuarantine, CreatedAt: created.UTC().Format(time.RFC3339)}
+		RestoreBundlePath: mustAbs(spec.RestoreBundlePath), RestoreBundleSHA256: observed.bundleSHA, SourceCapturePath: observed.sourceCapturePath, SourceCaptureSHA256: observed.sourceCaptureSHA, SeedQuarantineRoot: observed.seedQuarantine, CreatedAt: created.UTC().Format(time.RFC3339)}
 	for _, member := range spec.Target.Members {
 		sidecarSHA, err := HashiCorpFirstStartRestoreSHA256(observed.sidecars[member.NodeID])
 		if err != nil {
@@ -543,7 +579,7 @@ func validateHashiCorpPreStartPlanCore(plan HashiCorpPreStartPlan, spec HashiCor
 	if err := validateHashiCorpPreStartPlan(plan); err != nil {
 		return err
 	}
-	if !sameMigrationIdentity(plan.Authority, observed.sourceManifest) || plan.Authority.Source != observed.sourceManifest.Source || plan.AuthorityMigrationID != observed.sourceManifest.MigrationID || plan.AuthorityManifestSHA256 != observed.authoritySHA || plan.SourceDirectory != mustAbs(spec.SourceDirectory) || plan.SourceFenceID != observed.receipt.SourceFenceID || plan.SourceFenceSHA256 != observed.fenceSHA || plan.SourceMembershipPath != absOptional(spec.SourceMembershipPath) || plan.SourceMembershipSHA256 != observed.membershipSHA || plan.SourceCutDigest != observed.sourceManifest.SourceDigest || plan.TargetMigrationID != spec.Target.MigrationID || plan.TargetManifestSHA256 != observed.targetSHA || plan.TargetDigest != spec.Target.TargetDigest || plan.ReceiptPath != mustAbs(spec.ReceiptPath) || plan.ReceiptSHA256 != observed.receiptSHA || plan.SeedInventoryPath != mustAbs(spec.SeedInventoryPath) || plan.SeedInventorySHA256 != observed.seedSHA || plan.RestoreBundlePath != mustAbs(spec.RestoreBundlePath) || plan.RestoreBundleSHA256 != observed.bundleSHA || plan.SeedQuarantineRoot != observed.seedQuarantine {
+	if !sameMigrationIdentity(plan.Authority, observed.sourceManifest) || plan.Authority.Source != observed.sourceManifest.Source || plan.AuthorityMigrationID != observed.sourceManifest.MigrationID || plan.AuthorityManifestSHA256 != observed.authoritySHA || plan.SourceDirectory != mustAbs(spec.SourceDirectory) || plan.SourceFenceID != observed.receipt.SourceFenceID || plan.SourceFenceSHA256 != observed.fenceSHA || plan.SourceMembershipPath != absOptional(spec.SourceMembershipPath) || plan.SourceMembershipSHA256 != observed.membershipSHA || plan.SourceCutDigest != observed.sourceManifest.SourceDigest || plan.TargetMigrationID != spec.Target.MigrationID || plan.TargetManifestSHA256 != observed.targetSHA || plan.TargetDigest != spec.Target.TargetDigest || plan.ReceiptPath != mustAbs(spec.ReceiptPath) || plan.ReceiptSHA256 != observed.receiptSHA || plan.SourceCapturePath != observed.sourceCapturePath || plan.SourceCaptureSHA256 != observed.sourceCaptureSHA || plan.SeedInventoryPath != mustAbs(spec.SeedInventoryPath) || plan.SeedInventorySHA256 != observed.seedSHA || plan.RestoreBundlePath != mustAbs(spec.RestoreBundlePath) || plan.RestoreBundleSHA256 != observed.bundleSHA || plan.SeedQuarantineRoot != observed.seedQuarantine {
 		return fmt.Errorf("%w: pre-start plan evidence or path differs", ErrMigrationMismatch)
 	}
 	if len(plan.Members) != len(spec.Target.Members) {
@@ -626,7 +662,7 @@ func absOptional(path string) string {
 }
 
 func validateHashiCorpPreStartPlan(plan HashiCorpPreStartPlan) error {
-	if plan.Format != hashicorpPreStartPlanFormat || plan.FormatVersion != hashicorpPreStartPlanVersion || !migrationIDPattern.MatchString(plan.AuthorityMigrationID) || !migrationIDPattern.MatchString(plan.TargetMigrationID) || !isLowerHex(plan.AuthorityManifestSHA256, 64) || !isLowerHex(plan.SourceFenceSHA256, 64) || !isLowerHex(plan.TargetManifestSHA256, 64) || !isLowerHex(plan.TargetDigest, 64) || !isLowerHex(plan.ReceiptSHA256, 64) || !isLowerHex(plan.SeedInventorySHA256, 64) || !isLowerHex(plan.RestoreBundleSHA256, 64) || len(plan.Members) == 0 {
+	if plan.Format != hashicorpPreStartPlanFormat || (plan.FormatVersion != hashicorpPreStartPlanVersion && plan.FormatVersion != hashicorpPreStartPlanVersionV2) || !migrationIDPattern.MatchString(plan.AuthorityMigrationID) || !migrationIDPattern.MatchString(plan.TargetMigrationID) || !isLowerHex(plan.AuthorityManifestSHA256, 64) || !isLowerHex(plan.SourceFenceSHA256, 64) || !isLowerHex(plan.TargetManifestSHA256, 64) || !isLowerHex(plan.TargetDigest, 64) || !isLowerHex(plan.ReceiptSHA256, 64) || !isLowerHex(plan.SeedInventorySHA256, 64) || !isLowerHex(plan.RestoreBundleSHA256, 64) || len(plan.Members) == 0 {
 		return fmt.Errorf("%w: invalid HashiCorp pre-start plan identity", ErrMigrationMismatch)
 	}
 	if plan.SourceDirectory == "" || plan.ReceiptPath == "" || plan.SeedInventoryPath == "" || plan.RestoreBundlePath == "" || plan.SeedQuarantineRoot == "" {
@@ -634,6 +670,13 @@ func validateHashiCorpPreStartPlan(plan HashiCorpPreStartPlan) error {
 	}
 	if plan.SourceMembershipPath != "" && !isLowerHex(plan.SourceMembershipSHA256, 64) {
 		return fmt.Errorf("%w: invalid source membership digest", ErrMigrationMismatch)
+	}
+	if plan.FormatVersion == hashicorpPreStartPlanVersion {
+		if plan.SourceCapturePath != "" || plan.SourceCaptureSHA256 != "" {
+			return fmt.Errorf("%w: v1 pre-start plan cannot carry source capture", ErrMigrationMismatch)
+		}
+	} else if plan.SourceCapturePath == "" || !isLowerHex(plan.SourceCaptureSHA256, 64) {
+		return fmt.Errorf("%w: v2 pre-start plan requires source capture path and digest", ErrMigrationMismatch)
 	}
 	if _, err := time.Parse(time.RFC3339, plan.CreatedAt); err != nil {
 		return fmt.Errorf("%w: invalid HashiCorp pre-start plan timestamp", ErrMigrationMismatch)
