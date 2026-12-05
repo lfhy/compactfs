@@ -1296,3 +1296,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-05 Next: wire the live-safe Begin/End response validators into the real Meta/Auth operation client and owner/target lifecycle callbacks; never call the offline fence reader while Authority bbolt remains open.
 2026-12-05 Next: connect the live-result boundary to an authenticated owner drain/target stop-readback executor; only a real End response may advance closure, and the synthetic End response test must not be used as durable token-removal evidence.
 2026-12-05 Next: connect live proof input to authenticated Meta/Auth owner drain and target stop/readback producers; target status alone must not be converted into stopped proof.
+2026-12-06 Next: connect active live checkpoint updates to real owner drain/target stop/readback and per-member quarantine callbacks, then consume a real End result before hold_ended/closed.

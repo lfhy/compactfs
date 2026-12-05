@@ -377,7 +377,7 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 	}
 	checkpointPath := filepath.Join(filepath.Dir(cfg.StatePath), "started-rollback.checkpoint.json")
 	preparedCheckpoint := startedRollbackCheckpoint(intent, startedRollbackStagePrepared, "", "")
-	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, preparedCheckpoint); err != nil {
+	if err := r.AdvanceStartedRollbackCheckpointResult(t.Context(), checkpointPath, preparedCheckpoint, liveBegin); err != nil {
 		t.Fatalf("persist prepared checkpoint: %v", err)
 	}
 	if err := r.PrepareStartedRollbackIntent(t.Context(), intent); err != nil {
@@ -402,7 +402,7 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 		t.Fatalf("owner proof digest=%q", proofDigest)
 	}
 	ownerCheckpoint := startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageOwnerDrained, startedRollbackProofOwner, proofDigest)
-	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, ownerCheckpoint); err != nil {
+	if err := r.AdvanceStartedRollbackCheckpointResult(t.Context(), checkpointPath, ownerCheckpoint, liveBegin); err != nil {
 		t.Fatalf("persist owner checkpoint: %v", err)
 	}
 	targetProof := startedRollbackOwnerProof(*current.StartedRollbackIntent)
@@ -422,13 +422,13 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("target proof validation: %v", err)
 	}
-	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageTargetStopped, startedRollbackProofTarget, targetDigest)); err != nil {
+	if err := r.AdvanceStartedRollbackCheckpointResult(t.Context(), checkpointPath, startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageTargetStopped, startedRollbackProofTarget, targetDigest), liveBegin); err != nil {
 		t.Fatalf("persist target checkpoint: %v", err)
 	}
-	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageQuarantine, startedRollbackProofTarget, targetDigest, "member-a")); err != nil {
+	if err := r.AdvanceStartedRollbackCheckpointResult(t.Context(), checkpointPath, startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageQuarantine, startedRollbackProofTarget, targetDigest, "member-a"), liveBegin); err != nil {
 		t.Fatalf("persist partial quarantine checkpoint: %v", err)
 	}
-	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageQuarantine, startedRollbackProofTarget, targetDigest, "member-a", "member-b")); err != nil {
+	if err := r.AdvanceStartedRollbackCheckpointResult(t.Context(), checkpointPath, startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageQuarantine, startedRollbackProofTarget, targetDigest, "member-a", "member-b"), liveBegin); err != nil {
 		t.Fatalf("extend partial quarantine checkpoint: %v", err)
 	}
 	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, ownerCheckpoint); !errors.Is(err, ErrMigrationRolloutState) {

@@ -248,6 +248,27 @@ func validateStartedRollbackCheckpointSource(cfg MigrationRolloutConfig, state m
 // lock. The local source-fence check is an offline read and therefore requires
 // the source Authority writer to be closed.
 func (r *MigrationRollout) AdvanceStartedRollbackCheckpoint(ctx context.Context, path string, checkpoint MigrationStartedRollbackCheckpoint) error {
+	return r.advanceStartedRollbackCheckpoint(ctx, path, checkpoint, nil)
+}
+
+// AdvanceStartedRollbackCheckpointResult persists an active operation
+// checkpoint from an authenticated live Begin response. It avoids reopening
+// the source bbolt writer, but intentionally accepts only prepared through
+// quarantine_partial; hold_ended and closed still require a real End response
+// and the closed-writer recovery path.
+func (r *MigrationRollout) AdvanceStartedRollbackCheckpointResult(ctx context.Context, path string, checkpoint MigrationStartedRollbackCheckpoint, result cm.MigrationAdminResult) error {
+	stageIndex := startedRollbackCheckpointStageIndex(checkpoint.Stage)
+	if stageIndex < 0 || stageIndex >= startedRollbackCheckpointStageIndex(startedRollbackStageHoldEnded) {
+		return fmt.Errorf("%w: live operation result cannot advance ended checkpoint stages", ErrMigrationRolloutState)
+	}
+	operation := cm.MigrationOperation{MigrationID: checkpoint.MigrationID, Token: checkpoint.OperationToken, FenceSHA256: checkpoint.OperationFenceSHA256}
+	if err := cm.ValidateMigrationOperationBeginResult(result, operation); err != nil {
+		return fmt.Errorf("%w: validate live operation begin response for checkpoint: %v", ErrMigrationRolloutProof, err)
+	}
+	return r.advanceStartedRollbackCheckpoint(ctx, path, checkpoint, result.Fence)
+}
+
+func (r *MigrationRollout) advanceStartedRollbackCheckpoint(ctx context.Context, path string, checkpoint MigrationStartedRollbackCheckpoint, liveFence *cm.MigrationFence) error {
 	_ = ctx
 	if err := r.validateManagedPaths(); err != nil {
 		return err
@@ -284,7 +305,11 @@ func (r *MigrationRollout) AdvanceStartedRollbackCheckpoint(ctx context.Context,
 	if err := validateStartedRollbackCheckpointBinding(state, checkpoint); err != nil {
 		return err
 	}
-	if err := validateStartedRollbackCheckpointSource(r.cfg, state, checkpoint); err != nil {
+	if liveFence == nil {
+		if err := validateStartedRollbackCheckpointSource(r.cfg, state, checkpoint); err != nil {
+			return err
+		}
+	} else if err := validateStartedRollbackCheckpointLiveSource(state, checkpoint, *liveFence); err != nil {
 		return err
 	}
 	existing, loadErr := LoadMigrationStartedRollbackCheckpoint(path)
@@ -316,6 +341,17 @@ func (r *MigrationRollout) AdvanceStartedRollbackCheckpoint(ctx context.Context,
 		}
 	}
 	return writeMigrationStartedRollbackCheckpoint(path, checkpoint)
+}
+
+func validateStartedRollbackCheckpointLiveSource(state migrationRolloutState, checkpoint MigrationStartedRollbackCheckpoint, fence cm.MigrationFence) error {
+	if fence.MigrationID != checkpoint.MigrationID || fence.AuthorityMigrationID != state.AuthorityMigrationID || fence.NativeMigrationID != state.NativeMigrationID || fence.Destination != state.Destination || fence.OperationToken != checkpoint.OperationToken {
+		return fmt.Errorf("%w: live checkpoint source fence identity changed", ErrMigrationRolloutProof)
+	}
+	digest, err := cm.MigrationFenceSHA256(fence)
+	if err != nil || digest != checkpoint.SourceFenceSHA256 {
+		return fmt.Errorf("%w: live checkpoint source fence digest changed", ErrMigrationRolloutProof)
+	}
+	return nil
 }
 
 func startedRollbackMemberSetSuperset(candidate, previous []string) bool {
