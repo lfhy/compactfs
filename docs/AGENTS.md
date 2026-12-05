@@ -1,3 +1,5 @@
+2026-12-06 Started rollback executor coverage now includes durable `hold_ended` recovery through authenticated `EndStatus` and idempotent closed retries. The record remains same-host orchestration evidence, not cross-directory atomicity, cross-host or power-loss qualification. See [executor record](migration-rollout-started-rollback-executor-20261206.md).
+
 2026-12-05 当前源码绑定的 Auth HashiCorp/weighted netns/veth 多数派回归 normal 5.820s/3.266s 通过，拒写前后水位保持；仅同宿主网络证据，跨机、掉电、operator drain/fence 和正式性能仍开放。见[记录](auth-netns-minority-cut-d54fde02-20261205.md)。
 
 2026-12-05 State8 serving release now rechecks the durable source fence before each member grant and fails closed on a changed fence while preserving earlier durable bytes. The hook is not an atomic distributed fence; operation token and started rollback remain open. See [record](hashicorp-serving-release-fence-recheck-20261205.md).

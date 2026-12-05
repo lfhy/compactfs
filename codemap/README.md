@@ -1,3 +1,5 @@
+2026-12-06 `StartedRollbackExecutor` consumes an already durable `hold_ended` intent through authenticated `EndStatus`, advances the quarantine checkpoint to `closed`, and treats a closed retry as a no-op. The EndStatus regression is same-host recovery evidence only; owner/target lifecycle and cross-directory/physical guarantees remain open. See [executor record](../docs/migration-rollout-started-rollback-executor-20261206.md).
+
 2026-12-05 Auth HashiCorp/weighted netns/veth majority-loss gates were rerun on d54fde02: normal 5.820s/3.266s, stale writes rejected and watermarks unchanged. Same-host network evidence only. See [record](../docs/auth-netns-minority-cut-d54fde02-20261205.md).
 
 2026-12-05 State8 release grants now have an optional per-member source-fence recheck; the coordinator uses it for weighted/HashiCorp sources. It is a fail-closed observation hook, not an operation token or atomic distributed transaction. See [record](../docs/hashicorp-serving-release-fence-recheck-20261205.md).

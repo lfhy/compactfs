@@ -159,6 +159,108 @@ func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T)
 	}
 }
 
+func TestStartedRollbackExecutorFinalizesEndedHoldThroughEndStatus(t *testing.T) {
+	cfg, _, _ := newWeightedMigrationRolloutFixture(t)
+	a := openStartedRollbackWeightedSource(t, cfg)
+	operation, err := a.BeginMigrationOperation(t.Context(), strings.Repeat("a", 32), strings.Repeat("8", 64))
+	if err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
+	if err := a.EndMigrationOperation(t.Context(), operation); err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
+	endedFence, ok := a.MigrationFence()
+	if !ok || endedFence.OperationToken != "" {
+		a.Close()
+		t.Fatalf("ended source fence=%+v ok=%t", endedFence, ok)
+	}
+	endedResult := cm.MigrationAdminResult{Fence: &endedFence}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	authorityManifest, err := cm.LoadAuthorityMigrationManifest(cfg.AuthoritySourceDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nativeManifest, err := readNativeMigrationManifest(cfg.NativeManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetManifest, err := cm.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := migrationRolloutState{
+		Format: migrationRolloutFormat, FormatVersion: migrationRolloutVersion,
+		MigrationID: operation.MigrationID, Phase: migrationRolloutPhaseRoll,
+		AuthorityMigrationID: authorityManifest.MigrationID, NativeMigrationID: nativeManifest.MigrationID,
+		HashiCorpTargetID: targetManifest.MigrationID, HashiCorpTargetDigest: targetManifest.TargetDigest,
+		Destination: cfg.Destination, StartAttempted: true, RollbackOriginPhase: migrationRolloutPhaseTarget,
+	}
+	intent := MigrationStartedRollbackIntent{
+		Format: startedRollbackIntentFormat, ProtocolVersion: startedRollbackIntentVersion,
+		OriginPhase: migrationRolloutPhaseTarget, MigrationID: operation.MigrationID,
+		AuthorityMigrationID: authorityManifest.MigrationID, NativeMigrationID: nativeManifest.MigrationID,
+		Destination: cfg.Destination, SourceFenceSHA256: operation.FenceSHA256,
+		OperationToken: operation.Token, OperationFenceSHA256: operation.FenceSHA256,
+		TargetStateDigest: strings.Repeat("a", 64), AuthorityDestinationSHA256: strings.Repeat("b", 64),
+		AuthorityQuarantineSHA256: strings.Repeat("c", 64), HoldStarted: true, HoldEnded: true,
+	}
+	state.StartedRollbackIntent = &intent
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	checkpointPath := filepath.Join(filepath.Dir(cfg.StatePath), "started-rollback.checkpoint.json")
+	targetDigest := strings.Repeat("d", 64)
+	checkpoint := startedRollbackCheckpoint(intent, startedRollbackStageQuarantine, startedRollbackProofTarget, targetDigest, "member-a", "member-b")
+	if err := writeMigrationStartedRollbackCheckpoint(checkpointPath, checkpoint); err != nil {
+		t.Fatal(err)
+	}
+
+	ownerDrainCalls := 0
+	endStatusCalls := 0
+	executor := &StartedRollbackExecutor{
+		Rollout: &MigrationRollout{cfg: cfg}, CheckpointPath: checkpointPath,
+		OwnerDrain: func(ctx context.Context, got cm.MigrationOperation, run func(context.Context) error) error {
+			if got != operation {
+				t.Fatalf("owner drain operation=%+v want=%+v", got, operation)
+			}
+			ownerDrainCalls++
+			return run(ctx)
+		},
+		EndStatus: func(context.Context) (cm.MigrationAdminResult, error) {
+			endStatusCalls++
+			return endedResult, nil
+		},
+	}
+	if err := executor.Run(t.Context()); err != nil {
+		t.Fatalf("ended hold executor run: %v", err)
+	}
+	closed, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closed.Stage != startedRollbackStageClosed || !reflect.DeepEqual(closed.CompletedMemberIDs, []string{"member-a", "member-b"}) {
+		t.Fatalf("closed checkpoint=%+v", closed)
+	}
+	current, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || current.StartedRollbackIntent == nil || !current.StartedRollbackIntent.HoldEnded {
+		t.Fatalf("ended state exists=%t err=%v state=%+v", exists, err, current)
+	}
+	if ownerDrainCalls != 1 || endStatusCalls != 1 {
+		t.Fatalf("callback calls owner_drain=%d end_status=%d", ownerDrainCalls, endStatusCalls)
+	}
+	if err := executor.Run(t.Context()); err != nil {
+		t.Fatalf("closed executor retry: %v", err)
+	}
+	if ownerDrainCalls != 1 || endStatusCalls != 1 {
+		t.Fatalf("closed retry invoked callbacks owner_drain=%d end_status=%d", ownerDrainCalls, endStatusCalls)
+	}
+}
+
 func startedRollbackExecutorTargetProof(intent MigrationStartedRollbackIntent) MigrationStartedRollbackProof {
 	members := []MigrationStartedRollbackMemberProof{
 		{MemberID: "member-a", Identity: "member-a-inc", Stopped: true, ExitEvidenceSHA256: strings.Repeat("5", 64)},

@@ -27,3 +27,11 @@ not provide cross-directory atomicity, cross-host or power-loss qualification.
 The focused regression uses a real weighted Authority fence and a two-member
 retry where the second quarantine callback fails once; it verifies the durable
 partial checkpoint and closed retry result.
+
+The EndStatus recovery regression also starts from a durable `hold_ended` intent
+and a fsynced `quarantine_partial` checkpoint after the source writer has
+closed. It supplies the authenticated token-absent fence through `EndStatus`,
+verifies `hold_ended → closed` finalization and confirms a closed retry does not
+re-enter the owner-drain or status callbacks. This exercises local same-host
+recovery only; it does not add cross-directory atomicity or physical failure
+evidence.
