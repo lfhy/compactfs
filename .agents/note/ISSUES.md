@@ -1,3 +1,5 @@
+2026-12-05 CLOSED scoped：Data transfer header在单请求内只decode一次，缓存绑定exact header，变化/损坏立即重解析。OPEN：6.15--6.93us→89.1ns只是局部micro；300次PUT profile 47.66%在syscall，端到端写入仍由持久化成本主导，不能据此关Sync或宣称正式性能/跨机/掉电。见[记录](../../docs/data-request-transfer-cache-20261205.md)。
+
 2026-12-05 CLOSED scoped：request-scoped response secret 现在绑定 HeaderSignature、原始 request 与 exact target/operation/object scope，Data signer 还核对完整 transfer identity；已验证请求被改写或克隆时 signer fail closed，无 context 才走 fresh VerifyCredentials。OPEN：仅请求内认证重复工作与边界修复，不代表端到端吞吐、HashiCorp生产切换、跨机或掉电资格。见[记录](../../docs/request-auth-context-binding-20261205.md)。
 
 2026-12-05 CLOSED scoped：Data request authorization now retains the verified temporary secret per HTTP request and reuses claims for revocation, with standalone signer fallback. Response MAC and transfer/RF3/Sync semantics are unchanged; focused server regression passes. OPEN：仅减少同请求重复 token 解析，不代表端到端吞吐或跨机/掉电资格。见[记录](../../docs/request-mac-direct-fields-20261205.md)。

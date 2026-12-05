@@ -1,3 +1,5 @@
+2026-12-05 Data `RequestTransfer` now reuses an exact-header-bound decode inside one request, removing the second parse added by response-scope hardening. Fixed micro is 6.15--6.93us/19 allocs to 89.1ns/0 alloc; PUT remains sync-dominated. No wire/Sync/RF3 change. See [record](data-request-transfer-cache-20261205.md).
+
 2026-12-05 Request-auth context review closed an exact-request binding gap: response-secret reuse now includes the signature and original request/scope, while changed verified contexts fail closed. Normal/race package regressions pass; this is a correctness/hot-path boundary only, not end-to-end performance or distributed evidence. See [record](request-auth-context-binding-20261205.md).
 
 2026-12-05 Data request authentication now carries the verified temporary response secret only on the current HTTP request, reuses claims for revocation and falls back to VerifyCredentials when no verified context exists. This removes duplicate token parsing/MAC work without a cross-request cache or any RF3/quorum/Sync change. See [request MAC hot path](request-mac-direct-fields-20261205.md).

@@ -2,6 +2,8 @@
 
 继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
 
+2026-12-05 `RequestTransfer` caches only the decoded transfer with its exact encoded header in the current request context; changed/malformed headers always reparse. This removes the second decode in the response-scope path while preserving request serialization, descriptor-first publication and all Sync/RF3 receipt boundaries. Fixed micro: 6.15--6.93us/19 allocs parse to 89.1ns/0 alloc cache hit; PUT profiling remains synchronization-dominated. See [record](../../../docs/data-request-transfer-cache-20261205.md).
+
 2026-11-26 `MaintenancePath` 的 inventory catalog 通过有界本地队列把并发
 `recordInventory` 合并到一次 bbolt Update；每个调用仍等待事务完成才允许 receipt，
 descriptor-first、payload fsync、RF3 receipt、quorum 与 fencing 边界不变。队列只在

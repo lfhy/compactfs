@@ -1,3 +1,5 @@
+2026-12-05 request-local transfer decode cache已实现并有变更header回归；下一步继续HashiCorp多成员WAL/native、Node.Start/started rollback和owner drain/fence。PUT实测仍以durability syscall为主，不能为吞吐关闭Sync或改写确认边界。
+
 2026-12-05 request-auth cache 的 signature、原始 request、exact scope 与 transfer identity 绑定已修复，已验证 context 改写/克隆直接拒绝；受影响包 normal/race通过。继续HashiCorp多成员WAL/native、Node.Start/started rollback和owner drain/fence，不能把本地认证优化外推端到端性能或跨机/掉电资格。
 
 2026-12-05 `94701a27` 已提交 Files direct chunking policy cache；受影响包 normal/race、全仓 normal、vet、纯Go build均通过。继续HashiCorp多成员WAL/native、Node.Start/started rollback和owner drain/fence；该micro不改变正式性能与跨机/掉电OPEN项。

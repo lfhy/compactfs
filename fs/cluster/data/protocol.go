@@ -4,6 +4,7 @@
 package data
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -172,9 +173,26 @@ func SetTransfer(r *http.Request, t Transfer) error {
 	return nil
 }
 
+type requestTransferContextKey struct{}
+
+type cachedRequestTransfer struct {
+	header   string
+	transfer Transfer
+	err      error
+}
+
+// RequestTransfer parses the transfer header once for a request. The server
+// parses it before authorization and the response signer may need the same
+// exact value later in that request. Cache only the decoded result together
+// with the header string it came from; a changed header always reparses.
 func RequestTransfer(r *http.Request) (Transfer, error) {
+	header := r.Header.Get(TransferHeader)
+	if cached, ok := r.Context().Value(requestTransferContextKey{}).(cachedRequestTransfer); ok && cached.header == header {
+		return cached.transfer, cached.err
+	}
 	var t Transfer
-	err := decodeHeader(r.Header.Get(TransferHeader), &t)
+	err := decodeHeader(header, &t)
+	*r = *r.WithContext(context.WithValue(r.Context(), requestTransferContextKey{}, cachedRequestTransfer{header, t, err}))
 	return t, err
 }
 
