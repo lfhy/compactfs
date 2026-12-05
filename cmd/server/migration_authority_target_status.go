@@ -51,7 +51,7 @@ func (c *migrationAuthorityTargetStatusCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.endpoints, "endpoints", group, "endpoints", "", "canonical JSON map of target member IDs to HTTP(S) control origins")
 	f.StringConfigVar(&c.adminConfig, "admin-config", group, "admin_config", "", "admin cluster identity config used only for authenticated status RPC")
 	f.StringConfigVar(&c.authorityService, "authority-service", group, "authority_service", "", "HashiCorp product service: meta or auth")
-	f.BoolConfigVar(&c.requireActive, "require-active", group, "require_active", true, "require every observed member to report Active=true; set false only for held diagnostics")
+	f.BoolConfigVar(&c.requireActive, "require-active", group, "require_active", true, "require the elected leader to report Active=true; set false only for held diagnostics")
 	f.DurationConfigVar(&c.timeout, "timeout", group, "timeout", 30*time.Second, "bounded status readback timeout")
 	if err := f.Parse(args); err != nil {
 		return err

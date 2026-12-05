@@ -70,7 +70,7 @@ func ValidateHashiCorpMemberStatusWithOptions(target HashiCorpTargetManifest, me
 	if requireReady && (!status.Ready || !status.VotingReady) {
 		return fmt.Errorf("%w: HashiCorp member %q is not ready for readback", ErrMigrationMismatch, member.NodeID)
 	}
-	if requireActive && !status.Active {
+	if requireActive && status.Role == Leader && !status.Active {
 		return fmt.Errorf("%w: HashiCorp member %q is not active", ErrMigrationMismatch, member.NodeID)
 	}
 	return nil
@@ -84,9 +84,9 @@ func ValidateHashiCorpMemberStatusSet(target HashiCorpTargetManifest, statuses m
 }
 
 // ValidateHashiCorpMemberStatusSetWithOptions is the strict set form used by
-// status runners that also need every member to be active. Active is kept
-// separate from Ready because a first-start serving hold deliberately leaves
-// otherwise opened members inactive.
+// status runners that also need the elected leader to be active. Followers
+// normally report Active=false because Active denotes local write admission;
+// requiring it from every member would reject a healthy Raft group.
 func ValidateHashiCorpMemberStatusSetWithOptions(target HashiCorpTargetManifest, statuses map[string]Status, requireReady, requireActive bool) ([]HashiCorpMemberStatusReadback, error) {
 	if err := ValidateHashiCorpTargetManifest(target); err != nil {
 		return nil, err
@@ -119,6 +119,11 @@ func ValidateHashiCorpMemberStatusSetWithOptions(target HashiCorpTargetManifest,
 	}
 	if leaders != 1 {
 		return nil, fmt.Errorf("%w: HashiCorp member status set has %d leaders", ErrMigrationMismatch, leaders)
+	}
+	for _, readback := range readbacks {
+		if readback.Status.Role == Leader && readback.Status.NodeID != leaderID {
+			return nil, fmt.Errorf("%w: HashiCorp leader status disagrees with shared leader %q", ErrMigrationMismatch, leaderID)
+		}
 	}
 	known := make(map[string]struct{}, len(target.Members))
 	for _, member := range target.Members {

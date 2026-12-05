@@ -9,10 +9,12 @@ canonical bounded JSON containing the target identity and typed member status.
 The validator binds cluster/node/peer/incarnation/epoch, HashiCorp consensus,
 leader/follower role, one known leader and one shared term across the complete
 set, stable Last/Committed/Applied frontiers, domain watermarks, Ready and
-VotingReady. `--require-active`
-defaults true; operators may set it false only to observe a first-start serving
-hold. Active status is never treated as a fence, quorum, conversion, or serving
-grant. Missing, extra, unavailable, or drifted members fail the complete pass.
+VotingReady. `--require-active` defaults true and requires the elected leader to
+report Active=true; followers normally report Active=false because Active is
+local write admission. Operators may set it false only to observe a first-start
+serving hold. Active status is never treated as a fence, quorum, conversion, or
+serving grant. Missing, extra, unavailable, or drifted members fail the complete
+pass.
 
 The command uses existing RPC framing and control paths, so old servers remain
 wire-compatible. This is same-host/status observation only; it does not start

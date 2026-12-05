@@ -114,4 +114,15 @@ func TestValidateHashiCorpMemberStatusSetRejectsSplitRaftWindow(t *testing.T) {
 	if _, err := ValidateHashiCorpMemberStatusSet(target, statuses, true); !errors.Is(err, ErrMigrationMismatch) {
 		t.Fatalf("multiple leaders accepted: %v", err)
 	}
+	for nodeID, status := range statuses {
+		status.Role = Follower
+		status.LeaderID = "node-b"
+		if nodeID == "node-a" {
+			status.Role = Leader
+		}
+		statuses[nodeID] = status
+	}
+	if _, err := ValidateHashiCorpMemberStatusSet(target, statuses, true); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("leader identity disagreement accepted: %v", err)
+	}
 }

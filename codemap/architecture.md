@@ -1034,6 +1034,7 @@ start HashiCorp members or perform engine/native conversion.
 2026-12-05 `cmd/cluster` consumes the authority-owned pre-start plan/checkpoint as a versioned, read-only gate immediately before external target start. It binds source/target/member path identity and plan SHA without starting Raft or authorizing serving; the next production step is authenticated multi-member open/readback.
 The HashiCorp target-status runner reuses the existing empty
 `authority.migration.status` RPC and validates each member against the static
-target manifest. Its canonical output is observation evidence only; the
-coordinator still owns Start, activation, fencing, and serving boundaries.
-Target status set validation additionally requires one shared leader term/ID and exactly one leader, preventing a mixed-election observation from being emitted as a coherent readback; this remains diagnostic evidence only.
+target manifest. Its set gate requires one shared leader term/ID and exactly
+one leader; `Active` applies to that leader while followers may remain false.
+Its canonical output is observation evidence only; the coordinator still owns
+Start, activation, fencing, and serving boundaries.
