@@ -448,6 +448,11 @@ func parseCreateBatchReplyChecked(c *Client, generation, parent uint64, items []
 		return nil, errors.New("invalid create-with-lease batch item count")
 	}
 	files := make([]core.DataFile, len(items))
+	// Validate the complete reply against one observation point. Besides
+	// avoiding a clock read for every bounded item, this prevents a large
+	// response from being accepted or rejected inconsistently as an expiry
+	// boundary passes during validation.
+	now := time.Now()
 	for index, item := range items {
 		result := r.CreateBatch[index]
 		plan := result.Direct
@@ -458,7 +463,7 @@ func parseCreateBatchReplyChecked(c *Client, generation, parent uint64, items []
 			plan.LeaseEpoch == 0 || plan.LeaseFence == 0 || plan.Version != core.ExternalVersion(result.Entry) ||
 			plan.Index != 0 || plan.Ref.ref() != (chunk.Ref{}) || len(plan.Leaves) != 0 ||
 			plan.GrantFormat != directGrantFormat || plan.RenewAfter.IsZero() ||
-			!plan.RenewAfter.Before(plan.Expires) || !time.Now().Before(plan.Expires) {
+			!plan.RenewAfter.Before(plan.Expires) || !now.Before(plan.Expires) {
 			return nil, errors.New("invalid create-with-lease batch item response")
 		}
 		// The public batch path bounds K to eight. Scan the already-validated
