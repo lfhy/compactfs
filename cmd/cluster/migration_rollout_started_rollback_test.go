@@ -29,6 +29,16 @@ func startedRollbackOwnerProof(intent MigrationStartedRollbackIntent) MigrationS
 	}
 }
 
+func startedRollbackCheckpoint(intent MigrationStartedRollbackIntent, stage, kind, proofSHA string, completed ...string) MigrationStartedRollbackCheckpoint {
+	return MigrationStartedRollbackCheckpoint{
+		Format: startedRollbackCheckpointFormat, FormatVersion: startedRollbackCheckpointVersion, Stage: stage,
+		MigrationID: intent.MigrationID, AuthorityMigrationID: intent.AuthorityMigrationID, NativeMigrationID: intent.NativeMigrationID,
+		Destination: intent.Destination, OperationToken: intent.OperationToken,
+		SourceFenceSHA256: intent.SourceFenceSHA256, OperationFenceSHA256: intent.OperationFenceSHA256,
+		ProofKind: kind, ProofSHA256: proofSHA, CompletedMemberIDs: completed,
+	}
+}
+
 func TestStartedRollbackProofCodecIsCanonicalAndStrict(t *testing.T) {
 	_, intent := startedRollbackTestState()
 	proof := startedRollbackOwnerProof(intent)
@@ -97,6 +107,31 @@ func TestStartedRollbackProofCodecIsCanonicalAndStrict(t *testing.T) {
 		mutate(&candidate)
 		if _, err := EncodeMigrationStartedRollbackProof(candidate); err == nil {
 			t.Fatalf("%s accepted", name)
+		}
+	}
+}
+
+func TestStartedRollbackCheckpointCodecRejectsRegressionsAndMalformedMembers(t *testing.T) {
+	_, intent := startedRollbackTestState()
+	prepared := startedRollbackCheckpoint(intent, startedRollbackStagePrepared, "", "")
+	raw, err := EncodeMigrationStartedRollbackCheckpoint(prepared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodeMigrationStartedRollbackCheckpoint(raw); err != nil {
+		t.Fatal(err)
+	}
+	owner := startedRollbackCheckpoint(intent, startedRollbackStageOwnerDrained, startedRollbackProofOwner, strings.Repeat("2", 64))
+	if _, err := EncodeMigrationStartedRollbackCheckpoint(owner); err != nil {
+		t.Fatal(err)
+	}
+	for name, candidate := range map[string]MigrationStartedRollbackCheckpoint{
+		"prepared proof":   startedRollbackCheckpoint(intent, startedRollbackStagePrepared, startedRollbackProofOwner, strings.Repeat("2", 64)),
+		"owner target":     startedRollbackCheckpoint(intent, startedRollbackStageOwnerDrained, startedRollbackProofTarget, strings.Repeat("2", 64)),
+		"unsorted members": startedRollbackCheckpoint(intent, startedRollbackStageQuarantine, startedRollbackProofTarget, strings.Repeat("2", 64), "member-b", "member-a"),
+	} {
+		if _, err := EncodeMigrationStartedRollbackCheckpoint(candidate); err == nil {
+			t.Fatalf("malformed %s checkpoint accepted", name)
 		}
 	}
 }
@@ -331,6 +366,11 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 	if err := r.PrepareStartedRollbackIntent(t.Context(), intent); err != nil {
 		t.Fatalf("prepare started rollback intent: %v", err)
 	}
+	checkpointPath := filepath.Join(filepath.Dir(cfg.StatePath), "started-rollback.checkpoint.json")
+	preparedCheckpoint := startedRollbackCheckpoint(intent, startedRollbackStagePrepared, "", "")
+	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, preparedCheckpoint); err != nil {
+		t.Fatalf("persist prepared checkpoint: %v", err)
+	}
 	if err := r.PrepareStartedRollbackIntent(t.Context(), intent); err != nil {
 		t.Fatalf("idempotent prepare started rollback intent: %v", err)
 	}
@@ -351,6 +391,35 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 	}
 	if len(proofDigest) != 64 {
 		t.Fatalf("owner proof digest=%q", proofDigest)
+	}
+	ownerCheckpoint := startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageOwnerDrained, startedRollbackProofOwner, proofDigest)
+	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, ownerCheckpoint); err != nil {
+		t.Fatalf("persist owner checkpoint: %v", err)
+	}
+	targetProof := startedRollbackOwnerProof(*current.StartedRollbackIntent)
+	targetProof.Kind, targetProof.Owner = startedRollbackProofTarget, nil
+	targetProof.Target = &MigrationStartedRollbackTarget{
+		TargetIdentity: "target-a", MemberSetSHA256: strings.Repeat("2", 64), Stopped: true,
+		PreStopFrontierSHA256: strings.Repeat("3", 64), PostStopInventorySHA256: strings.Repeat("4", 64),
+		DestinationMapSHA256: current.StartedRollbackIntent.AuthorityDestinationSHA256,
+		QuarantineMapSHA256:  current.StartedRollbackIntent.AuthorityQuarantineSHA256,
+		Members:              []MigrationStartedRollbackMemberProof{{MemberID: "member-a", Identity: "member-a-inc", Stopped: true, ExitEvidenceSHA256: strings.Repeat("5", 64)}},
+	}
+	targetDigest, err := r.ValidateStartedRollbackProof(t.Context(), targetProof)
+	if err != nil {
+		t.Fatalf("target proof validation: %v", err)
+	}
+	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageTargetStopped, startedRollbackProofTarget, targetDigest)); err != nil {
+		t.Fatalf("persist target checkpoint: %v", err)
+	}
+	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageQuarantine, startedRollbackProofTarget, targetDigest, "member-a")); err != nil {
+		t.Fatalf("persist partial quarantine checkpoint: %v", err)
+	}
+	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageQuarantine, startedRollbackProofTarget, targetDigest, "member-a", "member-b")); err != nil {
+		t.Fatalf("extend partial quarantine checkpoint: %v", err)
+	}
+	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, ownerCheckpoint); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("checkpoint stage regression err=%v", err)
 	}
 	proofPath := filepath.Join(t.TempDir(), "started-proof.json")
 	proofRaw, err := EncodeMigrationStartedRollbackProof(proof)
@@ -420,6 +489,10 @@ func TestObserveStartedRollbackOperationRequiresDurableEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &MigrationRollout{cfg: cfg}
+	checkpointPath := filepath.Join(filepath.Dir(cfg.StatePath), "started-rollback.checkpoint.json")
+	if err := writeMigrationStartedRollbackCheckpoint(checkpointPath, startedRollbackCheckpoint(intent, startedRollbackStageQuarantine, startedRollbackProofTarget, strings.Repeat("2", 64), "member-a")); err != nil {
+		t.Fatal(err)
+	}
 	if err := a.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -432,5 +505,15 @@ func TestObserveStartedRollbackOperationRequiresDurableEnd(t *testing.T) {
 	current, exists, err := readMigrationRolloutState(cfg.StatePath)
 	if err != nil || !exists || current.StartedRollbackIntent == nil || !current.StartedRollbackIntent.HoldEnded {
 		t.Fatalf("ended hold was not persisted: exists=%t err=%v state=%+v", exists, err, current)
+	}
+	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageHoldEnded, startedRollbackProofTarget, strings.Repeat("2", 64), "member-a")); err != nil {
+		t.Fatalf("persist ended checkpoint: %v", err)
+	}
+	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageClosed, startedRollbackProofTarget, strings.Repeat("2", 64), "member-a")); err != nil {
+		t.Fatalf("persist closed checkpoint: %v", err)
+	}
+	closedCheckpoint, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
+	if err != nil || closedCheckpoint.Stage != startedRollbackStageClosed {
+		t.Fatalf("closed checkpoint stage=%q err=%v", closedCheckpoint.Stage, err)
 	}
 }

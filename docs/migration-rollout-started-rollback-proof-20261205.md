@@ -32,9 +32,20 @@ executor must instead consume an authenticated operation/status response or
 establish that close boundary. The validator does not treat a failed local
 read as proof of End.
 
+`MigrationStartedRollbackCheckpoint` is a separate canonical sidecar for the
+executor. `AdvanceStartedRollbackCheckpoint` permits only the monotonic stages
+`prepared`, `owner_drained`, `target_stopped`, `quarantine_partial`,
+`hold_ended`, and `closed`; it binds every record to the same token/base fence
+and lets a partial quarantine extend a sorted completed-member set. It writes
+an fsynced replacement while holding the rollout flock and never invokes an
+external callback. The sidecar does not make quarantine cross-directory atomic
+and `closed` does not change the rollout phase.
+
 Focused tests cover canonical round-trip, duplicate/unknown/trailing rejection,
 owner drain violations, target serving/member violations, and a real weighted
-Authority operation hold with source-fence revalidation. This is a same-host
+Authority operation hold with source-fence revalidation. Checkpoint tests cover
+stage regression, skipped/invalid members, partial progress and End-observer
+closure. This is a same-host
 proof-input boundary only. The production owner drain, target stop/readback,
 per-member quarantine executor, End/Observe finalizer, cross-directory atomicity,
 cross-host and power-loss qualifications remain open.

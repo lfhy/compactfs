@@ -467,3 +467,4 @@ physical-failure qualification stay outside the command.
 2026-12-05 Started rollback exposes a post-End observer that persists `hold_ended` only after durable source-fence token removal and immutable identity/digest validation; it deliberately leaves phase closure to the future executor.
 2026-12-05 `cmd/cluster/migration_rollout_started_rollback_proof.go` maps a separate canonical owner/target proof envelope and read-only source-fence/token validator. It is not an executor and does not grant serving, quarantine, End or cross-host/power-loss semantics. See [record](../docs/migration-rollout-started-rollback-proof-20261205.md).
 The same package exposes bounded non-symlink proof-file loading; it remains an input codec and does not execute external commands.
+The checkpoint sidecar maps monotonic started-rollback progress outside the rollout state; it preserves token/base-fence identity and partial member sets but is not a lifecycle executor.

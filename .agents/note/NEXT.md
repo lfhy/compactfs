@@ -2,6 +2,7 @@
 2026-12-05 Next: add the authenticated owner lifecycle and target stopped/readback proof surface required by the persisted intent; product operation-hold routes are now callable, but no executor may infer drain or serving state from current status-only APIs.
 2026-12-05 Next: add a post-End durable observer/finalizer before allowing any started intent to close; an ended hold must never be rebound by replay.
 2026-12-05 Next: connect the observer to the real owner/target quarantine executor and add a closed-state completion representation; observer alone does not prove stopped writers or directory completion.
+2026-12-05 Next: consume the checkpoint sidecar from an authenticated owner/target executor. Before advancing each stage, recompute member/inventory/map digests and recheck source operation through a live-safe authenticated path; keep callbacks outside the rollout flock and retain partial quarantine retry semantics.
 
 2026-12-05 Auth HashiCorp/weighted same-host netns majority-loss evidence is refreshed at d54fde02. Next: implement durable Authority operation token/hold and versioned started/admitted rollback; keep physical cross-host/power-loss claims open.
 
