@@ -1,3 +1,5 @@
+2026-12-05 State8 release grants now have an optional per-member source-fence recheck; the coordinator uses it for weighted/HashiCorp sources. It is a fail-closed observation hook, not an operation token or atomic distributed transaction. See [record](../docs/hashicorp-serving-release-fence-recheck-20261205.md).
+
 2026-12-05 Whole-transition collector recovery is now fixed-leader, bounded on explicit `CodeUnavailable`, and strict about leader-window history: only a synchronized barrier-only suffix may advance. See [record](../docs/hashicorp-whole-transition-read-window-retry-20261205.md).
 
 2026-12-05 Files direct写窗口复用Dial阶段规范化的immutable chunking policy；固定/CDC格式与重连等价校验保持，局部micro不等于端到端性能资格。见[记录](../docs/files-chunking-policy-cache-20261205.md)。

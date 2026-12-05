@@ -14,13 +14,14 @@ import (
 // Dependencies are owned by one Step call. An error may follow a durable
 // partial publication; the caller must reload the exact records on retry.
 type migrationInitializationTransitionIO struct {
-	WriteState    func(string, migrationRolloutState) error
-	PublishFile   func(context.Context, string, []byte, int64) error
-	ResumeServing func(context.Context, string, map[string]string) (cm.HashiCorpFirstStartServingReleaseResult, error)
+	WriteState                   func(string, migrationRolloutState) error
+	PublishFile                  func(context.Context, string, []byte, int64) error
+	ResumeServing                func(context.Context, string, map[string]string) (cm.HashiCorpFirstStartServingReleaseResult, error)
+	ResumeServingWithMemberCheck func(context.Context, string, map[string]string, cm.HashiCorpFirstStartServingReleaseMemberCheck) (cm.HashiCorpFirstStartServingReleaseResult, error)
 }
 
 func defaultMigrationInitializationTransitionIO() migrationInitializationTransitionIO {
-	return migrationInitializationTransitionIO{writeMigrationRolloutState, publishMigrationInitializationTransitionFile, cm.ResumeHashiCorpFirstStartServingRelease}
+	return migrationInitializationTransitionIO{WriteState: writeMigrationRolloutState, PublishFile: publishMigrationInitializationTransitionFile, ResumeServing: cm.ResumeHashiCorpFirstStartServingRelease, ResumeServingWithMemberCheck: cm.ResumeHashiCorpFirstStartServingReleaseWithMemberCheck}
 }
 
 // Cancellation can follow a successful local state Sync. Report it to the

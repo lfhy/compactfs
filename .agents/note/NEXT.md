@@ -1,3 +1,5 @@
+2026-12-05 Per-member source-fence recheck is closed as a fail-closed observation hook. Next implement the durable Authority operation token/hold and a versioned started/admitted rollback intent; do not relax legacy rollback or claim this callback is atomic fencing.
+
 2026-12-05 Whole-transition fixed-leader read-window retry and barrier-only comparison are closed in scope. Next: connect the authenticated proof to the real multi-member WAL/native materialization, Node.Start/serving hold, operator drain/fence and started fenced rollback; keep cross-host, power-loss and formal performance open.
 
 2026-12-05 Next: connect the pre-start evidence package to a real multi-process transition executor and first-start open/readback. The v2 capture binding closes only offline association; it does not perform WAL/native conversion, operator fencing or serving authorization.

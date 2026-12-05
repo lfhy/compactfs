@@ -80,7 +80,7 @@ func (r *MigrationRollout) initializationTransitionBase(ctx context.Context, sta
 // This method never consumes Confirm stdout. Its native/operator evidence is
 // checkpointed before Prepare can publish any activation intent.
 func (r *MigrationRollout) stepHashiCorpInitializationTransition(ctx context.Context, state *migrationRolloutState, ops migrationInitializationTransitionIO) (bool, error) {
-	if state == nil || state.HashiCorpInitializationTransition == nil || ops.WriteState == nil || ops.PublishFile == nil || ops.ResumeServing == nil {
+	if state == nil || state.HashiCorpInitializationTransition == nil || ops.WriteState == nil || ops.PublishFile == nil || (ops.ResumeServing == nil && ops.ResumeServingWithMemberCheck == nil) {
 		return false, ErrMigrationRolloutState
 	}
 	if ctx == nil {
@@ -120,7 +120,19 @@ func (r *MigrationRollout) stepHashiCorpInitializationTransition(ctx context.Con
 			}
 			return true, nil
 		}
-		result, err := ops.ResumeServing(ctx, c.ServingReleasePlanPath, r.cfg.HashiCorpAuthorityDestinationDirectories)
+		var result cm.HashiCorpFirstStartServingReleaseResult
+		var err error
+		if ops.ResumeServingWithMemberCheck != nil {
+			var check cm.HashiCorpFirstStartServingReleaseMemberCheck
+			if sourceRequiresDurableFence(chain.Authority.Source.Engine) {
+				check = func(_ context.Context, _ cm.HashiCorpFirstStartServingReleasePlan, _ cm.HashiCorpFirstStartServingReleaseMember) error {
+					return r.validateCurrentSourceFence(*state, chain.Authority.Source)
+				}
+			}
+			result, err = ops.ResumeServingWithMemberCheck(ctx, c.ServingReleasePlanPath, r.cfg.HashiCorpAuthorityDestinationDirectories, check)
+		} else {
+			result, err = ops.ResumeServing(ctx, c.ServingReleasePlanPath, r.cfg.HashiCorpAuthorityDestinationDirectories)
+		}
 		if err != nil {
 			return false, err
 		}

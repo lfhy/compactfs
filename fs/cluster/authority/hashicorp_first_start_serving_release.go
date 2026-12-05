@@ -60,6 +60,13 @@ type HashiCorpFirstStartServingReleaseResult struct {
 	Complete   bool   `json:"complete"`
 }
 
+// HashiCorpFirstStartServingReleaseMemberCheck runs immediately before the
+// history intent and authorization for one member. It lets a coordinator
+// re-read a consensus-owned source fence between grants. This is a
+// fail-closed observation hook; it does not make the source fence and the
+// filesystem publication one atomic distributed transaction.
+type HashiCorpFirstStartServingReleaseMemberCheck func(context.Context, HashiCorpFirstStartServingReleasePlan, HashiCorpFirstStartServingReleaseMember) error
+
 type hashicorpFirstStartServingReleaseComplete struct {
 	Format        string `json:"format"`
 	FormatVersion uint32 `json:"format_version"`
@@ -85,6 +92,14 @@ func PrepareHashiCorpFirstStartServingReleaseForVerifiedTransition(ctx context.C
 // Errors return zero, even when a durable plan or grant subset remains.
 func ResumeHashiCorpFirstStartServingRelease(ctx context.Context, planPath string, directories map[string]string) (HashiCorpFirstStartServingReleaseResult, error) {
 	return resumeHashiCorpFirstStartServingRelease(ctx, planPath, directories, defaultFirstStartServingReleaseIO())
+}
+
+// ResumeHashiCorpFirstStartServingReleaseWithMemberCheck revalidates the
+// caller's source fence immediately before each member grant. A failed check
+// may leave an earlier grant durable; recovery therefore remains the caller's
+// explicit fenced rollback responsibility.
+func ResumeHashiCorpFirstStartServingReleaseWithMemberCheck(ctx context.Context, planPath string, directories map[string]string, check HashiCorpFirstStartServingReleaseMemberCheck) (HashiCorpFirstStartServingReleaseResult, error) {
+	return resumeHashiCorpFirstStartServingReleaseWithMemberCheck(ctx, planPath, directories, defaultFirstStartServingReleaseIO(), check)
 }
 
 func prepareHashiCorpFirstStartServingRelease(ctx context.Context, planPath string, directories map[string]string, service, completionDirectory string, proofBytes []byte, authorizedAt time.Time, io firstStartServingReleaseIO) (HashiCorpFirstStartServingReleasePlan, error) {
@@ -223,6 +238,10 @@ func prepareHashiCorpFirstStartServingRelease(ctx context.Context, planPath stri
 }
 
 func resumeHashiCorpFirstStartServingRelease(ctx context.Context, planPath string, directories map[string]string, io firstStartServingReleaseIO) (HashiCorpFirstStartServingReleaseResult, error) {
+	return resumeHashiCorpFirstStartServingReleaseWithMemberCheck(ctx, planPath, directories, io, nil)
+}
+
+func resumeHashiCorpFirstStartServingReleaseWithMemberCheck(ctx context.Context, planPath string, directories map[string]string, io firstStartServingReleaseIO, check HashiCorpFirstStartServingReleaseMemberCheck) (HashiCorpFirstStartServingReleaseResult, error) {
 	var zero HashiCorpFirstStartServingReleaseResult
 	if err := servingReleaseContext(ctx); err != nil {
 		return zero, err
@@ -268,6 +287,11 @@ func resumeHashiCorpFirstStartServingRelease(ctx context.Context, planPath strin
 		}
 		if err := validateFirstStartServingReleaseMember(plan, member); err != nil {
 			return zero, err
+		}
+		if check != nil {
+			if err := check(ctx, plan, member); err != nil {
+				return zero, err
+			}
 		}
 		binding, err := loadFirstStartServingBinding(member.Directory, member.NodeID, plan.AuthorityService)
 		if err != nil {

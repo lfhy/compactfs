@@ -124,6 +124,7 @@ func TestMigrationInitializationTransitionActualArtifactRecovery(t *testing.T) {
 						}
 						return publishMigrationInitializationTransitionFile(ctx, path, raw, limit)
 					}
+					ops.ResumeServingWithMemberCheck = nil
 					ops.ResumeServing = func(ctx context.Context, path string, dirs map[string]string) (cm.HashiCorpFirstStartServingReleaseResult, error) {
 						releases++
 						if stage == "release-failure" {

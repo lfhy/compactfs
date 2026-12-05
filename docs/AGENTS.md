@@ -1,3 +1,5 @@
+2026-12-05 State8 serving release now rechecks the durable source fence before each member grant and fails closed on a changed fence while preserving earlier durable bytes. The hook is not an atomic distributed fence; operation token and started rollback remain open. See [record](hashicorp-serving-release-fence-recheck-20261205.md).
+
 2026-12-05 Whole-transition read-window recovery now retries only explicit fixed-leader `CodeUnavailable` and accepts only barrier-only Raft history suffixes between the two leader captures. Real three Meta/three Data transition and normal/race/full gates pass; cross-host, power-loss, serving grant and formal performance remain open. See [record](hashicorp-whole-transition-read-window-retry-20261205.md).
 
 2026-12-05 Pre-start rollback now resumes after per-directory rename/Sync interruption and accepts an already quarantined package after exact selected-copy validation. The change is a local retry boundary; it does not claim cross-directory atomicity, Node.Start, WAL/native conversion, cross-host or power-loss evidence. See [record](hashicorp-prestart-rollback-retry-20261205.md).
