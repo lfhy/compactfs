@@ -401,3 +401,4 @@ map 并调用 exactly-one/no-delete root rollback。两者输出 target/migratio
 
 2026-12-04 source-capture CLI/TOML 可与 legacy conversion receipt 同时传入，coordinator 选择 v10；first-start/state8 与 scoped 组合仍由 CLI/rollout 拒绝。
 2026-12-04 `migration-authority-seed prepare` 新增 `--source-capture` / TOML `source_capture`，把可选 source capture 传给离线 seed executor；真实 CLI seed fixture normal/race 已覆盖有效 artifact、image 漂移和缺失 membership。只做输入绑定，不能宣称 serving、WAL/native、跨机、掉电或正式性能。见 [记录](../../docs/hashicorp-seed-source-capture-20261204.md)。
+2026-12-05 `migration-rollout` CLI now permits `--hashicorp-source-capture` only with the fully scoped first-start/state8 transition (hold/history, receipt and transition flag); v9/v10 remain legacy unscoped. This assembles versioned evidence only and does not perform operator drain/fence, WAL/native conversion or serving authorization. See [record](../../docs/migration-rollout-source-capture-firststart-20261205.md).

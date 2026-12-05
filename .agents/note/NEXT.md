@@ -1,3 +1,5 @@
+2026-12-05 Next: exercise v11 with the real multi-process Authority transition producer/consumer and complete operator Stop/Fence/Start/serving proof. The coordinator bridge is now versioned but does not claim WAL/native conversion, cross-directory atomicity, started fenced rollback, cross-host or power-loss semantics.
+
 2026-12-05 pre-start rollback 已能跨 per-directory rename/Sync 中断恢复；下一步仍需把多成员 WAL/native materialization、真实 Node.Start/serving hold 消费、owner drain/fence 和 started fenced rollback 接到生产流程。跨目录原子性、跨机/掉电/正式性能保持 OPEN。
 
 2026-12-05 pre-start package 已有 `server migration-authority-first-start` 操作入口；下一步必须把多成员 WAL/native materialization、真实 Node.Start/serving hold 消费、owner drain/fence 和 started fenced rollback 接到生产流程，再做三节点实际切换。CLI本身不提供这些语义，跨机/掉电/正式性能仍OPEN。

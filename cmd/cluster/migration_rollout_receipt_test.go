@@ -41,6 +41,10 @@ func receiptBoundRolloutFixture(t *testing.T) (MigrationRolloutConfig, clusterau
 	if err != nil {
 		t.Fatal(err)
 	}
+	image, err := clusterauthority.DecodeAuthoritySnapshotImage(capture.SourceImage)
+	if err != nil {
+		t.Fatal(err)
+	}
 	fenceRaw, err := json.Marshal(fence)
 	if err != nil {
 		t.Fatal(err)
@@ -65,7 +69,7 @@ func receiptBoundRolloutFixture(t *testing.T) (MigrationRolloutConfig, clusterau
 		MigrationID: strings.Repeat("c", 32), AuthorityMigrationID: authority.MigrationID, NativeMigrationID: native.MigrationID,
 		SourceCutDigest: authority.SourceDigest, SourceFenceID: fence.MigrationID,
 		SourceFenceDigest: hex.EncodeToString(fenceSum[:]), SourceMembershipDigest: hex.EncodeToString(membershipSum[:]), SourceConfigHash: membership.ConfigHash,
-		ImageSHA256: capture.SourceImageSHA256, ImageBytes: int64(len(capture.SourceImage)), JournalEntries: 1, JournalHeadHash: strings.Repeat("1", 64),
+		ImageSHA256: capture.SourceImageSHA256, ImageBytes: int64(len(capture.SourceImage)), JournalEntries: image.Last, JournalHeadHash: image.HeadHash,
 		NativeManifestDigest: hex.EncodeToString(nativeSum[:]), NativeDomains: domains,
 		TargetDigest: target.TargetDigest, TargetGroupID: target.GroupID, TargetGeneration: target.Generation, TargetEpoch: target.Epoch, TargetMembers: target.Members,
 		FreshAppliedIndex: 1, FreshAppliedTerm: 1, Phase: "prepared", CreatedAt: "2026-12-03T01:02:03Z",

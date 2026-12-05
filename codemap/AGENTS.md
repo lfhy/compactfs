@@ -457,3 +457,4 @@ physical-failure qualification stay outside the command.
 2026-12-05 Map streaming HMAC metadata chunking: strings over the complete-input bound are written through a 1 KiB connection-local buffer, retaining exact length-prefixed bytes and the 64 KiB scratch cap. See [record](../docs/rpc-frame-authenticator-large-payload-20261205.md).
 
 2026-12-05 `fs/cluster/authority/hashicorp_prestart_executor.go` 组合已有 root-set/seed/restore bundle 的 pre-start immutable plan/checkpoint；`RollbackHashiCorpPreStartPlan` 先 quarantine nested seed 再 whole Authority root，始终拒绝 opened/completed/authorized artifacts。
+2026-12-05 Map MigrationRollout source-capture v11 as a scoped first-start/state8 evidence bridge with transition digest v3; preserve v2 state8 bytes and v9/v10 unscoped compatibility. See [record](../docs/migration-rollout-source-capture-firststart-20261205.md).

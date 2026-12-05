@@ -23,10 +23,11 @@ import (
 )
 
 const (
-	migrationRolloutInitializationTransitionVersion      = uint32(8)
-	migrationInitializationTransitionConfigDigestVersion = uint32(2)
-	migrationInitializationTransitionProofVersion        = uint32(5)
-	migrationRolloutPhaseReleasePending                  = "release_pending"
+	migrationRolloutInitializationTransitionVersion                       = uint32(8)
+	migrationInitializationTransitionConfigDigestVersion                  = uint32(2)
+	migrationInitializationTransitionConfigDigestVersionWithSourceCapture = uint32(3)
+	migrationInitializationTransitionProofVersion                         = uint32(5)
+	migrationRolloutPhaseReleasePending                                   = "release_pending"
 )
 
 // MigrationHashiCorpInitializationTransitionConfig explicitly enables the
@@ -117,7 +118,7 @@ func ownMigrationInitializationTransitionConfig(cfg *MigrationRolloutConfig) err
 		own.Endpoints[id] = endpoint
 	}
 	cfg.HashiCorpInitializationTransition = &own
-	for _, field := range []*string{&cfg.StatePath, &cfg.AuthoritySourceDirectory, &cfg.NativeManifestPath, &cfg.NativeDestinationDirectory, &cfg.NativeQuarantineDirectory, &cfg.NativeDrainEvidencePath, &cfg.HashiCorpTargetManifestPath, &cfg.HashiCorpTargetInventoryPath, &cfg.HashiCorpConversionReceiptPath, &cfg.HashiCorpFirstStartRestoreBundlePath, &cfg.HashiCorpFirstStartSeedInventoryPath, &cfg.HashiCorpSourceMembershipEvidencePath, &cfg.HashiCorpTargetQuarantineDirectory, &own.SourceImageDirectory, &own.ActivationIntentPath, &own.ProofPath, &own.ServingReleasePlanPath} {
+	for _, field := range []*string{&cfg.StatePath, &cfg.AuthoritySourceDirectory, &cfg.NativeManifestPath, &cfg.NativeDestinationDirectory, &cfg.NativeQuarantineDirectory, &cfg.NativeDrainEvidencePath, &cfg.HashiCorpTargetManifestPath, &cfg.HashiCorpTargetInventoryPath, &cfg.HashiCorpConversionReceiptPath, &cfg.HashiCorpFirstStartRestoreBundlePath, &cfg.HashiCorpFirstStartSeedInventoryPath, &cfg.HashiCorpSourceMembershipEvidencePath, &cfg.HashiCorpSourceCapturePath, &cfg.HashiCorpTargetQuarantineDirectory, &own.SourceImageDirectory, &own.ActivationIntentPath, &own.ProofPath, &own.ServingReleasePlanPath} {
 		normalized, err := migrationTransitionAbsolute(*field)
 		if err != nil {
 			return err
@@ -214,7 +215,7 @@ func validateMigrationInitializationTransitionPaths(cfg MigrationRolloutConfig) 
 		return nil
 	}
 	outputs := []string{c.ActivationIntentPath, c.ProofPath, c.ServingReleasePlanPath, cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)}
-	support := []string{cfg.StatePath, cfg.StatePath + ".lock", cfg.MetaQuiesceEvidencePath, cfg.AuthQuiesceEvidencePath, cfg.NativeDrainEvidencePath, cfg.NativeManifestPath, cfg.HashiCorpTargetManifestPath, cfg.HashiCorpTargetInventoryPath, cfg.HashiCorpTargetRollbackInventoryPath, cfg.HashiCorpConversionReceiptPath, cfg.HashiCorpFirstStartRestoreBundlePath, cfg.HashiCorpFirstStartSeedInventoryPath, cfg.HashiCorpSourceMembershipEvidencePath}
+	support := []string{cfg.StatePath, cfg.StatePath + ".lock", cfg.MetaQuiesceEvidencePath, cfg.AuthQuiesceEvidencePath, cfg.NativeDrainEvidencePath, cfg.NativeManifestPath, cfg.HashiCorpTargetManifestPath, cfg.HashiCorpTargetInventoryPath, cfg.HashiCorpTargetRollbackInventoryPath, cfg.HashiCorpConversionReceiptPath, cfg.HashiCorpFirstStartRestoreBundlePath, cfg.HashiCorpFirstStartSeedInventoryPath, cfg.HashiCorpSourceMembershipEvidencePath, cfg.HashiCorpSourceCapturePath}
 	directories := []string{cfg.AuthoritySourceDirectory, cfg.AuthorityDestinationDirectory, cfg.AuthorityQuarantineDirectory, cfg.NativeDestinationDirectory, cfg.NativeQuarantineDirectory, cfg.HashiCorpTargetQuarantineDirectory}
 	for _, m := range []map[string]string{cfg.HashiCorpAuthorityDestinationDirectories, cfg.HashiCorpAuthorityQuarantineDirectories, cfg.HashiCorpTargetStateDirectories} {
 		for _, path := range m {
@@ -282,6 +283,34 @@ func migrationInitializationTransitionConfigDigest(cfg MigrationRolloutConfig) (
 	if err != nil {
 		return "", err
 	}
+	if strings.TrimSpace(cfg.HashiCorpSourceCapturePath) != "" {
+		public := struct {
+			Version                                                                                                            uint32
+			SourceImageDirectory, ActivationIntentPath, ProofPath, ServingReleasePlanPath                                      string
+			StatePath, AuthoritySourceDirectory, AuthorityDestinationDirectory, AuthorityQuarantineDirectory                   string
+			NativeManifestPath, NativeDestinationDirectory, NativeQuarantineDirectory                                          string
+			NativeDrainEvidencePath, MetaQuiesceEvidencePath, AuthQuiesceEvidencePath                                          string
+			HashiCorpTargetManifestPath, HashiCorpTargetInventoryPath, HashiCorpTargetRollbackInventoryPath                    string
+			HashiCorpConversionReceiptPath, HashiCorpFirstStartRestoreBundlePath, HashiCorpFirstStartSeedInventoryPath         string
+			HashiCorpSourceMembershipEvidencePath, HashiCorpSourceCapturePath, HashiCorpTargetQuarantineDirectory              string
+			HashiCorpAuthorityDestinationDirectories, HashiCorpAuthorityQuarantineDirectories, HashiCorpTargetStateDirectories map[string]string
+			Endpoints                                                                                                          map[string]string
+			RPCIdentitySHA256, SourceArtifactSHA256                                                                            string
+		}{migrationInitializationTransitionConfigDigestVersionWithSourceCapture, c.SourceImageDirectory, c.ActivationIntentPath, c.ProofPath, c.ServingReleasePlanPath,
+			cfg.StatePath, cfg.AuthoritySourceDirectory, cfg.AuthorityDestinationDirectory, cfg.AuthorityQuarantineDirectory,
+			cfg.NativeManifestPath, cfg.NativeDestinationDirectory, cfg.NativeQuarantineDirectory,
+			cfg.NativeDrainEvidencePath, cfg.MetaQuiesceEvidencePath, cfg.AuthQuiesceEvidencePath,
+			cfg.HashiCorpTargetManifestPath, cfg.HashiCorpTargetInventoryPath, cfg.HashiCorpTargetRollbackInventoryPath,
+			cfg.HashiCorpConversionReceiptPath, cfg.HashiCorpFirstStartRestoreBundlePath, cfg.HashiCorpFirstStartSeedInventoryPath,
+			cfg.HashiCorpSourceMembershipEvidencePath, cfg.HashiCorpSourceCapturePath, cfg.HashiCorpTargetQuarantineDirectory,
+			cfg.HashiCorpAuthorityDestinationDirectories, cfg.HashiCorpAuthorityQuarantineDirectories, cfg.HashiCorpTargetStateDirectories,
+			c.Endpoints, migrationTransitionSHA(authIdentity), migrationTransitionSHA(raw)}
+		data, err := json.Marshal(public)
+		if err != nil {
+			return "", err
+		}
+		return migrationTransitionSHA(data), nil
+	}
 	public := struct {
 		Version                                                                                                            uint32
 		SourceImageDirectory, ActivationIntentPath, ProofPath, ServingReleasePlanPath                                      string
@@ -317,7 +346,7 @@ func validateMigrationInitializationTransitionState(state migrationRolloutState)
 		}
 	}()
 	tr := state.HashiCorpInitializationTransition
-	if state.FormatVersion != migrationRolloutInitializationTransitionVersion {
+	if !migrationRolloutHasInitializationTransition(state.FormatVersion) {
 		if tr != nil || state.Phase == migrationRolloutPhaseReleasePending {
 			return fmt.Errorf("%w: legacy state cannot carry initialization transition", ErrMigrationRolloutState)
 		}
@@ -326,7 +355,11 @@ func validateMigrationInitializationTransitionState(state migrationRolloutState)
 	if tr == nil || !state.HashiCorpFirstStartServingHold || !state.HashiCorpFirstStartServingHistory || state.AuthorityService == "" || !state.HashiCorpConversionReceiptRequired || state.HashiCorpFirstStartBundleSHA256 == "" || state.HashiCorpFirstStartSeedSHA256 == "" {
 		return ErrMigrationRolloutState
 	}
-	if tr.ConfigDigestVersion != migrationInitializationTransitionConfigDigestVersion {
+	expectedDigestVersion := migrationInitializationTransitionConfigDigestVersion
+	if state.FormatVersion == migrationRolloutSourceCaptureFirstStartVersion {
+		expectedDigestVersion = migrationInitializationTransitionConfigDigestVersionWithSourceCapture
+	}
+	if tr.ConfigDigestVersion != expectedDigestVersion {
 		return fmt.Errorf("%w: unsupported initialization transition config digest version %d", ErrMigrationRolloutState, tr.ConfigDigestVersion)
 	}
 	if err := validateSHA256Digest("transition config", tr.ConfigSHA256); err != nil {
@@ -381,7 +414,7 @@ func validateMigrationInitializationTransitionState(state migrationRolloutState)
 
 func validateMigrationInitializationTransitionProof(proof MigrationTargetProof, state migrationRolloutState) error {
 	tr := state.HashiCorpInitializationTransition
-	if state.FormatVersion != migrationRolloutInitializationTransitionVersion || tr == nil || proof.FormatVersion != migrationInitializationTransitionProofVersion || proof.AuthorityService != state.AuthorityService || proof.Format != migrationProofFormat || proof.MigrationID != state.MigrationID || proof.AuthorityMigrationID != state.AuthorityMigrationID || proof.NativeMigrationID != state.NativeMigrationID || proof.Destination != state.Destination || proof.AcceptedWrites != 0 || proof.TargetIdentity != tr.CompletionNodeID || tr.Evidence == nil || proof.Evidence != *tr.Evidence || proof.HashiCorpActivationIntentSHA256 != tr.ActivationIntentSHA256 || proof.HashiCorpInitializationTransitionSHA256 != tr.ProofSHA256 || proof.HashiCorpServingReleasePlanSHA256 != tr.ServingReleasePlanSHA256 {
+	if !migrationRolloutHasInitializationTransition(state.FormatVersion) || tr == nil || proof.FormatVersion != migrationInitializationTransitionProofVersion || proof.AuthorityService != state.AuthorityService || proof.Format != migrationProofFormat || proof.MigrationID != state.MigrationID || proof.AuthorityMigrationID != state.AuthorityMigrationID || proof.NativeMigrationID != state.NativeMigrationID || proof.Destination != state.Destination || proof.AcceptedWrites != 0 || proof.TargetIdentity != tr.CompletionNodeID || tr.Evidence == nil || proof.Evidence != *tr.Evidence || proof.HashiCorpActivationIntentSHA256 != tr.ActivationIntentSHA256 || proof.HashiCorpInitializationTransitionSHA256 != tr.ProofSHA256 || proof.HashiCorpServingReleasePlanSHA256 != tr.ServingReleasePlanSHA256 {
 		return ErrMigrationRolloutProof
 	}
 	if err := validateSHA256Digest("original target inventory", proof.TargetStateInventorySHA256); err != nil {

@@ -169,11 +169,12 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 		if c.destinationEngine != string(clusterauthority.EngineHashiCorpRaft) {
 			return errors.New("hashicorp-source-capture requires hashicorp-raft destination")
 		}
-		if c.authorityService != "" {
-			return errors.New("hashicorp-source-capture requires the legacy unscoped rollout")
-		}
 		if c.hashicorpFirstStartRestoreBundle != "" || c.hashicorpFirstStartSeedInventory != "" {
-			return errors.New("hashicorp-source-capture cannot combine first-start evidence")
+			if c.authorityService == "" || !c.hashicorpFirstStartServingHold || !c.hashicorpFirstStartServingHistory || c.hashicorpConversionReceipt == "" || !c.hashicorpInitializationTransition {
+				return errors.New("hashicorp-source-capture with first-start requires scoped state8 transition, serving hold/history and conversion receipt")
+			}
+		} else if c.authorityService != "" {
+			return errors.New("hashicorp-source-capture requires the legacy unscoped rollout")
 		}
 	}
 	if (c.hashicorpTargetSourceInventory == "") != (c.hashicorpTargetSourceStateDirs == "") {

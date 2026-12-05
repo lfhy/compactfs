@@ -29,40 +29,41 @@ import (
 )
 
 const (
-	migrationRolloutFormat                      = "compactfs-migration-rollout"
-	migrationRolloutLegacyVersion               = uint32(1)
-	migrationRolloutVersionV2                   = uint32(2)
-	migrationRolloutVersionV3                   = uint32(3)
-	migrationRolloutVersion                     = uint32(4) // Preserve the legacy first-start/marker boundary.
-	migrationRolloutScopedVersion               = uint32(5)
-	migrationRolloutServingHoldVersion          = uint32(6)  // Explicit staged serving quarantine; legacy proof cannot authorize service.
-	migrationRolloutServingHistoryVersion       = uint32(7)  // Explicit history protocol2 staging; still requires a future verified transition consumer.
-	migrationRolloutSourceCaptureVersion        = uint32(9)  // Legacy weighted-to-HashiCorp rollout bound to a source capture artifact.
-	migrationRolloutSourceCaptureReceiptVersion = uint32(10) // Source capture plus conversion receipt, still legacy/unscoped.
-	migrationScopedProofVersion                 = uint32(4)
-	migrationRolloutMaxBytes                    = int64(64 << 10)
-	migrationProofFormat                        = "compactfs-migration-target-proof"
-	migrationProofVersionV2                     = uint32(2)
-	migrationProofVersion                       = uint32(3)
-	migrationRollbackProofFormat                = "compactfs-migration-rollback-proof"
-	migrationRollbackProofVersionV2             = uint32(2)
-	migrationRollbackProofVersion               = uint32(3)
-	migrationEvidenceDigestBytes                = sha256.Size
-	migrationDrainEvidenceFormat                = "compactfs-migration-drain-evidence"
-	migrationDrainEvidenceVersion               = uint32(1)
-	migrationEvidenceKindNative                 = "native_drain"
-	migrationFenceEvidenceFormat                = "compactfs-migration-fence-evidence"
-	migrationFenceEvidenceVersion               = uint32(1)
-	migrationEvidenceKindMeta                   = "meta_quiesce"
-	migrationEvidenceKindAuth                   = "auth_quiesce"
-	migrationRolloutPhaseReady                  = "prepared"
-	migrationRolloutPhaseStop                   = "stopping"
-	migrationRolloutPhaseFence                  = "fencing"
-	migrationRolloutPhaseStart                  = "starting"
-	migrationRolloutPhaseTarget                 = "target_confirming"
-	migrationRolloutPhaseServe                  = "serving"
-	migrationRolloutPhaseRoll                   = "rollback_in_progress"
-	migrationRolloutPhaseClosed                 = "rolled_back"
+	migrationRolloutFormat                         = "compactfs-migration-rollout"
+	migrationRolloutLegacyVersion                  = uint32(1)
+	migrationRolloutVersionV2                      = uint32(2)
+	migrationRolloutVersionV3                      = uint32(3)
+	migrationRolloutVersion                        = uint32(4) // Preserve the legacy first-start/marker boundary.
+	migrationRolloutScopedVersion                  = uint32(5)
+	migrationRolloutServingHoldVersion             = uint32(6)  // Explicit staged serving quarantine; legacy proof cannot authorize service.
+	migrationRolloutServingHistoryVersion          = uint32(7)  // Explicit history protocol2 staging; still requires a future verified transition consumer.
+	migrationRolloutSourceCaptureVersion           = uint32(9)  // Legacy weighted-to-HashiCorp rollout bound to a source capture artifact.
+	migrationRolloutSourceCaptureReceiptVersion    = uint32(10) // Source capture plus conversion receipt, still legacy/unscoped.
+	migrationRolloutSourceCaptureFirstStartVersion = uint32(11) // Source capture plus scoped first-start/state8 transition.
+	migrationScopedProofVersion                    = uint32(4)
+	migrationRolloutMaxBytes                       = int64(64 << 10)
+	migrationProofFormat                           = "compactfs-migration-target-proof"
+	migrationProofVersionV2                        = uint32(2)
+	migrationProofVersion                          = uint32(3)
+	migrationRollbackProofFormat                   = "compactfs-migration-rollback-proof"
+	migrationRollbackProofVersionV2                = uint32(2)
+	migrationRollbackProofVersion                  = uint32(3)
+	migrationEvidenceDigestBytes                   = sha256.Size
+	migrationDrainEvidenceFormat                   = "compactfs-migration-drain-evidence"
+	migrationDrainEvidenceVersion                  = uint32(1)
+	migrationEvidenceKindNative                    = "native_drain"
+	migrationFenceEvidenceFormat                   = "compactfs-migration-fence-evidence"
+	migrationFenceEvidenceVersion                  = uint32(1)
+	migrationEvidenceKindMeta                      = "meta_quiesce"
+	migrationEvidenceKindAuth                      = "auth_quiesce"
+	migrationRolloutPhaseReady                     = "prepared"
+	migrationRolloutPhaseStop                      = "stopping"
+	migrationRolloutPhaseFence                     = "fencing"
+	migrationRolloutPhaseStart                     = "starting"
+	migrationRolloutPhaseTarget                    = "target_confirming"
+	migrationRolloutPhaseServe                     = "serving"
+	migrationRolloutPhaseRoll                      = "rollback_in_progress"
+	migrationRolloutPhaseClosed                    = "rolled_back"
 )
 
 const (
@@ -130,9 +131,8 @@ type MigrationRolloutConfig struct {
 	HashiCorpSourceMembershipEvidencePath    string
 	// HashiCorpSourceCapturePath binds a portable weighted source capture to
 	// the exact Authority/native bundle before the first rollout state. The
-	// v9 bridge is deliberately limited to the legacy weighted-to-HashiCorp
-	// lane; first-start and conversion-receipt lanes need their own versioned
-	// consumer because their source cut is a different protocol.
+	// v9/v10 are legacy weighted-to-HashiCorp lanes. v11 binds the same
+	// authenticated capture to the scoped first-start/state8 transition.
 	HashiCorpSourceCapturePath         string
 	HashiCorpTargetQuarantineDirectory string
 	Destination                        clusterauthority.MigrationEngine
@@ -319,11 +319,13 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 		if cfg.Destination.Engine != clusterauthority.EngineHashiCorpRaft {
 			return nil, fmt.Errorf("%w: HashiCorp source capture requires a HashiCorp destination", ErrMigrationRollout)
 		}
-		if cfg.AuthorityService != "" {
+		firstStart := strings.TrimSpace(cfg.HashiCorpFirstStartRestoreBundlePath) != "" || strings.TrimSpace(cfg.HashiCorpFirstStartSeedInventoryPath) != ""
+		if firstStart {
+			if cfg.AuthorityService == "" || cfg.HashiCorpInitializationTransition == nil || !cfg.HashiCorpFirstStartServingHold || !cfg.HashiCorpFirstStartServingHistory || strings.TrimSpace(cfg.HashiCorpConversionReceiptPath) == "" {
+				return nil, fmt.Errorf("%w: source capture with first-start requires scoped state8 transition, serving hold/history and conversion receipt", ErrMigrationRollout)
+			}
+		} else if cfg.AuthorityService != "" {
 			return nil, fmt.Errorf("%w: HashiCorp source capture bridge requires the legacy unscoped rollout", ErrMigrationRollout)
-		}
-		if strings.TrimSpace(cfg.HashiCorpFirstStartRestoreBundlePath) != "" || strings.TrimSpace(cfg.HashiCorpFirstStartSeedInventoryPath) != "" {
-			return nil, fmt.Errorf("%w: HashiCorp source capture bridge cannot combine first-start evidence", ErrMigrationRollout)
 		}
 	}
 	if cfg.StatePath == "" || cfg.AuthoritySourceDirectory == "" || (!freshAuthorityRootSet && cfg.AuthorityDestinationDirectory == "") ||
@@ -656,8 +658,14 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			if err != nil {
 				return false, err
 			}
-			state.FormatVersion = migrationRolloutInitializationTransitionVersion
-			state.HashiCorpInitializationTransition = &MigrationHashiCorpInitializationTransitionState{ConfigDigestVersion: migrationInitializationTransitionConfigDigestVersion, ConfigSHA256: digest}
+			transitionVersion := migrationRolloutInitializationTransitionVersion
+			digestVersion := migrationInitializationTransitionConfigDigestVersion
+			if strings.TrimSpace(r.cfg.HashiCorpSourceCapturePath) != "" {
+				transitionVersion = migrationRolloutSourceCaptureFirstStartVersion
+				digestVersion = migrationInitializationTransitionConfigDigestVersionWithSourceCapture
+			}
+			state.FormatVersion = transitionVersion
+			state.HashiCorpInitializationTransition = &MigrationHashiCorpInitializationTransitionState{ConfigDigestVersion: digestVersion, ConfigSHA256: digest}
 		}
 		if err := writeMigrationRolloutState(r.cfg.StatePath, state); err != nil {
 			return false, err
@@ -1652,9 +1660,6 @@ func (r *MigrationRollout) validateHashiCorpSourceCapture(authorityManifest clus
 	if r.cfg.Destination.Engine != clusterauthority.EngineHashiCorpRaft || authorityManifest.Source.Engine != clusterauthority.EngineWeightedRaft {
 		return "", nil, fmt.Errorf("%w: source capture requires a weighted-to-HashiCorp bundle", ErrMigrationRollout)
 	}
-	if r.hashiCorpFirstStartConfigured() {
-		return "", nil, fmt.Errorf("%w: source capture bridge cannot combine first-start evidence", ErrMigrationRollout)
-	}
 	capture, err := clusterauthority.LoadMigrationSourceCapture(path)
 	if err != nil {
 		return "", nil, fmt.Errorf("%w: load HashiCorp source capture: %v", ErrMigrationRollout, err)
@@ -1718,8 +1723,8 @@ func (r *MigrationRollout) validateHashiCorpSourceCaptureForState(state migratio
 		}
 		return nil
 	}
-	if (state.FormatVersion != migrationRolloutSourceCaptureVersion && state.FormatVersion != migrationRolloutSourceCaptureReceiptVersion) || state.HashiCorpSourceCaptureSHA256 == "" {
-		return fmt.Errorf("%w: source capture configuration requires a v9 or v10 rollout state", ErrMigrationRolloutState)
+	if (state.FormatVersion != migrationRolloutSourceCaptureVersion && state.FormatVersion != migrationRolloutSourceCaptureReceiptVersion && state.FormatVersion != migrationRolloutSourceCaptureFirstStartVersion) || state.HashiCorpSourceCaptureSHA256 == "" {
+		return fmt.Errorf("%w: source capture configuration requires a v9, v10 or v11 rollout state", ErrMigrationRolloutState)
 	}
 	authorityManifest, err := clusterauthority.ValidateAuthorityMigrationSource(r.cfg.AuthoritySourceDirectory, state.Destination.Engine)
 	if err != nil {
@@ -1748,7 +1753,7 @@ func (r *MigrationRollout) validateHashiCorpSourceCaptureForState(state migratio
 	if state.FormatVersion == migrationRolloutSourceCaptureVersion && capture.SourceFenceID != state.MigrationID {
 		return fmt.Errorf("%w: source capture fence differs from rollout identity", ErrMigrationRolloutState)
 	}
-	if state.FormatVersion == migrationRolloutSourceCaptureReceiptVersion {
+	if state.FormatVersion == migrationRolloutSourceCaptureReceiptVersion || state.FormatVersion == migrationRolloutSourceCaptureFirstStartVersion {
 		if err := r.validateHashiCorpSourceCaptureReceiptBinding(authorityManifest, nativeManifest.MigrationID, &capture); err != nil {
 			return fmt.Errorf("%w: %v", ErrMigrationRolloutState, err)
 		}
@@ -3356,7 +3361,7 @@ func validateMigrationRolloutCommand(name string, argv []string) error {
 }
 
 func validateMigrationTargetProof(proof MigrationTargetProof, state migrationRolloutState) error {
-	if state.FormatVersion == migrationRolloutInitializationTransitionVersion {
+	if migrationRolloutHasInitializationTransition(state.FormatVersion) {
 		return validateMigrationInitializationTransitionProof(proof, state)
 	}
 	if proof.HashiCorpActivationIntentSHA256 != "" || proof.HashiCorpInitializationTransitionSHA256 != "" || proof.HashiCorpServingReleasePlanSHA256 != "" {
@@ -3449,7 +3454,7 @@ func validateMigrationAuthorityEvidencePaths(cfg MigrationRolloutConfig) error {
 }
 
 func validateMigrationRolloutAuthorityService(state migrationRolloutState) error {
-	if state.FormatVersion == migrationRolloutScopedVersion || state.FormatVersion == migrationRolloutServingHoldVersion || state.FormatVersion == migrationRolloutServingHistoryVersion || state.FormatVersion == migrationRolloutInitializationTransitionVersion {
+	if state.FormatVersion == migrationRolloutScopedVersion || state.FormatVersion == migrationRolloutServingHoldVersion || state.FormatVersion == migrationRolloutServingHistoryVersion || migrationRolloutHasInitializationTransition(state.FormatVersion) {
 		if state.AuthorityService != "meta" && state.AuthorityService != "auth" {
 			return fmt.Errorf("%w: scoped state requires meta or auth Authority service", ErrMigrationRolloutState)
 		}
@@ -3603,16 +3608,16 @@ func validateMigrationRolloutState(state migrationRolloutState) error {
 	if err := validateMigrationInitializationTransitionState(state); err != nil {
 		return err
 	}
-	if state.HashiCorpFirstStartServingHold != (state.FormatVersion == migrationRolloutServingHoldVersion || state.FormatVersion == migrationRolloutServingHistoryVersion || state.FormatVersion == migrationRolloutInitializationTransitionVersion) {
-		return fmt.Errorf("%w: serving hold requires explicit state version 6 or 7", ErrMigrationRolloutState)
+	if state.HashiCorpFirstStartServingHold != (state.FormatVersion == migrationRolloutServingHoldVersion || state.FormatVersion == migrationRolloutServingHistoryVersion || migrationRolloutHasInitializationTransition(state.FormatVersion)) {
+		return fmt.Errorf("%w: serving hold requires explicit state version 6, 7, 8 or 11", ErrMigrationRolloutState)
 	}
-	if state.HashiCorpFirstStartServingHistory != (state.FormatVersion == migrationRolloutServingHistoryVersion || state.FormatVersion == migrationRolloutInitializationTransitionVersion) {
-		return fmt.Errorf("%w: serving history requires explicit state version 7", ErrMigrationRolloutState)
+	if state.HashiCorpFirstStartServingHistory != (state.FormatVersion == migrationRolloutServingHistoryVersion || migrationRolloutHasInitializationTransition(state.FormatVersion)) {
+		return fmt.Errorf("%w: serving history requires explicit state version 7, 8 or 11", ErrMigrationRolloutState)
 	}
 	if state.HashiCorpFirstStartServingHold && (state.Destination.Engine != clusterauthority.EngineHashiCorpRaft || !state.HashiCorpConversionReceiptRequired || state.HashiCorpFirstStartBundleSHA256 == "" || state.HashiCorpFirstStartSeedSHA256 == "") {
 		return fmt.Errorf("%w: serving-held state requires complete first-start receipt evidence", ErrMigrationRolloutState)
 	}
-	if state.HashiCorpFirstStartServingHold && state.Phase == migrationRolloutPhaseServe && state.FormatVersion != migrationRolloutInitializationTransitionVersion {
+	if state.HashiCorpFirstStartServingHold && state.Phase == migrationRolloutPhaseServe && !migrationRolloutHasInitializationTransition(state.FormatVersion) {
 		return fmt.Errorf("%w: serving-held state cannot use a legacy target proof to authorize service", ErrMigrationRolloutState)
 	}
 	if err := validateMigrationRolloutAuthorityService(state); err != nil {
@@ -3630,12 +3635,12 @@ func validateMigrationRolloutState(state migrationRolloutState) error {
 		if state.Destination.Engine != clusterauthority.EngineHashiCorpRaft || state.HashiCorpSourceCaptureSHA256 == "" {
 			return fmt.Errorf("%w: source capture state requires a HashiCorp target and capture digest", ErrMigrationRolloutState)
 		}
-	} else if state.FormatVersion == migrationRolloutSourceCaptureReceiptVersion {
+	} else if state.FormatVersion == migrationRolloutSourceCaptureReceiptVersion || state.FormatVersion == migrationRolloutSourceCaptureFirstStartVersion {
 		if state.Destination.Engine != clusterauthority.EngineHashiCorpRaft || state.HashiCorpSourceCaptureSHA256 == "" || !state.HashiCorpConversionReceiptRequired {
 			return fmt.Errorf("%w: source capture receipt state requires a HashiCorp target, capture digest and conversion receipt", ErrMigrationRolloutState)
 		}
 	} else if state.HashiCorpSourceCaptureSHA256 != "" {
-		return fmt.Errorf("%w: source capture digest requires rollout state version 9", ErrMigrationRolloutState)
+		return fmt.Errorf("%w: source capture digest requires rollout state version 9, 10 or 11", ErrMigrationRolloutState)
 	}
 	if state.Destination.Engine != clusterauthority.EngineHashiCorpRaft && (state.HashiCorpConversionReceiptRequired || state.HashiCorpFirstStartBundleSHA256 != "" || state.HashiCorpFirstStartSeedSHA256 != "") {
 		return fmt.Errorf("%w: non-HashiCorp state carries a conversion receipt", ErrMigrationRolloutState)
@@ -3740,7 +3745,11 @@ func hashiCorpRollbackOriginPhaseValid(phase string) bool {
 }
 
 func validMigrationRolloutVersion(version uint32) bool {
-	return version == migrationRolloutLegacyVersion || version == migrationRolloutVersionV2 || version == migrationRolloutVersionV3 || version == migrationRolloutVersion || version == migrationRolloutScopedVersion || version == migrationRolloutServingHoldVersion || version == migrationRolloutServingHistoryVersion || version == migrationRolloutInitializationTransitionVersion || version == migrationRolloutSourceCaptureVersion || version == migrationRolloutSourceCaptureReceiptVersion
+	return version == migrationRolloutLegacyVersion || version == migrationRolloutVersionV2 || version == migrationRolloutVersionV3 || version == migrationRolloutVersion || version == migrationRolloutScopedVersion || version == migrationRolloutServingHoldVersion || version == migrationRolloutServingHistoryVersion || migrationRolloutHasInitializationTransition(version) || version == migrationRolloutSourceCaptureVersion || version == migrationRolloutSourceCaptureReceiptVersion
+}
+
+func migrationRolloutHasInitializationTransition(version uint32) bool {
+	return version == migrationRolloutInitializationTransitionVersion || version == migrationRolloutSourceCaptureFirstStartVersion
 }
 
 func writeMigrationRolloutState(path string, state migrationRolloutState) error {

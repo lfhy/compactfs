@@ -1,3 +1,5 @@
+2026-12-05 OPEN: MigrationRollout v11 source-capture + scoped first-start/state8 binds immutable evidence and rejects drift, but it does not close production engine switch. Operator drain/fence, weighted WAL/native conversion, started fenced rollback, cross-directory atomicity, cross-host and power-loss remain unqualified. See docs/migration-rollout-source-capture-firststart-20261205.md.
+
 2026-12-05 CLOSED scoped：pre-start rollback 不再因第一次 seed/root rename 或 parent Sync 后 destination 缺失而无法重试；选中 destination/quarantine 副本先做完整 immutable 校验，现有逐目录 helper 负责幂等恢复。OPEN：跨目录事务、started rollback、Node.Start、WAL/native conversion、operator drain/fence、serving grant、跨机、掉电和正式性能。
 
 2026-12-05 CLOSED scoped：`migration-authority-first-start` CLI 已接入 prepare/inspect/rollback，严格加载 source/target/receipt/seed/bundle/member maps 并委托 Authority pre-start executor；命令只覆盖离线 package 边界。OPEN：root/seed materialization、WAL/native conversion、Node.Start、operator drain/fence、serving grant、跨目录事务、started rollback、跨机、掉电和正式性能。

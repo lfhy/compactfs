@@ -14,10 +14,11 @@ import (
 )
 
 type syntheticFreshRolloutRoots struct {
-	cfg       MigrationRolloutConfig
-	authority clusterauthority.AuthorityMigrationManifest
-	target    clusterauthority.HashiCorpTargetManifest
-	receipt   clusterauthority.AuthorityConversionReceipt
+	cfg         MigrationRolloutConfig
+	authority   clusterauthority.AuthorityMigrationManifest
+	target      clusterauthority.HashiCorpTargetManifest
+	receipt     clusterauthority.AuthorityConversionReceipt
+	capturePath string
 }
 
 // syntheticFreshRolloutRootFixture keeps the weighted fence, membership and
@@ -26,7 +27,7 @@ type syntheticFreshRolloutRoots struct {
 // they do not prove conversion, Node.Start, activation, or serving.
 func syntheticFreshRolloutRootFixture(t *testing.T) syntheticFreshRolloutRoots {
 	t.Helper()
-	cfg, receipt, _ := receiptBoundRolloutFixture(t)
+	cfg, receipt, capturePath := receiptBoundRolloutFixture(t)
 	root := filepath.Dir(cfg.StatePath)
 	authority, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthoritySourceDirectory)
 	if err != nil {
@@ -115,7 +116,7 @@ func syntheticFreshRolloutRootFixture(t *testing.T) syntheticFreshRolloutRoots {
 	cfg.HashiCorpTargetInventoryPath = filepath.Join(root, "fresh-completed-target-inventory.json")
 	cfg.HashiCorpFirstStartSeedInventoryPath = seedPath
 	cfg.HashiCorpFirstStartRestoreBundlePath = bundlePath
-	return syntheticFreshRolloutRoots{cfg: cfg, authority: authority, target: target, receipt: receipt}
+	return syntheticFreshRolloutRoots{cfg: cfg, authority: authority, target: target, receipt: receipt, capturePath: capturePath}
 }
 
 func assertSyntheticFirstStartNotPromoted(t *testing.T, cfg MigrationRolloutConfig) {

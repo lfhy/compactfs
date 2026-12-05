@@ -27,3 +27,6 @@ receipt's source fence, source cut, Authority/native IDs and image SHA/byte
 count to match the capture. The receipt remains responsible for native
 manifest/domain proof; the capture cannot mint or replace it. First-start,
 serving-hold/state8 and scoped lanes remain rejected.
+
+The later v11 bridge for the scoped first-start/state8 combination is recorded
+separately in [the v11 record](migration-rollout-source-capture-firststart-20261205.md).
