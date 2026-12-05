@@ -1,3 +1,5 @@
+2026-12-06 Added the versioned `HashiCorpMaterializationCheckpoint` wrapper: exact package revalidation and no-replace marker now bind pre-start plan/checkpoint, seed and bundle digests. This remains offline readiness only; no WAL conversion, Node.Start, serving, cross-directory, cross-host or power-loss claim. See [record](../../docs/hashicorp-materialization-checkpoint-20261206.md).
+
 2026-12-06 Files create-batch validation now avoids four per-call duplicate maps with bounded prefix scans; focused normal/race tests and allocation benchmarks pass. This is a local parser optimization only; no throughput, cross-host or power-loss qualification. See [record](../../docs/files-create-batch-decode-20261206.md).
 2026-12-06 `7add4bd1` 已提交 sidecar 发布父路径 preflight：在发布任一 member sidecar 前检查 bundle 目标父路径为可用目录，减少路径错误造成的部分发布；无替换和保留最终产物语义不变。仍不提供跨目录原子性、跨机或掉电保证。见 server e2e 回归。
 

@@ -1,3 +1,5 @@
+2026-12-06 Authority exposes `PrepareHashiCorpMaterialization`/`InspectHashiCorpMaterialization`, which bind the existing pre-start plan/checkpoint, seed inventory and restore bundle in a no-replace versioned marker. This is an offline boundary only; it does not start or authorize HashiCorp members. See [record](../docs/hashicorp-materialization-checkpoint-20261206.md).
+
 2026-12-06 Files `CreateDataWithLeaseBatch` response and request validation use bounded prefix scans for duplicate identity checks, avoiding per-call maps while preserving strict K<=8 validation and error ordering. This is a local allocation optimization only. See [record](../docs/files-create-batch-decode-20261206.md).
 2026-12-06 `StartedRollbackExecutor` consumes an already durable `hold_ended` intent through authenticated `EndStatus`, advances the quarantine checkpoint to `closed`, and treats a closed retry as a no-op. The EndStatus regression is same-host recovery evidence only; owner/target lifecycle and cross-directory/physical guarantees remain open. See [executor record](../docs/migration-rollout-started-rollback-executor-20261206.md).
 

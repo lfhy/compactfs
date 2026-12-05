@@ -1,3 +1,5 @@
+2026-12-06 CLOSED scoped: the offline materialization package now has a versioned no-replace checkpoint binding plan/checkpoint, seed, sidecar bundle and target identity. OPEN: weighted WAL/native conversion, real Node.Start/readback executor, owner fence/drain, serving promotion, cross-directory, cross-host, power-loss and formal performance.
+
 2026-12-06 CLOSED scoped: create-batch request/reply duplicate checks no longer allocate short-lived maps; K<=8 and strict error behavior are preserved. OPEN: end-to-end Files throughput gap, cross-host, power-loss and formal performance qualification.
 2026-12-06 CLOSED scoped: `migration-authority-seed sidecar` now rejects a non-directory or unusable bundle parent before publishing member sidecars. OPEN: races after preflight, cross-directory atomicity, target lifecycle, cross-host, power-loss and formal performance.
 
