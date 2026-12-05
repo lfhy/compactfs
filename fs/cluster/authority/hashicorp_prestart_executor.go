@@ -849,8 +849,14 @@ func publishHashiCorpPreStartFile(path string, raw []byte, max int64, existing f
 	if err != nil {
 		return err
 	}
-	if got, readErr := os.ReadFile(normalized); readErr == nil {
-		return existing(got)
+	if got, readErr := readHashiCorpRegularFile(normalized, max); readErr == nil {
+		if err := existing(got); err != nil {
+			return err
+		}
+		// An exact retry may observe a file linked by another publisher before
+		// that publisher syncs the containing directory. Sync here as well so
+		// every successful retry preserves the no-replace durability boundary.
+		return syncPreStartDirectory(filepath.Dir(normalized))
 	} else if !errors.Is(readErr, os.ErrNotExist) {
 		return readErr
 	}
@@ -880,11 +886,16 @@ func publishHashiCorpPreStartFile(path string, raw []byte, max int64, existing f
 	}
 	if err := os.Link(name, normalized); err != nil {
 		if errors.Is(err, os.ErrExist) {
-			got, readErr := os.ReadFile(normalized)
+			got, readErr := readHashiCorpRegularFile(normalized, max)
 			if readErr != nil {
 				return readErr
 			}
-			return existing(got)
+			if err := existing(got); err != nil {
+				return err
+			}
+			// The winner may not have reached its directory fsync yet. A loser
+			// must not report success before it has synced the same directory.
+			return syncPreStartDirectory(filepath.Dir(normalized))
 		}
 		return err
 	}

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -205,6 +206,42 @@ func TestHashiCorpTargetStopIntentStrictFileAndSymlinkGuards(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(outside, "redirected-marker")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("final marker symlink target changed: %v", err)
+	}
+}
+
+func TestHashiCorpTargetStopIntentConcurrentExactPublish(t *testing.T) {
+	target := hashicorpTargetStopIntentTestTarget(t)
+	intent, err := BuildHashiCorpTargetStopIntent(target, strings.Repeat("b", 32), strings.Repeat("c", 64), "node-a", time.Date(2026, 12, 6, 9, 15, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := newHashiCorpTargetStopIntentTestDir(t)
+	const publishers = 16
+	start := make(chan struct{})
+	errs := make(chan error, publishers)
+	var wg sync.WaitGroup
+	for i := 0; i < publishers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			errs <- PublishHashiCorpTargetStopIntent(dir, intent)
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent exact publish: %v", err)
+		}
+	}
+	loaded, err := LoadHashiCorpTargetStopIntent(HashiCorpTargetStopIntentPath(dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded != intent {
+		t.Fatalf("concurrent publish changed marker: got=%+v want=%+v", loaded, intent)
 	}
 }
 
