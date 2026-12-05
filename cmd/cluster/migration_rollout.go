@@ -260,6 +260,7 @@ type migrationRolloutState struct {
 	HashiCorpAuthorityQuarantineSHA256  string                                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
 	StartAttempted                      bool                                             `json:"start_attempted,omitempty"`
 	RollbackOriginPhase                 string                                           `json:"rollback_origin_phase,omitempty"`
+	StartedRollbackIntent               *MigrationStartedRollbackIntent                  `json:"started_rollback_intent,omitempty"`
 	Destination                         clusterauthority.MigrationEngine                 `json:"destination"`
 	Proof                               MigrationTargetProof                             `json:"proof,omitempty"`
 	ProofSHA256                         string                                           `json:"proof_sha256,omitempty"`
@@ -300,6 +301,7 @@ type MigrationRolloutStatus struct {
 	HashiCorpAuthorityQuarantineSHA256  string                                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
 	StartAttempted                      bool                                             `json:"start_attempted,omitempty"`
 	RollbackOriginPhase                 string                                           `json:"rollback_origin_phase,omitempty"`
+	StartedRollbackIntent               *MigrationStartedRollbackIntent                  `json:"started_rollback_intent,omitempty"`
 	Destination                         clusterauthority.MigrationEngine                 `json:"destination"`
 	ProofSHA256                         string                                           `json:"proof_sha256,omitempty"`
 	UpdatedAt                           string                                           `json:"updated_at"`
@@ -554,6 +556,7 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 		HashiCorpAuthorityQuarantineSHA256:  state.HashiCorpAuthorityQuarantineSHA256,
 		StartAttempted:                      state.StartAttempted,
 		RollbackOriginPhase:                 state.RollbackOriginPhase,
+		StartedRollbackIntent:               cloneStartedRollbackIntent(state.StartedRollbackIntent),
 		Destination:                         state.Destination, ProofSHA256: state.ProofSHA256, UpdatedAt: state.UpdatedAt,
 	}, true, nil
 }
@@ -959,6 +962,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 		}
 		return true, nil
 	case migrationRolloutPhaseRoll:
+		if state.StartedRollbackIntent != nil {
+			return false, fmt.Errorf("%w: started rollback executor is not connected", ErrMigrationRolloutState)
+		}
 		// A crash can leave rollback_in_progress after the rollback proof or
 		// either quarantine rename. Resume the durable intent instead of
 		// treating it as terminal; each quarantine step is independently
@@ -1045,6 +1051,9 @@ func (r *MigrationRollout) Rollback(ctx context.Context) error {
 	}
 	if err := r.validateStateConfig(state); err != nil {
 		return err
+	}
+	if state.StartedRollbackIntent != nil {
+		return fmt.Errorf("%w: started rollback requires its fenced executor", ErrMigrationRolloutState)
 	}
 	if state.Phase == migrationRolloutPhaseServe {
 		return fmt.Errorf("%w: serving target cannot use offline rollback", ErrMigrationRollout)
@@ -3807,12 +3816,25 @@ func validateMigrationRolloutState(state migrationRolloutState) error {
 		}
 	}
 	if state.Phase == migrationRolloutPhaseRoll {
-		if !hashiCorpRollbackOriginPhaseValid(state.RollbackOriginPhase) {
+		validOrigin := hashiCorpRollbackOriginPhaseValid(state.RollbackOriginPhase)
+		if state.StartedRollbackIntent != nil {
+			validOrigin = startedRollbackOriginPhaseValid(state.RollbackOriginPhase)
+		}
+		if !validOrigin {
 			return fmt.Errorf("%w: rollback state lacks durable origin phase", ErrMigrationRolloutState)
 		}
 	} else if state.RollbackOriginPhase != "" {
-		if state.Phase != migrationRolloutPhaseClosed || !hashiCorpRollbackOriginPhaseValid(state.RollbackOriginPhase) {
+		validOrigin := hashiCorpRollbackOriginPhaseValid(state.RollbackOriginPhase)
+		if state.StartedRollbackIntent != nil {
+			validOrigin = startedRollbackOriginPhaseValid(state.RollbackOriginPhase)
+		}
+		if state.Phase != migrationRolloutPhaseClosed || !validOrigin {
 			return fmt.Errorf("%w: rollback origin phase is misplaced", ErrMigrationRolloutState)
+		}
+	}
+	if state.StartedRollbackIntent != nil {
+		if err := state.StartedRollbackIntent.validate(state); err != nil {
+			return err
 		}
 	}
 	if state.Phase == migrationRolloutPhaseServe {
@@ -3837,6 +3859,15 @@ func hashiCorpRollbackOriginPhaseValid(phase string) bool {
 	switch phase {
 	case migrationRolloutPhaseReady, migrationRolloutPhaseStop, migrationRolloutPhaseFence,
 		migrationRolloutPhaseStart, migrationRolloutPhaseTarget:
+		return true
+	default:
+		return false
+	}
+}
+
+func startedRollbackOriginPhaseValid(phase string) bool {
+	switch phase {
+	case migrationRolloutPhaseTarget, migrationRolloutPhaseReleasePending, migrationRolloutPhaseServe:
 		return true
 	default:
 		return false

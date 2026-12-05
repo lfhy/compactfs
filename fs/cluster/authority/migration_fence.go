@@ -88,6 +88,17 @@ func NewMigrationOperationToken() (string, error) {
 	return hex.EncodeToString(raw), nil
 }
 
+// MigrationFenceSHA256 returns the digest of the immutable migration fence
+// identity. The operation token is deliberately excluded so the digest stays
+// stable while a durable operation hold is installed or ended.
+func MigrationFenceSHA256(fence MigrationFence) (string, error) {
+	if err := fence.validate(); err != nil {
+		return "", err
+	}
+	fence.OperationToken = ""
+	return migrationFenceDigest(fence)
+}
+
 func validateMigrationCut(cut MigrationCut) error {
 	if err := validatePlayableEngine(consensusEngine{ID: cut.Engine, Version: cut.EngineVersion}); err != nil {
 		return err

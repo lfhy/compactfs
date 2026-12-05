@@ -388,7 +388,7 @@ func validateMigrationInitializationTransitionState(state migrationRolloutState)
 	expectedDigestVersion := migrationInitializationTransitionConfigDigestVersion
 	if state.HashiCorpPreStartPlanPath != "" {
 		expectedDigestVersion = migrationInitializationTransitionConfigDigestVersionWithPreStart
-	} else if state.FormatVersion == migrationRolloutSourceCaptureFirstStartVersion {
+	} else if state.HashiCorpSourceCaptureSHA256 != "" {
 		expectedDigestVersion = migrationInitializationTransitionConfigDigestVersionWithSourceCapture
 	}
 	if tr.ConfigDigestVersion != expectedDigestVersion {
@@ -429,9 +429,15 @@ func validateMigrationInitializationTransitionState(state migrationRolloutState)
 		}
 	}
 	switch state.Phase {
-	case migrationRolloutPhaseReady, migrationRolloutPhaseStop, migrationRolloutPhaseFence, migrationRolloutPhaseStart, migrationRolloutPhaseClosed, migrationRolloutPhaseRoll:
+	case migrationRolloutPhaseReady, migrationRolloutPhaseStop, migrationRolloutPhaseFence, migrationRolloutPhaseStart, migrationRolloutPhaseClosed:
 		if tr.Evidence != nil || tr.ActivationIntentSHA256 != "" || tr.ActivationReleased || tr.ProofSHA256 != "" || planned {
 			return ErrMigrationRolloutState
+		}
+	case migrationRolloutPhaseRoll:
+		if state.StartedRollbackIntent == nil {
+			if tr.Evidence != nil || tr.ActivationIntentSHA256 != "" || tr.ActivationReleased || tr.ProofSHA256 != "" || planned {
+				return ErrMigrationRolloutState
+			}
 		}
 	case migrationRolloutPhaseTarget:
 	case migrationRolloutPhaseReleasePending, migrationRolloutPhaseServe:

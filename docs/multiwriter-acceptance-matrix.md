@@ -1,3 +1,5 @@
+2026-12-05 局部 PASS：`MigrationRollout` 新增嵌套 started rollback intent，真实 weighted durable fence + Authority operation hold 的 prepare/bind、canonical state round-trip 和缺失 hold 拒绝通过；`Step`/旧 `Rollback` 对该状态 fail closed。目标 drain、成员 stop/readback、逐成员 quarantine、operation release、跨机/掉电仍 OPEN。见[记录](migration-rollout-started-rollback-intent-20261205.md)。
+
 2026-12-05 局部 PASS：Files direct uploadWindow缓存Volume规范化chunk policy，包normal与policy等价回归通过，25.63→3.38ns、均0 alloc。该micro不改变RF3/Lease/Sync/确认边界，也不构成端到端性能资格。见[记录](files-chunking-policy-cache-20261205.md)。
 
 2026-12-05 Auth HashiCorp/weighted 真实 netns/veth 多数派丢失回归在 `d54fde02` 重跑通过（normal 5.820s/3.266s）：少数派写入 fail closed，replacement 选主、恢复追赶和 stale writer 拒绝后水位/head 精确不变。范围仍限同宿主 Linux kernel，不满足跨物理机、掉电或完整 production rollout 行。

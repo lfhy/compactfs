@@ -208,6 +208,25 @@ func TestMigrationOperationHoldSurvivesRestartAndBlocksFenceClear(t *testing.T) 
 	}
 }
 
+func TestMigrationFenceSHA256ExcludesOperationToken(t *testing.T) {
+	fence := testMigrationFence()
+	base, err := MigrationFenceSHA256(fence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fence.OperationToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	withHold, err := MigrationFenceSHA256(fence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if withHold != base {
+		t.Fatalf("operation token changed fence digest: base=%q held=%q", base, withHold)
+	}
+	if len(base) != 64 {
+		t.Fatalf("unexpected fence digest %q", base)
+	}
+}
+
 func migrationFenceFixtureOpen(t *testing.T, directory string) *Authority {
 	t.Helper()
 	cfg := hashicorpMarkerConfig(t, directory)

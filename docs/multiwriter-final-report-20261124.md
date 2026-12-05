@@ -1,3 +1,5 @@
+2026-12-05 局部闭合：`MigrationRollout` 新增 nested started rollback intent，真实 weighted durable source fence + Authority operation hold prepare/bind、canonical state round-trip 和缺失 hold fail-closed 通过；`Step`/旧 `Rollback` 不会误用 pre-start rollback。目标 drain、成员 stop/readback、逐目录 quarantine、operation release、跨机/掉电与正式性能仍 OPEN。见[记录](migration-rollout-started-rollback-intent-20261205.md)。
+
 2026-12-05 局部优化：Files direct写窗口复用Dial时规范化chunk policy，3.38ns vs 25.63ns、0 alloc；不外推为端到端吞吐或正式old/current性能，HashiCorp切换/跨机/掉电仍OPEN。见[记录](files-chunking-policy-cache-20261205.md)。
 
 2026-12-05 当前 HEAD `e84d0a79` 完成按每独立矩阵≤1M口径声明的2×(1k,10k) old/current c=1 实跑，floor 687,398，producer与独立verifier均PASS；write 180.169/2320.931、append 102.681/1839.832、random_read 420.565/73858.366 ops/s。该结果只覆盖disk4同宿主 loopback单writer，不能外推跨机、掉电或正式性能；默认3×(1k,10k,100k)保持超限拒绝，历史账本不改。见[资格记录](old-singlewriter-e84d0a79-2x2-qualification-20261205.md)。
