@@ -248,7 +248,7 @@ func validateStartedRollbackCheckpointSource(cfg MigrationRolloutConfig, state m
 // lock. The local source-fence check is an offline read and therefore requires
 // the source Authority writer to be closed.
 func (r *MigrationRollout) AdvanceStartedRollbackCheckpoint(ctx context.Context, path string, checkpoint MigrationStartedRollbackCheckpoint) error {
-	return r.advanceStartedRollbackCheckpoint(ctx, path, checkpoint, nil)
+	return r.advanceStartedRollbackCheckpoint(ctx, path, checkpoint, nil, false)
 }
 
 // AdvanceStartedRollbackCheckpointResult persists an active operation
@@ -265,10 +265,27 @@ func (r *MigrationRollout) AdvanceStartedRollbackCheckpointResult(ctx context.Co
 	if err := cm.ValidateMigrationOperationBeginResult(result, operation); err != nil {
 		return fmt.Errorf("%w: validate live operation begin response for checkpoint: %v", ErrMigrationRolloutProof, err)
 	}
-	return r.advanceStartedRollbackCheckpoint(ctx, path, checkpoint, result.Fence)
+	return r.advanceStartedRollbackCheckpoint(ctx, path, checkpoint, result.Fence, false)
 }
 
-func (r *MigrationRollout) advanceStartedRollbackCheckpoint(ctx context.Context, path string, checkpoint MigrationStartedRollbackCheckpoint, liveFence *cm.MigrationFence) error {
+// AdvanceStartedRollbackCheckpointEndResult persists hold_ended or closed
+// from an authenticated live End response. It requires the exact immutable
+// base fence with an empty operation token and never reopens source bbolt.
+func (r *MigrationRollout) AdvanceStartedRollbackCheckpointEndResult(ctx context.Context, path string, checkpoint MigrationStartedRollbackCheckpoint, operation cm.MigrationOperation, result cm.MigrationAdminResult) error {
+	stageIndex := startedRollbackCheckpointStageIndex(checkpoint.Stage)
+	if stageIndex < startedRollbackCheckpointStageIndex(startedRollbackStageHoldEnded) {
+		return fmt.Errorf("%w: live operation end result cannot advance an active checkpoint stage", ErrMigrationRolloutState)
+	}
+	if operation.MigrationID != checkpoint.MigrationID || operation.Token != checkpoint.OperationToken || operation.FenceSHA256 != checkpoint.OperationFenceSHA256 {
+		return fmt.Errorf("%w: checkpoint operation differs from durable identity", ErrMigrationRolloutState)
+	}
+	if err := cm.ValidateMigrationOperationEndResult(result, operation); err != nil {
+		return fmt.Errorf("%w: validate live operation end response for checkpoint: %v", ErrMigrationRolloutProof, err)
+	}
+	return r.advanceStartedRollbackCheckpoint(ctx, path, checkpoint, result.Fence, true)
+}
+
+func (r *MigrationRollout) advanceStartedRollbackCheckpoint(ctx context.Context, path string, checkpoint MigrationStartedRollbackCheckpoint, liveFence *cm.MigrationFence, ended bool) error {
 	_ = ctx
 	if err := r.validateManagedPaths(); err != nil {
 		return err
@@ -309,7 +326,7 @@ func (r *MigrationRollout) advanceStartedRollbackCheckpoint(ctx context.Context,
 		if err := validateStartedRollbackCheckpointSource(r.cfg, state, checkpoint); err != nil {
 			return err
 		}
-	} else if err := validateStartedRollbackCheckpointLiveSource(state, checkpoint, *liveFence); err != nil {
+	} else if err := validateStartedRollbackCheckpointLiveSource(state, checkpoint, *liveFence, ended); err != nil {
 		return err
 	}
 	existing, loadErr := LoadMigrationStartedRollbackCheckpoint(path)
@@ -343,9 +360,16 @@ func (r *MigrationRollout) advanceStartedRollbackCheckpoint(ctx context.Context,
 	return writeMigrationStartedRollbackCheckpoint(path, checkpoint)
 }
 
-func validateStartedRollbackCheckpointLiveSource(state migrationRolloutState, checkpoint MigrationStartedRollbackCheckpoint, fence cm.MigrationFence) error {
-	if fence.MigrationID != checkpoint.MigrationID || fence.AuthorityMigrationID != state.AuthorityMigrationID || fence.NativeMigrationID != state.NativeMigrationID || fence.Destination != state.Destination || fence.OperationToken != checkpoint.OperationToken {
+func validateStartedRollbackCheckpointLiveSource(state migrationRolloutState, checkpoint MigrationStartedRollbackCheckpoint, fence cm.MigrationFence, ended bool) error {
+	if fence.MigrationID != checkpoint.MigrationID || fence.AuthorityMigrationID != state.AuthorityMigrationID || fence.NativeMigrationID != state.NativeMigrationID || fence.Destination != state.Destination {
 		return fmt.Errorf("%w: live checkpoint source fence identity changed", ErrMigrationRolloutProof)
+	}
+	if ended {
+		if fence.OperationToken != "" {
+			return fmt.Errorf("%w: live checkpoint source operation token remains active", ErrMigrationRolloutProof)
+		}
+	} else if fence.OperationToken != checkpoint.OperationToken {
+		return fmt.Errorf("%w: live checkpoint source operation token changed", ErrMigrationRolloutProof)
 	}
 	digest, err := cm.MigrationFenceSHA256(fence)
 	if err != nil || digest != checkpoint.SourceFenceSHA256 {

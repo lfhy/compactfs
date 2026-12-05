@@ -480,6 +480,11 @@ func TestObserveStartedRollbackOperationRequiresDurableEnd(t *testing.T) {
 	if err := a.EndMigrationOperation(t.Context(), operation); err != nil {
 		t.Fatal(err)
 	}
+	endedFence, endedFenceOK := a.MigrationFence()
+	if !endedFenceOK || endedFence.OperationToken != "" {
+		t.Fatalf("live ended fence=%+v ok=%t", endedFence, endedFenceOK)
+	}
+	liveEnd := clusterauthority.MigrationAdminResult{Fence: &endedFence}
 	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthoritySourceDirectory)
 	if err != nil {
 		t.Fatal(err)
@@ -529,10 +534,10 @@ func TestObserveStartedRollbackOperationRequiresDurableEnd(t *testing.T) {
 	if err != nil || !exists || current.StartedRollbackIntent == nil || !current.StartedRollbackIntent.HoldEnded {
 		t.Fatalf("ended hold was not persisted: exists=%t err=%v state=%+v", exists, err, current)
 	}
-	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageHoldEnded, startedRollbackProofTarget, strings.Repeat("2", 64), "member-a")); err != nil {
+	if err := r.AdvanceStartedRollbackCheckpointEndResult(t.Context(), checkpointPath, startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageHoldEnded, startedRollbackProofTarget, strings.Repeat("2", 64), "member-a"), operation, liveEnd); err != nil {
 		t.Fatalf("persist ended checkpoint: %v", err)
 	}
-	if err := r.AdvanceStartedRollbackCheckpoint(t.Context(), checkpointPath, startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageClosed, startedRollbackProofTarget, strings.Repeat("2", 64), "member-a")); err != nil {
+	if err := r.AdvanceStartedRollbackCheckpointEndResult(t.Context(), checkpointPath, startedRollbackCheckpoint(*current.StartedRollbackIntent, startedRollbackStageClosed, startedRollbackProofTarget, strings.Repeat("2", 64), "member-a"), operation, liveEnd); err != nil {
 		t.Fatalf("persist closed checkpoint: %v", err)
 	}
 	closedCheckpoint, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
