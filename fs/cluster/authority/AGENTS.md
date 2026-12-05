@@ -1,3 +1,5 @@
+2026-12-05 HashiCorp fixture addresses now use a fresh bound loopback port instead of fixed 23001, so independent package/test binaries cannot collide before exercising migration behavior. No production transport, quorum, format or durability semantics changed. See [record](../../../docs/authority-fixture-ephemeral-port-20261205.md).
+
 2026-12-05 HashiCorp target quarantine 在首个 rename 前完成全成员/inventory/path预检，后续 tamper 不会留下前序 member 已移动；per-member rename仍非原子。见 [记录](../../../docs/hashicorp-quarantine-preflight-20261205.md)。
 
 2026-12-04 `LoadMigrationSourceCapture` reads CLI-published capture artifacts through bounded descriptor-backed regular files, rejecting symlinks, duplicate/noncanonical JSON and over-limit documents before full codec validation. It is read-only and does not authorize rollout. See[record](../../../docs/migration-source-capture-loader-20261204.md).

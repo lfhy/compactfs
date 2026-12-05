@@ -149,7 +149,7 @@ func hashicorpTestTransport(t *testing.T, id string) *hashicorpraft.SecureTransp
 
 func hashicorpMarkerConfig(t *testing.T, directory string) Config {
 	t.Helper()
-	address := "127.0.0.1:23001"
+	address := hashicorpMarkerAddress(t, directory)
 	return Config{
 		Directory: directory, ClusterID: "hashicorp-marker", NodeID: "authority-1",
 		PeerNodeID: "raft:hashicorp-marker", Incarnation: "marker-generation", Epoch: 3,
@@ -160,6 +160,29 @@ func hashicorpMarkerConfig(t *testing.T, directory string) Config {
 			Transport: hashicorpTestTransport(t, "authority-1"),
 		},
 	}
+}
+
+var hashicorpMarkerAddresses sync.Map
+
+// hashicorpMarkerAddress avoids a package-wide fixed port while retaining the
+// same address when a fixture is reopened. Independent test binaries may run
+// concurrently, and two migration-fence fixtures sharing a literal address
+// otherwise fail before exercising the behavior under test.
+func hashicorpMarkerAddress(t *testing.T, directory string) string {
+	t.Helper()
+	if address, ok := hashicorpMarkerAddresses.Load(directory); ok {
+		return address.(string)
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := listener.Addr().String()
+	if err := listener.Close(); err != nil {
+		t.Fatal(err)
+	}
+	actual, _ := hashicorpMarkerAddresses.LoadOrStore(directory, address)
+	return actual.(string)
 }
 
 func TestHashiCorpEngineMarkerRequiresPlayableConfig(t *testing.T) {

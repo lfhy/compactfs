@@ -1,3 +1,5 @@
+2026-12-05 修复Authority HashiCorp单voter fixture固定23001导致的独立测试进程端口冲突：helper现从kernel取fresh loopback地址并用于Bind/Advertise。生产传输/共识/格式未变；单独受影响package已通过，后续完整suite在无并发测试进程下重跑。见[记录](../../docs/authority-fixture-ephemeral-port-20261205.md)。
+
 2026-12-05 Data `RequestTransfer` 增加 exact-header-bound request-local cache，去掉 response-scope 加固后同请求的第二次 base64/JSON decode；header 变更/损坏必重解析。固定micro 6.15--6.93us/19 alloc→89.1ns/0 alloc，PUT profile仍47.66% syscall；wire、descriptor-first、receipt/Sync/RF3未变。见[记录](../../docs/data-request-transfer-cache-20261205.md)。
 
 2026-12-05 修复 request-scoped response secret 的精确绑定：缓存包含认证签名头和原始 request 指针，`VerifiedRequestSecretForScope` 校验 target/operation/对象/size/request ID，Data signer 另核对完整 transfer identity；已验证 context 被改写或克隆时 signer fail closed，只有无 context 的 standalone 调用走 fresh VerifyCredentials。fs/cluster、cmd/server normal/race通过；无跨请求缓存、TTL、wire/format、RF3/quorum/Sync变化。见[记录](../../docs/request-auth-context-binding-20261205.md)。
