@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/lfhy/compactfs/conf"
@@ -224,7 +225,7 @@ func (c *migrationAuthoritySeedCommand) run(output io.Writer) error {
 
 func preflightHashiCorpFirstStartRestore(path string, want authority.HashiCorpFirstStartRestore) error {
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
-		return nil
+		return preflightHashiCorpFirstStartPublishDestination(path)
 	} else if err != nil {
 		return err
 	}
@@ -248,7 +249,7 @@ func preflightHashiCorpFirstStartRestore(path string, want authority.HashiCorpFi
 
 func preflightHashiCorpFirstStartRestoreBundle(path string, want authority.HashiCorpFirstStartRestoreBundle) error {
 	if _, err := os.Lstat(path); errors.Is(err, os.ErrNotExist) {
-		return nil
+		return preflightHashiCorpFirstStartPublishDestination(path)
 	} else if err != nil {
 		return err
 	}
@@ -266,6 +267,56 @@ func preflightHashiCorpFirstStartRestoreBundle(path string, want authority.Hashi
 	}
 	if !bytes.Equal(gotRaw, wantRaw) {
 		return authority.ErrMigrationFork
+	}
+	return nil
+}
+
+// preflightHashiCorpFirstStartPublishDestination checks the common failure
+// that would otherwise be discovered only after earlier member sidecars had
+// already been published. It probes the final file's existing parent without
+// replacing or deleting any final artifact; a missing parent remains valid
+// because the publisher creates it as part of its normal operation.
+func preflightHashiCorpFirstStartPublishDestination(path string) error {
+	absPath, err := filepath.Abs(path)
+	if err != nil || absPath == "." || absPath == string(filepath.Separator) {
+		return fmt.Errorf("%w: invalid first-start publish path", authority.ErrMigrationMismatch)
+	}
+	for current := absPath; ; current = filepath.Dir(current) {
+		info, inspectErr := os.Lstat(current)
+		if inspectErr == nil {
+			if info.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("%w: first-start publish path contains symlink %s", authority.ErrMigrationMismatch, current)
+			}
+		} else if !errors.Is(inspectErr, os.ErrNotExist) {
+			return fmt.Errorf("%w: inspect first-start publish path: %v", authority.ErrMigrationMismatch, inspectErr)
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			break
+		}
+	}
+	parent := filepath.Dir(absPath)
+	info, err := os.Lstat(parent)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("%w: inspect first-start publish parent: %v", authority.ErrMigrationMismatch, err)
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return fmt.Errorf("%w: first-start publish parent is not a regular directory", authority.ErrMigrationMismatch)
+	}
+	tmp, err := os.CreateTemp(parent, ".compactfs-first-start-preflight-*")
+	if err != nil {
+		return fmt.Errorf("%w: first-start publish parent is not writable: %v", authority.ErrMigrationMismatch, err)
+	}
+	tmpName := tmp.Name()
+	if closeErr := tmp.Close(); closeErr != nil {
+		_ = os.Remove(tmpName)
+		return fmt.Errorf("%w: close first-start publish probe: %v", authority.ErrMigrationMismatch, closeErr)
+	}
+	if removeErr := os.Remove(tmpName); removeErr != nil {
+		return fmt.Errorf("%w: remove first-start publish probe: %v", authority.ErrMigrationMismatch, removeErr)
 	}
 	return nil
 }

@@ -185,6 +185,36 @@ func TestMigrationAuthoritySeedCLISidecarPreflightsAllArtifacts(t *testing.T) {
 	}
 }
 
+func TestMigrationAuthoritySeedCLISidecarPreflightsBundleParent(t *testing.T) {
+	fixture := newSeedCLIWeightedFixture(t)
+	prepare := fixture.command(t, filepath.Join(fixture.root, "dest-parent-preflight"), filepath.Join(fixture.root, "parent-preflight-inventory.json"), fixture.membershipPath)
+	if err := prepare.run(&bytes.Buffer{}); err != nil {
+		t.Fatalf("seed for sidecar parent preflight failed: %v", err)
+	}
+	sidecar := *prepare
+	sidecar.action = "sidecar"
+	sidecar.quarantine = ""
+	sidecar.bundle = filepath.Join(fixture.root, "bundle-parent", "first-start-bundle.json")
+	if err := os.MkdirAll(filepath.Dir(sidecar.bundle), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Dir(sidecar.bundle)); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Dir(sidecar.bundle), []byte("parent-is-a-file"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := sidecar.run(&bytes.Buffer{}); err == nil {
+		t.Fatal("sidecar published with an unwritable bundle parent")
+	}
+	for _, member := range []string{"member-a", "member-b"} {
+		path := authority.HashiCorpFirstStartRestorePath(filepath.Join(fixture.root, "dest-parent-preflight", member))
+		if _, err := os.Stat(path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("member %s sidecar was published before bundle-parent preflight: %v", member, err)
+		}
+	}
+}
+
 type seedCLIWeightedFixture struct {
 	root              string
 	source            string
