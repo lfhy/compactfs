@@ -24,6 +24,14 @@ be set by `BindStartedRollbackOperation` after the exact durable operation is
 re-read, and an ended intent cannot be rebound. This keeps the v1 intent
 monotonic while a future executor adds its post-End recovery checkpoint.
 
+`ObserveStartedRollbackOperation` is the post-End ACK-loss primitive. It
+accepts only the exact bound operation, re-reads the source fence, and records
+`hold_ended` when the token is absent but the base fence digest and identities
+are unchanged. A live token, a replacement token, a missing fence, or a
+changed digest fails closed. It leaves the rollout in `rollback_in_progress`;
+the target/owner executor and final closed-state representation are still
+separate work.
+
 `Step` and the legacy offline `Rollback` fail closed when this intent is
 present, so a started target cannot be routed through the pre-start rollback
 path. Existing rollback states and state versions remain unchanged. The

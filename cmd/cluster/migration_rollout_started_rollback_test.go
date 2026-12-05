@@ -166,6 +166,15 @@ func openStartedRollbackWeightedSource(t *testing.T, cfg MigrationRolloutConfig)
 		a.Close()
 		t.Fatal(err)
 	}
+	if err := a.RegisterSnapshotParticipant("namespace", clusterauthority.SnapshotParticipant{
+		Capture: func(context.Context, clusterauthority.SnapshotDomain) ([]byte, error) {
+			return []byte(`{"fixture":"started-rollback"}`), nil
+		},
+		Restore: func(context.Context, clusterauthority.SnapshotDomain) error { return nil },
+	}); err != nil {
+		a.Close()
+		t.Fatal(err)
+	}
 	raftConfig := raft.Config{
 		Directory: filepath.Join(cfg.AuthoritySourceDirectory, "raft"), ClusterID: "weighted-rollout-cluster", NodeID: "meta-a",
 		Members: []raft.Member{{ID: "meta-a", Weight: 1, Priority: 100}}, ElectionTimeout: 100 * time.Millisecond,
@@ -248,5 +257,63 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 	}
 	if current.Phase != migrationRolloutPhaseRoll || current.StartedRollbackIntent == nil || !current.StartedRollbackIntent.HoldStarted {
 		t.Fatalf("durable operation binding missing: %+v", current)
+	}
+}
+
+func TestObserveStartedRollbackOperationRequiresDurableEnd(t *testing.T) {
+	cfg, _, _ := newWeightedMigrationRolloutFixture(t)
+	a := openStartedRollbackWeightedSource(t, cfg)
+	defer func() { _ = a.Close() }()
+	operation, err := a.BeginMigrationOperation(t.Context(), strings.Repeat("a", 32), strings.Repeat("8", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.EndMigrationOperation(t.Context(), operation); err != nil {
+		t.Fatal(err)
+	}
+	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(cfg.AuthoritySourceDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nativeManifest, err := readNativeMigrationManifest(cfg.NativeManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := clusterauthority.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state := migrationRolloutState{
+		Format: migrationRolloutFormat, FormatVersion: migrationRolloutVersion, MigrationID: strings.Repeat("a", 32),
+		Phase: migrationRolloutPhaseRoll, AuthorityMigrationID: authorityManifest.MigrationID,
+		NativeMigrationID: nativeManifest.MigrationID, HashiCorpTargetID: target.MigrationID, HashiCorpTargetDigest: target.TargetDigest,
+		Destination: cfg.Destination, StartAttempted: true, RollbackOriginPhase: migrationRolloutPhaseTarget,
+		UpdatedAt: time.Date(2026, 12, 5, 2, 3, 4, 0, time.UTC).Format(time.RFC3339),
+	}
+	intent := MigrationStartedRollbackIntent{
+		Format: startedRollbackIntentFormat, ProtocolVersion: startedRollbackIntentVersion, OriginPhase: migrationRolloutPhaseTarget,
+		MigrationID: state.MigrationID, AuthorityMigrationID: state.AuthorityMigrationID, NativeMigrationID: state.NativeMigrationID,
+		Destination: state.Destination, SourceFenceSHA256: operation.FenceSHA256, OperationToken: operation.Token,
+		OperationFenceSHA256: operation.FenceSHA256, TargetStateDigest: strings.Repeat("a", 64),
+		AuthorityDestinationSHA256: strings.Repeat("b", 64), AuthorityQuarantineSHA256: strings.Repeat("c", 64),
+		HoldStarted: true,
+	}
+	state.StartedRollbackIntent = &intent
+	if err := writeMigrationRolloutState(cfg.StatePath, state); err != nil {
+		t.Fatal(err)
+	}
+	r := &MigrationRollout{cfg: cfg}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.ObserveStartedRollbackOperation(t.Context(), operation); err != nil {
+		t.Fatalf("ended operation observation: %v", err)
+	}
+	if err := r.ObserveStartedRollbackOperation(t.Context(), operation); err != nil {
+		t.Fatalf("idempotent ended operation observation: %v", err)
+	}
+	current, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || current.StartedRollbackIntent == nil || !current.StartedRollbackIntent.HoldEnded {
+		t.Fatalf("ended hold was not persisted: exists=%t err=%v state=%+v", exists, err, current)
 	}
 }

@@ -1,6 +1,7 @@
 2026-12-05 局部闭合：`MigrationRollout` 新增 nested started rollback intent，真实 weighted durable source fence + Authority operation hold prepare/bind、canonical state round-trip 和缺失 hold fail-closed 通过；`Step`/旧 `Rollback` 不会误用 pre-start rollback。目标 drain、成员 stop/readback、逐目录 quarantine、operation release、跨机/掉电与正式性能仍 OPEN。见[记录](migration-rollout-started-rollback-intent-20261205.md)。
 2026-12-05 局部接线：Meta/Auth 产品认证迁移管理路径现在路由 Authority operation-hold begin/end 精确方法；仅闭合 dispatch，不改变 Authority barrier 或宣称完整 started rollback、跨机、掉电和正式性能。见[记录](authority-operation-hold-product-route-20261205.md)。
 2026-12-05 局部收紧：started intent 不再接受 caller 伪造 hold 阶段，已结束 token 不能通过 Bind 重放；End 后 ACK 丢失观察和完整 executor 仍未闭合。见[记录](migration-rollout-started-rollback-intent-20261205.md)。
+2026-12-05 局部恢复：End ACK 丢失可由 durable source-fence observer 证明 token 已移除且 base digest 未变，并持久 `hold_ended`；不宣称 target/owner rollback executor 或 phase closed。见[记录](migration-rollout-started-rollback-intent-20261205.md)。
 
 2026-12-05 局部优化：Files direct写窗口复用Dial时规范化chunk policy，3.38ns vs 25.63ns、0 alloc；不外推为端到端吞吐或正式old/current性能，HashiCorp切换/跨机/掉电仍OPEN。见[记录](files-chunking-policy-cache-20261205.md)。
 

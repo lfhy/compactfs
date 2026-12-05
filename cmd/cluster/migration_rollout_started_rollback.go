@@ -215,3 +215,65 @@ func (r *MigrationRollout) BindStartedRollbackOperation(ctx context.Context, ope
 	state.StartedRollbackIntent = &intent
 	return writeMigrationRolloutState(r.cfg.StatePath, state)
 }
+
+// ObserveStartedRollbackOperation confirms an ambiguous EndMigrationOperation
+// response from the durable source fence. It records HoldEnded only after the
+// operation token is absent and the immutable fence digest still matches. A
+// live token is not treated as success, and a missing or replaced fence fails
+// closed. Repeating the observation after the same durable end is idempotent.
+func (r *MigrationRollout) ObserveStartedRollbackOperation(ctx context.Context, operation cm.MigrationOperation) error {
+	if err := r.validateManagedPaths(); err != nil {
+		return err
+	}
+	release, err := utils.LockState(r.cfg.StatePath)
+	if err != nil {
+		return err
+	}
+	defer release()
+	state, exists, err := readMigrationRolloutState(r.cfg.StatePath)
+	if err != nil || !exists {
+		if err == nil {
+			err = ErrMigrationRolloutState
+		}
+		return err
+	}
+	if err := r.validateStateConfig(state); err != nil {
+		return err
+	}
+	if state.StartedRollbackIntent == nil {
+		return fmt.Errorf("%w: started rollback intent is missing", ErrMigrationRolloutState)
+	}
+	intent := *state.StartedRollbackIntent
+	if operation.MigrationID != intent.MigrationID || operation.Token != intent.OperationToken || operation.FenceSHA256 != intent.OperationFenceSHA256 {
+		return fmt.Errorf("%w: started rollback operation differs from durable intent", ErrMigrationRolloutState)
+	}
+	if !intent.HoldStarted {
+		return fmt.Errorf("%w: started rollback operation was not bound", ErrMigrationRolloutState)
+	}
+	fence, err := cm.ReadMigrationFence(r.cfg.AuthoritySourceDirectory, state.MigrationID)
+	if err != nil {
+		return fmt.Errorf("%w: read source fence after started rollback operation: %v", ErrMigrationRolloutProof, err)
+	}
+	if fence.AuthorityMigrationID != state.AuthorityMigrationID || fence.NativeMigrationID != state.NativeMigrationID || fence.Destination != state.Destination {
+		return fmt.Errorf("%w: source fence identity changed after started rollback operation", ErrMigrationRolloutProof)
+	}
+	fenceDigest, err := cm.MigrationFenceSHA256(fence)
+	if err != nil || fenceDigest != operation.FenceSHA256 {
+		return fmt.Errorf("%w: source fence digest changed after started rollback operation", ErrMigrationRolloutProof)
+	}
+	if fence.OperationToken == operation.Token {
+		return fmt.Errorf("%w: Authority operation hold remains active", cm.ErrMigrationOperationHeld)
+	}
+	if fence.OperationToken != "" {
+		return fmt.Errorf("%w: a different Authority operation hold is active", ErrMigrationRolloutProof)
+	}
+	if intent.HoldEnded {
+		return nil
+	}
+	intent.HoldEnded = true
+	if err := intent.validate(state); err != nil {
+		return fmt.Errorf("%w: validate ended started rollback intent: %v", ErrMigrationRolloutState, err)
+	}
+	state.StartedRollbackIntent = &intent
+	return writeMigrationRolloutState(r.cfg.StatePath, state)
+}
