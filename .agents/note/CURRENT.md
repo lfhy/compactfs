@@ -1,5 +1,6 @@
 2026-12-05 局部闭合：`MigrationRollout` 现在可在已 `StartAttempted` 的 target/release_pending/serve 状态持久化 nested `MigrationStartedRollbackIntent`，写入前读取 durable source fence，绑定 source/operation digest 与 caller-owned token；真实 weighted source + Authority operation hold prepare/bind、canonical round-trip 和缺失 hold fail-closed 测试通过。`Step`/旧 `Rollback` 不消费该 intent，真正的 owner drain、target stop/readback、逐成员 quarantine、End hold 和 source→target executor 仍 OPEN；本步不宣称跨机、掉电或正式性能。见[记录](../../docs/migration-rollout-started-rollback-intent-20261205.md)。
 2026-12-05 修复产品接线：Meta authenticated migration-admin 与 Auth HashiCorp/weighted/paired HA 路径现可到达 `authority.migration.operation.begin/end`；exact allowlist 和现有 Authority barrier 不变。该步不提供 started rollback executor、owner drain、target stopped/readback、跨机或掉电证据。见[记录](../../docs/authority-operation-hold-product-route-20261205.md)。
+2026-12-05 收紧 started intent 生命周期：Prepare 拒绝输入声称 `hold_started/hold_ended`，Bind 拒绝已结束 intent 重绑定；真实 Bind 仍只来自 durable operation token/fence reread。后续 End 后崩溃观察/终结器尚未实现。
 
 2026-12-05 当前 `d54fde02` 重新跑通 Auth HashiCorp/weighted 三进程 netns/veth 多数派门禁（normal 5.820s/3.266s）；少数派拒写、replacement、恢复追赶、stale writer 拒绝且水位/head 不变。仅同宿主 Linux 网络证据，跨机/掉电/operator drain/正式性能仍 OPEN。见[记录](../../docs/auth-netns-minority-cut-d54fde02-20261205.md)。
 

@@ -135,6 +135,9 @@ func (r *MigrationRollout) PrepareStartedRollbackIntent(ctx context.Context, int
 		}
 		return nil
 	}
+	if intent.HoldStarted || intent.HoldEnded {
+		return fmt.Errorf("%w: prepare cannot claim an Authority operation hold", ErrMigrationRolloutState)
+	}
 	if !state.StartAttempted || (state.Phase != migrationRolloutPhaseTarget && state.Phase != migrationRolloutPhaseReleasePending && state.Phase != migrationRolloutPhaseServe) {
 		return fmt.Errorf("%w: started rollback requires target, release_pending or serving state", ErrMigrationRolloutState)
 	}
@@ -188,6 +191,9 @@ func (r *MigrationRollout) BindStartedRollbackOperation(ctx context.Context, ope
 		return fmt.Errorf("%w: started rollback intent is missing", ErrMigrationRolloutState)
 	}
 	intent := *state.StartedRollbackIntent
+	if intent.HoldEnded {
+		return fmt.Errorf("%w: ended Authority operation hold cannot be rebound", ErrMigrationRolloutState)
+	}
 	if operation.MigrationID != intent.MigrationID || operation.Token != intent.OperationToken || operation.FenceSHA256 != intent.OperationFenceSHA256 {
 		return fmt.Errorf("%w: started rollback operation differs from durable intent", ErrMigrationRolloutState)
 	}

@@ -1,5 +1,6 @@
 2026-12-05 局部 PASS：`MigrationRollout` 新增嵌套 started rollback intent，真实 weighted durable fence + Authority operation hold 的 prepare/bind、canonical state round-trip 和缺失 hold 拒绝通过；`Step`/旧 `Rollback` 对该状态 fail closed。目标 drain、成员 stop/readback、逐成员 quarantine、operation release、跨机/掉电仍 OPEN。见[记录](migration-rollout-started-rollback-intent-20261205.md)。
 2026-12-05 局部 PASS：Meta/Auth authenticated migration-admin route 已接通 `authority.migration.operation.begin/end` 精确方法，normal 受影响包测试通过；仍只证明 RPC dispatch，started rollback executor、owner drain、target readback、跨机/掉电与正式性能保持 OPEN。见[记录](authority-operation-hold-product-route-20261205.md)。
+2026-12-05 局部 PASS：started intent Prepare/Bind 生命周期拒绝 caller-claimed hold 和 ended-hold replay；该边界不提供 End 后恢复、owner drain、target readback 或完整回滚资格。见[记录](migration-rollout-started-rollback-intent-20261205.md)。
 
 2026-12-05 局部 PASS：Files direct uploadWindow缓存Volume规范化chunk policy，包normal与policy等价回归通过，25.63→3.38ns、均0 alloc。该micro不改变RF3/Lease/Sync/确认边界，也不构成端到端性能资格。见[记录](files-chunking-policy-cache-20261205.md)。
 

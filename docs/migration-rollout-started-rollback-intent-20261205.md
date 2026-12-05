@@ -19,6 +19,11 @@ response. The caller must retain the Authority operation hold until a later
 executor has completed target drain/quarantine; this commit does not provide
 that executor.
 
+Prepare rejects an input that claims either hold flag. `hold_started` can only
+be set by `BindStartedRollbackOperation` after the exact durable operation is
+re-read, and an ended intent cannot be rebound. This keeps the v1 intent
+monotonic while a future executor adds its post-End recovery checkpoint.
+
 `Step` and the legacy offline `Rollback` fail closed when this intent is
 present, so a started target cannot be routed through the pre-start rollback
 path. Existing rollback states and state versions remain unchanged. The

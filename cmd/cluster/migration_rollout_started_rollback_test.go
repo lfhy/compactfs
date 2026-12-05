@@ -88,6 +88,11 @@ func TestPrepareStartedRollbackIntentRequiresDurableSourceHold(t *testing.T) {
 	if err := os.MkdirAll(r.cfg.AuthoritySourceDirectory, 0700); err != nil {
 		t.Fatal(err)
 	}
+	claimed := intent
+	claimed.HoldStarted = true
+	if err := r.PrepareStartedRollbackIntent(t.Context(), claimed); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("prepare with claimed hold err=%v", err)
+	}
 	if err := r.PrepareStartedRollbackIntent(t.Context(), intent); !errors.Is(err, ErrMigrationRolloutProof) {
 		t.Fatalf("prepare without durable source hold err=%v", err)
 	}
@@ -128,6 +133,16 @@ func TestBindStartedRollbackOperationRequiresExactDurableIntent(t *testing.T) {
 	}
 	if current.StartedRollbackIntent == nil || current.StartedRollbackIntent.HoldStarted {
 		t.Fatalf("failed bind changed hold state: %+v", current.StartedRollbackIntent)
+	}
+	endedState := current
+	endedIntent := *current.StartedRollbackIntent
+	endedIntent.HoldStarted, endedIntent.HoldEnded = true, true
+	endedState.StartedRollbackIntent = &endedIntent
+	if err := writeMigrationRolloutState(statePath, endedState); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.BindStartedRollbackOperation(t.Context(), operation); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("rebind ended operation err=%v", err)
 	}
 }
 
