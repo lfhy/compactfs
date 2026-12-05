@@ -159,6 +159,9 @@ func validateMigrationStartedRollbackProofShape(proof MigrationStartedRollbackPr
 			return err
 		}
 	}
+	if proof.SourceFenceSHA256 != proof.OperationFenceSHA256 {
+		return fmt.Errorf("%w: source and operation fence digests differ", ErrMigrationRolloutProof)
+	}
 	if (proof.Kind == startedRollbackProofOwner) != (proof.Owner != nil) {
 		return fmt.Errorf("%w: started rollback owner payload does not match proof kind", ErrMigrationRolloutProof)
 	}

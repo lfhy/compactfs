@@ -20,6 +20,12 @@ evidence before invoking the validator. The existing intent protocol and
 legacy `MigrationRollbackProof` remain unchanged; `Step` and legacy rollback
 still refuse started rollback state.
 
+The current source-fence reader is an offline bbolt read. A live Authority
+writer must be closed before this local validator is used; a production
+executor must instead consume an authenticated operation/status response or
+establish that close boundary. The validator does not treat a failed local
+read as proof of End.
+
 Focused tests cover canonical round-trip, duplicate/unknown/trailing rejection,
 owner drain violations, target serving/member violations, and a real weighted
 Authority operation hold with source-fence revalidation. This is a same-host

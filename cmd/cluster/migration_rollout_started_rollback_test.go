@@ -63,6 +63,11 @@ func TestStartedRollbackProofCodecIsCanonicalAndStrict(t *testing.T) {
 	if _, err := EncodeMigrationStartedRollbackProof(bad); err == nil {
 		t.Fatal("owner proof with accepted writes was accepted")
 	}
+	bad = proof
+	bad.OperationFenceSHA256 = strings.Repeat("2", 64)
+	if _, err := EncodeMigrationStartedRollbackProof(bad); err == nil {
+		t.Fatal("proof with split fence digests was accepted")
+	}
 	target := proof
 	target.Kind = startedRollbackProofTarget
 	target.Owner = nil
