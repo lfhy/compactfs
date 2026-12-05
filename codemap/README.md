@@ -1098,3 +1098,4 @@ The target-status readback set rejects mixed leader terms and multiple leaders b
 The target-status runner's canonical evidence writer rejects short writes so
 truncated output cannot be reported as a successful member readback.
 2026-12-05 `cmd/cluster` state8 coordinator 在 whole-transition capture 前做全成员认证状态读回；typed validator 负责固定成员、统一 term/leader、稳定 frontier 和唯一 leader，结果只用于选择采集 leader。见[记录](../docs/migration-rollout-status-readback-20261205.md)。
+2026-12-05 state8 release plan 与固定 `.complete` sibling artifact 的合法父子布局已纳入 coordinator path preflight，其他输出重叠仍拒绝。见[记录](../docs/migration-rollout-transition-path-preflight-20261205.md)。

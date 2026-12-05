@@ -386,3 +386,28 @@ func TestMigrationInitializationTransitionConfigRefusalsBeforeState(t *testing.T
 		})
 	}
 }
+
+func TestMigrationInitializationTransitionAllowsServingCompleteArtifactPair(t *testing.T) {
+	f := syntheticFreshRolloutRootFixture(t)
+	f.cfg.AuthorityService = "meta"
+	f.cfg.AuthQuiesceEvidencePath = ""
+	f.cfg.HashiCorpFirstStartServingHold = true
+	f.cfg.HashiCorpFirstStartServingHistory = true
+	root := filepath.Dir(f.cfg.StatePath)
+	image := filepath.Join(root, "source-image")
+	if err := os.Mkdir(image, 0700); err != nil {
+		t.Fatal(err)
+	}
+	transition := &MigrationHashiCorpInitializationTransitionConfig{
+		SourceImageDirectory: image, ActivationIntentPath: filepath.Join(root, "activation-intent.json"),
+		ProofPath: filepath.Join(root, "whole-proof.json"), ServingReleasePlanPath: filepath.Join(root, "serving-plan.json"),
+		Endpoints: map[string]string{},
+	}
+	for i, member := range f.target.Members {
+		transition.Endpoints[member.NodeID] = "http://127.0.0.1:" + []string{"42001", "42002", "42003"}[i]
+	}
+	f.cfg.HashiCorpInitializationTransition = transition
+	if err := validateMigrationInitializationTransitionPaths(f.cfg); err != nil {
+		t.Fatalf("fixed serving plan completion artifact pair was rejected: %v", err)
+	}
+}

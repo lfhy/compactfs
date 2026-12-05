@@ -216,6 +216,7 @@ func validateMigrationInitializationTransitionPaths(cfg MigrationRolloutConfig) 
 		return nil
 	}
 	outputs := []string{c.ActivationIntentPath, c.ProofPath, c.ServingReleasePlanPath, cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)}
+	servingComplete := cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)
 	support := []string{cfg.StatePath, cfg.StatePath + ".lock", cfg.MetaQuiesceEvidencePath, cfg.AuthQuiesceEvidencePath, cfg.NativeDrainEvidencePath, cfg.NativeManifestPath, cfg.HashiCorpTargetManifestPath, cfg.HashiCorpTargetInventoryPath, cfg.HashiCorpTargetRollbackInventoryPath, cfg.HashiCorpConversionReceiptPath, cfg.HashiCorpFirstStartRestoreBundlePath, cfg.HashiCorpFirstStartSeedInventoryPath, cfg.HashiCorpSourceMembershipEvidencePath, cfg.HashiCorpSourceCapturePath, cfg.HashiCorpPreStartPlanPath, cfg.HashiCorpPreStartCheckpointPath}
 	directories := []string{cfg.AuthoritySourceDirectory, cfg.AuthorityDestinationDirectory, cfg.AuthorityQuarantineDirectory, cfg.NativeDestinationDirectory, cfg.NativeQuarantineDirectory, cfg.HashiCorpTargetQuarantineDirectory}
 	for _, m := range []map[string]string{cfg.HashiCorpAuthorityDestinationDirectories, cfg.HashiCorpAuthorityQuarantineDirectories, cfg.HashiCorpTargetStateDirectories} {
@@ -238,7 +239,7 @@ func validateMigrationInitializationTransitionPaths(cfg MigrationRolloutConfig) 
 			return err
 		}
 		for _, other := range outputs[:i] {
-			if migrationTransitionOverlap(path, other) {
+			if migrationTransitionOverlap(path, other) && !((path == c.ServingReleasePlanPath && other == servingComplete) || (path == servingComplete && other == c.ServingReleasePlanPath)) {
 				return ErrMigrationRollout
 			}
 		}
