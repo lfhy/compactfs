@@ -1090,3 +1090,7 @@ staging/recovery boundary with bounded canonical map files and digest output;
 2026-12-05 MigrationRollout source capture now has a versioned v11 scoped first-start/state8 bridge with transition digest v3; v9/v10 remain unscoped legacy and capture drift fails closed before coordinator side effects. See [record](../docs/migration-rollout-source-capture-firststart-20261205.md).
 2026-12-05 HashiCorp pre-start plan v2 optionally records and revalidates source capture path/SHA through inspect/checkpoint/rollback; empty preserves v1 compatibility. See [record](../docs/hashicorp-prestart-source-capture-20261205.md).
 2026-12-05 State8 pre-start plan/checkpoint binding now records exact paths and plan SHA and revalidates the offline package before Start; member open/readback and WAL/native conversion remain separate.
+`cmd/server/migration_authority_target_status.go` provides a bounded
+authenticated read-only status pass for every exact HashiCorp target member;
+`fs/cluster/authority/hashicorp_member_status.go` validates the typed identity
+and stable frontier without granting activation or serving.

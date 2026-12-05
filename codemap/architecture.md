@@ -1032,3 +1032,7 @@ start HashiCorp members or perform engine/native conversion.
 2026-12-05 `MigrationRollout` state v11 binds weighted source capture to scoped HashiCorp first-start/state8. Transition digest schema v3 includes the normalized capture path; old state8 v2 remains byte-compatible. Capture/receipt/source-fence/native identity are revalidated before Status/Step side effects. This is evidence/version gating only; operator drain/fence, WAL/native conversion, started rollback and cross-host/power-loss qualification remain open. See [record](../docs/migration-rollout-source-capture-firststart-20261205.md).
 2026-12-05 HashiCorp pre-start plan v2 optionally binds source capture path/SHA through prepare, inspect, checkpoint and rollback; empty preserves v1. This is offline evidence association only and does not create roots, convert WAL/native state or authorize serving. See [record](../docs/hashicorp-prestart-source-capture-20261205.md).
 2026-12-05 `cmd/cluster` consumes the authority-owned pre-start plan/checkpoint as a versioned, read-only gate immediately before external target start. It binds source/target/member path identity and plan SHA without starting Raft or authorizing serving; the next production step is authenticated multi-member open/readback.
+The HashiCorp target-status runner reuses the existing empty
+`authority.migration.status` RPC and validates each member against the static
+target manifest. Its canonical output is observation evidence only; the
+coordinator still owns Start, activation, fencing, and serving boundaries.
