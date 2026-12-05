@@ -1,3 +1,5 @@
+2026-12-05 Auth HashiCorp/weighted netns/veth majority-loss gates were rerun on d54fde02: normal 5.820s/3.266s, stale writes rejected and watermarks unchanged. Same-host network evidence only. See [record](../docs/auth-netns-minority-cut-d54fde02-20261205.md).
+
 2026-12-05 State8 release grants now have an optional per-member source-fence recheck; the coordinator uses it for weighted/HashiCorp sources. It is a fail-closed observation hook, not an operation token or atomic distributed transaction. See [record](../docs/hashicorp-serving-release-fence-recheck-20261205.md).
 
 2026-12-05 Whole-transition collector recovery is now fixed-leader, bounded on explicit `CodeUnavailable`, and strict about leader-window history: only a synchronized barrier-only suffix may advance. See [record](../docs/hashicorp-whole-transition-read-window-retry-20261205.md).

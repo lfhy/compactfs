@@ -1,3 +1,5 @@
+2026-12-05 Auth weighted and HashiCorp product Raft continue to use real same-host veth/netns majority boundaries; lost-majority writes fail closed and replacement/recovery preserve the observed cut. This does not change the consensus architecture or qualify physical-host failure.
+
 2026-12-05 Serving release uses a caller-owned per-member source-fence check before each grant. This detects durable fence drift between grants while retaining prior durable bytes for explicit recovery; it does not supply a distributed operation token or cross-directory atomicity.
 
 2026-12-05 Authority whole-transition collector retries only an explicit unavailable response on the same authenticated leader request, then compares the two leader windows with immutable application/seed fields and a barrier-only Raft suffix rule. This is a read-side recovery boundary; it does not authorize serving or alter the consensus engine.

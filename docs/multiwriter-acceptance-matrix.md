@@ -1,5 +1,7 @@
 2026-12-05 局部 PASS：Files direct uploadWindow缓存Volume规范化chunk policy，包normal与policy等价回归通过，25.63→3.38ns、均0 alloc。该micro不改变RF3/Lease/Sync/确认边界，也不构成端到端性能资格。见[记录](files-chunking-policy-cache-20261205.md)。
 
+2026-12-05 Auth HashiCorp/weighted 真实 netns/veth 多数派丢失回归在 `d54fde02` 重跑通过（normal 5.820s/3.266s）：少数派写入 fail closed，replacement 选主、恢复追赶和 stale writer 拒绝后水位/head 精确不变。范围仍限同宿主 Linux kernel，不满足跨物理机、掉电或完整 production rollout 行。
+
 2026-12-05 当前 HEAD `e84d0a79` 新增独立2×(1k,10k) old/current c=1 实跑；floor 687,398低于每独立矩阵1M，producer/verifier PASS。write 180.169/2320.931、append 102.681/1839.832、random_read 420.565/73858.366 ops/s。仅同宿主证据；默认3×矩阵超限拒绝、HashiCorp切换/跨机/掉电/正式性能仍OPEN。见[资格记录](old-singlewriter-e84d0a79-2x2-qualification-20261205.md)。
 
 2026-12-05 `f4a764f2` 局部 PASS：RPC writer 对每条已认证响应复用连接私有 JSON encoder/buffer，标准 `json.Marshal` 字节回归、normal/race、全仓 normal、vet、纯 Go build 均通过；固定 1000 次 micro 为 523→236 B/op、2→1 alloc/op，且大于64KiB后释放 retained buffer。该项不代表 RPC/raft/quorum/RF3/Sync 或正式 old/current 性能资格。见 [记录](rpc-frame-encoder-reuse-20261205.md)。

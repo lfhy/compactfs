@@ -1,3 +1,5 @@
+2026-12-05 Auth HashiCorp/weighted same-host netns majority-loss evidence is refreshed at d54fde02. Next: implement durable Authority operation token/hold and versioned started/admitted rollback; keep physical cross-host/power-loss claims open.
+
 2026-12-05 Per-member source-fence recheck is closed as a fail-closed observation hook. Next implement the durable Authority operation token/hold and a versioned started/admitted rollback intent; do not relax legacy rollback or claim this callback is atomic fencing.
 
 2026-12-05 Whole-transition fixed-leader read-window retry and barrier-only comparison are closed in scope. Next: connect the authenticated proof to the real multi-member WAL/native materialization, Node.Start/serving hold, operator drain/fence and started fenced rollback; keep cross-host, power-loss and formal performance open.
