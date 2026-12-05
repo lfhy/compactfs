@@ -448,9 +448,6 @@ func parseCreateBatchReplyChecked(c *Client, generation, parent uint64, items []
 		return nil, errors.New("invalid create-with-lease batch item count")
 	}
 	files := make([]core.DataFile, len(items))
-	handles := make(map[string]struct{}, len(items))
-	inodes := make(map[uint64]struct{}, len(items))
-	leases := make(map[string]struct{}, len(items))
 	for index, item := range items {
 		result := r.CreateBatch[index]
 		plan := result.Direct
@@ -464,18 +461,22 @@ func parseCreateBatchReplyChecked(c *Client, generation, parent uint64, items []
 			!plan.RenewAfter.Before(plan.Expires) || !time.Now().Before(plan.Expires) {
 			return nil, errors.New("invalid create-with-lease batch item response")
 		}
-		if _, duplicate := handles[result.Handle]; duplicate {
-			return nil, errors.New("duplicate create-with-lease batch handle")
+		// The public batch path bounds K to eight. Scan the already-validated
+		// prefix instead of allocating three maps for every response; retaining
+		// the prefix scan also preserves the parser's behavior for direct tests
+		// that provide a larger item slice.
+		for previous := 0; previous < index; previous++ {
+			prior := r.CreateBatch[previous]
+			if prior.Handle == result.Handle {
+				return nil, errors.New("duplicate create-with-lease batch handle")
+			}
+			if prior.Entry.Inode == result.Entry.Inode {
+				return nil, errors.New("duplicate create-with-lease batch inode")
+			}
+			if prior.Direct.ID == plan.ID {
+				return nil, errors.New("duplicate create-with-lease batch lease")
+			}
 		}
-		if _, duplicate := inodes[result.Entry.Inode]; duplicate {
-			return nil, errors.New("duplicate create-with-lease batch inode")
-		}
-		if _, duplicate := leases[plan.ID]; duplicate {
-			return nil, errors.New("duplicate create-with-lease batch lease")
-		}
-		handles[result.Handle] = struct{}{}
-		inodes[result.Entry.Inode] = struct{}{}
-		leases[plan.ID] = struct{}{}
 		copyPlan := plan
 		files[index] = &File{client: c, id: result.Handle, inode: result.Entry.Inode, generation: generation, createPlan: &copyPlan, entry: result.Entry}
 	}
@@ -486,15 +487,15 @@ func validateCreateBatchItems(items []CreateBatchItem) error {
 	if len(items) < 1 || len(items) > maxCreateBatchItems {
 		return syscall.EINVAL
 	}
-	names := make(map[string]struct{}, len(items))
-	for _, item := range items {
+	for index, item := range items {
 		if item.Name == "" || item.Size < 0 {
 			return syscall.EINVAL
 		}
-		if _, duplicate := names[item.Name]; duplicate {
-			return syscall.EEXIST
+		for previous := 0; previous < index; previous++ {
+			if items[previous].Name == item.Name {
+				return syscall.EEXIST
+			}
 		}
-		names[item.Name] = struct{}{}
 	}
 	return nil
 }

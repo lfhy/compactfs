@@ -497,6 +497,44 @@ func TestCreateDataWithLeaseBatchReplyStrictValidation(t *testing.T) {
 	}
 }
 
+func BenchmarkParseCreateBatchReplyCheckedK8(b *testing.B) {
+	items := make([]CreateBatchItem, 8)
+	results := make([]createBatchItemReply, len(items))
+	expires := time.Now().Add(time.Hour)
+	for index := range items {
+		name := fmt.Sprintf("batch-%d", index)
+		items[index] = CreateBatchItem{Name: name, Size: 4096}
+		entry := meta.Entry{Inode: uint64(index + 1), Parent: 1, Name: name, Size: 4096}
+		results[index] = createBatchItemReply{
+			Handle: fmt.Sprintf("handle-%d", index), Entry: entry,
+			Direct:   directPlan{GrantFormat: directGrantFormat, ID: fmt.Sprintf("lease-%d", index), LeaseEpoch: uint64(index + 1), LeaseFence: 1, Version: core.ExternalVersion(entry), Size: 4096, Expires: expires, RenewAfter: expires.Add(-time.Minute)},
+			Sequence: uint64(index + 2),
+		}
+	}
+	response := reply{CreateBatchSequence: 1, CreateBatch: results}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for index := 0; index < b.N; index++ {
+		if _, err := parseCreateBatchReply(nil, 1, 1, items, response); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
+func BenchmarkValidateCreateBatchItemsK8(b *testing.B) {
+	items := make([]CreateBatchItem, 8)
+	for index := range items {
+		items[index] = CreateBatchItem{Name: fmt.Sprintf("batch-%d", index), Size: 4096}
+	}
+	b.ReportAllocs()
+	b.ResetTimer()
+	for index := 0; index < b.N; index++ {
+		if err := validateCreateBatchItems(items); err != nil {
+			b.Fatal(err)
+		}
+	}
+}
+
 func TestCreateDataWithLeaseBatchProtocolIsStrict(t *testing.T) {
 	if _, err := decodeBatchRequest(json.RawMessage(`{"session":"s","items":[{"name":"a","size":1}],"unknown":true}`)); err == nil {
 		t.Fatal("unknown create-batch field was accepted")

@@ -1,3 +1,4 @@
+2026-12-06 CLOSED scoped: create-batch request/reply duplicate checks no longer allocate short-lived maps; K<=8 and strict error behavior are preserved. OPEN: end-to-end Files throughput gap, cross-host, power-loss and formal performance qualification.
 2026-12-06 CLOSED scoped: `migration-authority-seed sidecar` now rejects a non-directory or unusable bundle parent before publishing member sidecars. OPEN: races after preflight, cross-directory atomicity, target lifecycle, cross-host, power-loss and formal performance.
 
 2026-12-06 CLOSED scoped: StartedRollbackExecutor now finalizes a durable ended hold through authenticated EndStatus and advances a previously completed quarantine checkpoint to closed; closed retries are idempotent. OPEN: production owner drain/target Stop-readback integration, cross-directory atomicity, cross-host, power-loss and formal performance.

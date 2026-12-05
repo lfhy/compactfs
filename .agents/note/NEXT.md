@@ -1,3 +1,4 @@
+2026-12-06 Next: bind the batch decode allocation observation to a clean-tree before/after run if performance qualification is needed; do not infer end-to-end throughput from the parser benchmark. Continue HashiCorp target materialization and owner/target lifecycle integration.
 2026-12-06 Next: exercise sidecar publication under parent replacement/race and then connect the versioned materialization checkpoint to real target open/readback. The preflight only narrows a known path failure window; cross-directory, cross-host and power-loss semantics remain OPEN.
 
 2026-12-06 Next: connect the tested EndStatus finalizer to the real authenticated owner/target quarantine lifecycle. Keep EndStatus token-absence validation and OwnerDrain scope; do not infer target stop, cross-directory atomicity, cross-host or power-loss semantics.
