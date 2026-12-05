@@ -85,6 +85,25 @@ type MigrationCut struct {
 	HeadHash      string   `json:"head_hash"`
 }
 
+// MigrationOperationToken is a caller-owned, durable hold token for the
+// interval between a fenced source cut and an explicit rollback/clear action.
+// It is carried inside MigrationFence so snapshots and restarts retain the
+// hold without a second, non-snapshotted state record.
+const migrationOperationTokenHexLength = sha256.Size * 2
+
+func validateMigrationOperationToken(token string) error {
+	if len(token) != migrationOperationTokenHexLength {
+		return fmt.Errorf("%w: migration operation token must be %d lowercase hex characters", ErrMigrationMismatch, migrationOperationTokenHexLength)
+	}
+	if token != strings.ToLower(token) {
+		return fmt.Errorf("%w: migration operation token must be lowercase hex", ErrMigrationMismatch)
+	}
+	if _, err := hex.DecodeString(token); err != nil {
+		return fmt.Errorf("%w: invalid migration operation token: %v", ErrMigrationMismatch, err)
+	}
+	return nil
+}
+
 // AuthorityMigrationManifest is the canonical on-disk migration record.
 type AuthorityMigrationManifest struct {
 	Format        string          `json:"format"`

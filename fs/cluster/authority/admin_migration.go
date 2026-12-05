@@ -11,10 +11,12 @@ import (
 )
 
 const (
-	MethodMigrationFence  = "authority.migration.fence"
-	MethodMigrationClear  = "authority.migration.clear"
-	MethodMigrationStatus = "authority.migration.status"
-	MigrationProofVersion = uint32(1)
+	MethodMigrationFence          = "authority.migration.fence"
+	MethodMigrationClear          = "authority.migration.clear"
+	MethodMigrationStatus         = "authority.migration.status"
+	MethodMigrationOperationBegin = "authority.migration.operation.begin"
+	MethodMigrationOperationEnd   = "authority.migration.operation.end"
+	MigrationProofVersion         = uint32(1)
 )
 
 // MigrationQuiesceFunc must hold the filesystem mutation barrier for the
@@ -33,18 +35,33 @@ type MigrationClearRequest struct {
 	MigrationID string `json:"migration_id"`
 }
 
+type MigrationOperationBeginRequest struct {
+	MigrationID string `json:"migration_id"`
+	Token       string `json:"token"`
+}
+
+type MigrationOperationEndRequest struct {
+	Operation MigrationOperation `json:"operation"`
+}
+
+type migrationOperationHandlers struct {
+	begin func(context.Context, string, string) (MigrationAdminResult, error)
+	end   func(context.Context, MigrationOperation) (MigrationAdminResult, error)
+}
+
 // MigrationAdminResult is a diagnostic acknowledgement. Status is sampled
 // after the durable operation; callers needing a linearized cut must use the
 // fence operation's source cut, not this response as a quorum proof.
 type MigrationAdminResult struct {
-	Status          Status            `json:"status"`
-	Fence           *MigrationFence   `json:"fence,omitempty"`
-	ProofVersion    uint32            `json:"proof_version,omitempty"`
-	Quiesced        bool              `json:"quiesced,omitempty"`
-	QuiesceEvidence json.RawMessage   `json:"quiesce_evidence,omitempty"`
-	StableCut       MigrationCut      `json:"stable_cut,omitempty"`
-	DomainApplied   map[string]uint64 `json:"domain_applied,omitempty"`
-	AuthorityStatus Status            `json:"authority_status,omitempty"`
+	Status          Status              `json:"status"`
+	Fence           *MigrationFence     `json:"fence,omitempty"`
+	ProofVersion    uint32              `json:"proof_version,omitempty"`
+	Quiesced        bool                `json:"quiesced,omitempty"`
+	QuiesceEvidence json.RawMessage     `json:"quiesce_evidence,omitempty"`
+	StableCut       MigrationCut        `json:"stable_cut,omitempty"`
+	DomainApplied   map[string]uint64   `json:"domain_applied,omitempty"`
+	AuthorityStatus Status              `json:"authority_status,omitempty"`
+	Operation       *MigrationOperation `json:"operation,omitempty"`
 }
 
 // AdminMigrationHandler exposes durable migration fence control to an
@@ -73,6 +90,24 @@ func AdminMigrationHandler(a *Authority) cluster.RPCHandler {
 			}
 			return migrationAdminResult(a)
 		},
+		migrationOperationHandlers{
+			begin: func(ctx context.Context, migrationID, token string) (MigrationAdminResult, error) {
+				if a == nil {
+					return MigrationAdminResult{}, errors.New("authority migration service is unavailable")
+				}
+				operation, err := a.BeginMigrationOperation(ctx, migrationID, token)
+				result := migrationAdminResult(a)
+				result.Operation = &operation
+				return result, err
+			},
+			end: func(ctx context.Context, operation MigrationOperation) (MigrationAdminResult, error) {
+				if a == nil {
+					return MigrationAdminResult{}, errors.New("authority migration service is unavailable")
+				}
+				err := a.EndMigrationOperation(ctx, operation)
+				return migrationAdminResult(a), err
+			},
+		},
 	)
 }
 
@@ -97,6 +132,18 @@ func AdminMigrationHandlerWithQuiesce(a *Authority, quiesce MigrationQuiesceFunc
 				return migrationAdminResult(a), err
 			},
 			func() MigrationAdminResult { return migrationAdminResult(a) },
+			migrationOperationHandlers{
+				begin: func(ctx context.Context, migrationID, token string) (MigrationAdminResult, error) {
+					operation, err := a.BeginMigrationOperation(ctx, migrationID, token)
+					result := migrationAdminResult(a)
+					result.Operation = &operation
+					return result, err
+				},
+				end: func(ctx context.Context, operation MigrationOperation) (MigrationAdminResult, error) {
+					err := a.EndMigrationOperation(ctx, operation)
+					return migrationAdminResult(a), err
+				},
+			},
 		)
 	}
 	return adminMigrationHandler(
@@ -160,6 +207,18 @@ func AdminMigrationHandlerWithQuiesce(a *Authority, quiesce MigrationQuiesceFunc
 			return migrationAdminResult(a), err
 		},
 		func() MigrationAdminResult { return migrationAdminResult(a) },
+		migrationOperationHandlers{
+			begin: func(ctx context.Context, migrationID, token string) (MigrationAdminResult, error) {
+				operation, err := a.BeginMigrationOperation(ctx, migrationID, token)
+				result := migrationAdminResult(a)
+				result.Operation = &operation
+				return result, err
+			},
+			end: func(ctx context.Context, operation MigrationOperation) (MigrationAdminResult, error) {
+				err := a.EndMigrationOperation(ctx, operation)
+				return migrationAdminResult(a), err
+			},
+		},
 	)
 }
 
@@ -167,6 +226,11 @@ func migrationAdminResult(a *Authority) MigrationAdminResult {
 	result := MigrationAdminResult{Status: a.Status()}
 	if fence, ok := a.MigrationFence(); ok {
 		result.Fence = &fence
+		if fence.OperationToken != "" {
+			if operation, err := migrationOperationForFence(fence); err == nil {
+				result.Operation = &operation
+			}
+		}
 	}
 	return result
 }
@@ -175,7 +239,12 @@ func adminMigrationHandler(
 	install func(context.Context, MigrationFence) (MigrationAdminResult, error),
 	clear func(context.Context, string) (MigrationAdminResult, error),
 	status func() MigrationAdminResult,
+	operation ...migrationOperationHandlers,
 ) cluster.RPCHandler {
+	var operations migrationOperationHandlers
+	if len(operation) != 0 {
+		operations = operation[0]
+	}
 	return func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if !hasPrincipalRole(p, "admin") {
 			return nil, cluster.Error(cluster.CodePermissionDenied, "migration administration requires admin role")
@@ -209,6 +278,26 @@ func adminMigrationHandler(
 				return nil, cluster.Error(cluster.CodeInvalidArgument, "exactly one empty authority migration status request required")
 			}
 			return status(), nil
+		case MethodMigrationOperationBegin:
+			if operations.begin == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "authority migration operation service is unavailable")
+			}
+			var request MigrationOperationBeginRequest
+			if err := decodeMigrationObject(raw, &request); err != nil || request.MigrationID == "" || request.Token == "" {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid authority migration operation begin request")
+			}
+			result, err := operations.begin(ctx, request.MigrationID, request.Token)
+			return result, migrationRPCError(err)
+		case MethodMigrationOperationEnd:
+			if operations.end == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "authority migration operation service is unavailable")
+			}
+			var request MigrationOperationEndRequest
+			if err := decodeMigrationObject(raw, &request); err != nil {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid authority migration operation end request")
+			}
+			result, err := operations.end(ctx, request.Operation)
+			return result, migrationRPCError(err)
 		default:
 			return nil, cluster.Error(cluster.CodeNotFound, "unknown authority migration method")
 		}
@@ -247,6 +336,8 @@ func migrationRPCError(err error) error {
 	case errors.Is(err, ErrDiverged):
 		return cluster.Error(cluster.CodeConflict, err.Error())
 	case errors.Is(err, ErrMigrationFenced):
+		return cluster.Error(cluster.CodeConflict, err.Error())
+	case errors.Is(err, ErrMigrationOperationHeld), errors.Is(err, ErrMigrationOperationNotFound):
 		return cluster.Error(cluster.CodeConflict, err.Error())
 	case errors.Is(err, ErrNotLeader), errors.Is(err, ErrNotReady), errors.Is(err, ErrIndeterminate), errors.Is(err, ErrClosed):
 		return cluster.Error(cluster.CodeUnavailable, err.Error())

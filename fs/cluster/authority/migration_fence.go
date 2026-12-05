@@ -2,6 +2,8 @@ package authority
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 )
@@ -17,6 +19,12 @@ var (
 	// Authority for a migration cut. It remains effective across process
 	// restart until ClearMigrationFence is called with the same migration ID.
 	ErrMigrationFenced = errors.New("authority migration fence is active")
+	// ErrMigrationOperationHeld is returned while a fenced migration has an
+	// explicit operator token. Clear cannot bypass this hold.
+	ErrMigrationOperationHeld = errors.New("authority migration operation hold is active")
+	// ErrMigrationOperationNotFound means an end request did not name the
+	// currently durable operation token.
+	ErrMigrationOperationNotFound = errors.New("authority migration operation hold is not active")
 )
 
 // MigrationFence is a durable, operator-owned write/readiness fence. Source
@@ -31,6 +39,7 @@ type MigrationFence struct {
 	NativeMigrationID    string          `json:"native_migration_id"`
 	Destination          MigrationEngine `json:"destination"`
 	Source               MigrationCut    `json:"source"`
+	OperationToken       string          `json:"operation_token,omitempty"`
 }
 
 func (f MigrationFence) validate() error {
@@ -46,7 +55,37 @@ func (f MigrationFence) validate() error {
 	if err := validateMigrationCut(f.Source); err != nil {
 		return err
 	}
+	if f.OperationToken != "" {
+		if err := validateMigrationOperationToken(f.OperationToken); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+func migrationFenceBaseEqual(a, b MigrationFence) bool {
+	a.OperationToken = ""
+	b.OperationToken = ""
+	return a == b
+}
+
+// MigrationOperation describes a durable hold bound to one migration fence.
+// The token is deliberately supplied by the caller so retries can replay the
+// same consensus request after an indeterminate transport result.
+type MigrationOperation struct {
+	MigrationID string `json:"migration_id"`
+	Token       string `json:"token"`
+	FenceSHA256 string `json:"fence_sha256"`
+}
+
+// NewMigrationOperationToken returns a cryptographically random token suitable
+// for BeginMigrationOperation. The token is not a lease and has no expiry.
+func NewMigrationOperationToken() (string, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(raw), nil
 }
 
 func validateMigrationCut(cut MigrationCut) error {
@@ -116,6 +155,9 @@ func (a *Authority) migrationFenced() bool {
 // a caller may already own native quiesce barriers. Retry explicitly with the
 // original fence; this refusal installs nothing and does not retire the term.
 func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFence) error {
+	if fence.OperationToken != "" {
+		return fmt.Errorf("%w: operation tokens are managed by BeginMigrationOperation", ErrMigrationMismatch)
+	}
 	if err := fence.validate(); err != nil {
 		return err
 	}
@@ -155,8 +197,11 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 		}()
 	}
 	if current, ok := a.migrationFenceSnapshot(); ok {
-		if current != fence {
+		if !migrationFenceBaseEqual(current, fence) {
 			return fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
+		}
+		if current.OperationToken != "" {
+			return ErrMigrationOperationHeld
 		}
 	}
 	status := a.Status()
@@ -285,6 +330,9 @@ func (a *Authority) ClearMigrationFence(ctx context.Context, migrationID string)
 	if ok && fence.MigrationID != migrationID {
 		return fmt.Errorf("%w: migration id differs", ErrMigrationFenced)
 	}
+	if ok && fence.OperationToken != "" {
+		return ErrMigrationOperationHeld
+	}
 	status, err := a.migrationFenceClearBarrier(ctx)
 	if err != nil {
 		return err
@@ -314,6 +362,128 @@ func (a *Authority) ClearMigrationFence(ctx context.Context, migrationID string)
 		return fmt.Errorf("%w: consensus fence clear did not publish", ErrIndeterminate)
 	}
 	return nil
+}
+
+// BeginMigrationOperation installs a caller-supplied durable hold token on an
+// already fenced source cut. The token is replicated as part of the fence,
+// survives restart/snapshot restore, and blocks ClearMigrationFence until the
+// exact token is ended. There is no timeout or process-local ownership here.
+func (a *Authority) BeginMigrationOperation(ctx context.Context, migrationID, token string) (MigrationOperation, error) {
+	if !migrationIDPattern.MatchString(migrationID) {
+		return MigrationOperation{}, fmt.Errorf("%w: invalid migration id", ErrMigrationMismatch)
+	}
+	if err := validateMigrationOperationToken(token); err != nil {
+		return MigrationOperation{}, err
+	}
+	if err := a.acquire(ctx); err != nil {
+		return MigrationOperation{}, err
+	}
+	defer a.release()
+	fence, ok := a.migrationFenceSnapshot()
+	if !ok || fence.MigrationID != migrationID {
+		return MigrationOperation{}, ErrMigrationOperationNotFound
+	}
+	if fence.OperationToken != "" {
+		if fence.OperationToken != token {
+			return MigrationOperation{}, ErrMigrationOperationHeld
+		}
+		return migrationOperationForFence(fence)
+	}
+	status, err := a.migrationFenceClearBarrier(ctx)
+	if err != nil {
+		return MigrationOperation{}, err
+	}
+	if !migrationFenceForClearCut(fence, status) {
+		return MigrationOperation{}, fmt.Errorf("%w: Authority cut changed while operation hold was requested", ErrMigrationMismatch)
+	}
+	if err := a.migrationOperationCapabilityBarrier(ctx, status); err != nil {
+		return MigrationOperation{}, err
+	}
+	fenced := fence
+	fenced.OperationToken = token
+	command := migrationFenceCommand{Format: migrationFenceCommandFormat, Version: migrationFenceCommandVersion,
+		Operation: migrationFenceCommandInstall, Fence: &fenced, HoldToken: token}
+	if err := a.proposeMigrationFenceCommand(ctx, command, status.Applied, status.HeadHash); err != nil {
+		return MigrationOperation{}, err
+	}
+	current, ok := a.migrationFenceSnapshot()
+	if !ok || current != fenced {
+		return MigrationOperation{}, fmt.Errorf("%w: consensus operation hold did not publish", ErrIndeterminate)
+	}
+	return migrationOperationForFence(current)
+}
+
+// EndMigrationOperation removes exactly one durable operation token. It leaves
+// the migration fence installed; an operator must then call ClearMigrationFence
+// explicitly after the rollback/transition has completed.
+func (a *Authority) EndMigrationOperation(ctx context.Context, operation MigrationOperation) error {
+	if !migrationIDPattern.MatchString(operation.MigrationID) {
+		return fmt.Errorf("%w: invalid migration id", ErrMigrationMismatch)
+	}
+	if err := validateMigrationOperationToken(operation.Token); err != nil {
+		return err
+	}
+	if operation.FenceSHA256 == "" {
+		return fmt.Errorf("%w: operation fence digest is required", ErrMigrationMismatch)
+	}
+	if err := a.acquire(ctx); err != nil {
+		return err
+	}
+	defer a.release()
+	fence, ok := a.migrationFenceSnapshot()
+	if !ok || fence.MigrationID != operation.MigrationID {
+		return ErrMigrationOperationNotFound
+	}
+	if fence.OperationToken == "" {
+		return ErrMigrationOperationNotFound
+	}
+	if fence.OperationToken != operation.Token {
+		return ErrMigrationOperationHeld
+	}
+	currentOperation, err := migrationOperationForFence(fence)
+	if err != nil {
+		return err
+	}
+	if currentOperation.FenceSHA256 != operation.FenceSHA256 {
+		return fmt.Errorf("%w: operation fence digest differs", ErrMigrationMismatch)
+	}
+	status, err := a.migrationFenceClearBarrier(ctx)
+	if err != nil {
+		return err
+	}
+	if !migrationFenceForClearCut(fence, status) {
+		return fmt.Errorf("%w: Authority cut changed while operation hold was ending", ErrMigrationMismatch)
+	}
+	if err := a.migrationOperationCapabilityBarrier(ctx, status); err != nil {
+		return err
+	}
+	cleared := fence
+	cleared.OperationToken = ""
+	command := migrationFenceCommand{Format: migrationFenceCommandFormat, Version: migrationFenceCommandVersion,
+		Operation: migrationFenceCommandInstall, Fence: &cleared, HoldToken: operation.Token}
+	if err := a.proposeMigrationFenceCommand(ctx, command, status.Applied, status.HeadHash); err != nil {
+		return err
+	}
+	current, ok := a.migrationFenceSnapshot()
+	if !ok || current != cleared {
+		return fmt.Errorf("%w: consensus operation hold release did not publish", ErrIndeterminate)
+	}
+	return nil
+}
+
+func migrationOperationForFence(fence MigrationFence) (MigrationOperation, error) {
+	if fence.OperationToken == "" {
+		return MigrationOperation{}, ErrMigrationOperationNotFound
+	}
+	digest, err := migrationFenceDigest(func() MigrationFence {
+		base := fence
+		base.OperationToken = ""
+		return base
+	}())
+	if err != nil {
+		return MigrationOperation{}, err
+	}
+	return MigrationOperation{MigrationID: fence.MigrationID, Token: fence.OperationToken, FenceSHA256: digest}, nil
 }
 
 func (a *Authority) migrationFenceClearBarrier(ctx context.Context) (Status, error) {
@@ -378,4 +548,30 @@ func (a *Authority) migrationFenceQuorumBarrier(ctx context.Context) error {
 		return ErrNotReady
 	}
 	return nil
+}
+
+func (a *Authority) migrationOperationCapabilityBarrier(ctx context.Context, status Status) error {
+	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+	defer stop()
+	if a.cfg.Weighted {
+		r, err := a.weightedRuntime()
+		if err != nil {
+			return err
+		}
+		if err := r.engine.AllVoterRequiredCapabilitiesBarrier(call, status.Term, weightedMigrationOperationCapabilities); err != nil {
+			return errors.Join(ErrNotReady, fmt.Errorf("weighted operation-hold capability gate: %w", err))
+		}
+		return nil
+	}
+	if a.cfg.Hashicorp != nil {
+		r, err := a.hashicorpRuntime()
+		if err != nil {
+			return err
+		}
+		if err := r.node.AllVoterRequiredCapabilitiesBarrier(call, status.Term, hashicorpMigrationOperationCapabilities); err != nil {
+			return errors.Join(ErrNotReady, fmt.Errorf("HashiCorp operation-hold capability gate: %w", err))
+		}
+		return nil
+	}
+	return ErrNotReady
 }

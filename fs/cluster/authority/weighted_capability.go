@@ -18,8 +18,23 @@ var weightedAuthorityCapabilities = []raft.Capability{
 var weightedCrossEngineFenceCapabilities = append(append([]raft.Capability(nil), weightedAuthorityCapabilities...),
 	raft.Capability{Name: "compactfs.authority.migration-fence-cross-engine", Version: 1})
 
+var weightedMigrationOperationCapabilities = append(append([]raft.Capability(nil), weightedAuthorityCapabilities...),
+	raft.Capability{Name: "compactfs.authority.migration-operation-hold", Version: 1})
+
 func addWeightedAuthorityCapabilities(cfg raft.Config) raft.Config {
 	for _, required := range weightedCrossEngineFenceCapabilities {
+		found := false
+		for _, advertised := range cfg.Capabilities {
+			if advertised.Name == required.Name {
+				found = true
+				break
+			}
+		}
+		if !found {
+			cfg.Capabilities = append(cfg.Capabilities, required)
+		}
+	}
+	for _, required := range weightedMigrationOperationCapabilities {
 		found := false
 		for _, advertised := range cfg.Capabilities {
 			if advertised.Name == required.Name {

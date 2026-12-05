@@ -37,6 +37,10 @@ type migrationFenceCommand struct {
 	Operation   string          `json:"operation"`
 	MigrationID string          `json:"migration_id,omitempty"`
 	Fence       *MigrationFence `json:"fence,omitempty"`
+	// HoldToken authenticates an in-place operation-token transition. It is
+	// empty for ordinary fence install/clear and for a hold begin it matches
+	// Fence.OperationToken; for release it names the token being removed.
+	HoldToken string `json:"hold_token,omitempty"`
 }
 
 type migrationFenceControlMetadata struct {
@@ -250,7 +254,7 @@ func decodeMigrationFenceCommand(data []byte) (command migrationFenceCommand, re
 	}
 	for key := range fields {
 		switch key {
-		case "format", "version", "operation", "migration_id", "fence":
+		case "format", "version", "operation", "migration_id", "fence", "hold_token":
 		default:
 			return command, true, fmt.Errorf("%w: unknown field %q", errMigrationFenceCommand, key)
 		}
@@ -287,8 +291,16 @@ func validateMigrationFenceCommand(command migrationFenceCommand) error {
 		if err := command.Fence.validate(); err != nil {
 			return err
 		}
+		if command.HoldToken != "" {
+			if err := validateMigrationOperationToken(command.HoldToken); err != nil {
+				return err
+			}
+			if command.Fence.OperationToken != "" && command.Fence.OperationToken != command.HoldToken {
+				return fmt.Errorf("%w: hold token differs from fence token", errMigrationFenceCommand)
+			}
+		}
 	case migrationFenceCommandClear:
-		if command.Fence != nil || !migrationIDPattern.MatchString(command.MigrationID) {
+		if command.Fence != nil || command.HoldToken != "" || !migrationIDPattern.MatchString(command.MigrationID) {
 			return fmt.Errorf("%w: clear requires a migration id", errMigrationFenceCommand)
 		}
 	default:
@@ -338,17 +350,30 @@ func (a *Authority) applyMigrationFenceCommand(ctx context.Context, command migr
 		}
 		switch command.Operation {
 		case migrationFenceCommandInstall:
-			if current != nil && *current != *command.Fence {
+			if current != nil && !migrationFenceBaseEqual(*current, *command.Fence) {
 				return fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
 			}
-			if current == nil {
-				raw, err := json.Marshal(command.Fence)
-				if err != nil {
-					return err
-				}
-				if err := bucket.Put(migrationFenceKey, raw); err != nil {
-					return err
-				}
+			if current == nil && command.Fence.OperationToken != "" {
+				return ErrMigrationOperationNotFound
+			}
+			if command.Fence.OperationToken == "" && command.HoldToken != "" && (current == nil || current.OperationToken != command.HoldToken) {
+				return ErrMigrationOperationNotFound
+			}
+			if current != nil && current.OperationToken != "" && command.Fence.OperationToken != "" && current.OperationToken != command.Fence.OperationToken {
+				return ErrMigrationOperationHeld
+			}
+			if current != nil && current.OperationToken != "" && command.Fence.OperationToken == "" && command.HoldToken != current.OperationToken {
+				// Only EndMigrationOperation may remove a token; this check is
+				// repeated in the caller, and this FSM-side guard closes the
+				// clear/update race at the committed log order.
+				return ErrMigrationOperationHeld
+			}
+			raw, err := json.Marshal(command.Fence)
+			if err != nil {
+				return err
+			}
+			if err := bucket.Put(migrationFenceKey, raw); err != nil {
+				return err
 			}
 			copy := *command.Fence
 			next = &copy
@@ -475,6 +500,17 @@ func (a *Authority) migrationFenceControlMatches(command migrationFenceCommand, 
 }
 
 func (a *Authority) replayOlderMigrationFenceCommand(command migrationFenceCommand) error {
+	if command.Operation == migrationFenceCommandInstall {
+		current, ok := a.migrationFenceSnapshot()
+		if ok && command.Fence != nil && migrationFenceBaseEqual(current, *command.Fence) && current.OperationToken != "" {
+			// The retained log may contain the original install or an earlier
+			// hold transition. The current durable token is the latest state.
+			return nil
+		}
+		if command.HoldToken != "" && (!ok || command.Fence == nil || !migrationFenceBaseEqual(current, *command.Fence)) {
+			return fmt.Errorf("%w: older migration operation hold does not match the durable fence", ErrRaftFSMReplay)
+		}
+	}
 	// A control record below the persisted Raft watermark can only be safely
 	// replayed when its exact marker and resulting state are still present.
 	status := a.journalStatusApply()
@@ -487,7 +523,31 @@ func (a *Authority) replayOlderMigrationFenceCommand(command migrationFenceComma
 		return fmt.Errorf("%w: invalid migration control marker: %v", ErrRaftFSMReplay, err)
 	}
 	if !matched {
-		return fmt.Errorf("%w: older migration fence control marker differs", ErrRaftFSMReplay)
+		// The marker stores the latest transition, while a retained log may
+		// contain earlier transitions for this same immutable migration. Once
+		// the final durable fence state is present (or cleared), accepting an
+		// older command with the same migration identity is safe; a different
+		// migration can never reuse that proof.
+		var latest migrationFenceControlRecord
+		if err := a.db.View(func(tx *bolt.Tx) error {
+			bucket := tx.Bucket(migrationControlBucket)
+			if bucket == nil || len(bucket.Get(migrationControlKey)) == 0 {
+				return errors.New("migration control marker is missing")
+			}
+			return decodeDurableMigrationFenceControl(bucket.Get(migrationControlKey), &latest)
+		}); err != nil {
+			return fmt.Errorf("%w: invalid migration control marker: %v", ErrRaftFSMReplay, err)
+		}
+		wantID := command.MigrationID
+		if command.Fence != nil {
+			wantID = command.Fence.MigrationID
+		}
+		if latest.MigrationID != wantID {
+			return fmt.Errorf("%w: older migration fence control marker differs", ErrRaftFSMReplay)
+		}
+		if current, ok := a.migrationFenceSnapshot(); ok && current.MigrationID != wantID {
+			return fmt.Errorf("%w: older migration fence state belongs to a different migration", ErrRaftFSMReplay)
+		}
 	}
 	if command.Operation == migrationFenceCommandInstall {
 		current, ok := a.migrationFenceSnapshot()

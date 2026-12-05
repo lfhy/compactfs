@@ -22,6 +22,19 @@ func TestMigrationFenceCommandCodecIsCanonicalAndStrict(t *testing.T) {
 	if err != nil || !recognized || decoded.Operation != migrationFenceCommandInstall || decoded.Fence == nil || *decoded.Fence != fence {
 		t.Fatalf("decode install recognized=%t command=%+v err=%v", recognized, decoded, err)
 	}
+	token := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	fenced := fence
+	fenced.OperationToken = token
+	hold := migrationFenceCommand{Format: migrationFenceCommandFormat, Version: migrationFenceCommandVersion,
+		Operation: migrationFenceCommandInstall, Fence: &fenced, HoldToken: token}
+	holdRaw, err := encodeMigrationFenceCommand(hold)
+	if err != nil {
+		t.Fatal(err)
+	}
+	holdDecoded, recognized, err := decodeMigrationFenceCommand(holdRaw)
+	if err != nil || !recognized || holdDecoded.HoldToken != token || holdDecoded.Fence == nil || holdDecoded.Fence.OperationToken != token {
+		t.Fatalf("decode hold recognized=%t command=%+v err=%v", recognized, holdDecoded, err)
+	}
 	var object map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &object); err != nil {
 		t.Fatal(err)

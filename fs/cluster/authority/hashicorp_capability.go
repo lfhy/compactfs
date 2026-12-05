@@ -12,3 +12,6 @@ var hashicorpAuthorityCapabilities = []hashicorpraft.Capability{
 
 var hashicorpCrossEngineFenceCapabilities = append(append([]hashicorpraft.Capability(nil), hashicorpAuthorityCapabilities...),
 	hashicorpraft.Capability{Name: "compactfs.authority.migration-fence-cross-engine", Version: 1})
+
+var hashicorpMigrationOperationCapabilities = append(append([]hashicorpraft.Capability(nil), hashicorpAuthorityCapabilities...),
+	hashicorpraft.Capability{Name: "compactfs.authority.migration-operation-hold", Version: 1})

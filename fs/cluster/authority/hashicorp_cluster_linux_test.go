@@ -61,14 +61,16 @@ type authorityHCProcessSpec struct {
 }
 
 type authorityHCRequest struct {
-	ID           int             `json:"id"`
-	Op           string          `json:"op"`
-	Domain       string          `json:"domain,omitempty"`
-	Payload      string          `json:"payload,omitempty"`
-	ExpectedTerm uint64          `json:"expected_term,omitempty"`
-	Timeout      time.Duration   `json:"timeout_ns,omitempty"`
-	Fence        *MigrationFence `json:"fence,omitempty"`
-	MigrationID  string          `json:"migration_id,omitempty"`
+	ID           int                 `json:"id"`
+	Op           string              `json:"op"`
+	Domain       string              `json:"domain,omitempty"`
+	Payload      string              `json:"payload,omitempty"`
+	ExpectedTerm uint64              `json:"expected_term,omitempty"`
+	Timeout      time.Duration       `json:"timeout_ns,omitempty"`
+	Fence        *MigrationFence     `json:"fence,omitempty"`
+	MigrationID  string              `json:"migration_id,omitempty"`
+	Token        string              `json:"token,omitempty"`
+	Operation    *MigrationOperation `json:"operation,omitempty"`
 }
 
 type authorityHCResponse struct {
@@ -93,6 +95,7 @@ type authorityHCResponse struct {
 	DeadlineExceeded bool                 `json:"deadline_exceeded,omitempty"`
 	FenceBefore      *MigrationFence      `json:"fence_before,omitempty"`
 	FenceAfter       *MigrationFence      `json:"fence_after,omitempty"`
+	Operation        *MigrationOperation  `json:"operation,omitempty"`
 }
 
 type authorityHCDomain struct {
@@ -443,7 +446,8 @@ func authorityHCHandle(a *Authority, domains map[string]*authorityHCDomain, requ
 			err = statusErr
 			break
 		}
-		err = r.node.AllVoterCapabilityBarrier(ctx, hashicorpStatus.Term, hashicorpCrossEngineFenceCapabilities)
+		wanted := append(append([]hashicorpraft.Capability(nil), hashicorpCrossEngineFenceCapabilities...), hashicorpraft.Capability{Name: "compactfs.authority.migration-operation-hold", Version: 1})
+		err = r.node.AllVoterCapabilityBarrier(ctx, hashicorpStatus.Term, wanted)
 	case "view":
 		err = a.ViewBarrier(ctx, func(status Status) error {
 			response.ViewCallbacks++
@@ -460,6 +464,18 @@ func authorityHCHandle(a *Authority, domains map[string]*authorityHCDomain, requ
 		}
 	case "clear-fence":
 		err = a.ClearMigrationFence(ctx, request.MigrationID)
+	case "operation-begin":
+		var operation MigrationOperation
+		operation, err = a.BeginMigrationOperation(ctx, request.MigrationID, request.Token)
+		if err == nil {
+			response.Operation = &operation
+		}
+	case "operation-end":
+		if request.Operation == nil {
+			err = errors.New("test migration operation required")
+		} else {
+			err = a.EndMigrationOperation(ctx, *request.Operation)
+		}
 	case "transact":
 		var result Result
 		result, err = a.Transact(ctx, request.Domain, func(context.Context, uint64) ([]byte, error) {
@@ -1075,6 +1091,85 @@ func TestAuthorityHashiCorpThreeProcessFailoverSnapshot(t *testing.T) {
 	postPoison := mustAuthorityHCCall(t, recoveredLeader, authorityHCRequest{ID: 601, Op: "transact", Domain: "namespace", Payload: `{"key":"after-poison","value":"forbidden"}`})
 	if !postPoison.NotReady || postPoison.PoisonError == "" {
 		t.Fatalf("poisoned Authority did not fail closed: %+v", postPoison)
+	}
+}
+
+func TestAuthorityHashiCorpThreeProcessMigrationOperationHold(t *testing.T) {
+	if os.Getenv(authorityHCHelperEnv) == "1" {
+		t.Skip("helper process")
+	}
+	root := t.TempDir()
+	ids := []string{"authority-op-1", "authority-op-2", "authority-op-3"}
+	tlsFixture := buildAuthorityHCTestTLS(t, root, ids)
+	listeners := []*net.TCPListener{reserveAuthorityHCListener(t), reserveAuthorityHCListener(t), reserveAuthorityHCListener(t)}
+	addresses := make([]string, len(listeners))
+	for i, listener := range listeners {
+		addresses[i] = listener.Addr().String()
+	}
+	members := make([]hashicorpraft.Member, len(ids))
+	for i := range ids {
+		members[i] = hashicorpraft.Member{ID: ids[i], Address: addresses[i]}
+	}
+	processes := make(map[string]*authorityHCProcess, len(ids))
+	specs := make([]authorityHCProcessSpec, len(ids))
+	for i := range ids {
+		specs[i] = authorityHCProcessSpec{
+			Directory: filepath.Join(root, ids[i]), ClusterID: "authority-operation-process",
+			NodeID: ids[i], PeerNodeID: "raft:authority-operation-process", Incarnation: "operation-generation",
+			Epoch: 9, GroupID: "authority-operation-group", Generation: 4,
+			Bind: addresses[i], Advertise: addresses[i], Members: members, listener: listeners[i],
+			CertFile: filepath.Join(root, ids[i]+".crt"), KeyFile: filepath.Join(root, ids[i]+".key"),
+			CAFile: tlsFixture.caFile, Peers: tlsFixture.pins,
+		}
+		if err := os.Mkdir(specs[i].Directory, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		processes[ids[i]] = startAuthorityHCProcess(t, specs[i])
+	}
+	leader := waitAuthorityHCLeader(t, processes, 40*time.Second)
+	write := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 701, Op: "transact", Domain: "namespace", Payload: `{"key":"operation","value":"held"}`})
+	if write.Error != "" || write.Result == nil || write.Result.Sequence != 1 {
+		t.Fatalf("seed write: %+v", write)
+	}
+	status := mustAuthorityHCStatus(t, leader).Status
+	fence := &MigrationFence{
+		Format: migrationFenceFormat, FormatVersion: migrationFenceVersion,
+		MigrationID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", AuthorityMigrationID: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", NativeMigrationID: "cccccccccccccccccccccccccccccccc",
+		Destination: MigrationEngine{Engine: EngineHashiCorpRaft, Version: EngineVersionV1},
+		Source:      MigrationCut{Engine: EngineHashiCorpRaft, EngineVersion: EngineVersionV1, ClusterID: status.ClusterID, NodeID: status.NodeID, Incarnation: status.Incarnation, Epoch: status.Epoch, Last: status.Last, Committed: status.Committed, Applied: status.Applied, HeadHash: status.HeadHash},
+	}
+	if response := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 702, Op: "install-fence", Fence: fence}); response.Error != "" {
+		t.Fatalf("install fence: %+v", response)
+	}
+	token := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	begin := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 703, Op: "operation-begin", MigrationID: fence.MigrationID, Token: token})
+	if begin.Error != "" || begin.Operation == nil || begin.Operation.Token != token {
+		t.Fatalf("begin operation: %+v", begin)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for id, process := range processes {
+		for {
+			status := mustAuthorityHCStatus(t, process)
+			if status.FenceAfter != nil && status.FenceAfter.OperationToken == token {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("member %s did not retain operation token: %+v", id, status)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	blocked := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 704, Op: "clear-fence", MigrationID: fence.MigrationID})
+	if blocked.Error == "" || !strings.Contains(blocked.Error, "operation hold is active") {
+		t.Fatalf("clear bypassed operation hold: %+v", blocked)
+	}
+	ended := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 705, Op: "operation-end", Operation: begin.Operation})
+	if ended.Error != "" {
+		t.Fatalf("end operation: %+v", ended)
+	}
+	cleared := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 706, Op: "clear-fence", MigrationID: fence.MigrationID})
+	if cleared.Error != "" {
+		t.Fatalf("clear after operation: %+v", cleared)
 	}
 }
 

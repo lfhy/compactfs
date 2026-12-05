@@ -71,7 +71,7 @@ func (h *HashicorpConfig) options(authority Config, directory string) hashicorpr
 		PeerNodeID: authority.PeerNodeID, Incarnation: authority.Incarnation, Epoch: authority.Epoch,
 		GroupID: h.GroupID, Generation: h.Generation, Bind: h.Bind, Advertise: h.Advertise,
 		Members: append([]hashicorpraft.Member(nil), h.Members...), SecureTransport: h.Transport,
-		Capabilities: append([]hashicorpraft.Capability(nil), hashicorpCrossEngineFenceCapabilities...),
+		Capabilities: append(append([]hashicorpraft.Capability(nil), hashicorpCrossEngineFenceCapabilities...), hashicorpraft.Capability{Name: "compactfs.authority.migration-operation-hold", Version: 1}),
 		Timeout:      h.Timeout, HeartbeatTimeout: h.Heartbeat, ElectionTimeout: h.Election,
 		CommitTimeout: h.Commit, LeaderLease: h.LeaderLease, MaxAppendEntries: h.MaxAppendEntries,
 		SnapshotThreshold: h.SnapshotThreshold, SnapshotInterval: h.SnapshotInterval,

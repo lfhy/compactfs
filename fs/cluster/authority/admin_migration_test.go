@@ -94,6 +94,46 @@ func TestAdminMigrationHandlerRoutesFenceClearAndStatus(t *testing.T) {
 	}
 }
 
+func TestAdminMigrationHandlerRoutesOperationHold(t *testing.T) {
+	admin := cluster.Principal{ID: "operator", Roles: []string{"admin"}}
+	token := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	operation := MigrationOperation{MigrationID: "11111111111111111111111111111111", Token: token, FenceSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+	var gotBegin MigrationOperationBeginRequest
+	var gotEnd MigrationOperation
+	handler := adminMigrationHandler(nil, nil, nil, migrationOperationHandlers{
+		begin: func(_ context.Context, migrationID, token string) (MigrationAdminResult, error) {
+			gotBegin = MigrationOperationBeginRequest{MigrationID: migrationID, Token: token}
+			return MigrationAdminResult{Operation: &operation}, nil
+		},
+		end: func(_ context.Context, value MigrationOperation) (MigrationAdminResult, error) {
+			gotEnd = value
+			return MigrationAdminResult{}, nil
+		},
+	})
+	beginRaw, err := json.Marshal(MigrationOperationBeginRequest{MigrationID: operation.MigrationID, Token: operation.Token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := handler(context.Background(), admin, MethodMigrationOperationBegin, beginRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, ok := value.(MigrationAdminResult)
+	if !ok || result.Operation == nil || *result.Operation != operation || gotBegin.MigrationID != operation.MigrationID || gotBegin.Token != operation.Token {
+		t.Fatalf("begin result=%T %+v request=%+v", value, value, gotBegin)
+	}
+	endRaw, err := json.Marshal(MigrationOperationEndRequest{Operation: operation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := handler(context.Background(), admin, MethodMigrationOperationEnd, endRaw); err != nil {
+		t.Fatal(err)
+	}
+	if gotEnd != operation {
+		t.Fatalf("end operation=%+v want=%+v", gotEnd, operation)
+	}
+}
+
 func TestMigrationRPCErrorMapsFenceConflicts(t *testing.T) {
 	handler := adminMigrationHandler(func(context.Context, MigrationFence) (MigrationAdminResult, error) {
 		return MigrationAdminResult{}, ErrMigrationFenced
