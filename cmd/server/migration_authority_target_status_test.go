@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -14,6 +16,15 @@ import (
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/cluster/authority"
 )
+
+type targetStatusShortWriter struct{}
+
+func (targetStatusShortWriter) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	return len(p) - 1, nil
+}
 
 func TestMigrationAuthorityTargetStatusCLIParsesStrictInputs(t *testing.T) {
 	command := new(Command)
@@ -93,5 +104,12 @@ func TestMigrationAuthorityTargetStatusReadsEveryMember(t *testing.T) {
 	}
 	if bytes.Contains(output.Bytes(), []byte(secret)) {
 		t.Fatal("status report exposed admin credentials")
+	}
+}
+
+func TestMigrationAuthorityTargetStatusRejectsShortOutput(t *testing.T) {
+	result := migrationAuthorityTargetStatusResult{Format: hashicorpTargetStatusFormat, FormatVersion: hashicorpTargetStatusFormatVersion, AuthorityService: "meta", TargetMigrationID: strings.Repeat("a", 32), TargetDigest: strings.Repeat("b", 64), Members: []authority.HashiCorpMemberStatusReadback{}}
+	if err := writeHashiCorpTargetStatus(targetStatusShortWriter{}, result); !errors.Is(err, io.ErrShortWrite) {
+		t.Fatalf("short target-status output was accepted: %v", err)
 	}
 }

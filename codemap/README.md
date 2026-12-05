@@ -1094,3 +1094,6 @@ staging/recovery boundary with bounded canonical map files and digest output;
 authenticated read-only status pass for every exact HashiCorp target member;
 `fs/cluster/authority/hashicorp_member_status.go` validates the typed identity
 and stable frontier without granting activation or serving.
+The target-status readback set rejects mixed leader terms and multiple leaders before emitting a coherent member report; this check is diagnostic and does not grant service.
+The target-status runner's canonical evidence writer rejects short writes so
+truncated output cannot be reported as a successful member readback.

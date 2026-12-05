@@ -1036,3 +1036,4 @@ The HashiCorp target-status runner reuses the existing empty
 `authority.migration.status` RPC and validates each member against the static
 target manifest. Its canonical output is observation evidence only; the
 coordinator still owns Start, activation, fencing, and serving boundaries.
+Target status set validation additionally requires one shared leader term/ID and exactly one leader, preventing a mixed-election observation from being emitted as a coherent readback; this remains diagnostic evidence only.

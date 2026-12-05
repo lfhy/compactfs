@@ -23,7 +23,11 @@ func hashicorpMemberStatusTarget(t *testing.T) HashiCorpTargetManifest {
 }
 
 func hashicorpMemberStatusFor(target HashiCorpTargetManifest, member HashiCorpTargetMember) Status {
-	return Status{Version: Version, ClusterID: target.ClusterID, NodeID: member.NodeID, PeerNodeID: member.PeerNodeID, Incarnation: member.Incarnation, Epoch: member.Epoch, Role: Follower, Last: 9, Committed: 9, Applied: 9, Ready: true, VotingReady: true, Consensus: string(EngineHashiCorpRaft), Term: 3, LeaderID: "node-a", DomainApplied: map[string]uint64{"auth": 9}}
+	role := Follower
+	if member.NodeID == "node-a" {
+		role = Leader
+	}
+	return Status{Version: Version, ClusterID: target.ClusterID, NodeID: member.NodeID, PeerNodeID: member.PeerNodeID, Incarnation: member.Incarnation, Epoch: member.Epoch, Role: role, Last: 9, Committed: 9, Applied: 9, Ready: true, VotingReady: true, Consensus: string(EngineHashiCorpRaft), Term: 3, LeaderID: "node-a", DomainApplied: map[string]uint64{"auth": 9}}
 }
 
 func TestValidateHashiCorpMemberStatusAllowsHeldOpenMembers(t *testing.T) {
@@ -87,5 +91,27 @@ func TestValidateHashiCorpMemberStatusSetBindsExactMembers(t *testing.T) {
 	statuses["node-x"] = statuses["node-b"]
 	if _, err := ValidateHashiCorpMemberStatusSet(target, statuses, true); !errors.Is(err, ErrMigrationMismatch) {
 		t.Fatalf("unknown member status accepted: %v", err)
+	}
+}
+
+func TestValidateHashiCorpMemberStatusSetRejectsSplitRaftWindow(t *testing.T) {
+	target := hashicorpMemberStatusTarget(t)
+	statuses := make(map[string]Status, len(target.Members))
+	for _, member := range target.Members {
+		statuses[member.NodeID] = hashicorpMemberStatusFor(target, member)
+	}
+	statuses["node-b"] = hashicorpMemberStatusFor(target, target.Members[1])
+	split := statuses["node-b"]
+	split.Term = 4
+	statuses["node-b"] = split
+	if _, err := ValidateHashiCorpMemberStatusSet(target, statuses, true); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("split leader term accepted: %v", err)
+	}
+	statuses["node-b"] = hashicorpMemberStatusFor(target, target.Members[1])
+	multiple := statuses["node-b"]
+	multiple.Role = Leader
+	statuses["node-b"] = multiple
+	if _, err := ValidateHashiCorpMemberStatusSet(target, statuses, true); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("multiple leaders accepted: %v", err)
 	}
 }

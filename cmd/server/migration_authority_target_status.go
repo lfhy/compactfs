@@ -121,6 +121,13 @@ func (c *migrationAuthorityTargetStatusCommand) run(output io.Writer) error {
 		return err
 	}
 	result := migrationAuthorityTargetStatusResult{Format: hashicorpTargetStatusFormat, FormatVersion: hashicorpTargetStatusFormatVersion, AuthorityService: c.authorityService, TargetMigrationID: target.MigrationID, TargetDigest: target.TargetDigest, RequireActive: c.requireActive, Members: readbacks}
+	return writeHashiCorpTargetStatus(output, result)
+}
+
+func writeHashiCorpTargetStatus(output io.Writer, result migrationAuthorityTargetStatusResult) error {
+	if output == nil {
+		return errors.New("target status output is nil")
+	}
 	raw, err := json.Marshal(result)
 	if err != nil {
 		return err
@@ -128,7 +135,11 @@ func (c *migrationAuthorityTargetStatusCommand) run(output io.Writer) error {
 	if int64(len(raw)) > maxHashicorpTargetStatusBytes {
 		return fmt.Errorf("target status result exceeds %d bytes", maxHashicorpTargetStatusBytes)
 	}
-	_, err = output.Write(append(raw, '\n'))
+	encoded := append(raw, '\n')
+	n, err := output.Write(encoded)
+	if err == nil && n != len(encoded) {
+		return io.ErrShortWrite
+	}
 	return err
 }
 

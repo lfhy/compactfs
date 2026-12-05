@@ -95,6 +95,9 @@ func ValidateHashiCorpMemberStatusSetWithOptions(target HashiCorpTargetManifest,
 		return nil, fmt.Errorf("%w: HashiCorp member status set is incomplete", ErrMigrationMismatch)
 	}
 	readbacks := make([]HashiCorpMemberStatusReadback, 0, len(target.Members))
+	leaders := 0
+	var observedTerm uint64
+	var leaderID string
 	for _, member := range target.Members {
 		status, ok := statuses[member.NodeID]
 		if !ok {
@@ -103,7 +106,19 @@ func ValidateHashiCorpMemberStatusSetWithOptions(target HashiCorpTargetManifest,
 		if err := ValidateHashiCorpMemberStatusWithOptions(target, member, status, requireReady, requireActive); err != nil {
 			return nil, err
 		}
+		if observedTerm == 0 {
+			observedTerm = status.Term
+			leaderID = status.LeaderID
+		} else if status.Term != observedTerm || status.LeaderID != leaderID {
+			return nil, fmt.Errorf("%w: HashiCorp member statuses do not share one leader term", ErrMigrationMismatch)
+		}
+		if status.Role == Leader {
+			leaders++
+		}
 		readbacks = append(readbacks, HashiCorpMemberStatusReadback{Member: member, Status: status})
+	}
+	if leaders != 1 {
+		return nil, fmt.Errorf("%w: HashiCorp member status set has %d leaders", ErrMigrationMismatch, leaders)
 	}
 	known := make(map[string]struct{}, len(target.Members))
 	for _, member := range target.Members {
