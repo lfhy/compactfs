@@ -2,6 +2,7 @@
 2026-12-06 Started rollback executor coverage now includes durable `hold_ended` recovery through authenticated `EndStatus` and idempotent closed retries. The record remains same-host orchestration evidence, not cross-directory atomicity, cross-host or power-loss qualification. See [executor record](migration-rollout-started-rollback-executor-20261206.md).
 2026-12-06 Added the exact-operation `MigrationOwnerDrainAdapter` for keeping a caller-owned local mutation barrier around a complete started-rollback attempt. It is a scope primitive only; no production Meta/Auth coordinator, target Stop/readback or distributed lease is implied. See [record](migration-owner-drain-adapter-20261206.md).
 2026-12-06 Current HEAD `ac0e1e8d` reran the real Authority HashiCorp, Meta product iptables, and Auth product netns/veth majority-loss gates normal/race on disk4. This rebinds same-host network evidence only; cross-host, power-loss, weighted WAL/native conversion and production lifecycle remain open. See [record](current-head-netns-multiwriter-20261206.md).
+2026-12-06 The same current HEAD record now includes weighted Meta/Auth netns/veth comparison gates (normal/race 11.110/12.535s and 3.472/4.681s). These remain same-host evidence only and do not qualify cross-host, power-loss or production rollout.
 
 2026-12-05 当前源码绑定的 Auth HashiCorp/weighted netns/veth 多数派回归 normal 5.820s/3.266s 通过，拒写前后水位保持；仅同宿主网络证据，跨机、掉电、operator drain/fence 和正式性能仍开放。见[记录](auth-netns-minority-cut-d54fde02-20261205.md)。
 

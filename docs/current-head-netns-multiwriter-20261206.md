@@ -46,6 +46,22 @@ CGO_ENABLED=1 GOWORK=off COMPACTFS_AUTH_HASHICORP_NETNS=1 \
   go test -race ./cmd/auth -run '^TestAuthHashiCorpNetworkIsolationNetNS$' -count=1 -timeout=10m      PASS 6.139s
 ```
 
+The weighted product comparison gates also passed on the same current binary
+and isolated disk4 roots:
+
+```text
+CGO_ENABLED=0 GOWORK=off COMPACTFS_AUTH_WEIGHTED_NETNS=1 \
+  go test ./cmd/auth -run '^TestAuthWeightedNetworkIsolationNetNS$' -count=1 -timeout=8m       PASS 3.472s
+CGO_ENABLED=1 GOWORK=off COMPACTFS_AUTH_WEIGHTED_NETNS=1 \
+  go test -race ./cmd/auth -run '^TestAuthWeightedNetworkIsolationNetNS$' -count=1 -timeout=10m      PASS 4.681s
+CGO_ENABLED=0 GOWORK=off COMPACTFS_META_WEIGHTED_NETNS=1 \
+  CPFS_META_RESTART_BINARY=/root/compactfs/bin/compactfs \
+  go test ./cmd/server -run '^TestMetaWeightedNetworkIsolationNetNS$' -count=1 -timeout=8m       PASS 11.110s
+CGO_ENABLED=1 GOWORK=off COMPACTFS_META_WEIGHTED_NETNS=1 \
+  CPFS_META_RESTART_BINARY=/root/compactfs/bin/compactfs \
+  go test -race ./cmd/server -run '^TestMetaWeightedNetworkIsolationNetNS$' -count=1 -timeout=10m      PASS 12.535s
+```
+
 All temporary roots were created below `/srv/compactfs-xfs/disk4`; no
 `/data1` path, user service, or other worktree was used. This is real
 same-host Linux network-isolation and process evidence. It does not prove
