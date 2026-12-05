@@ -216,6 +216,55 @@ func (r *MigrationRollout) BindStartedRollbackOperation(ctx context.Context, ope
 	return writeMigrationRolloutState(r.cfg.StatePath, state)
 }
 
+// BindStartedRollbackOperationResult consumes the authenticated live response
+// from BeginMigrationOperation. Unlike BindStartedRollbackOperation it does
+// not reopen the source bbolt database, so the Authority writer may remain
+// live while the executor advances its checkpoint.
+func (r *MigrationRollout) BindStartedRollbackOperationResult(ctx context.Context, result cm.MigrationAdminResult) error {
+	_ = ctx
+	if err := r.validateManagedPaths(); err != nil {
+		return err
+	}
+	release, err := utils.LockState(r.cfg.StatePath)
+	if err != nil {
+		return err
+	}
+	defer release()
+	state, exists, err := readMigrationRolloutState(r.cfg.StatePath)
+	if err != nil || !exists {
+		if err == nil {
+			err = ErrMigrationRolloutState
+		}
+		return err
+	}
+	if err := r.validateStateConfig(state); err != nil {
+		return err
+	}
+	if state.StartedRollbackIntent == nil {
+		return fmt.Errorf("%w: started rollback intent is missing", ErrMigrationRolloutState)
+	}
+	if result.Operation == nil {
+		return fmt.Errorf("%w: live operation begin response lacks operation", ErrMigrationRolloutProof)
+	}
+	if err := cm.ValidateMigrationOperationBeginResult(result, *result.Operation); err != nil {
+		return fmt.Errorf("%w: validate live operation begin response: %v", ErrMigrationRolloutProof, err)
+	}
+	operation := *result.Operation
+	intent := *state.StartedRollbackIntent
+	if intent.HoldEnded {
+		return fmt.Errorf("%w: ended Authority operation hold cannot be rebound", ErrMigrationRolloutState)
+	}
+	if operation.MigrationID != intent.MigrationID || operation.Token != intent.OperationToken || operation.FenceSHA256 != intent.OperationFenceSHA256 {
+		return fmt.Errorf("%w: started rollback operation differs from durable intent", ErrMigrationRolloutState)
+	}
+	intent.HoldStarted = true
+	if err := intent.validate(state); err != nil {
+		return fmt.Errorf("%w: validate bound started rollback intent: %v", ErrMigrationRolloutState, err)
+	}
+	state.StartedRollbackIntent = &intent
+	return writeMigrationRolloutState(r.cfg.StatePath, state)
+}
+
 // ObserveStartedRollbackOperation confirms an ambiguous EndMigrationOperation
 // response from the durable source fence. It records HoldEnded only after the
 // operation token is absent and the immutable fence digest still matches. A
@@ -266,6 +315,53 @@ func (r *MigrationRollout) ObserveStartedRollbackOperation(ctx context.Context, 
 	}
 	if fence.OperationToken != "" {
 		return fmt.Errorf("%w: a different Authority operation hold is active", ErrMigrationRolloutProof)
+	}
+	if intent.HoldEnded {
+		return nil
+	}
+	intent.HoldEnded = true
+	if err := intent.validate(state); err != nil {
+		return fmt.Errorf("%w: validate ended started rollback intent: %v", ErrMigrationRolloutState, err)
+	}
+	state.StartedRollbackIntent = &intent
+	return writeMigrationRolloutState(r.cfg.StatePath, state)
+}
+
+// ObserveStartedRollbackOperationResult consumes the authenticated live End
+// response. It records hold_ended only after the response proves that the
+// exact token disappeared while the immutable fence digest remained equal.
+func (r *MigrationRollout) ObserveStartedRollbackOperationResult(ctx context.Context, operation cm.MigrationOperation, result cm.MigrationAdminResult) error {
+	_ = ctx
+	if err := r.validateManagedPaths(); err != nil {
+		return err
+	}
+	if err := cm.ValidateMigrationOperationEndResult(result, operation); err != nil {
+		return fmt.Errorf("%w: validate live operation end response: %v", ErrMigrationRolloutProof, err)
+	}
+	release, err := utils.LockState(r.cfg.StatePath)
+	if err != nil {
+		return err
+	}
+	defer release()
+	state, exists, err := readMigrationRolloutState(r.cfg.StatePath)
+	if err != nil || !exists {
+		if err == nil {
+			err = ErrMigrationRolloutState
+		}
+		return err
+	}
+	if err := r.validateStateConfig(state); err != nil {
+		return err
+	}
+	if state.StartedRollbackIntent == nil {
+		return fmt.Errorf("%w: started rollback intent is missing", ErrMigrationRolloutState)
+	}
+	intent := *state.StartedRollbackIntent
+	if operation.MigrationID != intent.MigrationID || operation.Token != intent.OperationToken || operation.FenceSHA256 != intent.OperationFenceSHA256 {
+		return fmt.Errorf("%w: started rollback operation differs from durable intent", ErrMigrationRolloutState)
+	}
+	if !intent.HoldStarted {
+		return fmt.Errorf("%w: started rollback operation was not bound", ErrMigrationRolloutState)
 	}
 	if intent.HoldEnded {
 		return nil

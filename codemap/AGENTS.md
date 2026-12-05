@@ -470,3 +470,4 @@ The same package exposes bounded non-symlink proof-file loading; it remains an i
 The checkpoint sidecar maps monotonic started-rollback progress outside the rollout state; it preserves token/base-fence identity and partial member sets but is not a lifecycle executor.
 Target member-set digest recomputation is mapped as a local codec check only; it does not replace authenticated manifest/inventory reads.
 Authority operation response validators are mapped as the live-safe alternative to offline source-fence reads for future executor callbacks.
+2026-12-05 Map started rollback live-result bind/observe as the no-offline-read bridge from authenticated Authority operation responses to durable intent state; End response fixtures do not close the checkpoint or prove token removal. See [record](../docs/migration-rollout-live-operation-response-20261205.md).

@@ -344,6 +344,11 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	beginFence, beginFenceOK := a.MigrationFence()
+	if !beginFenceOK {
+		t.Fatal("live begin fence missing")
+	}
+	liveBegin := clusterauthority.MigrationAdminResult{Status: a.Status(), Fence: &beginFence, Operation: &operation}
 	if err := a.Close(); err != nil {
 		t.Fatal(err)
 	}
@@ -378,8 +383,8 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 	if err := r.PrepareStartedRollbackIntent(t.Context(), intent); err != nil {
 		t.Fatalf("idempotent prepare started rollback intent: %v", err)
 	}
-	if err := r.BindStartedRollbackOperation(t.Context(), operation); err != nil {
-		t.Fatalf("bind started rollback operation: %v", err)
+	if err := r.BindStartedRollbackOperationResult(t.Context(), liveBegin); err != nil {
+		t.Fatalf("live begin response bind: %v", err)
 	}
 	current, exists, err := readMigrationRolloutState(cfg.StatePath)
 	if err != nil || !exists {
@@ -451,6 +456,16 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 	proof.Owner.Drained = false
 	if _, err := r.ValidateStartedRollbackProof(t.Context(), proof); !errors.Is(err, ErrMigrationRolloutProof) {
 		t.Fatalf("undrained owner proof err=%v", err)
+	}
+	endedFence := beginFence
+	endedFence.OperationToken = ""
+	liveEnd := clusterauthority.MigrationAdminResult{Fence: &endedFence}
+	if err := r.ObserveStartedRollbackOperationResult(t.Context(), operation, liveEnd); err != nil {
+		t.Fatalf("live end response observe: %v", err)
+	}
+	endedState, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists || endedState.StartedRollbackIntent == nil || !endedState.StartedRollbackIntent.HoldEnded {
+		t.Fatalf("live response did not persist ended hold: exists=%t err=%v state=%+v", exists, err, endedState)
 	}
 }
 
