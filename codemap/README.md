@@ -1,3 +1,5 @@
+2026-12-05 Whole-transition collector recovery is now fixed-leader, bounded on explicit `CodeUnavailable`, and strict about leader-window history: only a synchronized barrier-only suffix may advance. See [record](../docs/hashicorp-whole-transition-read-window-retry-20261205.md).
+
 2026-12-05 Files direct写窗口复用Dial阶段规范化的immutable chunking policy；固定/CDC格式与重连等价校验保持，局部micro不等于端到端性能资格。见[记录](../docs/files-chunking-policy-cache-20261205.md)。
 
 2026-12-05 当前 HEAD `e84d0a79` 完成 disk4-only 2×(1k,10k) old/current 实跑和独立 verifier PASS；floor 687,398，write 180.169/2320.931、append 102.681/1839.832 ops/s。只绑定同宿主单 writer，正式性能、跨机、掉电与HashiCorp生产切换仍OPEN。见[资格](../docs/old-singlewriter-e84d0a79-2x2-qualification-20261205.md)。

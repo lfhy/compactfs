@@ -1,3 +1,5 @@
+2026-12-05 whole-transition read recovery reuses the existing cluster RPC and HashiCorp Raft stack: fixed endpoint/request, explicit `CodeUnavailable` only, 32-attempt exponential backoff, and no new dependency or wire/volume/WAL format. Leader-window `LogsSHA256` may change only with equal Through/LogCount/Barriers increments and no application-history change. See [record](../docs/hashicorp-whole-transition-read-window-retry-20261205.md).
+
 2026-12-04 使用既有channel gate的nonblocking select及sync.Mutex.TryLock检测本地争用；这不构成共识。原gate等待可由ctx取消，raw Apply.Lock不能；原网络quorum与持久化仍执行。 见[修复与实测](../docs/authority-migration-quiesce-lock-order-20261204.md)。
 
 2026-12-04 source wrapper v1显式携带CPFSAIM1与membership v2；旧membership v1/manifest/fence/卷字节兼容。按输出及子记录严格限额，32MiB不是内存峰值。纯Go CLI走现有HMAC RPC，输出摘要不携原镜像。 见[实现与实测](../docs/weighted-source-capture-20261204.md)。

@@ -172,8 +172,14 @@ func wholeProductRPC(ctx context.Context, endpoint string, cfg cluster.RPCClient
 		return nil, zero, err
 	}
 	defer client.Close()
-	var raw json.RawMessage
-	if err := client.Call(ctx, MethodMigrationCaptureInitTransition, request, &raw); err != nil {
+	raw, err := wholeProductRPCRetry(ctx, func() ([]byte, error) {
+		var raw json.RawMessage
+		if err := client.Call(ctx, MethodMigrationCaptureInitTransition, request, &raw); err != nil {
+			return nil, err
+		}
+		return append([]byte(nil), raw...), nil
+	})
+	if err != nil {
 		return nil, zero, err
 	}
 	if err := budget.charge(raw); err != nil {
@@ -184,6 +190,42 @@ func wholeProductRPC(ctx context.Context, endpoint string, cfg cluster.RPCClient
 		return nil, zero, err
 	}
 	return append([]byte(nil), raw...), out, nil
+}
+
+// wholeProductRPCRetry retries only a definite unavailable result from the
+// same fixed endpoint and request. The first successful response anchors the
+// leader evidence; no retry changes the target member or starts a new
+// collection window. Invalid, conflict and internal errors remain terminal.
+func wholeProductRPCRetry(ctx context.Context, call func() ([]byte, error)) ([]byte, error) {
+	var zero []byte
+	if ctx == nil || call == nil {
+		return zero, errors.New("authority: invalid whole product RPC retry")
+	}
+	delay := 25 * time.Millisecond
+	for attempt := uint32(1); attempt <= HashiCorpInitializationTransitionMaxMemberAttempts; attempt++ {
+		raw, err := call()
+		if err == nil {
+			return append([]byte(nil), raw...), nil
+		}
+		var unavailable *cluster.RPCError
+		if !errors.As(err, &unavailable) || unavailable.Code != cluster.CodeUnavailable || attempt == HashiCorpInitializationTransitionMaxMemberAttempts {
+			return zero, err
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return zero, ctx.Err()
+		case <-timer.C:
+		}
+		if delay < 250*time.Millisecond {
+			delay *= 2
+			if delay > 250*time.Millisecond {
+				delay = 250 * time.Millisecond
+			}
+		}
+	}
+	return zero, ctx.Err()
 }
 
 // Retry only a definite unavailable result from the same read-only member RPC.
@@ -748,7 +790,32 @@ func validateWholeSeed(history HashiCorpSeedHistory, tree hashicorpraft.DurableS
 
 func compareWholeLeaderWindow(a, b ProductInitializationTransitionCapture) error {
 	ac, bc := a.Product.Capture, b.Product.Capture
-	if ac.Owner != bc.Owner || !reflect.DeepEqual(ac.Binding, bc.Binding) || !reflect.DeepEqual(ac.Durable.Native.Application, bc.Durable.Native.Application) || a.Product.TailEntries != b.Product.TailEntries || a.Product.TailSHA256 != b.Product.TailSHA256 || !reflect.DeepEqual(a.Product.Domains, b.Product.Domains) || !reflect.DeepEqual(a.SeedHistory, b.SeedHistory) || !reflect.DeepEqual(a.SeedTree, b.SeedTree) {
+	if ac.Owner != bc.Owner || !reflect.DeepEqual(ac.Binding, bc.Binding) || !reflect.DeepEqual(ac.Durable.Native.Application, bc.Durable.Native.Application) || a.Product.TailEntries != b.Product.TailEntries || a.Product.TailSHA256 != b.Product.TailSHA256 || !reflect.DeepEqual(a.Product.Domains, b.Product.Domains) || !sameWholeSeedTree(a.SeedTree, b.SeedTree) {
+		return ErrNotReady
+	}
+	if err := compareWholeSeedHistoryWindow(a.SeedHistory, b.SeedHistory); err != nil {
+		return err
+	}
+	return nil
+}
+
+func sameWholeSeedTree(a, b hashicorpraft.DurableSnapshotTree) bool {
+	return a.Version == b.Version && a.ID == b.ID && a.Files == b.Files && a.Bytes == b.Bytes && a.SHA256 == b.SHA256
+}
+
+// A fresh read barrier may append another Raft barrier between the two leader
+// captures. The immutable seed identity and all non-barrier history must stay
+// fixed; only that bounded barrier suffix may advance the counters and log
+// digest.
+func compareWholeSeedHistoryWindow(a, b HashiCorpSeedHistory) error {
+	if a.Version != b.Version || a.SeedID != b.SeedID || a.SeedIndex != b.SeedIndex || a.SeedTerm != b.SeedTerm ||
+		a.SeedProducerNodeID != b.SeedProducerNodeID || a.SeedProducerPeerNodeID != b.SeedProducerPeerNodeID ||
+		a.SourceImageSHA256 != b.SourceImageSHA256 || a.SeedMetadataSHA256 != b.SeedMetadataSHA256 || a.SeedStateSHA256 != b.SeedStateSHA256 ||
+		a.ThroughTerm != b.ThroughTerm || a.Commands != b.Commands || a.Configurations != b.Configurations || a.Noops != b.Noops {
+		return ErrNotReady
+	}
+	if b.Through < a.Through || b.LogCount < a.LogCount || b.Barriers < a.Barriers ||
+		b.Through-a.Through != b.LogCount-a.LogCount || b.LogCount-a.LogCount != b.Barriers-a.Barriers {
 		return ErrNotReady
 	}
 	return nil

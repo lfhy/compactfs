@@ -1,3 +1,5 @@
+2026-12-05 Whole-transition fixed-leader read-window retry and barrier-only comparison are closed in scope. Next: connect the authenticated proof to the real multi-member WAL/native materialization, Node.Start/serving hold, operator drain/fence and started fenced rollback; keep cross-host, power-loss and formal performance open.
+
 2026-12-05 Next: connect the pre-start evidence package to a real multi-process transition executor and first-start open/readback. The v2 capture binding closes only offline association; it does not perform WAL/native conversion, operator fencing or serving authorization.
 
 2026-12-05 Next: exercise v11 with the real multi-process Authority transition producer/consumer and complete operator Stop/Fence/Start/serving proof. The coordinator bridge is now versioned but does not claim WAL/native conversion, cross-directory atomicity, started fenced rollback, cross-host or power-loss semantics.

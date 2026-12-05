@@ -25,7 +25,7 @@ func TestCompareWholeLeaderWindowBindsSeedHistoryAndTree(t *testing.T) {
 		name string
 		edit func(*ProductInitializationTransitionCapture)
 	}{
-		{name: "seed history", edit: func(v *ProductInitializationTransitionCapture) { v.SeedHistory.LogsSHA256 = "logs-b" }},
+		{name: "seed command", edit: func(v *ProductInitializationTransitionCapture) { v.SeedHistory.Commands++ }},
 		{name: "seed tree", edit: func(v *ProductInitializationTransitionCapture) { v.SeedTree.SHA256 = "tree-b" }},
 	} {
 		t.Run(test.name, func(t *testing.T) {
@@ -38,5 +38,21 @@ func TestCompareWholeLeaderWindowBindsSeedHistoryAndTree(t *testing.T) {
 	}
 	if err := compareWholeLeaderWindow(base, base); err != nil {
 		t.Fatalf("identical leader windows rejected: %v", err)
+	}
+	barrier := base
+	barrier.SeedHistory.Through++
+	barrier.SeedHistory.LogCount++
+	barrier.SeedHistory.Barriers++
+	barrier.SeedHistory.LogsSHA256 = "logs-b"
+	if err := compareWholeLeaderWindow(base, barrier); err != nil {
+		t.Fatalf("barrier-only leader window advance rejected: %v", err)
+	}
+	badBarrier := barrier
+	badBarrier.SeedHistory.Through++
+	badBarrier.SeedHistory.LogCount++
+	badBarrier.SeedHistory.Barriers++
+	badBarrier.SeedHistory.Commands++
+	if err := compareWholeLeaderWindow(base, badBarrier); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("barrier plus command accepted: %v", err)
 	}
 }

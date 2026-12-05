@@ -1,3 +1,5 @@
+2026-12-05 Authority whole-transition collector retries only an explicit unavailable response on the same authenticated leader request, then compares the two leader windows with immutable application/seed fields and a barrier-only Raft suffix rule. This is a read-side recovery boundary; it does not authorize serving or alter the consensus engine.
+
 2026-12-05 Authority pre-start rollback first observes each root and nested seed at its exact destination/quarantine boundary, then invokes existing seed→root per-directory quarantine helpers. This makes crash/Sync retries idempotent without a process mutex or cross-directory transaction; serving/Node.Start/WAL conversion remain separate. See [record](../docs/hashicorp-prestart-rollback-retry-20261205.md).
 
 2026-12-05 `cmd/server migration-authority-first-start` only assembles the offline `fs/cluster/authority` pre-start plan/checkpoint/rollback API. Source fence and membership digests, target/receipt/seed/bundle/root maps and quarantine ordering remain authority-owned; command execution cannot start Raft, convert WAL/native state or authorize serving. See [record](../docs/hashicorp-prestart-package-cli-20261205.md).
