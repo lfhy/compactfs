@@ -44,6 +44,14 @@ func TestHashiCorpMaterializationCheckpointBindsPreStartPackage(t *testing.T) {
 	if _, err := PrepareHashiCorpMaterialization(alias); !errors.Is(err, ErrMigrationMismatch) {
 		t.Fatalf("checkpoint alias was accepted: %v", err)
 	}
+	alias.CheckpointPath = spec.PreStart.AuthorityQuarantines[f.ids[0]]
+	if _, err := PrepareHashiCorpMaterialization(alias); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("checkpoint under Authority quarantine was accepted: %v", err)
+	}
+	alias.CheckpointPath = spec.PreStart.SeedQuarantineRoot
+	if _, err := PrepareHashiCorpMaterialization(alias); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("checkpoint under seed quarantine was accepted: %v", err)
+	}
 
 	sidecarPath := HashiCorpFirstStartRestorePath(f.spec.AuthorityDirectories[f.ids[0]])
 	original, err := os.ReadFile(sidecarPath)

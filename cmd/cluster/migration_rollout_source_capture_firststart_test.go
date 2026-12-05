@@ -113,6 +113,7 @@ func TestMigrationRolloutBindsPreStartPlanBeforeStart(t *testing.T) {
 	root := filepath.Dir(f.cfg.StatePath)
 	planPath := filepath.Join(root, "pre-start-plan.json")
 	checkpointPath := filepath.Join(root, "pre-start-checkpoint.json")
+	materializationPath := filepath.Join(root, "materialization-checkpoint.json")
 	missingPair := f.cfg
 	missingPair.HashiCorpPreStartPlanPath = planPath
 	if _, err := NewMigrationRollout(missingPair); !errors.Is(err, ErrMigrationRollout) {
@@ -141,8 +142,44 @@ func TestMigrationRolloutBindsPreStartPlanBeforeStart(t *testing.T) {
 	if _, err := clusterauthority.CheckpointHashiCorpPreStartPlan(spec); err != nil {
 		t.Fatal(err)
 	}
+	nestedMarker := f.cfg
+	nestedMarker.HashiCorpPreStartPlanPath = planPath
+	nestedMarker.HashiCorpPreStartCheckpointPath = checkpointPath
+	nestedMarker.HashiCorpMaterializationCheckpointPath = filepath.Join(f.cfg.HashiCorpTargetQuarantineDirectory, "marker.json")
+	if _, err := NewMigrationRollout(nestedMarker); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("materialization checkpoint under managed quarantine was accepted: %v", err)
+	}
+	nestedMarker.HashiCorpMaterializationCheckpointPath = f.cfg.HashiCorpTargetQuarantineDirectory
+	if _, err := NewMigrationRollout(nestedMarker); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("materialization checkpoint aliasing managed quarantine was accepted: %v", err)
+	}
+	nestedMarker.HashiCorpMaterializationCheckpointPath = f.cfg.HashiCorpTargetManifestPath
+	if _, err := NewMigrationRollout(nestedMarker); !errors.Is(err, ErrMigrationRollout) {
+		t.Fatalf("materialization checkpoint aliasing target manifest was accepted: %v", err)
+	}
+	legacy := f.cfg
+	legacy.HashiCorpPreStartPlanPath = planPath
+	legacy.HashiCorpPreStartCheckpointPath = checkpointPath
+	legacyRollout, err := NewMigrationRollout(legacy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	legacyDigest, err := migrationInitializationTransitionConfigDigest(legacyRollout.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if legacyRollout.cfg.HashiCorpMaterializationCheckpointPath != "" || legacyDigest == "" {
+		t.Fatalf("unmarked pre-start config was not retained as legacy digest input: path=%q digest=%q", legacyRollout.cfg.HashiCorpMaterializationCheckpointPath, legacyDigest)
+	}
+	if _, err := clusterauthority.PrepareHashiCorpMaterialization(clusterauthority.HashiCorpMaterializationSpec{
+		PreStart: spec, CheckpointPath: materializationPath,
+		Now: time.Date(2026, 12, 6, 2, 3, 4, 0, time.UTC),
+	}); err != nil {
+		t.Fatal(err)
+	}
 	f.cfg.HashiCorpPreStartPlanPath = planPath
 	f.cfg.HashiCorpPreStartCheckpointPath = checkpointPath
+	f.cfg.HashiCorpMaterializationCheckpointPath = materializationPath
 	r, err := NewMigrationRollout(f.cfg)
 	if err != nil {
 		t.Fatal(err)
@@ -158,8 +195,33 @@ func TestMigrationRolloutBindsPreStartPlanBeforeStart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state.HashiCorpPreStartPlanPath != planPath || state.HashiCorpPreStartCheckpointPath != checkpointPath || state.HashiCorpPreStartPlanSHA256 != planSHA || state.HashiCorpInitializationTransition.ConfigDigestVersion != migrationInitializationTransitionConfigDigestVersionWithPreStart {
+	marker, err := clusterauthority.LoadHashiCorpMaterializationCheckpoint(materializationPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	markerSHA, err := clusterauthority.HashiCorpMaterializationCheckpointSHA256(marker)
+	if err != nil {
+		t.Fatal(err)
+	}
+	markerDigest, err := migrationInitializationTransitionConfigDigest(r.cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if markerDigest == legacyDigest {
+		t.Fatal("materialization marker path did not change transition digest")
+	}
+	if state.HashiCorpPreStartPlanPath != planPath || state.HashiCorpPreStartCheckpointPath != checkpointPath || state.HashiCorpPreStartPlanSHA256 != planSHA || state.HashiCorpMaterializationCheckpointPath != materializationPath || state.HashiCorpMaterializationCheckpointSHA256 != markerSHA || state.HashiCorpInitializationTransition.ConfigDigestVersion != migrationInitializationTransitionConfigDigestVersionWithMaterialization {
 		t.Fatalf("pre-start binding was not persisted: %+v", state)
+	}
+	raw, err := os.ReadFile(materializationPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(materializationPath, append(raw, '\n'), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := r.Status(); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("materialization checkpoint drift was accepted: %v", err)
 	}
 	changed := r.cfg
 	changed.HashiCorpPreStartPlanPath = planPath + ".replacement"

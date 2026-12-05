@@ -23,12 +23,13 @@ import (
 )
 
 const (
-	migrationRolloutInitializationTransitionVersion                       = uint32(8)
-	migrationInitializationTransitionConfigDigestVersion                  = uint32(2)
-	migrationInitializationTransitionConfigDigestVersionWithSourceCapture = uint32(3)
-	migrationInitializationTransitionConfigDigestVersionWithPreStart      = uint32(4)
-	migrationInitializationTransitionProofVersion                         = uint32(5)
-	migrationRolloutPhaseReleasePending                                   = "release_pending"
+	migrationRolloutInitializationTransitionVersion                         = uint32(8)
+	migrationInitializationTransitionConfigDigestVersion                    = uint32(2)
+	migrationInitializationTransitionConfigDigestVersionWithSourceCapture   = uint32(3)
+	migrationInitializationTransitionConfigDigestVersionWithPreStart        = uint32(4)
+	migrationInitializationTransitionConfigDigestVersionWithMaterialization = uint32(5)
+	migrationInitializationTransitionProofVersion                           = uint32(5)
+	migrationRolloutPhaseReleasePending                                     = "release_pending"
 )
 
 // MigrationHashiCorpInitializationTransitionConfig explicitly enables the
@@ -126,7 +127,7 @@ func ownMigrationInitializationTransitionConfig(cfg *MigrationRolloutConfig) err
 		}
 		*field = normalized
 	}
-	for _, field := range []*string{&cfg.AuthorityDestinationDirectory, &cfg.AuthorityQuarantineDirectory, &cfg.MetaQuiesceEvidencePath, &cfg.AuthQuiesceEvidencePath, &cfg.HashiCorpTargetRollbackInventoryPath, &cfg.HashiCorpSourceCapturePath, &cfg.HashiCorpPreStartPlanPath, &cfg.HashiCorpPreStartCheckpointPath} {
+	for _, field := range []*string{&cfg.AuthorityDestinationDirectory, &cfg.AuthorityQuarantineDirectory, &cfg.MetaQuiesceEvidencePath, &cfg.AuthQuiesceEvidencePath, &cfg.HashiCorpTargetRollbackInventoryPath, &cfg.HashiCorpSourceCapturePath, &cfg.HashiCorpPreStartPlanPath, &cfg.HashiCorpPreStartCheckpointPath, &cfg.HashiCorpMaterializationCheckpointPath} {
 		if *field == "" {
 			continue
 		}
@@ -217,7 +218,11 @@ func validateMigrationInitializationTransitionPaths(cfg MigrationRolloutConfig) 
 	}
 	outputs := []string{c.ActivationIntentPath, c.ProofPath, c.ServingReleasePlanPath, cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)}
 	servingComplete := cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)
-	support := []string{cfg.StatePath, cfg.StatePath + ".lock", cfg.MetaQuiesceEvidencePath, cfg.AuthQuiesceEvidencePath, cfg.NativeDrainEvidencePath, cfg.NativeManifestPath, cfg.HashiCorpTargetManifestPath, cfg.HashiCorpTargetInventoryPath, cfg.HashiCorpTargetRollbackInventoryPath, cfg.HashiCorpConversionReceiptPath, cfg.HashiCorpFirstStartRestoreBundlePath, cfg.HashiCorpFirstStartSeedInventoryPath, cfg.HashiCorpSourceMembershipEvidencePath, cfg.HashiCorpSourceCapturePath, cfg.HashiCorpPreStartPlanPath, cfg.HashiCorpPreStartCheckpointPath}
+	support := []string{cfg.StatePath, cfg.StatePath + ".lock", cfg.MetaQuiesceEvidencePath, cfg.AuthQuiesceEvidencePath, cfg.NativeDrainEvidencePath, cfg.NativeManifestPath, cfg.HashiCorpTargetManifestPath, cfg.HashiCorpTargetInventoryPath, cfg.HashiCorpTargetRollbackInventoryPath, cfg.HashiCorpConversionReceiptPath, cfg.HashiCorpFirstStartRestoreBundlePath, cfg.HashiCorpFirstStartSeedInventoryPath, cfg.HashiCorpSourceMembershipEvidencePath, cfg.HashiCorpSourceCapturePath, cfg.HashiCorpPreStartPlanPath, cfg.HashiCorpPreStartCheckpointPath, cfg.HashiCorpMaterializationCheckpointPath}
+	markerIndex := -1
+	if cfg.HashiCorpMaterializationCheckpointPath != "" {
+		markerIndex = len(support) - 1
+	}
 	directories := []string{cfg.AuthoritySourceDirectory, cfg.AuthorityDestinationDirectory, cfg.AuthorityQuarantineDirectory, cfg.NativeDestinationDirectory, cfg.NativeQuarantineDirectory, cfg.HashiCorpTargetQuarantineDirectory}
 	for _, m := range []map[string]string{cfg.HashiCorpAuthorityDestinationDirectories, cfg.HashiCorpAuthorityQuarantineDirectories, cfg.HashiCorpTargetStateDirectories} {
 		for _, path := range m {
@@ -230,6 +235,23 @@ func validateMigrationInitializationTransitionPaths(cfg MigrationRolloutConfig) 
 	}
 	for _, domain := range native.Domains {
 		support = append(support, domain.SourcePath)
+	}
+	if marker := cfg.HashiCorpMaterializationCheckpointPath; marker != "" {
+		// Exclude the marker's original support entry while retaining any
+		// later native domain path that aliases it.
+		protected := make([]string, 0, len(support)+len(directories)-1)
+		for i, other := range support {
+			if i == markerIndex {
+				continue
+			}
+			protected = append(protected, other)
+		}
+		protected = append(protected, directories...)
+		for _, other := range protected {
+			if other != "" && migrationTransitionOverlap(marker, other) {
+				return fmt.Errorf("%w: materialization checkpoint overlaps managed path", ErrMigrationRollout)
+			}
+		}
 	}
 	for i, path := range outputs {
 		if migrationTransitionOverlap(path, c.SourceImageDirectory) {
@@ -287,6 +309,34 @@ func migrationInitializationTransitionConfigDigest(cfg MigrationRolloutConfig) (
 	}
 	if strings.TrimSpace(cfg.HashiCorpSourceCapturePath) != "" || strings.TrimSpace(cfg.HashiCorpPreStartPlanPath) != "" {
 		if strings.TrimSpace(cfg.HashiCorpPreStartPlanPath) != "" {
+			if strings.TrimSpace(cfg.HashiCorpMaterializationCheckpointPath) != "" {
+				public := struct {
+					Version                                                                                                                                                                                                   uint32
+					SourceImageDirectory, ActivationIntentPath, ProofPath, ServingReleasePlanPath                                                                                                                             string
+					StatePath, AuthoritySourceDirectory, AuthorityDestinationDirectory, AuthorityQuarantineDirectory                                                                                                          string
+					NativeManifestPath, NativeDestinationDirectory, NativeQuarantineDirectory                                                                                                                                 string
+					NativeDrainEvidencePath, MetaQuiesceEvidencePath, AuthQuiesceEvidencePath                                                                                                                                 string
+					HashiCorpTargetManifestPath, HashiCorpTargetInventoryPath, HashiCorpTargetRollbackInventoryPath                                                                                                           string
+					HashiCorpConversionReceiptPath, HashiCorpFirstStartRestoreBundlePath, HashiCorpFirstStartSeedInventoryPath                                                                                                string
+					HashiCorpSourceMembershipEvidencePath, HashiCorpSourceCapturePath, HashiCorpPreStartPlanPath, HashiCorpPreStartCheckpointPath, HashiCorpMaterializationCheckpointPath, HashiCorpTargetQuarantineDirectory string
+					HashiCorpAuthorityDestinationDirectories, HashiCorpAuthorityQuarantineDirectories, HashiCorpTargetStateDirectories                                                                                        map[string]string
+					Endpoints                                                                                                                                                                                                 map[string]string
+					RPCIdentitySHA256, SourceArtifactSHA256                                                                                                                                                                   string
+				}{migrationInitializationTransitionConfigDigestVersionWithMaterialization, c.SourceImageDirectory, c.ActivationIntentPath, c.ProofPath, c.ServingReleasePlanPath,
+					cfg.StatePath, cfg.AuthoritySourceDirectory, cfg.AuthorityDestinationDirectory, cfg.AuthorityQuarantineDirectory,
+					cfg.NativeManifestPath, cfg.NativeDestinationDirectory, cfg.NativeQuarantineDirectory,
+					cfg.NativeDrainEvidencePath, cfg.MetaQuiesceEvidencePath, cfg.AuthQuiesceEvidencePath,
+					cfg.HashiCorpTargetManifestPath, cfg.HashiCorpTargetInventoryPath, cfg.HashiCorpTargetRollbackInventoryPath,
+					cfg.HashiCorpConversionReceiptPath, cfg.HashiCorpFirstStartRestoreBundlePath, cfg.HashiCorpFirstStartSeedInventoryPath,
+					cfg.HashiCorpSourceMembershipEvidencePath, cfg.HashiCorpSourceCapturePath, cfg.HashiCorpPreStartPlanPath, cfg.HashiCorpPreStartCheckpointPath, cfg.HashiCorpMaterializationCheckpointPath, cfg.HashiCorpTargetQuarantineDirectory,
+					cfg.HashiCorpAuthorityDestinationDirectories, cfg.HashiCorpAuthorityQuarantineDirectories, cfg.HashiCorpTargetStateDirectories,
+					c.Endpoints, migrationTransitionSHA(authIdentity), migrationTransitionSHA(raw)}
+				data, err := json.Marshal(public)
+				if err != nil {
+					return "", err
+				}
+				return migrationTransitionSHA(data), nil
+			}
 			public := struct {
 				Version                                                                                                                                                           uint32
 				SourceImageDirectory, ActivationIntentPath, ProofPath, ServingReleasePlanPath                                                                                     string
@@ -388,6 +438,9 @@ func validateMigrationInitializationTransitionState(state migrationRolloutState)
 	expectedDigestVersion := migrationInitializationTransitionConfigDigestVersion
 	if state.HashiCorpPreStartPlanPath != "" {
 		expectedDigestVersion = migrationInitializationTransitionConfigDigestVersionWithPreStart
+		if state.HashiCorpMaterializationCheckpointPath != "" {
+			expectedDigestVersion = migrationInitializationTransitionConfigDigestVersionWithMaterialization
+		}
 	} else if state.HashiCorpSourceCaptureSHA256 != "" {
 		expectedDigestVersion = migrationInitializationTransitionConfigDigestVersionWithSourceCapture
 	}

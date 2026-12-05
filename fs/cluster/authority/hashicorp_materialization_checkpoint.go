@@ -191,6 +191,20 @@ func LoadHashiCorpMaterializationCheckpoint(path string) (HashiCorpMaterializati
 	return marker, nil
 }
 
+// HashiCorpMaterializationCheckpointSHA256 returns the canonical digest of a
+// validated materialization checkpoint. The digest binds the exact immutable
+// marker bytes consumed by a rollout; it does not confer serving permission.
+func HashiCorpMaterializationCheckpointSHA256(marker HashiCorpMaterializationCheckpoint) (string, error) {
+	if err := validateHashiCorpMaterializationCheckpoint(marker); err != nil {
+		return "", err
+	}
+	raw, err := json.Marshal(marker)
+	if err != nil {
+		return "", err
+	}
+	return hashicorpPreStartSHA256(raw), nil
+}
+
 // PublishHashiCorpMaterializationCheckpoint writes one marker with no-replace
 // semantics. Exact retries are idempotent and changed bytes fork.
 func PublishHashiCorpMaterializationCheckpoint(path string, marker HashiCorpMaterializationCheckpoint) error {
@@ -233,13 +247,27 @@ func validateHashiCorpMaterializationSpec(spec HashiCorpMaterializationSpec) (st
 		}
 	}
 	for nodeID, other := range spec.PreStart.AuthorityDirectories {
-		if pathsOverlapEither(path, other) {
+		otherAbs, absErr := filepath.Abs(other)
+		if absErr != nil || pathsOverlapEither(path, otherAbs) {
 			return "", fmt.Errorf("%w: materialization checkpoint overlaps Authority root %q", ErrMigrationMismatch, nodeID)
 		}
 	}
 	for nodeID, other := range spec.PreStart.StateDirectories {
-		if pathsOverlapEither(path, other) {
+		otherAbs, absErr := filepath.Abs(other)
+		if absErr != nil || pathsOverlapEither(path, otherAbs) {
 			return "", fmt.Errorf("%w: materialization checkpoint overlaps state directory %q", ErrMigrationMismatch, nodeID)
+		}
+	}
+	for nodeID, other := range spec.PreStart.AuthorityQuarantines {
+		otherAbs, absErr := filepath.Abs(other)
+		if absErr != nil || pathsOverlapEither(path, otherAbs) {
+			return "", fmt.Errorf("%w: materialization checkpoint overlaps Authority quarantine %q", ErrMigrationMismatch, nodeID)
+		}
+	}
+	if spec.PreStart.SeedQuarantineRoot != "" {
+		seedQuarantine, absErr := filepath.Abs(spec.PreStart.SeedQuarantineRoot)
+		if absErr != nil || pathsOverlapEither(path, seedQuarantine) {
+			return "", fmt.Errorf("%w: materialization checkpoint overlaps seed quarantine root", ErrMigrationMismatch)
 		}
 	}
 	return path, nil

@@ -56,11 +56,22 @@ func (r *MigrationRollout) inspectHashiCorpPreStartPackage(authority cm.Authorit
 	if err != nil {
 		return "", err
 	}
+	spec, err := r.hashiCorpPreStartExecutorSpec(authority, plan)
+	if err != nil {
+		return "", err
+	}
+	if _, err := cm.InspectHashiCorpPreStartPlan(spec); err != nil {
+		return "", fmt.Errorf("%w: inspect HashiCorp pre-start package before Start: %v", ErrMigrationRolloutProof, err)
+	}
+	return cm.HashiCorpPreStartPlanSHA256(plan)
+}
+
+func (r *MigrationRollout) hashiCorpPreStartExecutorSpec(authority cm.AuthorityMigrationManifest, plan cm.HashiCorpPreStartPlan) (cm.HashiCorpPreStartExecutorSpec, error) {
 	target, err := cm.LoadHashiCorpTargetManifest(r.cfg.HashiCorpTargetManifestPath)
 	if err != nil {
-		return "", fmt.Errorf("%w: load HashiCorp pre-start target before Start: %v", ErrMigrationRolloutProof, err)
+		return cm.HashiCorpPreStartExecutorSpec{}, fmt.Errorf("%w: load HashiCorp pre-start target before Start: %v", ErrMigrationRolloutProof, err)
 	}
-	spec := cm.HashiCorpPreStartExecutorSpec{
+	return cm.HashiCorpPreStartExecutorSpec{
 		SourceDirectory: authoritySourcePath(r.cfg.AuthoritySourceDirectory), Authority: authority,
 		Target: target, ReceiptPath: r.cfg.HashiCorpConversionReceiptPath,
 		SourceCapturePath: r.cfg.HashiCorpSourceCapturePath, SourceMembershipPath: r.cfg.HashiCorpSourceMembershipEvidencePath,
@@ -68,11 +79,46 @@ func (r *MigrationRollout) inspectHashiCorpPreStartPackage(authority cm.Authorit
 		AuthorityDirectories: r.cfg.HashiCorpAuthorityDestinationDirectories, StateDirectories: r.cfg.HashiCorpTargetStateDirectories,
 		AuthorityQuarantines: r.cfg.HashiCorpAuthorityQuarantineDirectories, SeedQuarantineRoot: plan.SeedQuarantineRoot,
 		PlanPath: r.cfg.HashiCorpPreStartPlanPath, CheckpointPath: r.cfg.HashiCorpPreStartCheckpointPath,
+	}, nil
+}
+
+func (r *MigrationRollout) loadHashiCorpMaterializationBinding(authority cm.AuthorityMigrationManifest) (string, error) {
+	if strings.TrimSpace(r.cfg.HashiCorpMaterializationCheckpointPath) == "" {
+		return "", nil
 	}
-	if _, err := cm.InspectHashiCorpPreStartPlan(spec); err != nil {
-		return "", fmt.Errorf("%w: inspect HashiCorp pre-start package before Start: %v", ErrMigrationRolloutProof, err)
+	plan, _, err := r.loadHashiCorpPreStartPlanBinding(authority)
+	if err != nil {
+		return "", err
 	}
-	return cm.HashiCorpPreStartPlanSHA256(plan)
+	spec, err := r.hashiCorpPreStartExecutorSpec(authority, plan)
+	if err != nil {
+		return "", err
+	}
+	marker, err := cm.InspectHashiCorpMaterialization(cm.HashiCorpMaterializationSpec{
+		PreStart: spec, CheckpointPath: r.cfg.HashiCorpMaterializationCheckpointPath,
+	})
+	if err != nil {
+		return "", fmt.Errorf("%w: inspect HashiCorp materialization checkpoint: %v", ErrMigrationRolloutState, err)
+	}
+	return cm.HashiCorpMaterializationCheckpointSHA256(marker)
+}
+
+func (r *MigrationRollout) inspectHashiCorpMaterializationPackage(authority cm.AuthorityMigrationManifest) (string, error) {
+	plan, _, err := r.loadHashiCorpPreStartPlanBinding(authority)
+	if err != nil {
+		return "", err
+	}
+	spec, err := r.hashiCorpPreStartExecutorSpec(authority, plan)
+	if err != nil {
+		return "", err
+	}
+	marker, err := cm.InspectHashiCorpMaterialization(cm.HashiCorpMaterializationSpec{
+		PreStart: spec, CheckpointPath: r.cfg.HashiCorpMaterializationCheckpointPath,
+	})
+	if err != nil {
+		return "", fmt.Errorf("%w: inspect HashiCorp materialization checkpoint before Start: %v", ErrMigrationRolloutProof, err)
+	}
+	return cm.HashiCorpMaterializationCheckpointSHA256(marker)
 }
 
 func (r *MigrationRollout) validateHashiCorpPreStartPlanMaps(plan cm.HashiCorpPreStartPlan) error {
@@ -93,13 +139,19 @@ func (r *MigrationRollout) validateHashiCorpPreStartPlanMaps(plan cm.HashiCorpPr
 func (r *MigrationRollout) validateHashiCorpPreStartState(state migrationRolloutState) error {
 	configured := strings.TrimSpace(r.cfg.HashiCorpPreStartPlanPath) != ""
 	if !configured {
-		if state.HashiCorpPreStartPlanPath != "" || state.HashiCorpPreStartCheckpointPath != "" || state.HashiCorpPreStartPlanSHA256 != "" {
+		if state.HashiCorpPreStartPlanPath != "" || state.HashiCorpPreStartCheckpointPath != "" || state.HashiCorpPreStartPlanSHA256 != "" || state.HashiCorpMaterializationCheckpointPath != "" || state.HashiCorpMaterializationCheckpointSHA256 != "" {
 			return fmt.Errorf("%w: rollout config omits HashiCorp pre-start package bound by state", ErrMigrationRolloutState)
 		}
 		return nil
 	}
 	if state.HashiCorpPreStartPlanPath != r.cfg.HashiCorpPreStartPlanPath || state.HashiCorpPreStartCheckpointPath != r.cfg.HashiCorpPreStartCheckpointPath {
 		return fmt.Errorf("%w: HashiCorp pre-start paths differ from durable state", ErrMigrationRolloutState)
+	}
+	if (state.HashiCorpMaterializationCheckpointPath == "") != (r.cfg.HashiCorpMaterializationCheckpointPath == "") {
+		return fmt.Errorf("%w: HashiCorp materialization checkpoint configuration differs from durable state", ErrMigrationRolloutState)
+	}
+	if state.HashiCorpMaterializationCheckpointPath != "" && state.HashiCorpMaterializationCheckpointPath != r.cfg.HashiCorpMaterializationCheckpointPath {
+		return fmt.Errorf("%w: HashiCorp materialization checkpoint path differs from durable state", ErrMigrationRolloutState)
 	}
 	authority, err := cm.ValidateAuthorityMigrationSource(r.cfg.AuthoritySourceDirectory, state.Destination.Engine)
 	if err != nil {
@@ -111,6 +163,15 @@ func (r *MigrationRollout) validateHashiCorpPreStartState(state migrationRollout
 	}
 	if planSHA != state.HashiCorpPreStartPlanSHA256 {
 		return fmt.Errorf("%w: HashiCorp pre-start plan changed after rollout state", ErrMigrationRolloutState)
+	}
+	if state.HashiCorpMaterializationCheckpointPath != "" {
+		markerSHA, markerErr := r.loadHashiCorpMaterializationBinding(authority)
+		if markerErr != nil {
+			return markerErr
+		}
+		if markerSHA != state.HashiCorpMaterializationCheckpointSHA256 {
+			return fmt.Errorf("%w: HashiCorp materialization checkpoint changed after rollout state", ErrMigrationRolloutState)
+		}
 	}
 	return nil
 }

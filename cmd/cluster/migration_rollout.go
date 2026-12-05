@@ -137,16 +137,20 @@ type MigrationRolloutConfig struct {
 	// HashiCorpPreStartPlanPath and CheckpointPath bind the offline fresh-root
 	// package to this rollout. They are consumed immediately before
 	// StartCommand and are required together for the scoped state8 lane.
-	HashiCorpPreStartPlanPath          string
-	HashiCorpPreStartCheckpointPath    string
-	HashiCorpTargetQuarantineDirectory string
-	Destination                        clusterauthority.MigrationEngine
-	StopCommand                        []string
-	FenceCommand                       []string
-	StartCommand                       []string
-	ConfirmCommand                     []string
-	RollbackCommand                    []string
-	OperationTimeout                   time.Duration
+	HashiCorpPreStartPlanPath       string
+	HashiCorpPreStartCheckpointPath string
+	// HashiCorpMaterializationCheckpointPath binds the validated offline
+	// package marker to the durable rollout state. It is optional and requires
+	// the pre-start plan/checkpoint pair.
+	HashiCorpMaterializationCheckpointPath string
+	HashiCorpTargetQuarantineDirectory     string
+	Destination                            clusterauthority.MigrationEngine
+	StopCommand                            []string
+	FenceCommand                           []string
+	StartCommand                           []string
+	ConfirmCommand                         []string
+	RollbackCommand                        []string
+	OperationTimeout                       time.Duration
 }
 
 // MigrationEvidenceDigests binds the target proof to the three independently
@@ -234,37 +238,39 @@ type MigrationRollbackProof struct {
 }
 
 type migrationRolloutState struct {
-	HashiCorpInitializationTransition   *MigrationHashiCorpInitializationTransitionState `json:"hashicorp_initialization_transition,omitempty"`
-	AuthorityService                    string                                           `json:"authority_service,omitempty"`
-	Format                              string                                           `json:"format"`
-	FormatVersion                       uint32                                           `json:"format_version"`
-	MigrationID                         string                                           `json:"migration_id"`
-	Phase                               string                                           `json:"phase"`
-	AuthorityMigrationID                string                                           `json:"authority_migration_id"`
-	NativeMigrationID                   string                                           `json:"native_migration_id"`
-	HashiCorpTargetID                   string                                           `json:"hashicorp_target_id,omitempty"`
-	HashiCorpTargetDigest               string                                           `json:"hashicorp_target_digest,omitempty"`
-	HashiCorpSourceDigest               string                                           `json:"hashicorp_source_digest,omitempty"`
-	HashiCorpSourceCaptureSHA256        string                                           `json:"hashicorp_source_capture_sha256,omitempty"`
-	HashiCorpPreStartPlanPath           string                                           `json:"hashicorp_pre_start_plan_path,omitempty"`
-	HashiCorpPreStartCheckpointPath     string                                           `json:"hashicorp_pre_start_checkpoint_path,omitempty"`
-	HashiCorpPreStartPlanSHA256         string                                           `json:"hashicorp_pre_start_plan_sha256,omitempty"`
-	HashiCorpTargetTransferStarted      bool                                             `json:"hashicorp_target_transfer_started,omitempty"`
-	HashiCorpConversionReceiptRequired  bool                                             `json:"hashicorp_conversion_receipt_required,omitempty"`
-	HashiCorpConversionReceiptSHA256    string                                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
-	HashiCorpFirstStartBundleSHA256     string                                           `json:"hashicorp_first_start_bundle_sha256,omitempty"`
-	HashiCorpFirstStartSeedSHA256       string                                           `json:"hashicorp_first_start_seed_sha256,omitempty"`
-	HashiCorpFirstStartServingHold      bool                                             `json:"hashicorp_first_start_serving_hold,omitempty"`
-	HashiCorpFirstStartServingHistory   bool                                             `json:"hashicorp_first_start_serving_history,omitempty"`
-	HashiCorpAuthorityDestinationSHA256 string                                           `json:"hashicorp_authority_destination_sha256,omitempty"`
-	HashiCorpAuthorityQuarantineSHA256  string                                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
-	StartAttempted                      bool                                             `json:"start_attempted,omitempty"`
-	RollbackOriginPhase                 string                                           `json:"rollback_origin_phase,omitempty"`
-	StartedRollbackIntent               *MigrationStartedRollbackIntent                  `json:"started_rollback_intent,omitempty"`
-	Destination                         clusterauthority.MigrationEngine                 `json:"destination"`
-	Proof                               MigrationTargetProof                             `json:"proof,omitempty"`
-	ProofSHA256                         string                                           `json:"proof_sha256,omitempty"`
-	UpdatedAt                           string                                           `json:"updated_at"`
+	HashiCorpInitializationTransition        *MigrationHashiCorpInitializationTransitionState `json:"hashicorp_initialization_transition,omitempty"`
+	AuthorityService                         string                                           `json:"authority_service,omitempty"`
+	Format                                   string                                           `json:"format"`
+	FormatVersion                            uint32                                           `json:"format_version"`
+	MigrationID                              string                                           `json:"migration_id"`
+	Phase                                    string                                           `json:"phase"`
+	AuthorityMigrationID                     string                                           `json:"authority_migration_id"`
+	NativeMigrationID                        string                                           `json:"native_migration_id"`
+	HashiCorpTargetID                        string                                           `json:"hashicorp_target_id,omitempty"`
+	HashiCorpTargetDigest                    string                                           `json:"hashicorp_target_digest,omitempty"`
+	HashiCorpSourceDigest                    string                                           `json:"hashicorp_source_digest,omitempty"`
+	HashiCorpSourceCaptureSHA256             string                                           `json:"hashicorp_source_capture_sha256,omitempty"`
+	HashiCorpPreStartPlanPath                string                                           `json:"hashicorp_pre_start_plan_path,omitempty"`
+	HashiCorpPreStartCheckpointPath          string                                           `json:"hashicorp_pre_start_checkpoint_path,omitempty"`
+	HashiCorpPreStartPlanSHA256              string                                           `json:"hashicorp_pre_start_plan_sha256,omitempty"`
+	HashiCorpMaterializationCheckpointPath   string                                           `json:"hashicorp_materialization_checkpoint_path,omitempty"`
+	HashiCorpMaterializationCheckpointSHA256 string                                           `json:"hashicorp_materialization_checkpoint_sha256,omitempty"`
+	HashiCorpTargetTransferStarted           bool                                             `json:"hashicorp_target_transfer_started,omitempty"`
+	HashiCorpConversionReceiptRequired       bool                                             `json:"hashicorp_conversion_receipt_required,omitempty"`
+	HashiCorpConversionReceiptSHA256         string                                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
+	HashiCorpFirstStartBundleSHA256          string                                           `json:"hashicorp_first_start_bundle_sha256,omitempty"`
+	HashiCorpFirstStartSeedSHA256            string                                           `json:"hashicorp_first_start_seed_sha256,omitempty"`
+	HashiCorpFirstStartServingHold           bool                                             `json:"hashicorp_first_start_serving_hold,omitempty"`
+	HashiCorpFirstStartServingHistory        bool                                             `json:"hashicorp_first_start_serving_history,omitempty"`
+	HashiCorpAuthorityDestinationSHA256      string                                           `json:"hashicorp_authority_destination_sha256,omitempty"`
+	HashiCorpAuthorityQuarantineSHA256       string                                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
+	StartAttempted                           bool                                             `json:"start_attempted,omitempty"`
+	RollbackOriginPhase                      string                                           `json:"rollback_origin_phase,omitempty"`
+	StartedRollbackIntent                    *MigrationStartedRollbackIntent                  `json:"started_rollback_intent,omitempty"`
+	Destination                              clusterauthority.MigrationEngine                 `json:"destination"`
+	Proof                                    MigrationTargetProof                             `json:"proof,omitempty"`
+	ProofSHA256                              string                                           `json:"proof_sha256,omitempty"`
+	UpdatedAt                                string                                           `json:"updated_at"`
 }
 
 // MigrationRollout coordinates one prepared bundle. It intentionally has no
@@ -277,34 +283,36 @@ type MigrationRollout struct {
 // transition. It contains identity and proof digest metadata, never command
 // output or credentials.
 type MigrationRolloutStatus struct {
-	HashiCorpInitializationTransition   *MigrationHashiCorpInitializationTransitionState `json:"hashicorp_initialization_transition,omitempty"`
-	AuthorityService                    string                                           `json:"authority_service,omitempty"`
-	MigrationID                         string                                           `json:"migration_id"`
-	Phase                               string                                           `json:"phase"`
-	AuthorityMigrationID                string                                           `json:"authority_migration_id"`
-	NativeMigrationID                   string                                           `json:"native_migration_id"`
-	HashiCorpTargetID                   string                                           `json:"hashicorp_target_id,omitempty"`
-	HashiCorpTargetDigest               string                                           `json:"hashicorp_target_digest,omitempty"`
-	HashiCorpSourceDigest               string                                           `json:"hashicorp_source_digest,omitempty"`
-	HashiCorpSourceCaptureSHA256        string                                           `json:"hashicorp_source_capture_sha256,omitempty"`
-	HashiCorpPreStartPlanPath           string                                           `json:"hashicorp_pre_start_plan_path,omitempty"`
-	HashiCorpPreStartCheckpointPath     string                                           `json:"hashicorp_pre_start_checkpoint_path,omitempty"`
-	HashiCorpPreStartPlanSHA256         string                                           `json:"hashicorp_pre_start_plan_sha256,omitempty"`
-	HashiCorpTargetTransferStarted      bool                                             `json:"hashicorp_target_transfer_started,omitempty"`
-	HashiCorpConversionReceiptRequired  bool                                             `json:"hashicorp_conversion_receipt_required,omitempty"`
-	HashiCorpConversionReceiptSHA256    string                                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
-	HashiCorpFirstStartBundleSHA256     string                                           `json:"hashicorp_first_start_bundle_sha256,omitempty"`
-	HashiCorpFirstStartSeedSHA256       string                                           `json:"hashicorp_first_start_seed_sha256,omitempty"`
-	HashiCorpFirstStartServingHold      bool                                             `json:"hashicorp_first_start_serving_hold,omitempty"`
-	HashiCorpFirstStartServingHistory   bool                                             `json:"hashicorp_first_start_serving_history,omitempty"`
-	HashiCorpAuthorityDestinationSHA256 string                                           `json:"hashicorp_authority_destination_sha256,omitempty"`
-	HashiCorpAuthorityQuarantineSHA256  string                                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
-	StartAttempted                      bool                                             `json:"start_attempted,omitempty"`
-	RollbackOriginPhase                 string                                           `json:"rollback_origin_phase,omitempty"`
-	StartedRollbackIntent               *MigrationStartedRollbackIntent                  `json:"started_rollback_intent,omitempty"`
-	Destination                         clusterauthority.MigrationEngine                 `json:"destination"`
-	ProofSHA256                         string                                           `json:"proof_sha256,omitempty"`
-	UpdatedAt                           string                                           `json:"updated_at"`
+	HashiCorpInitializationTransition        *MigrationHashiCorpInitializationTransitionState `json:"hashicorp_initialization_transition,omitempty"`
+	AuthorityService                         string                                           `json:"authority_service,omitempty"`
+	MigrationID                              string                                           `json:"migration_id"`
+	Phase                                    string                                           `json:"phase"`
+	AuthorityMigrationID                     string                                           `json:"authority_migration_id"`
+	NativeMigrationID                        string                                           `json:"native_migration_id"`
+	HashiCorpTargetID                        string                                           `json:"hashicorp_target_id,omitempty"`
+	HashiCorpTargetDigest                    string                                           `json:"hashicorp_target_digest,omitempty"`
+	HashiCorpSourceDigest                    string                                           `json:"hashicorp_source_digest,omitempty"`
+	HashiCorpSourceCaptureSHA256             string                                           `json:"hashicorp_source_capture_sha256,omitempty"`
+	HashiCorpPreStartPlanPath                string                                           `json:"hashicorp_pre_start_plan_path,omitempty"`
+	HashiCorpPreStartCheckpointPath          string                                           `json:"hashicorp_pre_start_checkpoint_path,omitempty"`
+	HashiCorpPreStartPlanSHA256              string                                           `json:"hashicorp_pre_start_plan_sha256,omitempty"`
+	HashiCorpMaterializationCheckpointPath   string                                           `json:"hashicorp_materialization_checkpoint_path,omitempty"`
+	HashiCorpMaterializationCheckpointSHA256 string                                           `json:"hashicorp_materialization_checkpoint_sha256,omitempty"`
+	HashiCorpTargetTransferStarted           bool                                             `json:"hashicorp_target_transfer_started,omitempty"`
+	HashiCorpConversionReceiptRequired       bool                                             `json:"hashicorp_conversion_receipt_required,omitempty"`
+	HashiCorpConversionReceiptSHA256         string                                           `json:"hashicorp_conversion_receipt_sha256,omitempty"`
+	HashiCorpFirstStartBundleSHA256          string                                           `json:"hashicorp_first_start_bundle_sha256,omitempty"`
+	HashiCorpFirstStartSeedSHA256            string                                           `json:"hashicorp_first_start_seed_sha256,omitempty"`
+	HashiCorpFirstStartServingHold           bool                                             `json:"hashicorp_first_start_serving_hold,omitempty"`
+	HashiCorpFirstStartServingHistory        bool                                             `json:"hashicorp_first_start_serving_history,omitempty"`
+	HashiCorpAuthorityDestinationSHA256      string                                           `json:"hashicorp_authority_destination_sha256,omitempty"`
+	HashiCorpAuthorityQuarantineSHA256       string                                           `json:"hashicorp_authority_quarantine_sha256,omitempty"`
+	StartAttempted                           bool                                             `json:"start_attempted,omitempty"`
+	RollbackOriginPhase                      string                                           `json:"rollback_origin_phase,omitempty"`
+	StartedRollbackIntent                    *MigrationStartedRollbackIntent                  `json:"started_rollback_intent,omitempty"`
+	Destination                              clusterauthority.MigrationEngine                 `json:"destination"`
+	ProofSHA256                              string                                           `json:"proof_sha256,omitempty"`
+	UpdatedAt                                string                                           `json:"updated_at"`
 }
 
 // NewMigrationRollout validates the operator-owned rollout configuration and
@@ -316,8 +324,12 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 	}
 	preStartPlan := strings.TrimSpace(cfg.HashiCorpPreStartPlanPath)
 	preStartCheckpoint := strings.TrimSpace(cfg.HashiCorpPreStartCheckpointPath)
+	materializationCheckpoint := strings.TrimSpace(cfg.HashiCorpMaterializationCheckpointPath)
 	if (preStartPlan == "") != (preStartCheckpoint == "") {
 		return nil, fmt.Errorf("%w: HashiCorp pre-start plan and checkpoint must be provided together", ErrMigrationRollout)
+	}
+	if materializationCheckpoint != "" && preStartPlan == "" {
+		return nil, fmt.Errorf("%w: HashiCorp materialization checkpoint requires pre-start plan and checkpoint", ErrMigrationRollout)
 	}
 	if preStartPlan != "" {
 		firstStartConfigured := strings.TrimSpace(cfg.HashiCorpFirstStartRestoreBundlePath) != "" && strings.TrimSpace(cfg.HashiCorpFirstStartSeedInventoryPath) != ""
@@ -337,6 +349,16 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 			} else {
 				cfg.HashiCorpPreStartCheckpointPath = absolute
 			}
+		}
+		if materializationCheckpoint != "" {
+			absolute, err := filepath.Abs(filepath.Clean(materializationCheckpoint))
+			if err != nil || absolute == "." || absolute == string(filepath.Separator) {
+				return nil, fmt.Errorf("%w: invalid HashiCorp materialization checkpoint path", ErrMigrationRollout)
+			}
+			if err := validateMigrationRolloutPath("HashiCorp materialization checkpoint", absolute); err != nil {
+				return nil, err
+			}
+			cfg.HashiCorpMaterializationCheckpointPath = absolute
 		}
 	}
 	if err := validateMigrationAuthorityEvidencePaths(cfg); err != nil {
@@ -397,6 +419,9 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 	if strings.TrimSpace(cfg.HashiCorpPreStartPlanPath) != "" {
 		evidencePaths["HashiCorp pre-start plan"] = cfg.HashiCorpPreStartPlanPath
 		evidencePaths["HashiCorp pre-start checkpoint"] = cfg.HashiCorpPreStartCheckpointPath
+		if strings.TrimSpace(cfg.HashiCorpMaterializationCheckpointPath) != "" {
+			evidencePaths["HashiCorp materialization checkpoint"] = cfg.HashiCorpMaterializationCheckpointPath
+		}
 	}
 	seenEvidencePaths := make(map[string]string, len(evidencePaths))
 	for name, path := range evidencePaths {
@@ -429,14 +454,15 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 	}
 	if strings.TrimSpace(cfg.HashiCorpFirstStartRestoreBundlePath) != "" || strings.TrimSpace(cfg.HashiCorpFirstStartSeedInventoryPath) != "" {
 		paths := map[string]string{
-			"HashiCorp target manifest":      cfg.HashiCorpTargetManifestPath,
-			"HashiCorp target inventory":     cfg.HashiCorpTargetInventoryPath,
-			"HashiCorp conversion receipt":   cfg.HashiCorpConversionReceiptPath,
-			"HashiCorp first-start bundle":   cfg.HashiCorpFirstStartRestoreBundlePath,
-			"HashiCorp first-start seed":     cfg.HashiCorpFirstStartSeedInventoryPath,
-			"HashiCorp source capture":       cfg.HashiCorpSourceCapturePath,
-			"HashiCorp pre-start plan":       cfg.HashiCorpPreStartPlanPath,
-			"HashiCorp pre-start checkpoint": cfg.HashiCorpPreStartCheckpointPath,
+			"HashiCorp target manifest":            cfg.HashiCorpTargetManifestPath,
+			"HashiCorp target inventory":           cfg.HashiCorpTargetInventoryPath,
+			"HashiCorp conversion receipt":         cfg.HashiCorpConversionReceiptPath,
+			"HashiCorp first-start bundle":         cfg.HashiCorpFirstStartRestoreBundlePath,
+			"HashiCorp first-start seed":           cfg.HashiCorpFirstStartSeedInventoryPath,
+			"HashiCorp source capture":             cfg.HashiCorpSourceCapturePath,
+			"HashiCorp pre-start plan":             cfg.HashiCorpPreStartPlanPath,
+			"HashiCorp pre-start checkpoint":       cfg.HashiCorpPreStartCheckpointPath,
+			"HashiCorp materialization checkpoint": cfg.HashiCorpMaterializationCheckpointPath,
 		}
 		seen := make(map[string]string, len(paths))
 		for name, path := range paths {
@@ -540,24 +566,26 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 		MigrationID:                       state.MigrationID, Phase: state.Phase,
 		AuthorityMigrationID: state.AuthorityMigrationID, NativeMigrationID: state.NativeMigrationID,
 		HashiCorpTargetID: state.HashiCorpTargetID, HashiCorpTargetDigest: state.HashiCorpTargetDigest,
-		HashiCorpSourceDigest:               state.HashiCorpSourceDigest,
-		HashiCorpSourceCaptureSHA256:        state.HashiCorpSourceCaptureSHA256,
-		HashiCorpPreStartPlanPath:           state.HashiCorpPreStartPlanPath,
-		HashiCorpPreStartCheckpointPath:     state.HashiCorpPreStartCheckpointPath,
-		HashiCorpPreStartPlanSHA256:         state.HashiCorpPreStartPlanSHA256,
-		HashiCorpTargetTransferStarted:      state.HashiCorpTargetTransferStarted,
-		HashiCorpConversionReceiptRequired:  state.HashiCorpConversionReceiptRequired,
-		HashiCorpConversionReceiptSHA256:    state.HashiCorpConversionReceiptSHA256,
-		HashiCorpFirstStartBundleSHA256:     state.HashiCorpFirstStartBundleSHA256,
-		HashiCorpFirstStartSeedSHA256:       state.HashiCorpFirstStartSeedSHA256,
-		HashiCorpFirstStartServingHold:      state.HashiCorpFirstStartServingHold,
-		HashiCorpFirstStartServingHistory:   state.HashiCorpFirstStartServingHistory,
-		HashiCorpAuthorityDestinationSHA256: state.HashiCorpAuthorityDestinationSHA256,
-		HashiCorpAuthorityQuarantineSHA256:  state.HashiCorpAuthorityQuarantineSHA256,
-		StartAttempted:                      state.StartAttempted,
-		RollbackOriginPhase:                 state.RollbackOriginPhase,
-		StartedRollbackIntent:               cloneStartedRollbackIntent(state.StartedRollbackIntent),
-		Destination:                         state.Destination, ProofSHA256: state.ProofSHA256, UpdatedAt: state.UpdatedAt,
+		HashiCorpSourceDigest:                    state.HashiCorpSourceDigest,
+		HashiCorpSourceCaptureSHA256:             state.HashiCorpSourceCaptureSHA256,
+		HashiCorpPreStartPlanPath:                state.HashiCorpPreStartPlanPath,
+		HashiCorpPreStartCheckpointPath:          state.HashiCorpPreStartCheckpointPath,
+		HashiCorpPreStartPlanSHA256:              state.HashiCorpPreStartPlanSHA256,
+		HashiCorpMaterializationCheckpointPath:   state.HashiCorpMaterializationCheckpointPath,
+		HashiCorpMaterializationCheckpointSHA256: state.HashiCorpMaterializationCheckpointSHA256,
+		HashiCorpTargetTransferStarted:           state.HashiCorpTargetTransferStarted,
+		HashiCorpConversionReceiptRequired:       state.HashiCorpConversionReceiptRequired,
+		HashiCorpConversionReceiptSHA256:         state.HashiCorpConversionReceiptSHA256,
+		HashiCorpFirstStartBundleSHA256:          state.HashiCorpFirstStartBundleSHA256,
+		HashiCorpFirstStartSeedSHA256:            state.HashiCorpFirstStartSeedSHA256,
+		HashiCorpFirstStartServingHold:           state.HashiCorpFirstStartServingHold,
+		HashiCorpFirstStartServingHistory:        state.HashiCorpFirstStartServingHistory,
+		HashiCorpAuthorityDestinationSHA256:      state.HashiCorpAuthorityDestinationSHA256,
+		HashiCorpAuthorityQuarantineSHA256:       state.HashiCorpAuthorityQuarantineSHA256,
+		StartAttempted:                           state.StartAttempted,
+		RollbackOriginPhase:                      state.RollbackOriginPhase,
+		StartedRollbackIntent:                    cloneStartedRollbackIntent(state.StartedRollbackIntent),
+		Destination:                              state.Destination, ProofSHA256: state.ProofSHA256, UpdatedAt: state.UpdatedAt,
 	}, true, nil
 }
 
@@ -611,10 +639,17 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			migrationID = sourceFenceID
 		}
 		var preStartPlanSHA string
+		var materializationCheckpointSHA string
 		if strings.TrimSpace(r.cfg.HashiCorpPreStartPlanPath) != "" {
 			_, preStartPlanSHA, err = r.loadHashiCorpPreStartPlanBinding(bundle.Authority)
 			if err != nil {
 				return false, err
+			}
+			if strings.TrimSpace(r.cfg.HashiCorpMaterializationCheckpointPath) != "" {
+				materializationCheckpointSHA, err = r.loadHashiCorpMaterializationBinding(bundle.Authority)
+				if err != nil {
+					return false, err
+				}
 			}
 		}
 		state = migrationRolloutState{
@@ -627,6 +662,10 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			state.HashiCorpPreStartPlanPath = r.cfg.HashiCorpPreStartPlanPath
 			state.HashiCorpPreStartCheckpointPath = r.cfg.HashiCorpPreStartCheckpointPath
 			state.HashiCorpPreStartPlanSHA256 = preStartPlanSHA
+			if materializationCheckpointSHA != "" {
+				state.HashiCorpMaterializationCheckpointPath = r.cfg.HashiCorpMaterializationCheckpointPath
+				state.HashiCorpMaterializationCheckpointSHA256 = materializationCheckpointSHA
+			}
 		}
 		if sourceCaptureDigest != "" {
 			state.FormatVersion = migrationRolloutSourceCaptureVersion
@@ -726,6 +765,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			}
 			if strings.TrimSpace(r.cfg.HashiCorpPreStartPlanPath) != "" {
 				digestVersion = migrationInitializationTransitionConfigDigestVersionWithPreStart
+			}
+			if strings.TrimSpace(r.cfg.HashiCorpMaterializationCheckpointPath) != "" {
+				digestVersion = migrationInitializationTransitionConfigDigestVersionWithMaterialization
 			}
 			state.FormatVersion = transitionVersion
 			state.HashiCorpInitializationTransition = &MigrationHashiCorpInitializationTransitionState{ConfigDigestVersion: digestVersion, ConfigSHA256: digest}
@@ -881,6 +923,15 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			}
 			if planSHA != state.HashiCorpPreStartPlanSHA256 {
 				return false, fmt.Errorf("%w: HashiCorp pre-start plan changed before Start", ErrMigrationRolloutProof)
+			}
+		}
+		if state.HashiCorpMaterializationCheckpointPath != "" {
+			markerSHA, inspectErr := r.inspectHashiCorpMaterializationPackage(bundle.Authority)
+			if inspectErr != nil {
+				return false, inspectErr
+			}
+			if markerSHA != state.HashiCorpMaterializationCheckpointSHA256 {
+				return false, fmt.Errorf("%w: HashiCorp materialization checkpoint changed before Start", ErrMigrationRolloutProof)
 			}
 		}
 		state.StartAttempted = true
@@ -2551,6 +2602,23 @@ func (r *MigrationRollout) validateStateConfig(state migrationRolloutState) erro
 	if (state.HashiCorpPreStartPlanPath == "") != (state.HashiCorpPreStartCheckpointPath == "") {
 		return fmt.Errorf("%w: HashiCorp pre-start state paths are incomplete", ErrMigrationRolloutState)
 	}
+	if (state.HashiCorpMaterializationCheckpointPath == "") != (state.HashiCorpMaterializationCheckpointSHA256 == "") {
+		return fmt.Errorf("%w: HashiCorp materialization checkpoint state is incomplete", ErrMigrationRolloutState)
+	}
+	if state.HashiCorpMaterializationCheckpointPath != "" && state.HashiCorpPreStartPlanPath == "" {
+		return fmt.Errorf("%w: HashiCorp materialization checkpoint requires pre-start state", ErrMigrationRolloutState)
+	}
+	if state.HashiCorpMaterializationCheckpointPath != "" {
+		if state.Destination.Engine != clusterauthority.EngineHashiCorpRaft || !migrationRolloutHasInitializationTransition(state.FormatVersion) {
+			return fmt.Errorf("%w: HashiCorp materialization checkpoint requires scoped initialization transition", ErrMigrationRolloutState)
+		}
+		if len(state.HashiCorpMaterializationCheckpointSHA256) != sha256.Size*2 || strings.ToLower(state.HashiCorpMaterializationCheckpointSHA256) != state.HashiCorpMaterializationCheckpointSHA256 {
+			return fmt.Errorf("%w: invalid HashiCorp materialization checkpoint digest", ErrMigrationRolloutState)
+		}
+		if _, err := hex.DecodeString(state.HashiCorpMaterializationCheckpointSHA256); err != nil {
+			return fmt.Errorf("%w: invalid HashiCorp materialization checkpoint digest", ErrMigrationRolloutState)
+		}
+	}
 	if state.HashiCorpPreStartPlanPath != "" {
 		if state.Destination.Engine != clusterauthority.EngineHashiCorpRaft || !migrationRolloutHasInitializationTransition(state.FormatVersion) || state.HashiCorpPreStartPlanSHA256 == "" {
 			return fmt.Errorf("%w: HashiCorp pre-start state requires scoped initialization transition", ErrMigrationRolloutState)
@@ -2864,6 +2932,12 @@ func validateMigrationRolloutManagedPaths(cfg MigrationRolloutConfig) error {
 					name string
 					path string
 				}{name: "HashiCorp pre-start checkpoint", path: cfg.HashiCorpPreStartCheckpointPath})
+			if cfg.HashiCorpMaterializationCheckpointPath != "" {
+				paths = append(paths, struct {
+					name string
+					path string
+				}{name: "HashiCorp materialization checkpoint", path: cfg.HashiCorpMaterializationCheckpointPath})
+			}
 		}
 		for nodeID, directory := range cfg.HashiCorpAuthorityDestinationDirectories {
 			paths = append(paths, struct {
