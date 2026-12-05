@@ -1,3 +1,5 @@
+2026-12-06 `7add4bd1` 已提交 sidecar 发布父路径 preflight：在发布任一 member sidecar 前检查 bundle 目标父路径为可用目录，减少路径错误造成的部分发布；无替换和保留最终产物语义不变。仍不提供跨目录原子性、跨机或掉电保证。见 server e2e 回归。
+
 2026-12-06 `StartedRollbackExecutor` EndStatus recovery now has a real weighted Authority regression: a durable `hold_ended` intent and quarantine checkpoint finalize to `closed`; a closed retry does not re-enter OwnerDrain/EndStatus. This remains same-host orchestration evidence only; target lifecycle, cross-directory, cross-host and power-loss qualification stay OPEN. See [record](../../docs/migration-rollout-started-rollback-executor-20261206.md).
 
 2026-12-05 局部闭合：`MigrationRollout` 现在可在已 `StartAttempted` 的 target/release_pending/serve 状态持久化 nested `MigrationStartedRollbackIntent`，写入前读取 durable source fence，绑定 source/operation digest 与 caller-owned token；真实 weighted source + Authority operation hold prepare/bind、canonical round-trip 和缺失 hold fail-closed 测试通过。`Step`/旧 `Rollback` 不消费该 intent，真正的 owner drain、target stop/readback、逐成员 quarantine、End hold 和 source→target executor 仍 OPEN；本步不宣称跨机、掉电或正式性能。见[记录](../../docs/migration-rollout-started-rollback-intent-20261205.md)。

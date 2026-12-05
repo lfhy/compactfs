@@ -1,3 +1,5 @@
+2026-12-06 Next: exercise sidecar publication under parent replacement/race and then connect the versioned materialization checkpoint to real target open/readback. The preflight only narrows a known path failure window; cross-directory, cross-host and power-loss semantics remain OPEN.
+
 2026-12-06 Next: connect the tested EndStatus finalizer to the real authenticated owner/target quarantine lifecycle. Keep EndStatus token-absence validation and OwnerDrain scope; do not infer target stop, cross-directory atomicity, cross-host or power-loss semantics.
 
 2026-12-05 Next: connect the persisted started rollback intent to a real owner drain/stop and authenticated target-member readback executor. It must retain the Authority operation hold through all per-member quarantine/retry checkpoints, then end the exact token; do not route this state through legacy offline rollback or claim atomic cross-directory, cross-host or power-loss semantics.
