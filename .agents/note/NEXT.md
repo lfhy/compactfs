@@ -1,3 +1,5 @@
+2026-12-05 新增 pre-start package plan/checkpoint 已绑定 exact fence/membership 并覆盖未启动 rollback；下一步继续真实 Node.Start/WAL-native executor、source operator drain/fence 与 started fenced rollback。此步不关闭跨目录原子性、跨机、掉电或正式性能。
+
 2026-12-05 Authority fixture端口冲突已修复；下一步继续HashiCorp转换executor/started rollback和Meta/Data热点优化，保持跨机/掉电OPEN。
 
 2026-12-05 request-local transfer decode cache已实现并有变更header回归；下一步继续HashiCorp多成员WAL/native、Node.Start/started rollback和owner drain/fence。PUT实测仍以durability syscall为主，不能为吞吐关闭Sync或改写确认边界。

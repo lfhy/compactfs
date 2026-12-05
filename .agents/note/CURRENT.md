@@ -1,3 +1,5 @@
+2026-12-05 新增 Authority `HashiCorpPreStartExecutorSpec` 离线 plan/checkpoint：exact source fence/membership digest、manifest/receipt/seed/bundle/root/state/sidecar 全量复读，immutable no-replace plan+prepared checkpoint；未启动 rollback 先移 nested seed 再移 Authority root。真实 weighted source+CPFSAIM1+三成员 initializing package normal 通过，drift/fork/opened-marker 负例通过。仅已有物料离线验证，不执行 root/seed materialization、WAL/native、Node.Start、fence/serving、跨机/掉电。见[记录](../../docs/hashicorp-prestart-package-executor-20261205.md)。
+
 2026-12-05 修复Authority HashiCorp单voter fixture固定23001导致的独立测试进程端口冲突：helper现从kernel取fresh loopback地址并用于Bind/Advertise。生产传输/共识/格式未变；单独受影响package已通过，后续完整suite在无并发测试进程下重跑。见[记录](../../docs/authority-fixture-ephemeral-port-20261205.md)。
 
 2026-12-05 Data `RequestTransfer` 增加 exact-header-bound request-local cache，去掉 response-scope 加固后同请求的第二次 base64/JSON decode；header 变更/损坏必重解析。固定micro 6.15--6.93us/19 alloc→89.1ns/0 alloc，PUT profile仍47.66% syscall；wire、descriptor-first、receipt/Sync/RF3未变。见[记录](../../docs/data-request-transfer-cache-20261205.md)。

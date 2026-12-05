@@ -373,3 +373,5 @@ sidecar。它不宣称跨目录原子性、WAL/native 转换、operator fence、
 2026-12-01 当前 rollout 修复已把首启 initializing seed 的 rollback 路由到 seed inventory 校验和逐成员 quarantine；不要把它描述为 completed target rollback、WAL/native 转换或跨机/掉电资格。相关实现与证据见 `cmd/cluster/migration_rollout.go` 和 `docs/migration-rollout-first-start-seed-rollback-20261201.md`。
 2026-12-01 首启 sidecar 现在在 initializing 阶段重新绑定本地 seed member digest；completed 状态继续走静态 receipt/inventory 校验，不拒绝合法后续 journal。不要把此本机 pre-Start gate 描述成 WAL/native 转换或跨机/掉电资格，见 `docs/hashicorp-first-start-seed-state-readback-20261201.md`。
 2026-12-01 当前 HEAD `849b8c44` 的三进程首启 seed/readback normal/race 已重新实测通过；该结果只绑定同宿主生命周期和 readback，不能替代跨机、掉电、operator fence、WAL/native 或正式性能证据，见 `docs/hashicorp-first-start-seed-readback-e2e-20261201.md`。
+
+2026-12-05 HashiCorp pre-start package plan/checkpoint 只验证既有 root/seed/bundle，并提供 exact source fence/membership digest 复核和未启动 rollback quarantine；生产 WAL/native、Node.Start、operator fence、跨机与掉电仍 OPEN。见 [记录](docs/hashicorp-prestart-package-executor-20261205.md)。

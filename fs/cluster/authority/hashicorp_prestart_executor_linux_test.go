@@ -1,0 +1,219 @@
+package authority
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+type preStartPackageFixture struct {
+	spec HashiCorpPreStartExecutorSpec
+	root string
+	ids  []string
+}
+
+func newPreStartPackageFixture(t *testing.T) preStartPackageFixture {
+	t.Helper()
+	root := t.TempDir()
+	manifest, imagePayload := seedProcessMigrationImage(t)
+	image, err := DecodeAuthoritySnapshotImage(imagePayload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imageDir := filepath.Join(root, "image")
+	if err := os.Mkdir(imageDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PublishAuthoritySnapshotImageArtifact(imageDir, manifest, imagePayload, time.Date(2026, 12, 5, 1, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	source := filepath.Join(root, "source")
+	seedHashiCorpRootSetSource(t, source, manifest, image)
+	fenceID := seedDurableMigrationFence(t, source, manifest)
+	membershipPath := seedWeightedSourceMembershipEvidence(t, source, manifest, fenceID)
+	membership, err := LoadWeightedSourceMembershipEvidence(membershipPath, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{"prestart-1", "prestart-2", "prestart-3"}
+	members := make([]HashiCorpTargetMember, len(ids))
+	for i, id := range ids {
+		members[i] = HashiCorpTargetMember{NodeID: id, Address: "127.0.0.1:" + []string{"19101", "19102", "19103"}[i], PeerNodeID: "raft:" + id, Incarnation: manifest.Source.Incarnation, Epoch: manifest.Source.Epoch, CertificateFingerprint: strings.Repeat(string('a'+byte(i)), 64)}
+	}
+	target, err := NewHashiCorpTargetManifest(manifest, manifest.Source.ClusterID, "prestart-group", 4, manifest.Source.Epoch, members, time.Date(2026, 12, 5, 1, 0, 1, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	artifact, _, err := LoadAuthoritySnapshotImageArtifact(imageDir, manifest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nativeDomains := make([]AuthorityConversionDomain, 0, len(image.DomainApplied))
+	for _, domain := range []string{"inode-attributes", "namespace", "writer-lease"} {
+		nativeDomains = append(nativeDomains, AuthorityConversionDomain{Domain: domain, Applied: image.DomainApplied[domain], Bytes: 1, Mode: 0o600, SHA256: strings.Repeat("b", 64)})
+	}
+	fence := MigrationFence{Format: migrationFenceFormat, FormatVersion: migrationFenceVersion, MigrationID: fenceID, AuthorityMigrationID: manifest.MigrationID, NativeMigrationID: strings.Repeat("b", 32), Destination: manifest.Destination, Source: manifest.Source}
+	receipt, err := NewAuthorityConversionReceipt(manifest, fence, membership, artifact, image, strings.Repeat("d", 64), nativeDomains, target, time.Date(2026, 12, 5, 1, 0, 2, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiptPath := filepath.Join(root, "receipt.json")
+	if err := PublishAuthorityConversionReceipt(receiptPath, receipt); err != nil {
+		t.Fatal(err)
+	}
+	roots := make(map[string]string, len(ids))
+	states := make(map[string]string, len(ids))
+	quarantines := make(map[string]string, len(ids))
+	for _, id := range ids {
+		roots[id] = filepath.Join(root, "authority", id)
+		states[id] = filepath.Join(roots[id], hashicorpStateDirName)
+		quarantines[id] = filepath.Join(root, "authority-quarantine", id)
+	}
+	if err := PrepareHashiCorpAuthorityRootSet(source, target, roots, filepath.Join(root, "root-set-quarantine")); err != nil {
+		t.Fatal(err)
+	}
+	seedPath := filepath.Join(root, "seed.json")
+	if _, err := PrepareHashiCorpAuthoritySeed(HashiCorpAuthoritySeedSpec{Authority: manifest, Target: target, SourceDirectory: source, SourceFenceID: fenceID, SourceMembershipPath: membershipPath, ConversionReceiptPath: receiptPath, ImageDir: imageDir, Destinations: states, Quarantine: filepath.Join(root, "seed-quarantine"), Inventory: seedPath}); err != nil {
+		t.Fatal(err)
+	}
+	seed, err := LoadHashiCorpAuthoritySeedInventory(seedPath, target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sidecars := make(map[string]HashiCorpFirstStartRestore, len(ids))
+	for _, id := range ids {
+		sidecar, buildErr := BuildHashiCorpFirstStartRestore(manifest, target, receipt, seed, id, time.Date(2026, 12, 5, 1, 0, 3, 0, time.UTC))
+		if buildErr != nil {
+			t.Fatal(buildErr)
+		}
+		sidecars[id] = sidecar
+		if err := PublishHashiCorpFirstStartRestore(HashiCorpFirstStartRestorePath(roots[id]), sidecar); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bundle, err := BuildHashiCorpFirstStartRestoreBundle(manifest, target, receipt, seed, sidecars, time.Date(2026, 12, 5, 1, 0, 4, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundlePath := filepath.Join(root, "bundle.json")
+	if err := PublishHashiCorpFirstStartRestoreBundle(bundlePath, bundle); err != nil {
+		t.Fatal(err)
+	}
+	return preStartPackageFixture{root: root, ids: ids, spec: HashiCorpPreStartExecutorSpec{
+		SourceDirectory: source, Authority: manifest, Target: target, ReceiptPath: receiptPath, SourceMembershipPath: membershipPath, SeedInventoryPath: seedPath, RestoreBundlePath: bundlePath,
+		AuthorityDirectories: roots, StateDirectories: states, AuthorityQuarantines: quarantines, SeedQuarantineRoot: filepath.Join(root, "seed-quarantine-result"),
+		PlanPath: filepath.Join(root, "pre-start-plan.json"), CheckpointPath: filepath.Join(root, "pre-start-checkpoint.json"), Now: time.Date(2026, 12, 5, 1, 0, 5, 0, time.UTC),
+	}}
+}
+
+func TestHashiCorpPreStartPlanCheckpointInspectAndRollback(t *testing.T) {
+	f := newPreStartPackageFixture(t)
+	plan, err := PrepareHashiCorpPreStartPlan(f.spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	retry, err := PrepareHashiCorpPreStartPlan(f.spec)
+	if err != nil || !reflect.DeepEqual(retry, plan) {
+		t.Fatalf("plan retry changed immutable plan: retry=%+v err=%v", retry, err)
+	}
+	fork := plan
+	fork.TargetDigest = strings.Repeat("e", 64)
+	if err := PublishHashiCorpPreStartPlan(f.spec.PlanPath, fork); !errors.Is(err, ErrMigrationFork) {
+		t.Fatalf("changed plan bytes were accepted: %v", err)
+	}
+	checkpoint, err := CheckpointHashiCorpPreStartPlan(f.spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if checkpoint.Phase != hashicorpPreStartCheckpointPhase {
+		t.Fatalf("checkpoint phase=%q", checkpoint.Phase)
+	}
+	forkCheckpoint := checkpoint
+	forkCheckpoint.PlanSHA256 = strings.Repeat("f", 64)
+	if err := PublishHashiCorpPreStartCheckpoint(f.spec.CheckpointPath, forkCheckpoint); !errors.Is(err, ErrMigrationFork) {
+		t.Fatalf("changed checkpoint bytes were accepted: %v", err)
+	}
+	originalCheckpoint, err := os.ReadFile(f.spec.CheckpointPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkpointRaw, err := json.Marshal(forkCheckpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.spec.CheckpointPath, checkpointRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RollbackHashiCorpPreStartPlan(f.spec); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("checkpoint bound to another plan was accepted: %v", err)
+	}
+	if err := os.WriteFile(f.spec.CheckpointPath, originalCheckpoint, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InspectHashiCorpPreStartPlan(f.spec); err != nil {
+		t.Fatalf("fresh package inspection failed: %v", err)
+	}
+	first := f.spec.AuthorityDirectories[f.ids[0]]
+	raw, err := os.ReadFile(HashiCorpFirstStartRestorePath(first))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(HashiCorpFirstStartRestorePath(first), append(raw, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InspectHashiCorpPreStartPlan(f.spec); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("drifted sidecar was accepted: %v", err)
+	}
+	if err := os.WriteFile(HashiCorpFirstStartRestorePath(first), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RollbackHashiCorpPreStartPlan(f.spec); err != nil {
+		t.Fatalf("unstarted package rollback failed: %v", err)
+	}
+	for _, id := range f.ids {
+		if _, err := os.Lstat(f.spec.AuthorityDirectories[id]); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("Authority root %q remains after rollback: %v", id, err)
+		}
+		if _, err := os.Lstat(f.spec.StateDirectories[id]); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("seed state %q remains after rollback: %v", id, err)
+		}
+	}
+}
+
+func TestHashiCorpPreStartRollbackRejectsOpenedMarker(t *testing.T) {
+	f := newPreStartPackageFixture(t)
+	if _, err := CheckpointHashiCorpPreStartPlan(f.spec); err != nil {
+		t.Fatal(err)
+	}
+	root := f.spec.AuthorityDirectories[f.ids[0]]
+	if err := os.WriteFile(filepath.Join(root, authorityEngineFile), []byte("opened"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RollbackHashiCorpPreStartPlan(f.spec); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("opened root rollback was accepted: %v", err)
+	}
+	if err := os.Remove(filepath.Join(root, authorityEngineFile)); err != nil {
+		t.Fatal(err)
+	}
+	for _, marker := range []string{authorityConversionInventoryFile, filepath.Base(HashiCorpFirstStartServingHoldPath("."))} {
+		if err := os.WriteFile(filepath.Join(root, marker), []byte("completed"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := RollbackHashiCorpPreStartPlan(f.spec); !errors.Is(err, ErrMigrationMismatch) {
+			t.Fatalf("started marker %q rollback was accepted: %v", marker, err)
+		}
+		if err := os.Remove(filepath.Join(root, marker)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, id := range f.ids {
+		if _, err := os.Lstat(f.spec.AuthorityDirectories[id]); err != nil {
+			t.Fatalf("rollback moved root %q after opened-marker rejection: %v", id, err)
+		}
+	}
+}

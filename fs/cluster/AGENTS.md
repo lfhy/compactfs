@@ -245,3 +245,5 @@
 
 2026-12-05 大帧 HMAC 的 streaming fallback 对超限 metadata 使用连接私有 1KiB 分块，避免把多MiB字符串转换为临时 []byte；wire字节、长度前缀、64KiB retention 和 oracle 不变。2.25MiB metadata reuse sign/verify 为64/0 B、1/0 alloc，仅局部 micro 证据。见 [记录](../../docs/rpc-frame-authenticator-large-payload-20261205.md)。
 2026-12-05 RPC outbound size admission now records the conservative max-sequence/max-signature proof next to each queued request/response, so the single writer does not recompute the same bounded JSON-size check. The writer still enforces the final encoded frame limit; payload validation, sequence/signature, wire bytes and quorum/Sync/RF3 boundaries are unchanged. This is a local hot-path optimization only; no end-to-end qualification. See [record](../../docs/rpc-frame-size-admission-reuse-20261205.md).
+
+2026-12-05 Authority 新增离线 HashiCorp pre-start package plan/checkpoint；仅组合已有 root/seed/bundle 校验、exact fence/membership digest 与未启动 rollback quarantine，不授 WAL/native、Node.Start、fence/serving 或跨目录原子性。见 [记录](../../docs/hashicorp-prestart-package-executor-20261205.md)。

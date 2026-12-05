@@ -453,3 +453,5 @@ physical-failure qualification stay outside the command.
 2026-12-05 Map oversized RPC metadata streaming through the authenticator's owner-local 1 KiB buffer; no wire, confirmation, or retention-bound change. See [record](../docs/rpc-frame-authenticator-streaming-metadata-20261205.md).
 
 2026-12-05 Map streaming HMAC metadata chunking: strings over the complete-input bound are written through a 1 KiB connection-local buffer, retaining exact length-prefixed bytes and the 64 KiB scratch cap. See [record](../docs/rpc-frame-authenticator-large-payload-20261205.md).
+
+2026-12-05 `fs/cluster/authority/hashicorp_prestart_executor.go` 组合已有 root-set/seed/restore bundle 的 pre-start immutable plan/checkpoint；`RollbackHashiCorpPreStartPlan` 先 quarantine nested seed 再 whole Authority root，始终拒绝 opened/completed/authorized artifacts。

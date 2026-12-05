@@ -179,3 +179,5 @@ group commit；每个调用等待 durable transaction 后才返回，payload/RF3
 - `cluster/authority` 是 Meta/Auth 共用的应用 WAL、确定 Apply、native水位和准入适配；通过独立 `utils/raft` 核心承载共识。Meta 与 Auth 使用独立组，选举/提交/线性化读需严格加权多数；丢盘节点由排除自身的存活多数确认并追齐后恢复票权。
 - `cluster/auth` 用 bbolt 事务与不可变内存快照管理账号、资源策略和 Meta 已批准的精确 STS；`cluster/backup` 捕获 namespace/placement/authority 协调镜像并实施离线恢复。账号库另行备份，文件版本和布局仍由 Meta 决定。
 - `cluster/gateway` 维护对等成员、服务租约和 HTTP/WS 路由；发现不参与 quorum，反熵不续租，持久 peers 不含签票密钥。Raft在线物理GC仍因跨leader删除fencing未接入而拒启。
+
+2026-12-05 Authority pre-start package executor 仅固定已有 HashiCorp root/seed/restore 证据的 immutable plan/checkpoint 与未启动 quarantine 边界；不改变卷格式/确认边界，不宣称 WAL/native conversion、跨机、掉电或 started rollback。见 [记录](../docs/hashicorp-prestart-package-executor-20261205.md)。
