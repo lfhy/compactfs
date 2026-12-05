@@ -208,6 +208,15 @@ func validateStartedRollbackCheckpointBinding(state migrationRolloutState, check
 		return fmt.Errorf("%w: checkpoint differs from started rollback intent", ErrMigrationRolloutState)
 	}
 	stageIndex := startedRollbackCheckpointStageIndex(checkpoint.Stage)
+	if stageIndex == startedRollbackCheckpointStageIndex(startedRollbackStagePrepared) {
+		if intent.HoldEnded {
+			return fmt.Errorf("%w: ended operation cannot use an active checkpoint stage", ErrMigrationRolloutState)
+		}
+		return nil
+	}
+	if !intent.HoldStarted {
+		return fmt.Errorf("%w: active checkpoint stage requires a bound operation", ErrMigrationRolloutState)
+	}
 	if stageIndex <= startedRollbackCheckpointStageIndex(startedRollbackStageOwnerDrained) {
 		if intent.HoldEnded {
 			return fmt.Errorf("%w: ended operation cannot use an active checkpoint stage", ErrMigrationRolloutState)

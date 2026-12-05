@@ -140,6 +140,20 @@ func TestStartedRollbackCheckpointCodecRejectsRegressionsAndMalformedMembers(t *
 	}
 }
 
+func TestStartedRollbackCheckpointRequiresBoundOperation(t *testing.T) {
+	state, intent := startedRollbackTestState()
+	state.StartedRollbackIntent = &intent
+	checkpoint := startedRollbackCheckpoint(intent, startedRollbackStageOwnerDrained, startedRollbackProofOwner, strings.Repeat("2", 64))
+	if err := validateStartedRollbackCheckpointBinding(state, checkpoint); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("unbound owner checkpoint err=%v", err)
+	}
+	intent.HoldStarted = true
+	state.StartedRollbackIntent = &intent
+	if err := validateStartedRollbackCheckpointBinding(state, checkpoint); err != nil {
+		t.Fatalf("bound owner checkpoint: %v", err)
+	}
+}
+
 func startedRollbackTestState() (migrationRolloutState, MigrationStartedRollbackIntent) {
 	state := migrationRolloutState{
 		Format: migrationRolloutFormat, FormatVersion: migrationRolloutVersion,
