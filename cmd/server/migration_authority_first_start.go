@@ -33,6 +33,7 @@ type migrationAuthorityFirstStartCommand struct {
 	seedQuarantine       string
 	plan                 string
 	checkpoint           string
+	materialization      string
 }
 
 func (c *migrationAuthorityFirstStartCommand) Init(args ...string) error {
@@ -60,6 +61,7 @@ func (c *migrationAuthorityFirstStartCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.seedQuarantine, "seed-quarantine", group, "seed_quarantine", "", "seed state quarantine root")
 	f.StringConfigVar(&c.plan, "plan", group, "plan", "", "immutable pre-start plan JSON")
 	f.StringConfigVar(&c.checkpoint, "checkpoint", group, "checkpoint", "", "immutable prepared checkpoint JSON")
+	f.StringConfigVar(&c.materialization, "materialization-checkpoint", group, "materialization_checkpoint", "", "optional versioned offline materialization checkpoint JSON")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -77,6 +79,9 @@ func (c *migrationAuthorityFirstStartCommand) Init(args ...string) error {
 			return fmt.Errorf("migration-authority-first-start %s requires --%s", c.action, name)
 		}
 	}
+	if c.action == "rollback" && strings.TrimSpace(c.materialization) != "" {
+		return errors.New("migration-authority-first-start rollback does not accept --materialization-checkpoint")
+	}
 	return nil
 }
 
@@ -85,11 +90,12 @@ func (c *migrationAuthorityFirstStartCommand) Run(...string) error {
 }
 
 type migrationAuthorityFirstStartResult struct {
-	Action     string                                 `json:"action"`
-	Mode       string                                 `json:"mode"`
-	Plan       *authority.HashiCorpPreStartPlan       `json:"plan,omitempty"`
-	Checkpoint *authority.HashiCorpPreStartCheckpoint `json:"checkpoint,omitempty"`
-	RolledBack bool                                   `json:"rolled_back,omitempty"`
+	Action          string                                        `json:"action"`
+	Mode            string                                        `json:"mode"`
+	Plan            *authority.HashiCorpPreStartPlan              `json:"plan,omitempty"`
+	Checkpoint      *authority.HashiCorpPreStartCheckpoint        `json:"checkpoint,omitempty"`
+	Materialization *authority.HashiCorpMaterializationCheckpoint `json:"materialization,omitempty"`
+	RolledBack      bool                                          `json:"rolled_back,omitempty"`
 }
 
 func (c *migrationAuthorityFirstStartCommand) spec() (authority.HashiCorpPreStartExecutorSpec, error) {
@@ -146,9 +152,22 @@ func (c *migrationAuthorityFirstStartCommand) run(output io.Writer) error {
 	result := migrationAuthorityFirstStartResult{Action: c.action, Mode: "hashicorp-pre-start-package"}
 	switch c.action {
 	case "prepare":
-		checkpoint, err := authority.CheckpointHashiCorpPreStartPlan(spec)
-		if err != nil {
-			return err
+		var checkpoint authority.HashiCorpPreStartCheckpoint
+		if strings.TrimSpace(c.materialization) != "" {
+			materialization, materializationErr := authority.PrepareHashiCorpMaterialization(authority.HashiCorpMaterializationSpec{PreStart: spec, CheckpointPath: conf.ExpandUser(c.materialization)})
+			if materializationErr != nil {
+				return materializationErr
+			}
+			result.Materialization = &materialization
+			checkpoint, err = authority.LoadHashiCorpPreStartCheckpoint(spec.CheckpointPath)
+			if err != nil {
+				return err
+			}
+		} else {
+			checkpoint, err = authority.CheckpointHashiCorpPreStartPlan(spec)
+			if err != nil {
+				return err
+			}
 		}
 		plan, err := authority.LoadHashiCorpPreStartPlan(spec.PlanPath)
 		if err != nil {
@@ -156,9 +175,22 @@ func (c *migrationAuthorityFirstStartCommand) run(output io.Writer) error {
 		}
 		result.Plan, result.Checkpoint = &plan, &checkpoint
 	case "inspect":
-		plan, err := authority.InspectHashiCorpPreStartPlan(spec)
-		if err != nil {
-			return err
+		var plan authority.HashiCorpPreStartPlan
+		if strings.TrimSpace(c.materialization) != "" {
+			materialization, materializationErr := authority.InspectHashiCorpMaterialization(authority.HashiCorpMaterializationSpec{PreStart: spec, CheckpointPath: conf.ExpandUser(c.materialization)})
+			if materializationErr != nil {
+				return materializationErr
+			}
+			result.Materialization = &materialization
+			plan, err = authority.LoadHashiCorpPreStartPlan(spec.PlanPath)
+			if err != nil {
+				return err
+			}
+		} else {
+			plan, err = authority.InspectHashiCorpPreStartPlan(spec)
+			if err != nil {
+				return err
+			}
 		}
 		result.Plan = &plan
 	case "rollback":

@@ -50,6 +50,7 @@ func TestMigrationAuthorityFirstStartCommandParsesOfflineBoundary(t *testing.T) 
 		"--seed-quarantine", filepath.Join(root, "seed-quarantine"),
 		"--plan", filepath.Join(root, "plan.json"),
 		"--checkpoint", filepath.Join(root, "checkpoint.json"),
+		"--materialization-checkpoint", filepath.Join(root, "materialization-checkpoint.json"),
 	}
 	command := &Command{}
 	if err := command.Init(args...); err != nil {
@@ -60,6 +61,14 @@ func TestMigrationAuthorityFirstStartCommandParsesOfflineBoundary(t *testing.T) 
 	}
 	if command.migrationAuthorityFirstStart.sourceCapture != filepath.Join(root, "source-capture.json") {
 		t.Fatalf("source capture path=%q", command.migrationAuthorityFirstStart.sourceCapture)
+	}
+	if command.migrationAuthorityFirstStart.materialization != filepath.Join(root, "materialization-checkpoint.json") {
+		t.Fatalf("materialization checkpoint path=%q", command.migrationAuthorityFirstStart.materialization)
+	}
+	rollbackArgs := append([]string(nil), args...)
+	rollbackArgs[1] = "rollback"
+	if err := (&Command{}).Init(rollbackArgs...); err == nil || !strings.Contains(err.Error(), "materialization-checkpoint") {
+		t.Fatalf("rollback accepted materialization checkpoint: %v", err)
 	}
 	if err := (&Command{}).Init("migration-authority-first-start", "invalid"); err == nil {
 		t.Fatal("invalid first-start action was accepted")

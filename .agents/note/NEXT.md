@@ -1308,3 +1308,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-06 Next: keep the HoldStarted requirement when wiring real owner/target callbacks; no active checkpoint may bypass the live Begin response.
 
 2026-12-06 After the retry coordinator lands, implement its required authenticated Meta/Auth `OwnerDrain` scope plus target Stop/readback and per-member quarantine clients. Keep the exact operation hold through those callbacks, and preserve cross-directory, cross-host and power-loss gaps as explicit OPEN items.
+2026-12-06 Next: consume the marker from a real target open/readback executor while retaining the source owner fence. Keep the CLI's rollback rejection and offline-only boundary; do not infer serving or cross-directory atomicity.
