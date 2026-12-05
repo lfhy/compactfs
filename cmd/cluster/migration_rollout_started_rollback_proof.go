@@ -294,12 +294,56 @@ func (r *MigrationRollout) ValidateStartedRollbackProof(ctx context.Context, pro
 	if err := validateMigrationStartedRollbackProofShape(proof); err != nil {
 		return "", err
 	}
-	if proof.MigrationID != intent.MigrationID || proof.AuthorityMigrationID != intent.AuthorityMigrationID || proof.NativeMigrationID != intent.NativeMigrationID || proof.Destination != intent.Destination || proof.OperationToken != intent.OperationToken || proof.SourceFenceSHA256 != intent.SourceFenceSHA256 || proof.OperationFenceSHA256 != intent.OperationFenceSHA256 {
-		return "", fmt.Errorf("%w: started rollback proof differs from durable intent", ErrMigrationRolloutProof)
-	}
 	fence, err := cm.ReadMigrationFence(r.cfg.AuthoritySourceDirectory, state.MigrationID)
 	if err != nil {
 		return "", fmt.Errorf("%w: read source fence for started rollback proof: %v", ErrMigrationRolloutProof, err)
+	}
+	return validateStartedRollbackProofAgainstFence(state, *intent, proof, fence)
+}
+
+// ValidateStartedRollbackProofResult consumes an authenticated live Begin
+// response together with an owner/target proof. Unlike
+// ValidateStartedRollbackProof it never reopens the source bbolt database, so
+// an Authority writer may remain live while proof evidence is checked. The
+// Begin response must carry the exact held token and immutable base-fence
+// digest for the durable intent.
+func (r *MigrationRollout) ValidateStartedRollbackProofResult(ctx context.Context, proof MigrationStartedRollbackProof, result cm.MigrationAdminResult) (string, error) {
+	_ = ctx
+	if err := r.validateManagedPaths(); err != nil {
+		return "", err
+	}
+	release, err := utils.LockState(r.cfg.StatePath)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	state, exists, err := readMigrationRolloutState(r.cfg.StatePath)
+	if err != nil || !exists {
+		if err == nil {
+			err = ErrMigrationRolloutState
+		}
+		return "", err
+	}
+	if err := r.validateStateConfig(state); err != nil {
+		return "", err
+	}
+	intent := state.StartedRollbackIntent
+	if intent == nil || !intent.HoldStarted || intent.HoldEnded {
+		return "", fmt.Errorf("%w: started rollback operation is not actively held", ErrMigrationRolloutState)
+	}
+	operation := cm.MigrationOperation{MigrationID: intent.MigrationID, Token: intent.OperationToken, FenceSHA256: intent.OperationFenceSHA256}
+	if err := cm.ValidateMigrationOperationBeginResult(result, operation); err != nil {
+		return "", fmt.Errorf("%w: validate live operation begin response for proof: %v", ErrMigrationRolloutProof, err)
+	}
+	return validateStartedRollbackProofAgainstFence(state, *intent, proof, *result.Fence)
+}
+
+func validateStartedRollbackProofAgainstFence(state migrationRolloutState, intent MigrationStartedRollbackIntent, proof MigrationStartedRollbackProof, fence cm.MigrationFence) (string, error) {
+	if err := validateMigrationStartedRollbackProofShape(proof); err != nil {
+		return "", err
+	}
+	if proof.MigrationID != intent.MigrationID || proof.AuthorityMigrationID != intent.AuthorityMigrationID || proof.NativeMigrationID != intent.NativeMigrationID || proof.Destination != intent.Destination || proof.OperationToken != intent.OperationToken || proof.SourceFenceSHA256 != intent.SourceFenceSHA256 || proof.OperationFenceSHA256 != intent.OperationFenceSHA256 {
+		return "", fmt.Errorf("%w: started rollback proof differs from durable intent", ErrMigrationRolloutProof)
 	}
 	if fence.AuthorityMigrationID != state.AuthorityMigrationID || fence.NativeMigrationID != state.NativeMigrationID || fence.Destination != state.Destination || fence.OperationToken != intent.OperationToken {
 		return "", fmt.Errorf("%w: source fence does not match started rollback proof", ErrMigrationRolloutProof)

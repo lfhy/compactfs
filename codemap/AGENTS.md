@@ -471,3 +471,4 @@ The checkpoint sidecar maps monotonic started-rollback progress outside the roll
 Target member-set digest recomputation is mapped as a local codec check only; it does not replace authenticated manifest/inventory reads.
 Authority operation response validators are mapped as the live-safe alternative to offline source-fence reads for future executor callbacks.
 2026-12-05 Map started rollback live-result bind/observe as the no-offline-read bridge from authenticated Authority operation responses to durable intent state; End response fixtures do not close the checkpoint or prove token removal. See [record](../docs/migration-rollout-live-operation-response-20261205.md).
+2026-12-05 Map ValidateStartedRollbackProofResult as the live-safe proof-input bridge from Authority Begin responses to started rollback intent; it does not authenticate owner drain or target stopped state. See [record](../docs/migration-rollout-live-proof-response-20261205.md).

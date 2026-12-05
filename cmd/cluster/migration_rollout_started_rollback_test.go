@@ -394,7 +394,7 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 		t.Fatalf("durable operation binding missing: %+v", current)
 	}
 	proof := startedRollbackOwnerProof(*current.StartedRollbackIntent)
-	proofDigest, err := r.ValidateStartedRollbackProof(t.Context(), proof)
+	proofDigest, err := r.ValidateStartedRollbackProofResult(t.Context(), proof, liveBegin)
 	if err != nil {
 		t.Fatalf("real durable owner proof validation: %v", err)
 	}
@@ -418,7 +418,7 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 		QuarantineMapSHA256:  current.StartedRollbackIntent.AuthorityQuarantineSHA256,
 		Members:              []MigrationStartedRollbackMemberProof{{MemberID: "member-a", Identity: "member-a-inc", Stopped: true, ExitEvidenceSHA256: strings.Repeat("5", 64)}},
 	}
-	targetDigest, err := r.ValidateStartedRollbackProof(t.Context(), targetProof)
+	targetDigest, err := r.ValidateStartedRollbackProofResult(t.Context(), targetProof, liveBegin)
 	if err != nil {
 		t.Fatalf("target proof validation: %v", err)
 	}
