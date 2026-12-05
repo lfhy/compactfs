@@ -10,6 +10,12 @@ The target variant requires stopped/non-serving zero-write state, pre-stop and
 post-stop digests, destination/quarantine map digests, and sorted per-member
 stopped proofs.
 
+`MigrationStartedRollbackMemberSetSHA256` recomputes the canonical SHA of the
+sorted member-ID array and the decoder compares it with `member_set_sha256`.
+The coordinator still requires the future executor to compare that result with
+the authenticated target manifest and to recompute post-stop inventory and map
+digests from disk.
+
 `MigrationRollout.ValidateStartedRollbackProof` is read-only. It re-reads the
 durable source fence, requires the exact held operation token and base fence
 digest, and binds target map digests to the persisted started intent. It does

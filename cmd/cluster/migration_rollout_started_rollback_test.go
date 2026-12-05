@@ -81,8 +81,12 @@ func TestStartedRollbackProofCodecIsCanonicalAndStrict(t *testing.T) {
 	target := proof
 	target.Kind = startedRollbackProofTarget
 	target.Owner = nil
+	memberSetDigest, err := MigrationStartedRollbackMemberSetSHA256([]string{"member-a"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	target.Target = &MigrationStartedRollbackTarget{
-		TargetIdentity: "target-a", MemberSetSHA256: strings.Repeat("2", 64), Stopped: true,
+		TargetIdentity: "target-a", MemberSetSHA256: memberSetDigest, Stopped: true,
 		PreStopFrontierSHA256: strings.Repeat("3", 64), PostStopInventorySHA256: strings.Repeat("4", 64),
 		DestinationMapSHA256: intent.AuthorityDestinationSHA256, QuarantineMapSHA256: intent.AuthorityQuarantineSHA256,
 		Members: []MigrationStartedRollbackMemberProof{{
@@ -398,8 +402,12 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 	}
 	targetProof := startedRollbackOwnerProof(*current.StartedRollbackIntent)
 	targetProof.Kind, targetProof.Owner = startedRollbackProofTarget, nil
+	memberSetDigest, err := MigrationStartedRollbackMemberSetSHA256([]string{"member-a"})
+	if err != nil {
+		t.Fatal(err)
+	}
 	targetProof.Target = &MigrationStartedRollbackTarget{
-		TargetIdentity: "target-a", MemberSetSHA256: strings.Repeat("2", 64), Stopped: true,
+		TargetIdentity: "target-a", MemberSetSHA256: memberSetDigest, Stopped: true,
 		PreStopFrontierSHA256: strings.Repeat("3", 64), PostStopInventorySHA256: strings.Repeat("4", 64),
 		DestinationMapSHA256: current.StartedRollbackIntent.AuthorityDestinationSHA256,
 		QuarantineMapSHA256:  current.StartedRollbackIntent.AuthorityQuarantineSHA256,

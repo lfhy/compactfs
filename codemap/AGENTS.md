@@ -468,3 +468,4 @@ physical-failure qualification stay outside the command.
 2026-12-05 `cmd/cluster/migration_rollout_started_rollback_proof.go` maps a separate canonical owner/target proof envelope and read-only source-fence/token validator. It is not an executor and does not grant serving, quarantine, End or cross-host/power-loss semantics. See [record](../docs/migration-rollout-started-rollback-proof-20261205.md).
 The same package exposes bounded non-symlink proof-file loading; it remains an input codec and does not execute external commands.
 The checkpoint sidecar maps monotonic started-rollback progress outside the rollout state; it preserves token/base-fence identity and partial member sets but is not a lifecycle executor.
+Target member-set digest recomputation is mapped as a local codec check only; it does not replace authenticated manifest/inventory reads.

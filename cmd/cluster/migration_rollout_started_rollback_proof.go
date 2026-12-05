@@ -154,6 +154,28 @@ func MigrationStartedRollbackProofSHA256(proof MigrationStartedRollbackProof) (s
 	return hex.EncodeToString(sum[:]), nil
 }
 
+// MigrationStartedRollbackMemberSetSHA256 hashes the canonical sorted member
+// ID array used by a target proof. It does not inspect a target manifest; the
+// executor must compare the resulting digest with its authenticated manifest.
+func MigrationStartedRollbackMemberSetSHA256(memberIDs []string) (string, error) {
+	if len(memberIDs) == 0 {
+		return "", fmt.Errorf("%w: target member set is empty", ErrMigrationRolloutProof)
+	}
+	previous := ""
+	for _, memberID := range memberIDs {
+		if strings.TrimSpace(memberID) == "" || memberID <= previous {
+			return "", fmt.Errorf("%w: target member IDs must be sorted and unique", ErrMigrationRolloutProof)
+		}
+		previous = memberID
+	}
+	raw, err := json.Marshal(memberIDs)
+	if err != nil {
+		return "", fmt.Errorf("%w: encode target member set: %v", ErrMigrationRolloutProof, err)
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
+}
+
 func validateMigrationStartedRollbackProofShape(proof MigrationStartedRollbackProof) error {
 	if proof.Format != startedRollbackProofFormat || proof.FormatVersion != startedRollbackProofVersion {
 		return fmt.Errorf("%w: unsupported started rollback proof format", ErrMigrationRolloutProof)
@@ -223,6 +245,7 @@ func validateMigrationStartedRollbackTarget(target MigrationStartedRollbackTarge
 		return fmt.Errorf("%w: target proof has no members", ErrMigrationRolloutProof)
 	}
 	previous := ""
+	memberIDs := make([]string, 0, len(target.Members))
 	for _, member := range target.Members {
 		if strings.TrimSpace(member.MemberID) == "" || strings.TrimSpace(member.Identity) == "" || member.MemberID <= previous || !member.Stopped || member.AcceptedWrites != 0 || member.Serving {
 			return fmt.Errorf("%w: target member proof is missing, unsorted, serving, or accepting writes", ErrMigrationRolloutProof)
@@ -231,6 +254,11 @@ func validateMigrationStartedRollbackTarget(target MigrationStartedRollbackTarge
 			return err
 		}
 		previous = member.MemberID
+		memberIDs = append(memberIDs, member.MemberID)
+	}
+	memberSetDigest, err := MigrationStartedRollbackMemberSetSHA256(memberIDs)
+	if err != nil || target.MemberSetSHA256 != memberSetDigest {
+		return fmt.Errorf("%w: target member set digest does not match member proofs", ErrMigrationRolloutProof)
 	}
 	return nil
 }

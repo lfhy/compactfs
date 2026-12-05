@@ -1112,6 +1112,7 @@ truncated output cannot be reported as a successful member readback.
 The codec also requires source and operation fence digests to be identical; its offline bbolt reread must not be called while a source Authority writer is open.
 The file-facing loader applies the existing bounded non-symlink path guard before canonical decode and never treats command output as proof.
 `MigrationStartedRollbackCheckpoint` is the separate durable stage sidecar; its fsynced monotonic records preserve partial member progress without extending rollout-state JSON or claiming executor completion.
+The target proof codec recomputes the sorted member-ID digest internally; remote manifest and disk-map binding remain future executor responsibilities.
 2026-12-05 [Product operation-hold route](../docs/authority-operation-hold-product-route-20261205.md): Meta and Auth authenticated migration-admin dispatch now includes exact `authority.migration.operation.begin/end`; the Authority handler remains the only quorum/watermark/capability owner, and lifecycle/executor proof remains OPEN.
 2026-12-05 Started intent lifecycle remains monotonic: Prepare cannot claim the hold and Bind cannot replay an ended token; a post-End observer/finalizer is still required before closing state.
 2026-12-05 Started rollback's post-End observer accepts only durable source-fence token removal with the same immutable digest/IDs and persists `hold_ended`; it does not infer target stop, owner drain or final closure.
