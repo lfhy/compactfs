@@ -1038,3 +1038,4 @@ target manifest. Its set gate requires one shared leader term/ID and exactly
 one leader; `Active` applies to that leader while followers may remain false.
 Its canonical output is observation evidence only; the coordinator still owns
 Start, activation, fencing, and serving boundaries.
+2026-12-05 `cmd/cluster` state8 target confirmation now samples every fixed HashiCorp target endpoint before whole-transition capture. `fs/cluster/authority` typed status-set validation binds exact identities, stable frontiers, one term/leader and one leader role; `Active` is required only on the elected leader. The readback is diagnostic/selection evidence and does not authorize serving or replace the later authenticated whole proof. 见[记录](../docs/migration-rollout-status-readback-20261205.md)。

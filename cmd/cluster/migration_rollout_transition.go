@@ -649,12 +649,22 @@ func (r *MigrationRollout) validateInitializationTransitionServing(ctx context.C
 }
 
 // Status is a selection hint only. The one direct authenticated whole
-// collection revalidates the current owner and the same leader twice.
+// collection still revalidates the current owner and the same leader twice.
+// The hint first reads every fixed target member and checks that the samples
+// describe one coherent HashiCorp term/leader. A single leader response is
+// insufficient: it could be paired with a stale or split follower set.
 func (r *MigrationRollout) initializationTransitionLeaderHint(ctx context.Context, target cm.HashiCorpTargetManifest) (string, error) {
 	c := r.cfg.HashiCorpInitializationTransition
 	hintCtx, cancel := context.WithTimeout(ctx, r.cfg.OperationTimeout)
 	defer cancel()
 	var failures []error
+	statuses := make(map[string]cm.Status, len(target.Members))
+	type statusResult struct {
+		member cm.HashiCorpTargetMember
+		status cm.Status
+		err    error
+	}
+	results := make(chan statusResult, len(target.Members))
 	for _, member := range target.Members {
 		var endpoint string
 		var err error
@@ -666,27 +676,80 @@ func (r *MigrationRollout) initializationTransitionLeaderHint(ctx context.Contex
 		if err != nil {
 			return "", err
 		}
-		rpc, err := cluster.DialRPC(hintCtx, endpoint, c.RPC)
-		if err != nil {
-			failures = append(failures, err)
+		go func(member cm.HashiCorpTargetMember, endpoint string) {
+			status, err := initializationTransitionStatusRPC(hintCtx, endpoint, c.RPC)
+			results <- statusResult{member: member, status: status, err: err}
+		}(member, endpoint)
+	}
+	for range target.Members {
+		result := <-results
+		if result.err != nil {
+			failures = append(failures, fmt.Errorf("%s: %w", result.member.NodeID, result.err))
 			continue
 		}
-		var result cm.MigrationAdminResult
-		callErr := rpc.Call(hintCtx, cm.MethodMigrationStatus, struct{}{}, &result)
-		closeErr := rpc.Close()
-		if err := errors.Join(callErr, closeErr); err != nil {
-			failures = append(failures, err)
-			continue
-		}
-		status := result.Status
-		if err := validateInitializationTransitionLeaderStatus(status, target, member); err != nil {
+		if err := validateInitializationTransitionLeaderStatus(result.status, target, result.member); err != nil {
 			return "", err
 		}
+		statuses[result.member.NodeID] = result.status
+	}
+	if len(statuses) != len(target.Members) {
+		return "", errors.Join(append([]error{fmt.Errorf("%w: incomplete initialization status readback", ErrMigrationRolloutProof)}, failures...)...)
+	}
+	return selectInitializationTransitionLeader(target, statuses)
+}
+
+func selectInitializationTransitionLeader(target cm.HashiCorpTargetManifest, statuses map[string]cm.Status) (string, error) {
+	readbacks, err := cm.ValidateHashiCorpMemberStatusSetWithOptions(target, statuses, false, false)
+	if err != nil {
+		return "", fmt.Errorf("%w: initialization status set is not coherent: %v", ErrMigrationRolloutProof, err)
+	}
+	for _, readback := range readbacks {
+		status := readback.Status
 		if status.Role == cm.Leader && status.Ready && status.Active && status.VotingReady && !status.Pending {
-			return member.NodeID, nil
+			return readback.Member.NodeID, nil
 		}
 	}
-	return "", errors.Join(append([]error{fmt.Errorf("%w: no current initialization leader hint", ErrMigrationRolloutProof)}, failures...)...)
+	return "", fmt.Errorf("%w: no current initialization leader hint", ErrMigrationRolloutProof)
+}
+
+// initializationTransitionStatusRPC retries only the RPC's explicit
+// unavailable result. The status request is read-only, so reconnecting for a
+// bounded retry does not append a barrier or otherwise alter the transition.
+func initializationTransitionStatusRPC(ctx context.Context, endpoint string, cfg cluster.RPCClientConfig) (cm.Status, error) {
+	var zero cm.Status
+	delay := 25 * time.Millisecond
+	for attempt := uint32(1); attempt <= cm.HashiCorpInitializationTransitionMaxMemberAttempts; attempt++ {
+		rpc, err := cluster.DialRPC(ctx, endpoint, cfg)
+		if err == nil {
+			var result cm.MigrationAdminResult
+			callErr := rpc.Call(ctx, cm.MethodMigrationStatus, struct{}{}, &result)
+			closeErr := rpc.Close()
+			joinedErr := errors.Join(callErr, closeErr)
+			if joinedErr == nil {
+				return result.Status, nil
+			} else {
+				err = joinedErr
+			}
+		}
+		var unavailable *cluster.RPCError
+		if !errors.As(err, &unavailable) || unavailable.Code != cluster.CodeUnavailable || attempt == cm.HashiCorpInitializationTransitionMaxMemberAttempts {
+			return zero, err
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return zero, ctx.Err()
+		case <-timer.C:
+		}
+		if delay < 250*time.Millisecond {
+			delay *= 2
+			if delay > 250*time.Millisecond {
+				delay = 250 * time.Millisecond
+			}
+		}
+	}
+	return zero, ctx.Err()
 }
 
 func validateInitializationTransitionLeaderStatus(status cm.Status, target cm.HashiCorpTargetManifest, member cm.HashiCorpTargetMember) error {
