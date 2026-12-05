@@ -1672,3 +1672,4 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 2026-12-05 The started rollback proof record now documents bounded non-symlink file loading; file loading remains read-only evidence validation and does not execute commands or prove lifecycle completion.
 2026-12-05 The started rollback proof record now documents the separate fsynced monotonic checkpoint sidecar; it records coordinator progress only and leaves owner/target execution, cross-directory atomicity, cross-host and power-loss OPEN.
 2026-12-05 The proof record documents canonical member-set digest recomputation as an internal consistency guard; remote manifest and post-stop disk inventory/map verification remain OPEN.
+2026-12-05 `authority-operation-response-validation-20261205.md` records the live-safe authenticated Begin/End response validators. Offline fence reads remain recovery-only; full started rollback execution and physical qualifications stay OPEN.

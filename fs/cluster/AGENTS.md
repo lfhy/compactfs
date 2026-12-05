@@ -250,3 +250,4 @@
 
 2026-12-05 Authority 新增离线 HashiCorp pre-start package plan/checkpoint；仅组合已有 root/seed/bundle 校验、exact fence/membership digest 与未启动 rollback quarantine，不授 WAL/native、Node.Start、fence/serving 或跨目录原子性。见 [记录](../../docs/hashicorp-prestart-package-executor-20261205.md)。
 2026-12-05 `cluster/authority` 向 rollout 暴露 `MigrationFenceSHA256`，只计算去除 operation token 的稳定 fence digest；它不改变 fence JSON/共识格式，也不实现 started rollback executor。见 [记录](../../docs/migration-rollout-started-rollback-intent-20261205.md)。
+2026-12-05 Authority operation Begin/End responses now have live-safe token/base-fence validation helpers; they do not reopen the source bbolt writer or provide owner/target lifecycle proof. See [record](../../docs/authority-operation-response-validation-20261205.md).

@@ -156,6 +156,10 @@ func TestMigrationOperationHoldSurvivesRestartAndBlocksFenceClear(t *testing.T) 
 		_ = a.Close()
 		t.Fatalf("operation=%+v", operation)
 	}
+	if err := ValidateMigrationOperationBeginResult(migrationAdminResult(a), operation); err != nil {
+		_ = a.Close()
+		t.Fatalf("live begin response validation: %v", err)
+	}
 	if current, ok := a.MigrationFence(); !ok || current.OperationToken != token {
 		_ = a.Close()
 		t.Fatalf("durable operation token current=%+v present=%t", current, ok)
@@ -199,6 +203,9 @@ func TestMigrationOperationHoldSurvivesRestartAndBlocksFenceClear(t *testing.T) 
 	}
 	if err := reopened.EndMigrationOperation(context.Background(), operation); err != nil {
 		t.Fatalf("end operation: %v", err)
+	}
+	if err := ValidateMigrationOperationEndResult(migrationAdminResult(reopened), operation); err != nil {
+		t.Fatalf("live end response validation: %v", err)
 	}
 	if current, ok := reopened.MigrationFence(); !ok || current.OperationToken != "" {
 		t.Fatalf("operation token remained after end current=%+v present=%t", current, ok)

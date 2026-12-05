@@ -64,6 +64,48 @@ type MigrationAdminResult struct {
 	Operation       *MigrationOperation `json:"operation,omitempty"`
 }
 
+// ValidateMigrationOperationBeginResult validates the authenticated response
+// returned by a durable BeginMigrationOperation RPC without reopening the
+// source database. The response must carry the exact held token and the same
+// immutable base-fence digest as the caller's operation.
+func ValidateMigrationOperationBeginResult(result MigrationAdminResult, operation MigrationOperation) error {
+	if result.Fence == nil || result.Operation == nil {
+		return fmt.Errorf("%w: operation begin response lacks fence or operation", ErrMigrationMismatch)
+	}
+	if *result.Operation != operation || result.Fence.OperationToken != operation.Token || result.Fence.MigrationID != operation.MigrationID {
+		return fmt.Errorf("%w: operation begin response differs from requested operation", ErrMigrationMismatch)
+	}
+	return validateMigrationOperationFenceDigest(*result.Fence, operation)
+}
+
+// ValidateMigrationOperationEndResult validates the authenticated response
+// returned after EndMigrationOperation. End removes only the token; the
+// immutable migration fence and its base digest must remain present. This
+// helper is live-safe and never performs an offline bbolt read.
+func ValidateMigrationOperationEndResult(result MigrationAdminResult, operation MigrationOperation) error {
+	if result.Fence == nil || result.Operation != nil {
+		return fmt.Errorf("%w: operation end response has an invalid fence/operation", ErrMigrationMismatch)
+	}
+	if result.Fence.MigrationID != operation.MigrationID || result.Fence.OperationToken != "" {
+		return fmt.Errorf("%w: operation end response still carries an operation token", ErrMigrationMismatch)
+	}
+	return validateMigrationOperationFenceDigest(*result.Fence, operation)
+}
+
+func validateMigrationOperationFenceDigest(fence MigrationFence, operation MigrationOperation) error {
+	if operation.FenceSHA256 == "" {
+		return fmt.Errorf("%w: operation fence digest is required", ErrMigrationMismatch)
+	}
+	digest, err := MigrationFenceSHA256(fence)
+	if err != nil {
+		return fmt.Errorf("%w: validate operation fence: %v", ErrMigrationMismatch, err)
+	}
+	if digest != operation.FenceSHA256 {
+		return fmt.Errorf("%w: operation fence digest differs", ErrMigrationMismatch)
+	}
+	return nil
+}
+
 // AdminMigrationHandler exposes durable migration fence control to an
 // authenticated admin. It does not quiesce native filesystems; Meta/Auth
 // assembly must run Files.Quiesce around this operation before claiming a

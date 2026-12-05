@@ -134,6 +134,36 @@ func TestAdminMigrationHandlerRoutesOperationHold(t *testing.T) {
 	}
 }
 
+func TestValidateMigrationOperationResultsBindLiveFence(t *testing.T) {
+	fence := testMigrationFence()
+	fence.OperationToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	digest, err := MigrationFenceSHA256(fence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	operation := MigrationOperation{MigrationID: fence.MigrationID, Token: fence.OperationToken, FenceSHA256: digest}
+	begin := MigrationAdminResult{Fence: &fence, Operation: &operation}
+	if err := ValidateMigrationOperationBeginResult(begin, operation); err != nil {
+		t.Fatalf("begin result: %v", err)
+	}
+	endedFence := fence
+	endedFence.OperationToken = ""
+	ended := MigrationAdminResult{Fence: &endedFence}
+	if err := ValidateMigrationOperationEndResult(ended, operation); err != nil {
+		t.Fatalf("end result: %v", err)
+	}
+	bad := begin
+	bad.Operation = nil
+	if err := ValidateMigrationOperationBeginResult(bad, operation); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("missing begin operation err=%v", err)
+	}
+	bad = ended
+	bad.Fence = &fence
+	if err := ValidateMigrationOperationEndResult(bad, operation); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("live end token err=%v", err)
+	}
+}
+
 func TestMigrationRPCErrorMapsFenceConflicts(t *testing.T) {
 	handler := adminMigrationHandler(func(context.Context, MigrationFence) (MigrationAdminResult, error) {
 		return MigrationAdminResult{}, ErrMigrationFenced

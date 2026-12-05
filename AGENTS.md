@@ -385,3 +385,4 @@ sidecar。它不宣称跨目录原子性、WAL/native 转换、operator fence、
 2026-12-05 Proof files use the bounded regular non-symlink reader and canonical decoder; no command stdout or exit status is accepted as lifecycle evidence.
 2026-12-05 Started rollback progress is kept in a separate canonical checkpoint sidecar with monotonic stages and fsynced replacement; it remains a local coordinator record, not cross-directory atomicity or a production lifecycle executor.
 2026-12-05 Target proof member-set SHA is recomputed from sorted IDs; this internal consistency check does not authenticate a remote target manifest or disk inventory.
+2026-12-05 Authenticated Authority Begin/End responses now have exact token/base-fence validators so production executors need not reopen a live source bbolt writer; offline fence reads remain recovery-only.
