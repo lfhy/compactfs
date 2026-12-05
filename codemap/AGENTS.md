@@ -475,3 +475,4 @@ Authority operation response validators are mapped as the live-safe alternative 
 2026-12-06 Map AdvanceStartedRollbackCheckpointResult as the live-safe active-stage sidecar bridge; it accepts token-present Begin only and leaves End/closed recovery on the offline path. See [record](../docs/migration-rollout-live-checkpoint-response-20261206.md).
 2026-12-06 Map AdvanceStartedRollbackCheckpointEndResult as the token-absent live End bridge for hold_ended/closed; active stages use Begin and closed-writer recovery remains available. See [record](../docs/migration-rollout-live-end-checkpoint-20261206.md).
 2026-12-06 Map checkpoint binding as requiring a durable operation hold for every stage after prepared; this is a local fail-closed invariant, not a drain/stop proof.
+2026-12-06 Map current e0bd6eff Authority HashiCorp netns/veth regression: normal/race pass with same-host scope only; retain production rollout and physical qualification as open.
