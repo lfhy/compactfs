@@ -49,6 +49,7 @@ type HashiCorpPreStartExecutorSpec struct {
 	PlanPath             string
 	CheckpointPath       string
 	Now                  time.Time
+	allowRollbackPaths   bool
 }
 
 // HashiCorpPreStartPlanMember binds one root, initializing state directory,
@@ -210,7 +211,7 @@ func CheckpointHashiCorpPreStartPlan(spec HashiCorpPreStartExecutorSpec) (HashiC
 // activation/release artifact causes ErrMigrationMismatch before movement.
 // Renames remain per-directory; no cross-directory atomicity is claimed.
 func RollbackHashiCorpPreStartPlan(spec HashiCorpPreStartExecutorSpec) error {
-	plan, err := InspectHashiCorpPreStartPlan(spec)
+	plan, err := LoadHashiCorpPreStartPlan(spec.PlanPath)
 	if err != nil {
 		return err
 	}
@@ -225,17 +226,100 @@ func RollbackHashiCorpPreStartPlan(spec HashiCorpPreStartExecutorSpec) error {
 	if checkpoint.PlanSHA256 != planSHA {
 		return fmt.Errorf("%w: pre-start checkpoint is bound to a different plan", ErrMigrationMismatch)
 	}
+	if err := inspectHashiCorpPreStartRollback(spec, plan); err != nil {
+		return err
+	}
 	if err := rejectStartedHashiCorpPreStart(plan); err != nil {
 		return err
 	}
 	// The seed directory is nested below each Authority root. Quarantine it
 	// first, otherwise moving the whole root would make the seed destination
 	// disappear and the seed validator would (correctly) reject the operation.
-	manifestPath := HashiCorpTargetManifestPath(planAuthorityDirectories(plan)[spec.Target.Members[0].NodeID])
-	if err := RollbackHashiCorpAuthoritySeedState(manifestPath, plan.SeedInventoryPath, planStateDirectories(plan), plan.SeedQuarantineRoot); err != nil {
+	seed, err := LoadHashiCorpAuthoritySeedInventory(plan.SeedInventoryPath, spec.Target)
+	if err != nil {
+		return err
+	}
+	if err := QuarantineHashiCorpAuthoritySeedState(spec.Target, seed, planStateDirectories(plan), plan.SeedQuarantineRoot); err != nil {
 		return err
 	}
 	return RollbackHashiCorpAuthorityRootSetToQuarantines(plan.SourceDirectory, spec.Target, planAuthorityManifest(plan), planAuthorityDirectories(plan), planAuthorityQuarantines(plan))
+}
+
+// inspectHashiCorpPreStartRollback validates the same immutable evidence as
+// the normal pre-start inspection while allowing each root and nested seed to
+// already be in either its destination or quarantine. The two existing
+// quarantine helpers then perform the per-directory retryable moves.
+func inspectHashiCorpPreStartRollback(spec HashiCorpPreStartExecutorSpec, plan HashiCorpPreStartPlan) error {
+	if err := validateHashiCorpPreStartPlan(plan); err != nil {
+		return err
+	}
+	roots := make(map[string]string, len(spec.Target.Members))
+	states := make(map[string]string, len(spec.Target.Members))
+	fakeQuarantines := make(map[string]string, len(spec.Target.Members))
+	for _, member := range plan.Members {
+		root, err := selectHashiCorpPreStartRollbackPath(member.AuthorityDirectory, member.AuthorityQuarantine)
+		if err != nil {
+			return fmt.Errorf("%w: Authority root %q: %v", ErrMigrationMismatch, member.NodeID, err)
+		}
+		stateDestination := member.StateDirectory
+		if _, statErr := os.Lstat(stateDestination); errors.Is(statErr, os.ErrNotExist) {
+			stateDestination = filepath.Join(spec.SeedQuarantineRoot, hashicorpStateNodeSuffix(member.NodeID))
+		} else if statErr != nil {
+			return fmt.Errorf("%w: inspect seed state %q: %v", ErrMigrationMismatch, member.NodeID, statErr)
+		}
+		if _, err := os.Lstat(stateDestination); err != nil {
+			return fmt.Errorf("%w: seed state %q is missing: %v", ErrMigrationMismatch, member.NodeID, err)
+		}
+		roots[member.NodeID], states[member.NodeID] = root, stateDestination
+		// The generic observer validates quarantine paths as support paths. If a
+		// root was already moved, its selected path is itself the configured
+		// quarantine; use the old destination as a validation-only counterpart.
+		fakeQuarantines[member.NodeID] = member.AuthorityQuarantine
+		if filepath.Clean(root) == filepath.Clean(fakeQuarantines[member.NodeID]) {
+			fakeQuarantines[member.NodeID] = member.AuthorityDirectory
+		}
+	}
+	rollbackSpec := spec
+	rollbackSpec.AuthorityDirectories = roots
+	rollbackSpec.StateDirectories = states
+	rollbackSpec.AuthorityQuarantines = fakeQuarantines
+	rollbackSpec.allowRollbackPaths = true
+	observed, err := observeHashiCorpPreStart(rollbackSpec)
+	if err != nil {
+		return err
+	}
+	if err := validateHashiCorpPreStartPlanCore(plan, spec, observed); err != nil {
+		return err
+	}
+	for _, member := range plan.Members {
+		if observed.sidecars[member.NodeID] == (HashiCorpFirstStartRestore{}) {
+			return fmt.Errorf("%w: restore sidecar for %q is missing", ErrMigrationMismatch, member.NodeID)
+		}
+	}
+	return nil
+}
+
+func selectHashiCorpPreStartRollbackPath(destination, quarantine string) (string, error) {
+	destinationInfo, destinationErr := os.Lstat(destination)
+	quarantineInfo, quarantineErr := os.Lstat(quarantine)
+	if destinationErr != nil && !errors.Is(destinationErr, os.ErrNotExist) {
+		return "", destinationErr
+	}
+	if quarantineErr != nil && !errors.Is(quarantineErr, os.ErrNotExist) {
+		return "", quarantineErr
+	}
+	destinationPresent, quarantinePresent := destinationErr == nil, quarantineErr == nil
+	if destinationPresent == quarantinePresent {
+		return "", errors.New("must exist in exactly one destination or quarantine")
+	}
+	selected, info := destination, destinationInfo
+	if !destinationPresent {
+		selected, info = quarantine, quarantineInfo
+	}
+	if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+		return "", errors.New("selected path is not a regular directory")
+	}
+	return selected, nil
 }
 
 func observeHashiCorpPreStart(spec HashiCorpPreStartExecutorSpec) (hashicorpPreStartObserved, error) {
@@ -338,7 +422,7 @@ func observeHashiCorpPreStart(spec HashiCorpPreStartExecutorSpec) (hashicorpPreS
 		return out, err
 	}
 	for _, member := range spec.Target.Members {
-		if states[member.NodeID] != filepath.Join(roots[member.NodeID], hashicorpStateDirName) {
+		if !spec.allowRollbackPaths && states[member.NodeID] != filepath.Join(roots[member.NodeID], hashicorpStateDirName) {
 			return out, fmt.Errorf("%w: state directory for %q must equal Authority root/hashicorp", ErrMigrationMismatch, member.NodeID)
 		}
 	}
@@ -440,14 +524,8 @@ func buildHashiCorpPreStartPlan(spec HashiCorpPreStartExecutorSpec, observed has
 }
 
 func validateHashiCorpPreStartPlanAgainstObserved(plan HashiCorpPreStartPlan, spec HashiCorpPreStartExecutorSpec, observed hashicorpPreStartObserved) error {
-	if err := validateHashiCorpPreStartPlan(plan); err != nil {
+	if err := validateHashiCorpPreStartPlanCore(plan, spec, observed); err != nil {
 		return err
-	}
-	if !sameMigrationIdentity(plan.Authority, observed.sourceManifest) || plan.Authority.Source != observed.sourceManifest.Source || plan.AuthorityMigrationID != observed.sourceManifest.MigrationID || plan.AuthorityManifestSHA256 != observed.authoritySHA || plan.SourceDirectory != mustAbs(spec.SourceDirectory) || plan.SourceFenceID != observed.receipt.SourceFenceID || plan.SourceFenceSHA256 != observed.fenceSHA || plan.SourceMembershipPath != absOptional(spec.SourceMembershipPath) || plan.SourceMembershipSHA256 != observed.membershipSHA || plan.SourceCutDigest != observed.sourceManifest.SourceDigest || plan.TargetMigrationID != spec.Target.MigrationID || plan.TargetManifestSHA256 != observed.targetSHA || plan.TargetDigest != spec.Target.TargetDigest || plan.ReceiptPath != mustAbs(spec.ReceiptPath) || plan.ReceiptSHA256 != observed.receiptSHA || plan.SeedInventoryPath != mustAbs(spec.SeedInventoryPath) || plan.SeedInventorySHA256 != observed.seedSHA || plan.RestoreBundlePath != mustAbs(spec.RestoreBundlePath) || plan.RestoreBundleSHA256 != observed.bundleSHA || plan.SeedQuarantineRoot != observed.seedQuarantine {
-		return fmt.Errorf("%w: pre-start plan evidence or path differs", ErrMigrationMismatch)
-	}
-	if len(plan.Members) != len(spec.Target.Members) {
-		return fmt.Errorf("%w: pre-start plan member count differs", ErrMigrationMismatch)
 	}
 	for _, member := range plan.Members {
 		if observed.roots[member.NodeID] != member.AuthorityDirectory || observed.states[member.NodeID] != member.StateDirectory || observed.quarantines[member.NodeID] != member.AuthorityQuarantine {
@@ -457,6 +535,19 @@ func validateHashiCorpPreStartPlanAgainstObserved(plan HashiCorpPreStartPlan, sp
 		if err != nil || sidecarSHA != member.RestoreSidecarSHA256 {
 			return fmt.Errorf("%w: restore sidecar for %q differs", ErrMigrationMismatch, member.NodeID)
 		}
+	}
+	return nil
+}
+
+func validateHashiCorpPreStartPlanCore(plan HashiCorpPreStartPlan, spec HashiCorpPreStartExecutorSpec, observed hashicorpPreStartObserved) error {
+	if err := validateHashiCorpPreStartPlan(plan); err != nil {
+		return err
+	}
+	if !sameMigrationIdentity(plan.Authority, observed.sourceManifest) || plan.Authority.Source != observed.sourceManifest.Source || plan.AuthorityMigrationID != observed.sourceManifest.MigrationID || plan.AuthorityManifestSHA256 != observed.authoritySHA || plan.SourceDirectory != mustAbs(spec.SourceDirectory) || plan.SourceFenceID != observed.receipt.SourceFenceID || plan.SourceFenceSHA256 != observed.fenceSHA || plan.SourceMembershipPath != absOptional(spec.SourceMembershipPath) || plan.SourceMembershipSHA256 != observed.membershipSHA || plan.SourceCutDigest != observed.sourceManifest.SourceDigest || plan.TargetMigrationID != spec.Target.MigrationID || plan.TargetManifestSHA256 != observed.targetSHA || plan.TargetDigest != spec.Target.TargetDigest || plan.ReceiptPath != mustAbs(spec.ReceiptPath) || plan.ReceiptSHA256 != observed.receiptSHA || plan.SeedInventoryPath != mustAbs(spec.SeedInventoryPath) || plan.SeedInventorySHA256 != observed.seedSHA || plan.RestoreBundlePath != mustAbs(spec.RestoreBundlePath) || plan.RestoreBundleSHA256 != observed.bundleSHA || plan.SeedQuarantineRoot != observed.seedQuarantine {
+		return fmt.Errorf("%w: pre-start plan evidence or path differs", ErrMigrationMismatch)
+	}
+	if len(plan.Members) != len(spec.Target.Members) {
+		return fmt.Errorf("%w: pre-start plan member count differs", ErrMigrationMismatch)
 	}
 	return nil
 }
@@ -479,11 +570,14 @@ func rejectStartedHashiCorpPreStart(plan HashiCorpPreStartPlan) error {
 				}
 			}
 		}
-		for _, name := range []string{authorityDatabaseFileName, authorityEngineFile} {
-			if _, err := os.Lstat(filepath.Join(member.StateDirectory, name)); err == nil {
-				return fmt.Errorf("%w: pre-start rollback refuses state marker %q", ErrMigrationMismatch, name)
-			} else if !errors.Is(err, os.ErrNotExist) {
-				return err
+		stateDirectories := []string{member.StateDirectory, filepath.Join(plan.SeedQuarantineRoot, hashicorpStateNodeSuffix(member.NodeID))}
+		for _, stateDirectory := range stateDirectories {
+			for _, name := range []string{authorityDatabaseFileName, authorityEngineFile} {
+				if _, err := os.Lstat(filepath.Join(stateDirectory, name)); err == nil {
+					return fmt.Errorf("%w: pre-start rollback refuses state marker %q", ErrMigrationMismatch, name)
+				} else if !errors.Is(err, os.ErrNotExist) {
+					return err
+				}
 			}
 		}
 	}

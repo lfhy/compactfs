@@ -1,3 +1,5 @@
+2026-12-05 `RollbackHashiCorpPreStartPlan` now separates rollback inspection from the strict all-destination pre-start inspection. It permits exactly-one destination/quarantine state per root and nested seed, validates selected immutable bytes and started markers, then reuses the existing retryable seed→root quarantine helpers. Normal/race real three-member tests cover mixed partial and second-call rollback; no cross-directory atomicity or serving/Node.Start claim. See [record](../../../docs/hashicorp-prestart-rollback-retry-20261205.md).
+
 2026-12-05 HashiCorp fixture addresses now use a fresh bound loopback port instead of fixed 23001, so independent package/test binaries cannot collide before exercising migration behavior. No production transport, quorum, format or durability semantics changed. See [record](../../../docs/authority-fixture-ephemeral-port-20261205.md).
 
 2026-12-05 HashiCorp target quarantine 在首个 rename 前完成全成员/inventory/path预检，后续 tamper 不会留下前序 member 已移动；per-member rename仍非原子。见 [记录](../../../docs/hashicorp-quarantine-preflight-20261205.md)。

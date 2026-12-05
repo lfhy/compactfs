@@ -1,3 +1,5 @@
+2026-12-05 Authority pre-start rollback first observes each root and nested seed at its exact destination/quarantine boundary, then invokes existing seed→root per-directory quarantine helpers. This makes crash/Sync retries idempotent without a process mutex or cross-directory transaction; serving/Node.Start/WAL conversion remain separate. See [record](../docs/hashicorp-prestart-rollback-retry-20261205.md).
+
 2026-12-05 `cmd/server migration-authority-first-start` only assembles the offline `fs/cluster/authority` pre-start plan/checkpoint/rollback API. Source fence and membership digests, target/receipt/seed/bundle/root maps and quarantine ordering remain authority-owned; command execution cannot start Raft, convert WAL/native state or authorize serving. See [record](../docs/hashicorp-prestart-package-cli-20261205.md).
 
 2026-12-04 cmd/auth离线checkpoint→fs/cluster/auth.MaterializeAuthorityCheckpoint→原Authority image/native校验；Auth签票header与Authority共识身份分别验证。无反向cluster/authority→Auth导入；本地no-replace/Sync不代替分布式fence。 见[实现与实测](../docs/auth-authority-source-checkpoint-20261204.md)。

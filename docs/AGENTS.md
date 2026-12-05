@@ -1,3 +1,5 @@
+2026-12-05 Pre-start rollback now resumes after per-directory rename/Sync interruption and accepts an already quarantined package after exact selected-copy validation. The change is a local retry boundary; it does not claim cross-directory atomicity, Node.Start, WAL/native conversion, cross-host or power-loss evidence. See [record](hashicorp-prestart-rollback-retry-20261205.md).
+
 2026-12-05 Added the `migration-authority-first-start` server CLI for offline HashiCorp pre-start package prepare, inspect and unstarted rollback. It is bound to the exact source fence/membership and existing package artifacts; it does not claim Node.Start, WAL/native conversion, serving authorization, cross-directory atomicity, cross-host or power-loss evidence. See [record](hashicorp-prestart-package-cli-20261205.md).
 
 2026-12-05 Data `RequestTransfer` now reuses an exact-header-bound decode inside one request, removing the second parse added by response-scope hardening. Fixed micro is 6.15--6.93us/19 allocs to 89.1ns/0 alloc; PUT remains sync-dominated. No wire/Sync/RF3 change. See [record](data-request-transfer-cache-20261205.md).

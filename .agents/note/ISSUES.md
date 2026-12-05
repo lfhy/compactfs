@@ -1,3 +1,5 @@
+2026-12-05 CLOSED scoped：pre-start rollback 不再因第一次 seed/root rename 或 parent Sync 后 destination 缺失而无法重试；选中 destination/quarantine 副本先做完整 immutable 校验，现有逐目录 helper 负责幂等恢复。OPEN：跨目录事务、started rollback、Node.Start、WAL/native conversion、operator drain/fence、serving grant、跨机、掉电和正式性能。
+
 2026-12-05 CLOSED scoped：`migration-authority-first-start` CLI 已接入 prepare/inspect/rollback，严格加载 source/target/receipt/seed/bundle/member maps 并委托 Authority pre-start executor；命令只覆盖离线 package 边界。OPEN：root/seed materialization、WAL/native conversion、Node.Start、operator drain/fence、serving grant、跨目录事务、started rollback、跨机、掉电和正式性能。
 
 2026-12-05 CLOSED scoped：Authority pre-start package plan/checkpoint 对已有 root/initializing seed/sidecar/bundle 做 exact source fence/membership、canonical digest 与 drift/fork fail-closed，未启动 rollback 在 rename 前拒绝 opened/completed/authorized marker，并按 nested seed→Authority root 顺序 quarantine。OPEN：它不创建 root/seed、不转换 weighted WAL/native、不执行 Node.Start、operator drain/fence、跨目录事务、started rollback、跨机、掉电或正式性能。见[记录](../../docs/hashicorp-prestart-package-executor-20261205.md)。

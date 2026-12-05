@@ -183,6 +183,48 @@ func TestHashiCorpPreStartPlanCheckpointInspectAndRollback(t *testing.T) {
 			t.Fatalf("seed state %q remains after rollback: %v", id, err)
 		}
 	}
+	if err := RollbackHashiCorpPreStartPlan(f.spec); err != nil {
+		t.Fatalf("completed pre-start rollback was not idempotent: %v", err)
+	}
+}
+
+func TestHashiCorpPreStartRollbackResumesMixedSeedAndRootQuarantine(t *testing.T) {
+	f := newPreStartPackageFixture(t)
+	if _, err := CheckpointHashiCorpPreStartPlan(f.spec); err != nil {
+		t.Fatal(err)
+	}
+	seedQuarantine := f.spec.SeedQuarantineRoot
+	if err := os.MkdirAll(seedQuarantine, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range f.ids {
+		state := f.spec.StateDirectories[id]
+		quarantined := filepath.Join(seedQuarantine, hashicorpStateNodeSuffix(id))
+		if err := os.Rename(state, quarantined); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := f.ids[0]
+	if err := os.MkdirAll(filepath.Dir(f.spec.AuthorityQuarantines[first]), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(f.spec.AuthorityDirectories[first], f.spec.AuthorityQuarantines[first]); err != nil {
+		t.Fatal(err)
+	}
+	if err := RollbackHashiCorpPreStartPlan(f.spec); err != nil {
+		t.Fatalf("mixed seed/root rollback did not resume: %v", err)
+	}
+	for _, id := range f.ids {
+		if _, err := os.Lstat(f.spec.AuthorityDirectories[id]); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("Authority root %q remains after resumed rollback: %v", id, err)
+		}
+		if _, err := os.Lstat(filepath.Join(seedQuarantine, hashicorpStateNodeSuffix(id))); err != nil {
+			t.Fatalf("seed quarantine %q missing after resumed rollback: %v", id, err)
+		}
+	}
+	if err := RollbackHashiCorpPreStartPlan(f.spec); err != nil {
+		t.Fatalf("resumed rollback retry was not idempotent: %v", err)
+	}
 }
 
 func TestHashiCorpPreStartRollbackRejectsOpenedMarker(t *testing.T) {
