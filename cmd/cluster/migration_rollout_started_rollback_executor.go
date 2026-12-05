@@ -22,8 +22,13 @@ import (
 // the member ID and target proof digest because a crash can occur before its
 // checkpoint write.
 type StartedRollbackExecutor struct {
-	Rollout          *MigrationRollout
-	CheckpointPath   string
+	Rollout        *MigrationRollout
+	CheckpointPath string
+	// OwnerDrain holds or revalidates the authenticated owner drain for the
+	// complete attempt. The exact operation binds its lease to the same
+	// Authority token; all other callbacks run inside this scope and outside
+	// the rollout flock.
+	OwnerDrain       func(context.Context, cm.MigrationOperation, func(context.Context) error) error
 	Begin            func(context.Context) (cm.MigrationAdminResult, error)
 	LiveStatus       func(context.Context) (cm.MigrationAdminResult, error)
 	OwnerProof       func(context.Context) (MigrationStartedRollbackProof, error)
@@ -35,8 +40,43 @@ type StartedRollbackExecutor struct {
 
 // Run advances one retryable started rollback attempt. Missing callbacks fail
 // closed at the stage where they are required; status-only callbacks never
-// manufacture owner-drained or target-stopped proof.
+// manufacture owner-drained or target-stopped proof. OwnerDrain encloses the
+// complete attempt, including Authority End, so a one-shot owner proof cannot
+// be mistaken for a drain lease.
 func (e *StartedRollbackExecutor) Run(ctx context.Context) error {
+	if ctx == nil {
+		return fmt.Errorf("%w: started rollback executor context is nil", ErrMigrationRolloutState)
+	}
+	if e == nil || e.Rollout == nil {
+		return fmt.Errorf("%w: started rollback executor rollout is nil", ErrMigrationRolloutState)
+	}
+	if err := e.Rollout.validateManagedPaths(); err != nil {
+		return err
+	}
+	if err := validateMigrationRolloutPath("started rollback checkpoint", e.CheckpointPath); err != nil {
+		return err
+	}
+	state, checkpoint, checkpointExists, err := e.snapshot()
+	if err != nil {
+		return err
+	}
+	if state.StartedRollbackIntent == nil {
+		return fmt.Errorf("%w: started rollback intent is missing", ErrMigrationRolloutState)
+	}
+	if checkpointExists && checkpoint.Stage == startedRollbackStageClosed {
+		return nil
+	}
+	if e.OwnerDrain == nil {
+		return fmt.Errorf("%w: owner drain callback is required", ErrMigrationRolloutState)
+	}
+	intent := *state.StartedRollbackIntent
+	operation := cm.MigrationOperation{MigrationID: intent.MigrationID, Token: intent.OperationToken, FenceSHA256: intent.OperationFenceSHA256}
+	return e.OwnerDrain(ctx, operation, func(runCtx context.Context) error {
+		return e.run(runCtx, operation)
+	})
+}
+
+func (e *StartedRollbackExecutor) run(ctx context.Context, expected cm.MigrationOperation) error {
 	if ctx == nil {
 		return fmt.Errorf("%w: started rollback executor context is nil", ErrMigrationRolloutState)
 	}
@@ -61,6 +101,9 @@ func (e *StartedRollbackExecutor) Run(ctx context.Context) error {
 	}
 	intent := *state.StartedRollbackIntent
 	operation := cm.MigrationOperation{MigrationID: intent.MigrationID, Token: intent.OperationToken, FenceSHA256: intent.OperationFenceSHA256}
+	if operation != expected {
+		return fmt.Errorf("%w: owner drain operation differs from durable started rollback intent", ErrMigrationRolloutState)
+	}
 
 	if intent.HoldEnded {
 		if checkpoint == nil || startedRollbackCheckpointStageIndex(checkpoint.Stage) < startedRollbackCheckpointStageIndex(startedRollbackStageQuarantine) {

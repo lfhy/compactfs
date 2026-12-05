@@ -69,19 +69,44 @@ func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T)
 
 	targetProof := startedRollbackExecutorTargetProof(intent)
 	checkpointPath := filepath.Join(filepath.Dir(cfg.StatePath), "started-rollback.checkpoint.json")
+	if err := (&StartedRollbackExecutor{Rollout: r, CheckpointPath: checkpointPath}).Run(t.Context()); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("missing owner drain callback err=%v", err)
+	}
 	var quarantined []string
 	failedMember := true
+	inOwnerDrain := false
+	ownerDrainCalls := 0
 	executor := &StartedRollbackExecutor{
 		Rollout: r, CheckpointPath: checkpointPath,
+		OwnerDrain: func(ctx context.Context, got cm.MigrationOperation, run func(context.Context) error) error {
+			if got != operation {
+				t.Fatalf("owner drain operation=%+v want=%+v", got, operation)
+			}
+			ownerDrainCalls++
+			inOwnerDrain = true
+			defer func() { inOwnerDrain = false }()
+			return run(ctx)
+		},
 		Begin: func(context.Context) (cm.MigrationAdminResult, error) {
 			return liveBegin, errors.New("begin acknowledgement lost")
 		},
 		LiveStatus: func(context.Context) (cm.MigrationAdminResult, error) { return liveBegin, nil },
 		OwnerProof: func(context.Context) (MigrationStartedRollbackProof, error) {
+			if !inOwnerDrain {
+				t.Fatal("owner proof ran outside owner drain")
+			}
 			return startedRollbackOwnerProof(intent), nil
 		},
-		TargetProof: func(context.Context) (MigrationStartedRollbackProof, error) { return targetProof, nil },
+		TargetProof: func(context.Context) (MigrationStartedRollbackProof, error) {
+			if !inOwnerDrain {
+				t.Fatal("target proof ran outside owner drain")
+			}
+			return targetProof, nil
+		},
 		QuarantineMember: func(_ context.Context, member MigrationStartedRollbackMemberProof) error {
+			if !inOwnerDrain {
+				t.Fatal("quarantine ran outside owner drain")
+			}
 			if member.MemberID == "member-b" && failedMember {
 				failedMember = false
 				return errors.New("target member unavailable")
@@ -90,6 +115,9 @@ func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T)
 			return nil
 		},
 		End: func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+			if !inOwnerDrain {
+				t.Fatal("End ran outside owner drain")
+			}
 			ended := fence
 			ended.OperationToken = ""
 			return cm.MigrationAdminResult{Fence: &ended}, nil
@@ -125,6 +153,9 @@ func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T)
 	}
 	if !current.StartedRollbackIntent.HoldStarted || !current.StartedRollbackIntent.HoldEnded {
 		t.Fatalf("operation hold lifecycle=%+v", current.StartedRollbackIntent)
+	}
+	if ownerDrainCalls != 2 {
+		t.Fatalf("owner drain calls=%d want 2", ownerDrainCalls)
 	}
 }
 

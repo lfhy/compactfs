@@ -9,17 +9,20 @@ proofs through the live-safe proof path, and advances the monotonic
 stages.
 
 The coordinator never invokes an external callback while holding the rollout
-state flock. Quarantine callbacks receive one authenticated target member at a
-time and must be idempotent by member ID and target proof digest. A callback
-failure leaves the last fsynced partial member set in place; a retry uses live
-Authority status, revalidates the proof, skips completed members, and ends only
-the exact operation after all members are complete. Lost Begin/End responses
-are handled by the existing live response validators and EndStatus path.
+state flock. A required `OwnerDrain` callback encloses the whole attempt,
+including Begin/status, proof production, each quarantine callback and exact
+End, and binds that owner lease to the operation token. Quarantine callbacks
+receive one authenticated target member at a time and must be idempotent by
+member ID and target proof digest. A callback failure leaves the last fsynced
+partial member set in place; a retry uses live Authority status, revalidates the
+proof, skips completed members, and ends only the exact operation after all
+members are complete. Lost Begin/End responses are handled by the existing
+live response validators and EndStatus path.
 
-This is an orchestration and recovery boundary. `Begin`, `LiveStatus`,
-`OwnerProof`, `TargetProof`, `QuarantineMember`, `End`, and `EndStatus` are
-authenticated caller-owned integrations. The executor does not manufacture
-owner drain, target Stop/readback, manifest or inventory evidence, and it does
+This is an orchestration and recovery boundary. `OwnerDrain`, `Begin`,
+`LiveStatus`, `OwnerProof`, `TargetProof`, `QuarantineMember`, `End`, and
+`EndStatus` are authenticated caller-owned integrations. The executor does not
+manufacture target Stop/readback, manifest or inventory evidence, and it does
 not provide cross-directory atomicity, cross-host or power-loss qualification.
 The focused regression uses a real weighted Authority fence and a two-member
 retry where the second quarantine callback fails once; it verifies the durable
