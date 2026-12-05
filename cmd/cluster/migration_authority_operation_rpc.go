@@ -1,0 +1,96 @@
+package clusterruntime
+
+import (
+	"context"
+	"fmt"
+	"strings"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+)
+
+// MigrationAuthorityOperationRPC is a short-lived authenticated client for
+// the Authority migration-operation endpoints. Each method dials and closes
+// its own RPC connection so a lost response cannot leave a stale client
+// connection being reused for a different operation.
+//
+// This adapter binds Begin/End responses to the caller's exact operation and
+// fence digest. It does not implement owner drain, target stop/readback,
+// quarantine, or a lease; StartedRollbackExecutor still requires those
+// caller-owned lifecycle callbacks.
+type MigrationAuthorityOperationRPC struct {
+	Endpoint string
+	RPC      cluster.RPCClientConfig
+}
+
+func (c MigrationAuthorityOperationRPC) call(ctx context.Context, method string, args any) (cm.MigrationAdminResult, error) {
+	var result cm.MigrationAdminResult
+	if ctx == nil {
+		return result, fmt.Errorf("%w: Authority operation RPC context is nil", ErrMigrationRolloutState)
+	}
+	if strings.TrimSpace(c.Endpoint) == "" {
+		return result, fmt.Errorf("%w: Authority operation RPC endpoint is empty", ErrMigrationRolloutState)
+	}
+	client, err := cluster.DialRPC(ctx, c.Endpoint, c.RPC)
+	if err != nil {
+		return result, fmt.Errorf("%w: dial Authority operation RPC: %v", ErrMigrationRollout, err)
+	}
+	defer client.Close()
+	if err := client.Call(ctx, method, args, &result); err != nil {
+		return result, err
+	}
+	return result, nil
+}
+
+// Begin starts one durable Authority operation and validates the authenticated
+// response against the exact caller-owned operation. A successful response is
+// the only value suitable for StartedRollbackExecutor.Begin.
+func (c MigrationAuthorityOperationRPC) Begin(ctx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+	result, err := c.call(ctx, cm.MethodMigrationOperationBegin, cm.MigrationOperationBeginRequest{MigrationID: operation.MigrationID, Token: operation.Token})
+	if err != nil {
+		return result, err
+	}
+	if err := cm.ValidateMigrationOperationBeginResult(result, operation); err != nil {
+		return result, fmt.Errorf("%w: validate Authority operation begin response: %v", ErrMigrationRolloutProof, err)
+	}
+	return result, nil
+}
+
+// Status reads the authenticated Authority operation status. The executor
+// validates whether the returned fence is active or ended for its stage.
+func (c MigrationAuthorityOperationRPC) Status(ctx context.Context) (cm.MigrationAdminResult, error) {
+	return c.call(ctx, cm.MethodMigrationStatus, struct{}{})
+}
+
+// End removes exactly the caller-owned durable operation token and validates
+// the token-absent response against the same immutable fence digest.
+func (c MigrationAuthorityOperationRPC) End(ctx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+	result, err := c.call(ctx, cm.MethodMigrationOperationEnd, cm.MigrationOperationEndRequest{Operation: operation})
+	if err != nil {
+		return result, err
+	}
+	if err := cm.ValidateMigrationOperationEndResult(result, operation); err != nil {
+		return result, fmt.Errorf("%w: validate Authority operation end response: %v", ErrMigrationRolloutProof, err)
+	}
+	return result, nil
+}
+
+// BeginCallback adapts the exact operation to StartedRollbackExecutor.Begin.
+func (c MigrationAuthorityOperationRPC) BeginCallback(operation cm.MigrationOperation) func(context.Context) (cm.MigrationAdminResult, error) {
+	return func(ctx context.Context) (cm.MigrationAdminResult, error) { return c.Begin(ctx, operation) }
+}
+
+// LiveStatusCallback adapts Status to StartedRollbackExecutor.LiveStatus.
+func (c MigrationAuthorityOperationRPC) LiveStatusCallback() func(context.Context) (cm.MigrationAdminResult, error) {
+	return c.Status
+}
+
+// EndCallback adapts the exact operation to StartedRollbackExecutor.End.
+func (c MigrationAuthorityOperationRPC) EndCallback() func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+	return c.End
+}
+
+// EndStatusCallback adapts Status to StartedRollbackExecutor.EndStatus.
+func (c MigrationAuthorityOperationRPC) EndStatusCallback() func(context.Context) (cm.MigrationAdminResult, error) {
+	return c.Status
+}
