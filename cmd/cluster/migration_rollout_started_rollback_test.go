@@ -352,6 +352,25 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 	if len(proofDigest) != 64 {
 		t.Fatalf("owner proof digest=%q", proofDigest)
 	}
+	proofPath := filepath.Join(t.TempDir(), "started-proof.json")
+	proofRaw, err := EncodeMigrationStartedRollbackProof(proof)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(proofPath, proofRaw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	fileDigest, err := r.ValidateStartedRollbackProofFile(t.Context(), proofPath)
+	if err != nil || fileDigest != proofDigest {
+		t.Fatalf("proof file validation digest=%q err=%v want=%q", fileDigest, err, proofDigest)
+	}
+	symlinkPath := filepath.Join(t.TempDir(), "proof-link.json")
+	if err := os.Symlink(proofPath, symlinkPath); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadMigrationStartedRollbackProof(symlinkPath); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("symlink proof accepted: %v", err)
+	}
 	proof.Owner.Drained = false
 	if _, err := r.ValidateStartedRollbackProof(t.Context(), proof); !errors.Is(err, ErrMigrationRolloutProof) {
 		t.Fatalf("undrained owner proof err=%v", err)

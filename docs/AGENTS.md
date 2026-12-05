@@ -1669,3 +1669,4 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 2026-12-05 Started rollback intent documentation now records that only Bind may set `hold_started` and ended intents cannot be rebound; post-End crash recovery is still OPEN.
 2026-12-05 The started rollback record also documents the durable post-End observer: token removal plus unchanged base digest is the only accepted ACK-loss result, and closed-state/executor work remains OPEN.
 2026-12-05 `migration-rollout-started-rollback-proof-20261205.md` records the strict canonical owner/target proof boundary and its real weighted-hold tests. It is evidence-input validation only; owner/target lifecycle, quarantine executor, finalizer, cross-directory, cross-host and power-loss remain OPEN.
+2026-12-05 The started rollback proof record now documents bounded non-symlink file loading; file loading remains read-only evidence validation and does not execute commands or prove lifecycle completion.

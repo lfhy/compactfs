@@ -20,6 +20,12 @@ evidence before invoking the validator. The existing intent protocol and
 legacy `MigrationRollbackProof` remain unchanged; `Step` and legacy rollback
 still refuse started rollback state.
 
+`LoadMigrationStartedRollbackProof` and
+`ValidateStartedRollbackProofFile` are the file-facing entry points. They use
+the bounded regular-file reader with ancestor/final-component symlink checks,
+then run the same strict decoder; no command is executed and no stdout is
+treated as proof.
+
 The current source-fence reader is an offline bbolt read. A live Authority
 writer must be closed before this local validator is used; a production
 executor must instead consume an authenticated operation/status response or

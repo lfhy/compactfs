@@ -128,6 +128,21 @@ func DecodeMigrationStartedRollbackProof(raw []byte) (MigrationStartedRollbackPr
 	return proof, nil
 }
 
+// LoadMigrationStartedRollbackProof reads one bounded regular proof file and
+// applies the same canonical codec as the byte API. The final path and every
+// ancestor are checked for symlink escape before the descriptor is opened.
+func LoadMigrationStartedRollbackProof(path string) (MigrationStartedRollbackProof, error) {
+	var proof MigrationStartedRollbackProof
+	if err := validateMigrationRolloutPath("started rollback proof", path); err != nil {
+		return proof, fmt.Errorf("%w: %v", ErrMigrationRolloutProof, err)
+	}
+	raw, err := readMigrationEvidenceFile(path)
+	if err != nil {
+		return proof, fmt.Errorf("%w: read started rollback proof: %v", ErrMigrationRolloutProof, err)
+	}
+	return DecodeMigrationStartedRollbackProof(raw)
+}
+
 // MigrationStartedRollbackProofSHA256 hashes the canonical proof bytes. The
 // digest excludes no fields and is therefore stable across retries.
 func MigrationStartedRollbackProofSHA256(proof MigrationStartedRollbackProof) (string, error) {
@@ -280,4 +295,16 @@ func (r *MigrationRollout) ValidateStartedRollbackProof(ctx context.Context, pro
 		return "", err
 	}
 	return digest, nil
+}
+
+// ValidateStartedRollbackProofFile loads an operator/supervisor proof from a
+// bounded regular file and then performs the read-only durable intent/fence
+// binding. It never executes the file contents or treats an exit status as
+// evidence.
+func (r *MigrationRollout) ValidateStartedRollbackProofFile(ctx context.Context, path string) (string, error) {
+	proof, err := LoadMigrationStartedRollbackProof(path)
+	if err != nil {
+		return "", err
+	}
+	return r.ValidateStartedRollbackProof(ctx, proof)
 }
