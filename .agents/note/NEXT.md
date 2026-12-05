@@ -1278,3 +1278,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-05 Next: commit the target-status short-write fail-closed output fix, then consume typed readback after a real three-process StartCommand; WAL/native conversion, operator drain/fence, started rollback, cross-host and power-loss remain OPEN.
 2026-12-05 Next：在全成员状态读回之后继续接入真实三成员 Authority 的 open/restart/SIGKILL 转移回归，并把 source operator Stop/Fence、WAL/native materialization、started fenced rollback 接成正式生产执行器。当前读回只防止 split/stale target 观测，跨目录原子性、跨机、掉电和正式性能仍 OPEN。
 2026-12-05 Next：继续用修正后的 state8 artifact path gate 跑真实三成员 open/restart/SIGKILL；随后接 WAL/native materialization、owner drain/fence 和 started fenced rollback。该 path fix 不改变跨目录事务、跨机、掉电或正式性能状态。
+2026-12-05 Next：修复 release_pending 的真实 recovery/activation 缺口并重跑三成员 open/restart/SIGKILL；随后接 WAL/native materialization、owner drain/fence 和 started fenced rollback。当前 path/capture 修复不改变跨目录、跨机、掉电或正式性能结论。

@@ -119,14 +119,14 @@ func ownMigrationInitializationTransitionConfig(cfg *MigrationRolloutConfig) err
 		own.Endpoints[id] = endpoint
 	}
 	cfg.HashiCorpInitializationTransition = &own
-	for _, field := range []*string{&cfg.StatePath, &cfg.AuthoritySourceDirectory, &cfg.NativeManifestPath, &cfg.NativeDestinationDirectory, &cfg.NativeQuarantineDirectory, &cfg.NativeDrainEvidencePath, &cfg.HashiCorpTargetManifestPath, &cfg.HashiCorpTargetInventoryPath, &cfg.HashiCorpConversionReceiptPath, &cfg.HashiCorpFirstStartRestoreBundlePath, &cfg.HashiCorpFirstStartSeedInventoryPath, &cfg.HashiCorpSourceMembershipEvidencePath, &cfg.HashiCorpSourceCapturePath, &cfg.HashiCorpTargetQuarantineDirectory, &own.SourceImageDirectory, &own.ActivationIntentPath, &own.ProofPath, &own.ServingReleasePlanPath} {
+	for _, field := range []*string{&cfg.StatePath, &cfg.AuthoritySourceDirectory, &cfg.NativeManifestPath, &cfg.NativeDestinationDirectory, &cfg.NativeQuarantineDirectory, &cfg.NativeDrainEvidencePath, &cfg.HashiCorpTargetManifestPath, &cfg.HashiCorpTargetInventoryPath, &cfg.HashiCorpConversionReceiptPath, &cfg.HashiCorpFirstStartRestoreBundlePath, &cfg.HashiCorpFirstStartSeedInventoryPath, &cfg.HashiCorpSourceMembershipEvidencePath, &cfg.HashiCorpTargetQuarantineDirectory, &own.SourceImageDirectory, &own.ActivationIntentPath, &own.ProofPath, &own.ServingReleasePlanPath} {
 		normalized, err := migrationTransitionAbsolute(*field)
 		if err != nil {
 			return err
 		}
 		*field = normalized
 	}
-	for _, field := range []*string{&cfg.AuthorityDestinationDirectory, &cfg.AuthorityQuarantineDirectory, &cfg.MetaQuiesceEvidencePath, &cfg.AuthQuiesceEvidencePath, &cfg.HashiCorpTargetRollbackInventoryPath, &cfg.HashiCorpPreStartPlanPath, &cfg.HashiCorpPreStartCheckpointPath} {
+	for _, field := range []*string{&cfg.AuthorityDestinationDirectory, &cfg.AuthorityQuarantineDirectory, &cfg.MetaQuiesceEvidencePath, &cfg.AuthQuiesceEvidencePath, &cfg.HashiCorpTargetRollbackInventoryPath, &cfg.HashiCorpSourceCapturePath, &cfg.HashiCorpPreStartPlanPath, &cfg.HashiCorpPreStartCheckpointPath} {
 		if *field == "" {
 			continue
 		}
