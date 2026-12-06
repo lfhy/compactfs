@@ -1,3 +1,5 @@
+2026-12-06 范围纠偏：当前 Auth HashiCorp netns gate 的子进程是测试 ELF 中的 `TestAuthHashiCorpNetworkProcessHelper`，内部调用真实 `AuthServer.Run`，不是 `compactfs auth` CLI/product ELF；因此 Auth 记录只能证明同宿主 AuthServer.Run 与 mTLS/多数派行为。Meta netns gate 使用独立的纯 Go `compactfs` product ELF；两者的跨机、掉电与正式性能范围仍分别受原记录约束。详见[纠偏记录](auth-netns-scope-correction-20261206.md)。
+
 2026-12-04 disk4隔离目录运行 weighted Auth 三进程 veth/netns normal/race（CGO0/CGO1），2.913s/4.513s；/data1与engine2未触碰。见[记录](auth-weighted-live-stale-netns-20261204.md)。
 
 2026-12-04 disk4隔离目录运行当前Meta HashiCorp iptables/netns normal/race（CGO0/CGO1），9.072s/9.653s；三Meta+三Data真实进程，/data1与用户服务未触碰。见[记录](meta-iptables-network-isolation-20261204.md)。
