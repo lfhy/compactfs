@@ -97,6 +97,15 @@ func ValidateHashiCorpTargetStopAccepted(accepted HashiCorpTargetStopAccepted, r
 // service, wait for Run, or publish stopped/readback evidence. The process
 // supervisor owns those lifecycle operations after receiving this response.
 func HashiCorpTargetStopHandler(intentPath, memberID string) cluster.RPCHandler {
+	return HashiCorpTargetStopHandlerWithCallback(intentPath, memberID, nil)
+}
+
+// HashiCorpTargetStopHandlerWithCallback is the runtime composition hook for
+// a caller-owned supervisor. The callback runs only after the marker and
+// authenticated request have been accepted; it must enqueue a bounded stop
+// signal and return without waiting for Run or process exit. A callback error
+// rejects the request, so a full queue cannot be reported as Accepted.
+func HashiCorpTargetStopHandlerWithCallback(intentPath, memberID string, onAccepted func(HashiCorpTargetStopRequest) error) cluster.RPCHandler {
 	expectedPath, pathErr := normalizeHashiCorpTargetStopPath(intentPath)
 	return func(ctx context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if method != MethodHashiCorpTargetStop {
@@ -134,6 +143,11 @@ func HashiCorpTargetStopHandler(intentPath, memberID string) cluster.RPCHandler 
 			Phase: hashicorpTargetStopAcceptedPhase, IntentPath: request.IntentPath,
 			IntentSHA256: request.IntentSHA256, MemberID: request.MemberID,
 			CallerID: request.CallerID, AcceptedAt: time.Now().UTC().Format(time.RFC3339),
+		}
+		if onAccepted != nil {
+			if err := onAccepted(request); err != nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "target stop supervisor is not accepting requests")
+			}
 		}
 		return accepted, nil
 	}
