@@ -1,3 +1,7 @@
+2026-12-06 Next: connect `HashiCorpTargetStopInventorySet.Run` to the strict executor factory and authenticated product-owned per-member supervisors, then retain the Authority hold through quarantine and End. The adapter validates caller-owned evidence but does not create process lifecycle, CLI wiring, cross-directory atomicity, cross-host or power-loss semantics.
+
+2026-12-06 Next: exercise the Authority liveness guards under the remaining real network isolation matrix and keep cross-host/power-loss claims explicitly blocked; do not treat same-host netns as physical-machine evidence.
+
 2026-12-06 Next: connect the strict executor factory's target stop-and-inventory callback to authenticated per-member supervisors and retain the Authority operation hold through quarantine and End. The factory rejects missing callbacks but does not create production lifecycle wiring or cross-host/power-loss evidence.
 
 2026-12-06 Next: connect the manifest-bound completion/intent directory maps to the authenticated per-member supervisor output and inventory producer, then retain the Authority operation hold through quarantine and End. The executor map source only loads canonical offline evidence and does not establish target stop/readback, cross-directory, cross-host or power-loss semantics.

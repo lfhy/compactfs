@@ -1,3 +1,7 @@
+2026-12-06 `HashiCorpTargetStopInventorySet` now binds caller-owned per-member stop supervisors to the validated target manifest, requires strict post-stop inventory, checks canonical intent/completion identity and supports persisted-marker retries. `d54512c3` deep-copies manifest members after a mutation review. This remains an assembly boundary; production CLI wiring and cross-host/power-loss qualification are open. See [record](../../docs/hashicorp-target-stop-inventory-set-20261206.md).
+
+2026-12-06 Authority HashiCorp veth/netns majority-isolation regression now asserts isolated follower, minority/old leader processes remain alive before interpreting stale or rejected writes. This prevents child crashes from masquerading as partition evidence; it remains same-host network evidence only. See [record](../../docs/authority-hashicorp-netns-liveness-20261206.md).
+
 2026-12-06 Added `NewHashiCorpStartedRollbackExecutor`, a strict caller-owned
 assembly factory requiring owner/Authority/target-stop-and-inventory/quarantine
 callbacks and exact HashiCorp manifest-bound completion/intent maps. It copies

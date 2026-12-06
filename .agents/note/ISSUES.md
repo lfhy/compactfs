@@ -1,3 +1,7 @@
+2026-12-06 CLOSED scoped: `HashiCorpTargetStopInventorySet` now requires an exact validated manifest supervisor set, strict inventory, canonical intent/completion bindings and deterministic member order; manifest mutation after construction no longer changes the set. OPEN: factory/product CLI wiring, owner/target quarantine/End assembly, cross-directory atomicity, cross-host, power-loss and formal performance.
+
+2026-12-06 CLOSED scoped: Authority HashiCorp netns/veth partition tests now prove isolated processes remain alive before stale/rejected-operation interpretation. OPEN: cross-host network, physical power loss, production lifecycle and formal performance.
+
 2026-12-06 CLOSED scoped: `NewHashiCorpStartedRollbackExecutor` now fail-closes missing lifecycle callbacks and non-exact HashiCorp manifest completion/intent maps, and runs the supplied target stop/inventory callback before canonical marker loading. OPEN: production callback assembly in Meta/Auth/server CLI, target lifecycle/readback semantics, quarantine/End integration, cross-directory atomicity, cross-host, power-loss and formal performance.
 
 2026-12-06 CLOSED scoped: `StartedRollbackExecutor` now loads exact HashiCorp manifest-bound completion and intent directory maps and routes them through the existing completion proof adapter. Missing, extra, swapped, partial, ambiguous, and weighted-target map sources fail closed. OPEN: authenticated target stop/readback and inventory production, quarantine/End integration, cross-directory atomicity, cross-host, power-loss and formal performance.

@@ -1,5 +1,9 @@
 2026-12-06 `cmd/cluster.HashiCorpTargetStopInventorySet` binds caller-owned `HashiCorpTargetStopSupervisor` values to every validated HashiCorp manifest member, invokes them in manifest order, and returns strict completion records only after intent/member/caller/inventory checks. It is an assembly adapter; it does not own target processes or change CLI behavior. See [record](../docs/hashicorp-target-stop-inventory-set-20261206.md).
 
+2026-12-06 `HashiCorpTargetStopInventorySet` validates and copies a complete HashiCorp target manifest/supervisor set, runs supervisors in manifest order, reloads canonical stop intents and requires strict post-stop completion/inventory bindings before returning proof-adapter records. It is caller-owned lifecycle assembly, not CLI or cross-host evidence. See [record](../docs/hashicorp-target-stop-inventory-set-20261206.md).
+
+2026-12-06 Authority HashiCorp Linux veth/netns isolation tests assert child process liveness before interpreting stale/rejected operations; this guards same-host partition evidence only. See [record](../docs/authority-hashicorp-netns-liveness-20261206.md).
+
 2026-12-06 `cmd/cluster.NewHashiCorpStartedRollbackExecutor` assembles a
 fail-closed HashiCorp started-rollback executor from caller-owned owner,
 Authority, target stop/inventory, quarantine and End callbacks plus exact
