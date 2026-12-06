@@ -1,3 +1,5 @@
+2026-12-06 Next: bind the typed factory's two-phase stop boundary to authenticated Meta/Auth per-member inventory readers and retain the Authority operation hold through quarantine/End. The factory ordering is now strict, but CLI assembly, live post-stop readback, cross-host and power-loss remain OPEN.
+
 2026-12-06 Next: connect the two-phase per-member boundary to authenticated production supervisors while retaining the Authority operation hold through inventory, quarantine and End; do not infer cross-host or power-loss semantics.
 2026-12-06 Next: exercise the no-live-target stopped recovery through authenticated product inventory and retain the Authority hold through quarantine/End.
 2026-12-06 Next: bind stopped-marker recovery to real authenticated per-member inventory and retain the Authority operation hold through quarantine/End; the marker alone remains a local owner-return proof.

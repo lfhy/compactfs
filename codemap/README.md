@@ -1,3 +1,5 @@
+2026-12-06 The typed `NewHashiCorpStartedRollbackExecutor` path now calls `HashiCorpTargetStopInventorySet.RunAllStoppedThenInventory`; a persisted completion cannot skip the target-owned stopped-marker check before inventory. The legacy callback remains caller-owned and unchanged. See [record](../docs/migration-rollout-hashicorp-executor-two-phase-20261206.md).
+
 2026-12-06 Target-stop assembly has additive `Stop`/`Complete` phases and a manifest-ordered `RunAllStoppedThenInventory`; target-owned stopped markers prevent redial after clean owner return, while accepted-only recovery fails closed. End/quarantine, serving and physical-failure qualification remain external. See [two-phase record](../docs/hashicorp-target-stop-two-phase-20261206.md).
 
 2026-12-06 Supervisor recovery reads a valid target-owned stopped marker before requiring live target callbacks, allowing post-crash inventory without redial; initial stop still requires Cancel/Wait. See [recovery record](../docs/hashicorp-target-stop-stopped-recovery-20261206.md).

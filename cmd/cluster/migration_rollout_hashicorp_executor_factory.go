@@ -126,7 +126,11 @@ func NewHashiCorpStartedRollbackExecutor(cfg HashiCorpStartedRollbackExecutorCon
 	// source or bypass the target stop/inventory callback.
 	executor.TargetCompletions = func(ctx context.Context) ([]MigrationStartedRollbackTargetCompletion, error) {
 		if stopSet != nil {
-			return stopSet.Run(ctx)
+			// The typed assembly is the strict production boundary: stop every
+			// manifest member and verify its target-owned stopped marker before
+			// collecting any post-stop inventory. Keep the legacy callback path
+			// unchanged because its caller owns its lifecycle ordering.
+			return stopSet.RunAllStoppedThenInventory(ctx)
 		}
 		if err := cfg.TargetStopAndInventory(ctx); err != nil {
 			return nil, err

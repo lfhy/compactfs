@@ -86,6 +86,21 @@ func TestNewHashiCorpStartedRollbackExecutorBindsStrictAssembly(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		acceptedAt, err := time.Parse(time.RFC3339, completion.AcceptedAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		acceptedMarker := cm.HashiCorpTargetStopAcceptedMarker{
+			Format: "compactfs-hashicorp-target-stop-accepted-marker", FormatVersion: 1, Phase: "accepted",
+			IntentPath: request.IntentPath, IntentSHA256: request.IntentSHA256,
+			MemberID: request.MemberID, CallerID: request.CallerID, AcceptedAt: completion.AcceptedAt,
+		}
+		if err := cm.PublishHashiCorpTargetStopAcceptedMarker(typedIntentDirectories[member.NodeID], acceptedMarker); err != nil {
+			t.Fatal(err)
+		}
+		if err := cm.PublishHashiCorpTargetStopStoppedMarker(typedIntentDirectories[member.NodeID], request, acceptedAt.Add(time.Minute), nil); err != nil {
+			t.Fatal(err)
+		}
 		supervisors[member.NodeID] = HashiCorpTargetStopSupervisor{
 			Request: request, CompletionDirectory: typedCompletionDirectories[member.NodeID], RequireInventory: true,
 			CancelTarget: func(context.Context) error { return nil },
@@ -108,6 +123,17 @@ func TestNewHashiCorpStartedRollbackExecutorBindsStrictAssembly(t *testing.T) {
 	setProof, err := setExecutor.targetProof(t.Context(), intent)
 	if err != nil || setProof.Target == nil || len(setProof.Target.Members) != len(manifest.Members) {
 		t.Fatalf("typed set proof=%+v err=%v", setProof.Target, err)
+	}
+	// The typed factory must use the two-phase boundary even when completion
+	// files already exist. Removing one stopped marker leaves an accepted-only
+	// target and therefore must fail closed; the old per-member Run path would
+	// incorrectly return the persisted completion without rechecking it.
+	firstIntentDirectory := typedIntentDirectories[manifest.Members[0].NodeID]
+	if err := os.Remove(cm.HashiCorpTargetStopStoppedMarkerPath(firstIntentDirectory)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := setExecutor.targetProof(t.Context(), intent); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("typed factory accepted missing stopped marker: %v", err)
 	}
 	wrongPathSet := set
 	wrongPathSet.Supervisors = copyHashiCorpTargetStopSupervisors(set.Supervisors)

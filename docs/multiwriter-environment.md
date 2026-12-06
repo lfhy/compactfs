@@ -1,3 +1,5 @@
+2026-12-06 Typed factory focused normal/race runs use manifest-bound temporary intent/completion directories under `/srv/compactfs-xfs/disk4`; the regression removes one stopped marker while retaining completion evidence and confirms the factory fails closed. No `/data1` content, service, or authority-engine worktree was touched. This does not qualify authenticated product inventory, cross-host or power-loss behavior. See [record](migration-rollout-hashicorp-executor-two-phase-20261206.md).
+
 2026-12-06 two-phase target-stop focused normal/race 使用 disk2/disk4 临时目录，先全员 Stop 再全员 inventory；失败后重试复用 stopped marker，不重拨已停止目标。未写 `/data1`、未触碰 engine2；仍不代表跨机、掉电、End/quarantine 或 serving。见[记录](hashicorp-target-stop-two-phase-20261206.md)。
 
 2026-12-06 target-owned stopped-marker 回归使用 disk2/disk4 临时目录，纯 Go normal/race focused 通过；Meta/Auth wrapper 在 clean Run return 后发布，supervisor recovery 不重拨 accepted-only target。未写 `/data1`、未停服务、未触碰 engine2；范围不含 inventory/End、跨机或掉电。见[记录](hashicorp-target-stop-stopped-marker-20261206.md)。
