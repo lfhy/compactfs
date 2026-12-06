@@ -234,6 +234,9 @@ func TestAuthHashiCorpNetworkIsolationNetNS(t *testing.T) {
 		t.Fatalf("isolated Auth follower exited: %v", active[follower].exitError())
 	}
 	waitAuthHashiCorpNetNSUnreachable(t, ctx, "http://"+addresses[follower])
+	if active[follower].exited() {
+		t.Fatalf("isolated Auth follower exited instead of remaining alive behind a down veth: %v", active[follower].exitError())
+	}
 	majorityClient := authRaftTestClient(t, "http://"+addresses[leader], specs[leader].Config, admin.AccessKeyID, admin.SecretAccessKey)
 	if _, err := majorityClient.CreateNamespace(ctx, clusterauth.NamespacePolicy{Name: "netns-auth-majority"}); err != nil {
 		t.Fatalf("majority Auth commit while follower isolated: %v", err)
@@ -252,6 +255,9 @@ func TestAuthHashiCorpNetworkIsolationNetNS(t *testing.T) {
 		if i != leader {
 			netns.setBlocked(i, true)
 		}
+	}
+	if active[leader].exited() {
+		t.Fatalf("Auth leader exited after both follower veths were isolated: %v", active[leader].exitError())
 	}
 	minorityBefore, err := readAuthHashiCorpNetNSStatus(ctx, "http://"+addresses[leader])
 	if err != nil {
