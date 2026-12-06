@@ -30,8 +30,13 @@ import (
 // MetaServer owns one physical Meta replica. Consensus never selects a service
 // by a role enum: the Meta state machine wires namespace and placement domains.
 type MetaServer struct {
-	command  *Command
-	Identity cluster.Config
+	command           *Command
+	Identity          cluster.Config
+	TargetStopHandler cluster.RPCHandler
+}
+
+func (s *MetaServer) migrationAdminHandler(authority *cm.Authority, files func() *clusterfs.Server) cluster.RPCHandler {
+	return newMetaMigrationAdminHandler(authority, files, s.TargetStopHandler)
 }
 
 // onceErrorCloser preserves the first close result while making every later
@@ -287,7 +292,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	snapshotAdmin := cm.AdminSnapshotHandler(authority)
 	initializationAdmin := newMetaProductInitializationHandler(authority, &active)
 	var memberAdmin cluster.RPCHandler
-	migrationAdmin := newMetaMigrationAdminHandler(authority, func() *clusterfs.Server {
+	migrationAdmin := s.migrationAdminHandler(authority, func() *clusterfs.Server {
 		if published := active.Load(); published != nil {
 			return published.files
 		}

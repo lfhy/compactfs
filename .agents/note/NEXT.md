@@ -1,5 +1,7 @@
 2026-12-06 Next: consume the materialization checkpoint from the real target open/readback executor and retain the source owner fence through that lifecycle. The marker alone does not perform Node.Start, serving promotion, cross-directory atomicity, cross-host or power-loss recovery.
 
+2026-12-06 Next: connect the injected Meta/Auth target-stop callback to an external supervisor that owns cancel/wait and post-stop inventory. Keep nil fail-closed and do not make Run self-cancel or infer serving authorization.
+
 2026-12-06 Next: bind the batch decode allocation observation to a clean-tree before/after run if performance qualification is needed; do not infer end-to-end throughput from the parser benchmark. Continue HashiCorp target materialization and owner/target lifecycle integration.
 2026-12-06 Next: exercise sidecar publication under parent replacement/race and then connect the versioned materialization checkpoint to real target open/readback. The preflight only narrows a known path failure window; cross-directory, cross-host and power-loss semantics remain OPEN.
 
@@ -1323,3 +1325,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-06 Next: keep the Authority operation hold through target completion and quarantine, then add authenticated post-completion inventory/readback and fenced End/rollback integration. Supervisor currently proves only callback ordering and durable local sidecar.
 2026-12-06 Next: explicitly wire the callback to Meta/Auth target paths and bounded lifecycle channels, then validate real product Accepted→Run cancel/Wait. Do not classify the method as a migration admin route before its dispatcher is connected.
 2026-12-06 Next: assemble the optional handler only from a caller-owned supervisor with exact HashiCorp target path/member and bounded enqueue semantics; keep Run cancellation outside the RPC handler and retain completion/readback proof requirements.
+2026-12-06 Next: bind the injected handler to the actual target-root marker/member identity in an external supervisor deployment, then retain Authority hold through completion/quarantine. This seam alone does not qualify production Stop/Wait.

@@ -1,5 +1,7 @@
 2026-12-06 CLOSED scoped: the offline materialization package now has a versioned no-replace checkpoint binding plan/checkpoint, seed, sidecar bundle and target identity. OPEN: weighted WAL/native conversion, real Node.Start/readback executor, owner fence/drain, serving promotion, cross-directory, cross-host, power-loss and formal performance.
 
+2026-12-06 CLOSED scoped: MetaServer/AuthServer now expose an optional TargetStopHandler and pass it through Run to the authenticated migration-admin route; nil remains unavailable and focused normal/race forwarding passes. OPEN: external supervisor lifecycle, target stop/readback, Authority hold end, serving authorization, cross-host, power-loss and formal performance.
+
 2026-12-06 CLOSED scoped: create-batch request/reply duplicate checks no longer allocate short-lived maps; K<=8 and strict error behavior are preserved. OPEN: end-to-end Files throughput gap, cross-host, power-loss and formal performance qualification.
 2026-12-06 CLOSED scoped: `migration-authority-seed sidecar` now rejects a non-directory or unusable bundle parent before publishing member sidecars. OPEN: races after preflight, cross-directory atomicity, target lifecycle, cross-host, power-loss and formal performance.
 
@@ -1327,3 +1329,4 @@ qualification is claimed.
 2026-12-06 OPEN: target stop supervisor now owns accepted→cancel→wait→inventory→completion sequencing, but production Meta/Auth owner drain, directory quarantine, Authority End/fenced rollback and distributed readback remain unconnected. Cross-directory atomicity, cross-host, power-loss and formal performance remain open.
 2026-12-06 OPEN: target-stop callback is only a protocol composition hook. Meta/Auth mux, target path/member configuration, async Run cancellation, post-stop inventory and Authority End remain unconnected; no product Stop/Wait/readback or physical qualification.
 2026-12-06 OPEN: Meta/Auth target-stop route is recognized but has no default supervisor handler, so absent explicit assembly it returns unavailable. Run cancellation, target Wait, inventory/readback, Authority End/quarantine and serving integration remain open.
+2026-12-06 OPEN: Meta/Auth now accept an optional target-stop handler, but no default deployment supplies the marker-bound callback or external lifecycle supervisor. Stop/Wait/readback, Authority End/quarantine, cross-directory, cross-host and power-loss qualification remain open.

@@ -14,6 +14,7 @@ func TestAuthMigrationAdminMethodClassification(t *testing.T) {
 	for _, method := range []string{
 		cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus,
 		cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationCaptureSource,
+		cm.MethodHashiCorpTargetStop,
 	} {
 		if !isAuthMigrationAdminMethod(method) {
 			t.Fatalf("missing Auth migration admin route %q", method)
@@ -42,5 +43,19 @@ func TestAuthMigrationAdminTargetStopRouteRequiresSupervisorHandler(t *testing.T
 	_, err = handler(context.Background(), cluster.Principal{ID: "operator", Roles: []string{"admin"}}, cm.MethodHashiCorpTargetStop, json.RawMessage(`{}`))
 	if !called || !errors.Is(err, want) {
 		t.Fatalf("target stop handler called=%t err=%v", called, err)
+	}
+}
+
+func TestAuthServerTargetStopHandlerInjection(t *testing.T) {
+	want := errors.New("injected")
+	called := false
+	server := &AuthServer{TargetStopHandler: func(context.Context, cluster.Principal, string, json.RawMessage) (any, error) {
+		called = true
+		return nil, want
+	}}
+	handler := server.migrationAdminHandler(nil, nil)
+	_, err := handler(context.Background(), cluster.Principal{ID: "operator", Roles: []string{"admin"}}, cm.MethodHashiCorpTargetStop, json.RawMessage(`{}`))
+	if !called || !errors.Is(err, want) {
+		t.Fatalf("injected target stop handler called=%t err=%v", called, err)
 	}
 }

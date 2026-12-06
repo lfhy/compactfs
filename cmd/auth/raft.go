@@ -31,6 +31,11 @@ type AuthServer struct {
 	Advertise          string
 	Gateway            string
 	MeshKey            string
+	TargetStopHandler  cluster.RPCHandler
+}
+
+func (s *AuthServer) migrationAdminHandler(authority *cm.Authority, server func() *clusterauth.Server) cluster.RPCHandler {
+	return authMigrationAdmin(authority, server, s.TargetStopHandler)
 }
 
 func (c *Command) runRaftAuth(ctx context.Context, identity cluster.Config, state string) error {
@@ -96,7 +101,7 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	var initialization *authInitializationOwner
 	var captureInit cluster.RPCHandler
 	var captureMember cluster.RPCHandler
-	migrationAdmin := authMigrationAdmin(authority, func() *clusterauth.Server { return authServer })
+	migrationAdmin := s.migrationAdminHandler(authority, func() *clusterauth.Server { return authServer })
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		switch method {
 		case cm.MethodMigrationCaptureMember, cm.MethodMigrationCaptureMemberInitTransition:
