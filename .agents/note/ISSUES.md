@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: explicit runtime builder target ordering is exercised through authenticated HTTP for three members with marker reloads and shared inventory. OPEN: product target process lifecycle, CLI assembly, quarantine/End integration, cross-directory, cross-host, power-loss and formal performance.
+
 2026-12-07 CLOSED scoped: runtime builder refuses inferred or incomplete Authority/target lifecycle inputs before any dial. OPEN: server CLI assembly, owner proof/quarantine effects, cross-directory atomicity, cross-host, power-loss and formal performance.
 
 2026-12-07 CLOSED scoped: factory `OwnerDrainSource` now binds OwnerDrain and End to one exact Begin/End source and refuses explicit callback mixing; Begin remains caller-supplied because executor API omits operation. OPEN: target Stop/inventory/quarantine, CLI assembly, cross-directory, cross-host, power-loss and formal performance.

@@ -1,3 +1,5 @@
+2026-12-07 Recorded the three-member authenticated target-stop runtime regression: accepted/stopped markers and shared inventory completion are checked in canonical order. It remains a same-host protocol fixture, not product CLI, cross-host, power-loss or performance qualification. See [record](migration-rollout-hashicorp-runtime-live-boundary-20261207.md).
+
 2026-12-07 Recorded the explicit HashiCorp started-rollback runtime builder. It rejects inferred endpoints/hooks and incomplete member/path maps before dialing, while leaving owner proof, quarantine and CLI lifecycle explicit. This is same-host assembly evidence only; cross-host, power-loss and formal performance remain open. See [record](migration-rollout-hashicorp-runtime-builder-20261207.md).
 
 2026-12-07 Recorded the started-rollback factory owner-source seam: one explicit Begin/End source derives OwnerDrain and End, while explicit mixing is rejected and Begin remains caller-bound because its callback lacks an operation argument. No target lifecycle, CLI, cross-host, power-loss or formal performance qualification is claimed. See [record](migration-rollout-owner-source-factory-20261207.md).

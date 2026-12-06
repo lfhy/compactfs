@@ -1,3 +1,5 @@
+2026-12-07 Next: replace the same-host target protocol fixture with explicit product target supervisors and quarantine/End callbacks before any CLI qualification; preserve the fail-closed boundary and do not call this cross-host/power-loss evidence.
+
 2026-12-07 Next: wire the explicit runtime builder into a server command only with authenticated per-member endpoints and caller-owned stop/wait/quarantine callbacks; keep StartedRollbackIntent from silently falling through to Step and do not claim cross-host/power-loss.
 
 2026-12-07 Next: use `OwnerDrainSource` with an explicit Begin callback when assembling started rollback, then bind caller-owned target stop/inventory/quarantine callbacks. Preserve one authenticated source for OwnerDrain/End and keep target lifecycle and cross-host/power-loss gaps explicit.

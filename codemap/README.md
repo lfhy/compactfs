@@ -1,3 +1,5 @@
+2026-12-07 The StartedRollback runtime builder has a three-member authenticated HTTP test proving explicit stop request, target-owned markers, cancel/wait and shared inventory completion ordering. Product CLI and physical qualification remain open. See [record](../docs/migration-rollout-hashicorp-runtime-live-boundary-20261207.md).
+
 2026-12-07 `cmd/cluster` adds `NewHashiCorpStartedRollbackRuntimeExecutor`, a strict explicit-input builder for Authority and per-member target Stop/Wait/inventory assembly. It never derives endpoints or hooks from paths; production CLI wiring, quarantine, cross-host and power-loss remain open. See [record](../docs/migration-rollout-hashicorp-runtime-builder-20261207.md).
 
 2026-12-07 `HashiCorpStartedRollbackExecutorConfig.OwnerDrainSource` derives OwnerDrain and End from one Begin/End source through the exact operation adapter; explicit OwnerDrain/End mixing is refused, and Begin remains an explicit callback to avoid mutable-state operation inference. See [`docs/migration-rollout-owner-source-factory-20261207.md`](../docs/migration-rollout-owner-source-factory-20261207.md).
