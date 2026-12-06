@@ -255,13 +255,18 @@ func TestAuthorityHashiCorpNetNSMigrationFenceLeaderKill(t *testing.T) {
 			if response.FenceAfter == nil || *response.FenceAfter != fence {
 				t.Fatalf("follower %s did not apply replicated fence: %+v", id, response)
 			}
+			requireAuthorityHCProcessAlive(t, process)
 		}
 	}
 	oldLeaderID := leader.spec.NodeID
 	leader.kill()
 	delete(processes, oldLeaderID)
+	for _, process := range processes {
+		requireAuthorityHCProcessAlive(t, process)
+	}
 	newLeader := waitAuthorityHCFencedLeader(t, processes, 40*time.Second)
 	for id, process := range processes {
+		requireAuthorityHCProcessAlive(t, process)
 		status := mustAuthorityHCCall(t, process, authorityHCRequest{ID: 305, Op: "status"})
 		if status.FenceAfter == nil || *status.FenceAfter != fence {
 			t.Fatalf("replacement member %s lost replicated fence: %+v", id, status)
@@ -295,6 +300,7 @@ func TestAuthorityHashiCorpNetNSMigrationFenceLeaderKill(t *testing.T) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	for id, process := range processes {
+		requireAuthorityHCProcessAlive(t, process)
 		status := mustAuthorityHCCall(t, process, authorityHCRequest{ID: 310, Op: "status"})
 		if status.FenceAfter != nil || (id == newLeader.spec.NodeID && !status.Status.Active) {
 			t.Fatalf("member %s did not reactivate after quorum clear: %+v", id, status)
@@ -302,6 +308,9 @@ func TestAuthorityHashiCorpNetNSMigrationFenceLeaderKill(t *testing.T) {
 	}
 	commitAuthorityHCNetNSTransact(t, newLeader, 311, 2, `{"key":"fence-kill:after-clear","value":"committed"}`)
 	waitAuthorityHCNetNSSubset(t, processes, 2, 30*time.Second)
+	for _, process := range processes {
+		requireAuthorityHCProcessAlive(t, process)
+	}
 }
 
 func waitAuthorityHCFencedLeader(t *testing.T, processes map[string]*authorityHCProcess, timeout time.Duration) *authorityHCProcess {
@@ -437,6 +446,9 @@ func TestAuthorityHashiCorpNetNSReadAdmissionBeforeLeaseExpiry(t *testing.T) {
 			Last: cut.Last, Committed: cut.Committed, Applied: cut.Applied, HeadHash: cut.HeadHash},
 	}
 	blockFollowers(true)
+	for _, process := range processes {
+		requireAuthorityHCProcessAlive(t, process)
+	}
 	for _, op := range readOps {
 		earlyRejected(mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 202, Op: op, Timeout: probeTimeout}), true)
 	}
@@ -452,6 +464,9 @@ func TestAuthorityHashiCorpNetNSReadAdmissionBeforeLeaseExpiry(t *testing.T) {
 		t.Fatalf("healthy fence install failed: %+v", installed)
 	}
 	blockFollowers(true)
+	for _, process := range processes {
+		requireAuthorityHCProcessAlive(t, process)
+	}
 	// A retry must re-establish quorum even when the exact fence is already
 	// durable. A local record cannot become fresh operator evidence while this
 	// leader is isolated.
@@ -469,6 +484,9 @@ func TestAuthorityHashiCorpNetNSReadAdmissionBeforeLeaseExpiry(t *testing.T) {
 	blockFollowers(true)
 	failedClear := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 207, Op: "clear-fence", MigrationID: fence.MigrationID, Timeout: probeTimeout})
 	earlyRejected(failedClear, false)
+	for _, process := range processes {
+		requireAuthorityHCProcessAlive(t, process)
+	}
 	if failedClear.FenceBefore == nil || failedClear.FenceAfter == nil || *failedClear.FenceBefore != fence || *failedClear.FenceAfter != fence {
 		t.Fatalf("no-majority clear changed durable fence: %+v", failedClear)
 	}
@@ -480,20 +498,28 @@ func TestAuthorityHashiCorpNetNSReadAdmissionBeforeLeaseExpiry(t *testing.T) {
 	if reactivated := waitAuthorityHCLeader(t, processes, 15*time.Second); reactivated != leader || mustAuthorityHCStatus(t, leader).Status.Activation <= cut.Activation {
 		t.Fatal("clear did not reactivate the same leader with a new generation")
 	}
+	for _, process := range processes {
+		requireAuthorityHCProcessAlive(t, process)
+	}
 	freshReads(leader)
 
 	// This partition leaves the two followers connected. The old leader must
 	// reject a new read even before it learns about their replacement election.
 	leaderIndex := authorityHCNetNSIndex(specs, leader.spec.NodeID)
 	harness.setBlocked(leaderIndex, true)
+	requireAuthorityHCProcessAlive(t, leader)
 	earlyRejected(mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 209, Op: "view", Timeout: probeTimeout}), true)
 	remaining := make(map[string]*authorityHCProcess)
 	for id, process := range processes {
 		if process != leader {
+			requireAuthorityHCProcessAlive(t, process)
 			remaining[id] = process
 		}
 	}
 	replacement := waitAuthorityHCLeader(t, remaining, 25*time.Second)
+	for _, process := range remaining {
+		requireAuthorityHCProcessAlive(t, process)
+	}
 	if mustAuthorityHCStatus(t, replacement).HashiCorp.Term <= cut.Term {
 		t.Fatal("replacement leader did not advance the term")
 	}
@@ -504,6 +530,9 @@ func TestAuthorityHashiCorpNetNSReadAdmissionBeforeLeaseExpiry(t *testing.T) {
 		t.Fatalf("old leader admitted a view after replacement: %+v", stale)
 	}
 	harness.setBlocked(leaderIndex, false)
+	for _, process := range processes {
+		requireAuthorityHCProcessAlive(t, process)
+	}
 	waitAuthorityHCNetNSSubset(t, processes, 2, 20*time.Second)
 	freshReads(waitAuthorityHCLeader(t, processes, 15*time.Second))
 }
