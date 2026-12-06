@@ -28,7 +28,13 @@ type HashiCorpTargetStopSupervisor struct {
 	CancelTarget        func(context.Context) error
 	WaitTarget          func(context.Context) (int, error)
 	InventorySHA256     func(context.Context) (string, error)
-	Now                 func() time.Time
+	// RequireInventory makes this supervisor produce a completion marker that
+	// can be consumed by the started-rollback proof adapter. It is opt-in so
+	// existing stop-only callers retain their legacy completion format; when
+	// enabled, a persisted completion and every new callback result must carry
+	// a canonical lower-case SHA-256 inventory digest.
+	RequireInventory bool
+	Now              func() time.Time
 }
 
 // Run executes the strict accepted -> cancel -> wait -> optional inventory ->
@@ -57,9 +63,17 @@ func (s HashiCorpTargetStopSupervisor) Run(ctx context.Context) (cm.HashiCorpTar
 		if !hashiCorpTargetStopCompletionMatchesRequest(existing, s.Request) {
 			return zero, fmt.Errorf("%w: target stop completion already has another binding", cm.ErrMigrationFork)
 		}
+		if s.RequireInventory {
+			if err := validateSHA256Digest("target post-stop inventory", existing.TargetStateInventorySHA256); err != nil {
+				return zero, fmt.Errorf("%w: persisted target completion lacks required inventory: %v", ErrMigrationRolloutProof, err)
+			}
+		}
 		return existing, nil
 	} else if !errors.Is(loadErr, os.ErrNotExist) {
 		return zero, loadErr
+	}
+	if s.RequireInventory && s.InventorySHA256 == nil {
+		return zero, fmt.Errorf("%w: target stop supervisor requires an inventory callback", ErrMigrationRolloutProof)
 	}
 	accepted, err := s.Client.Request(ctx, s.Request)
 	if err != nil {
@@ -89,6 +103,11 @@ func (s HashiCorpTargetStopSupervisor) Run(ctx context.Context) (cm.HashiCorpTar
 		}
 		if err := ctx.Err(); err != nil {
 			return zero, err
+		}
+	}
+	if s.RequireInventory {
+		if err := validateSHA256Digest("target post-stop inventory", inventory); err != nil {
+			return zero, fmt.Errorf("%w: target post-stop inventory callback returned invalid digest: %v", ErrMigrationRolloutProof, err)
 		}
 	}
 	now := time.Time{}

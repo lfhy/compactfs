@@ -5,14 +5,19 @@ orchestrator for one target member. It validates the request, returns from the
 authenticated target RPC with `accepted`, then runs `CancelTarget`, waits for
 `WaitTarget` (retaining the observed exit status, including `-1` for a signal),
 optionally obtains a post-wait inventory SHA, and publishes the strict
-completion marker. The Authority hold remains the caller's responsibility and
-is not ended here.
+completion marker. `RequireInventory` is an explicit mode for started-rollback
+consumers: it requires a canonical lower-case SHA-256 inventory from the
+callback and rejects an existing completion that lacks one; the default remains
+compatible with stop-only callers. The Authority hold remains the caller's
+responsibility and is not ended here.
 
 The completion sidecar is checked before dialing the target, so retries after a
 process has exited are idempotent even when the target endpoint is gone. A
-different existing binding fails with `ErrMigrationFork`; cancellation,
-wait, inventory and publication errors stop the sequence without fabricating a
-completion. Callbacks run outside the RPC handler, avoiding self-cancel/wait
+different existing binding fails with `ErrMigrationFork`; cancellation, wait,
+inventory and publication errors stop the sequence without fabricating a
+completion. In strict mode, empty, uppercase or padded inventory digests fail
+before publication, and a legacy empty-inventory marker is not treated as
+complete. Callbacks run outside the RPC handler, avoiding self-cancel/wait
 deadlock.
 
 This is a lifecycle orchestration boundary, not a distributed drain proof. It

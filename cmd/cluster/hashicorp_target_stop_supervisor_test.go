@@ -71,8 +71,9 @@ func TestHashiCorpTargetStopSupervisorOrdersCallbacksAndPersistsCompletion(t *te
 	var order []string
 	supervisor := HashiCorpTargetStopSupervisor{
 		Client: client, Request: request, CompletionDirectory: dir,
-		CancelTarget: func(context.Context) error { order = append(order, "cancel"); return nil },
-		WaitTarget:   func(context.Context) (int, error) { order = append(order, "wait"); return -1, nil },
+		RequireInventory: true,
+		CancelTarget:     func(context.Context) error { order = append(order, "cancel"); return nil },
+		WaitTarget:       func(context.Context) (int, error) { order = append(order, "wait"); return -1, nil },
 		InventorySHA256: func(context.Context) (string, error) {
 			order = append(order, "inventory")
 			return strings.Repeat("b", 64), nil
@@ -96,9 +97,83 @@ func TestHashiCorpTargetStopSupervisorOrdersCallbacksAndPersistsCompletion(t *te
 	second.CancelTarget = func(context.Context) error { t.Fatal("cancel called on idempotent retry"); return nil }
 	second.WaitTarget = func(context.Context) (int, error) { t.Fatal("wait called on idempotent retry"); return 0, nil }
 	second.InventorySHA256 = func(context.Context) (string, error) { t.Fatal("inventory called on idempotent retry"); return "", nil }
+	second.RequireInventory = true
 	retried, err := second.Run(context.Background())
 	if err != nil || retried != completion {
 		t.Fatalf("retry completion=%+v err=%v want=%+v", retried, err, completion)
+	}
+}
+
+func TestHashiCorpTargetStopSupervisorRequiresCanonicalInventoryWhenStrict(t *testing.T) {
+	request := newHashiCorpTargetStopSupervisorRequest(t)
+	client, cleanup := newHashiCorpTargetStopSupervisorFixture(t, request)
+	t.Cleanup(cleanup)
+	dir := newHashiCorpTargetStopSupervisorCompletionDir(t)
+	cancelled, waited := false, false
+	supervisor := HashiCorpTargetStopSupervisor{
+		Client: client, Request: request, CompletionDirectory: dir, RequireInventory: true,
+		CancelTarget: func(context.Context) error { cancelled = true; return nil },
+		WaitTarget:   func(context.Context) (int, error) { waited = true; return 0, nil },
+	}
+	if _, err := supervisor.Run(context.Background()); !errors.Is(err, ErrMigrationRolloutProof) || cancelled || waited {
+		t.Fatalf("missing strict inventory callback err=%v cancelled=%t waited=%t", err, cancelled, waited)
+	}
+	supervisor.InventorySHA256 = func(context.Context) (string, error) { return "", nil }
+	if _, err := supervisor.Run(context.Background()); !errors.Is(err, ErrMigrationRolloutProof) || !cancelled || !waited {
+		t.Fatalf("empty strict inventory err=%v cancelled=%t waited=%t", err, cancelled, waited)
+	}
+	if _, err := cm.LoadHashiCorpTargetStopCompletion(cm.HashiCorpTargetStopCompletionPath(dir)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("invalid strict inventory published completion: %v", err)
+	}
+}
+
+func TestHashiCorpTargetStopSupervisorRejectsInvalidOrLegacyInventoryOnRetry(t *testing.T) {
+	request := newHashiCorpTargetStopSupervisorRequest(t)
+	client, cleanup := newHashiCorpTargetStopSupervisorFixture(t, request)
+	t.Cleanup(cleanup)
+	for name, inventory := range map[string]string{
+		"uppercase": strings.Repeat("A", 64),
+		"padded":    " " + strings.Repeat("b", 64),
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := newHashiCorpTargetStopSupervisorCompletionDir(t)
+			supervisor := HashiCorpTargetStopSupervisor{
+				Client: client, Request: request, CompletionDirectory: dir, RequireInventory: true,
+				CancelTarget: func(context.Context) error { return nil },
+				WaitTarget:   func(context.Context) (int, error) { return 0, nil },
+				InventorySHA256: func(context.Context) (string, error) {
+					return inventory, nil
+				},
+			}
+			if _, err := supervisor.Run(context.Background()); !errors.Is(err, ErrMigrationRolloutProof) {
+				t.Fatalf("invalid strict inventory was accepted: %v", err)
+			}
+			if _, err := cm.LoadHashiCorpTargetStopCompletion(cm.HashiCorpTargetStopCompletionPath(dir)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("invalid strict inventory published completion: %v", err)
+			}
+		})
+	}
+
+	dir := newHashiCorpTargetStopSupervisorCompletionDir(t)
+	accepted := cm.HashiCorpTargetStopAccepted{
+		Format: "compactfs-hashicorp-target-stop-accepted", FormatVersion: 1, Phase: "accepted",
+		IntentPath: request.IntentPath, IntentSHA256: request.IntentSHA256, MemberID: request.MemberID,
+		CallerID: request.CallerID, AcceptedAt: time.Date(2026, 12, 6, 12, 4, 0, 0, time.UTC).Format(time.RFC3339),
+	}
+	legacy, err := cm.BuildHashiCorpTargetStopCompletionFromAccepted(request, accepted, 0, time.Date(2026, 12, 6, 12, 5, 0, 0, time.UTC), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cm.PublishHashiCorpTargetStopCompletion(dir, legacy); err != nil {
+		t.Fatal(err)
+	}
+	strictRetry := HashiCorpTargetStopSupervisor{
+		Client: client, Request: request, CompletionDirectory: dir, RequireInventory: true,
+		CancelTarget: func(context.Context) error { t.Fatal("cancel called for legacy completion"); return nil },
+		WaitTarget:   func(context.Context) (int, error) { t.Fatal("wait called for legacy completion"); return 0, nil },
+	}
+	if _, err := strictRetry.Run(context.Background()); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("legacy empty-inventory completion was accepted: %v", err)
 	}
 }
 
