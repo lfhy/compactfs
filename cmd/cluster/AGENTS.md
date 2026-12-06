@@ -1,3 +1,5 @@
+2026-12-07 `HashiCorpTargetStopInventorySet.ParallelComplete` optionally overlaps independent completion callbacks behind a four-worker cap, joins all callbacks, and selects errors in manifest order. Exact and parent/child completion-directory overlaps fail closed; default remains serial and production CLI is unchanged. See [record](../../docs/hashicorp-target-completion-parallel-20261207.md).
+
 2026-12-07 `TestMigrationInitializationTransitionConfigRefusalsBeforeState` reuses one real weighted Authority fixture and deep-copies per-case maps, preserving distinct source paths and no-state/no-command assertions while removing repeated startup from the refusal matrix. See [record](../../docs/migration-transition-boundary-test-reuse-20261207.md).
 
 2026-12-06 `HashiCorpTargetStopInventorySet.ParallelStop` is an explicit opt-in for independent member Stop callbacks, capped at four workers. All callbacks join before a manifest-order error is returned; batch inventory still waits for every stopped marker. Default serial behavior and target/proof formats remain unchanged; production CLI is not enabled. See [record](../../docs/hashicorp-target-stop-parallel-20261206.md).

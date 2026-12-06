@@ -24,6 +24,12 @@ type HashiCorpTargetStopInventorySet struct {
 	// first manifest-order error is returned; inventory still runs only after
 	// every member has stopped successfully.
 	ParallelStop bool
+	// ParallelComplete opts into concurrently publishing independent completion
+	// markers after the shared inventory boundary. The default is false to
+	// preserve the canonical serial completion order. When enabled, callbacks
+	// are capped at four workers, all are joined, and errors are selected in
+	// manifest order. Callers must provide disjoint completion directories.
+	ParallelComplete bool
 	// InventorySHA256 is an optional caller-owned batch reader. When set,
 	// RunAllStoppedThenInventory invokes it once after every member has a
 	// stopped marker, then gives the resulting aggregate digest to each
@@ -271,10 +277,12 @@ func (s HashiCorpTargetStopInventorySet) RunAllStoppedThenInventory(ctx context.
 			}
 		}
 	}
-	for _, item := range stopped {
+	completeOne := func(index int) (MigrationStartedRollbackTargetCompletion, error) {
+		var zero MigrationStartedRollbackTargetCompletion
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return zero, err
 		}
+		item := &stopped[index]
 		var completion cm.HashiCorpTargetStopCompletion
 		var err error
 		if s.InventorySHA256 != nil && batchInventory != "" {
@@ -283,18 +291,68 @@ func (s HashiCorpTargetStopInventorySet) RunAllStoppedThenInventory(ctx context.
 			completion, err = item.supervisor.Complete(ctx, item.accepted, item.exitStatus)
 		}
 		if err != nil {
-			return nil, fmt.Errorf("%w: complete target member %q: %v", ErrMigrationRolloutProof, item.member.NodeID, err)
+			return zero, fmt.Errorf("%w: complete target member %q: %v", ErrMigrationRolloutProof, item.member.NodeID, err)
 		}
 		if completion.MemberID != item.member.NodeID || completion.IntentPath != item.request.IntentPath || completion.StopIntentSHA256 != item.intentSHA || completion.SupervisorID != item.request.CallerID {
-			return nil, fmt.Errorf("%w: target stop completion differs for member %q", ErrMigrationRolloutProof, item.member.NodeID)
+			return zero, fmt.Errorf("%w: target stop completion differs for member %q", ErrMigrationRolloutProof, item.member.NodeID)
 		}
 		if completion.AcceptedAt == "" || completion.TargetStateInventorySHA256 == "" {
-			return nil, fmt.Errorf("%w: target stop completion lacks accepted or inventory evidence for member %q", ErrMigrationRolloutProof, item.member.NodeID)
+			return zero, fmt.Errorf("%w: target stop completion lacks accepted or inventory evidence for member %q", ErrMigrationRolloutProof, item.member.NodeID)
 		}
 		if _, err := cm.MarshalHashiCorpTargetStopCompletion(completion); err != nil {
-			return nil, fmt.Errorf("%w: validate target stop completion for member %q: %v", ErrMigrationRolloutProof, item.member.NodeID, err)
+			return zero, fmt.Errorf("%w: validate target stop completion for member %q: %v", ErrMigrationRolloutProof, item.member.NodeID, err)
 		}
-		completions = append(completions, MigrationStartedRollbackTargetCompletion{MemberID: item.member.NodeID, Identity: item.member.Incarnation, StopIntentSHA256: item.intentSHA, Completion: completion})
+		return MigrationStartedRollbackTargetCompletion{MemberID: item.member.NodeID, Identity: item.member.Incarnation, StopIntentSHA256: item.intentSHA, Completion: completion}, nil
+	}
+	if s.ParallelComplete {
+		for index, item := range stopped {
+			if item.supervisor.CompletionDirectory == "" {
+				continue
+			}
+			for prior := 0; prior < index; prior++ {
+				other := stopped[prior].supervisor.CompletionDirectory
+				if other != "" && pathsOverlapEither(other, item.supervisor.CompletionDirectory) {
+					return nil, fmt.Errorf("%w: parallel target completion directories overlap", ErrMigrationRolloutProof)
+				}
+			}
+		}
+		completionResults := make([]MigrationStartedRollbackTargetCompletion, len(stopped))
+		completionErrors := make([]error, len(stopped))
+		jobs := make(chan int)
+		workerCount := len(stopped)
+		if workerCount > maxParallelHashiCorpTargetStops {
+			workerCount = maxParallelHashiCorpTargetStops
+		}
+		var completionWG sync.WaitGroup
+		completionWG.Add(workerCount)
+		for worker := 0; worker < workerCount; worker++ {
+			go func() {
+				defer completionWG.Done()
+				for index := range jobs {
+					completionResults[index], completionErrors[index] = completeOne(index)
+				}
+			}()
+		}
+		for index := range stopped {
+			jobs <- index
+		}
+		close(jobs)
+		completionWG.Wait()
+		for _, err := range completionErrors {
+			if err != nil {
+				return nil, err
+			}
+		}
+		completions = completionResults
+	} else {
+		completions = completions[:0]
+		for index := range stopped {
+			completion, err := completeOne(index)
+			if err != nil {
+				return nil, err
+			}
+			completions = append(completions, completion)
+		}
 	}
 	return completions, nil
 }

@@ -1,3 +1,5 @@
+2026-12-07 Recorded the explicit `ParallelComplete` target completion scheduling option: at most four independent callbacks run concurrently, all join before manifest-order error selection, and overlapping completion directories fail closed. The default and production CLI remain serial; this is not physical or formal performance qualification. See [record](hashicorp-target-completion-parallel-20261207.md).
+
 2026-12-07 Recorded the transition-boundary refusal test optimization: one real weighted fixture is reused through deep-copied configuration maps, with distinct source paths and the existing no-side-effect assertions retained. This is test wall-clock work only, not a product performance qualification. See [record](migration-transition-boundary-test-reuse-20261207.md).
 
 2026-12-06 Recorded bounded HashiCorp state inventory scans: independent member reads use a four-worker cap and canonical indexed results, with existing descriptor, hash, format and durability semantics retained. No performance or physical qualification is claimed. See [record](authority-hashicorp-state-inventory-parallel-20261206.md).

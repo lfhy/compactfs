@@ -173,6 +173,11 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 	release := make(chan struct{})
 	inventoryCalls := 0
 	batchInventoryCalls := 0
+	completionNowCalls := 0
+	completionNowRelease := make(chan struct{})
+	var completionNowOnce sync.Once
+	lastMemberID := manifest.Members[len(manifest.Members)-1].NodeID
+	injectCompletionFailure := true
 	supervisors := make(map[string]HashiCorpTargetStopSupervisor, len(manifest.Members))
 	for i, member := range manifest.Members {
 		intent, intentDir := publishTwoPhaseIntent(t, root, manifest, member.NodeID, time.Date(2026, 12, 6, 18, i, 0, 0, time.UTC))
@@ -233,6 +238,34 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 				}
 				return strings.Repeat("b", 64), nil
 			},
+			Now: func() time.Time {
+				stateMu.Lock()
+				completionNowCalls++
+				if completionNowCalls == len(manifest.Members) {
+					completionNowOnce.Do(func() { close(completionNowRelease) })
+				}
+				stateMu.Unlock()
+				select {
+				case <-completionNowRelease:
+				case <-time.After(2 * time.Second):
+					t.Errorf("parallel completion barrier did not release")
+				}
+				stateMu.Lock()
+				injectFailure := memberID == lastMemberID && injectCompletionFailure
+				if injectFailure {
+					injectCompletionFailure = false
+				}
+				stateMu.Unlock()
+				if injectFailure {
+					if err := os.RemoveAll(completionDir); err != nil {
+						t.Errorf("remove last completion directory: %v", err)
+					}
+					if err := os.WriteFile(completionDir, []byte("completion-path-is-a-file"), 0600); err != nil {
+						t.Errorf("create completion path failure marker: %v", err)
+					}
+				}
+				return time.Date(2026, 12, 6, 18, 1, 30, 0, time.UTC)
+			},
 		}
 	}
 	set, err := NewHashiCorpTargetStopInventorySet(manifest, supervisors)
@@ -240,6 +273,7 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 		t.Fatal(err)
 	}
 	set.ParallelStop = true
+	set.ParallelComplete = true
 	set.InventorySHA256 = func(context.Context) (string, error) {
 		stateMu.Lock()
 		batchInventoryCalls++
@@ -274,6 +308,22 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 	if !firstStopped || !secondStopped {
 		t.Fatalf("partial stop state=%v", stopped)
 	}
+	if _, err := set.RunAllStoppedThenInventory(context.Background()); err == nil {
+		t.Fatal("parallel completion with a post-callback publication failure unexpectedly succeeded")
+	}
+	stateMu.Lock()
+	gotCompletionNow := completionNowCalls
+	stateMu.Unlock()
+	if gotCompletionNow != len(manifest.Members) {
+		t.Fatalf("completion callbacks entered=%d want=%d before manifest-order error", gotCompletionNow, len(manifest.Members))
+	}
+	lastCompletionDirectory := filepath.Join(root, "completion", lastMemberID)
+	if err := os.Remove(lastCompletionDirectory); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(lastCompletionDirectory, 0700); err != nil {
+		t.Fatal(err)
+	}
 	completions, err := set.RunAllStoppedThenInventory(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -281,7 +331,7 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 	stateMu.Lock()
 	gotInventory, gotBatchInventory = inventoryCalls, batchInventoryCalls
 	stateMu.Unlock()
-	if len(completions) != len(manifest.Members) || gotInventory != 0 || gotBatchInventory != 1 {
+	if len(completions) != len(manifest.Members) || gotInventory != 0 || gotBatchInventory != 2 {
 		t.Fatalf("completions=%d inventory=%d batch=%d", len(completions), gotInventory, gotBatchInventory)
 	}
 }

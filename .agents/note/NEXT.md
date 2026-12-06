@@ -1,3 +1,5 @@
+2026-12-07 Re-run affected/full gates for the `ParallelComplete` opt-in and keep it disabled in production until callers prove independent completion directories and lifecycle ownership. Continue the open Meta/Auth long-lived owner-drain + Authority hold + quarantine/End coordinator work.
+
 2026-12-07 Re-run affected and full repository gates after the refusal-matrix fixture reuse. Keep the production CLI and target-stop default unchanged; this only removes repeated test setup. Continue the open Meta/Auth long-lived owner-drain + Authority hold + quarantine/End coordinator work.
 
 2026-12-06 Re-run the full Authority and repository gates after the bounded member inventory scan, then keep the production CLI on serial target stops until long-lived owner-drain/Authority hold/quarantine/End wiring exists. No package-level I/O overlap closes cross-host or power-loss acceptance.
