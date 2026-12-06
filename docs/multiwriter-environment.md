@@ -1,3 +1,5 @@
+2026-12-06 Batch-reader focused tests build synthetic completed HashiCorp state under `/srv/compactfs-xfs/disk4`, inspect it only after the stop boundary, then tamper identity and verify fail-closed. No `/data1`, services, or engine2 worktree was touched; no cross-host or power-loss claim is made. See [record](hashicorp-target-stop-batch-inventory-20261206.md).
+
 2026-12-06 Typed factory focused normal/race runs use manifest-bound temporary intent/completion directories under `/srv/compactfs-xfs/disk4`; the regression removes one stopped marker while retaining completion evidence and confirms the factory fails closed. No `/data1` content, service, or authority-engine worktree was touched. This does not qualify authenticated product inventory, cross-host or power-loss behavior. See [record](migration-rollout-hashicorp-executor-two-phase-20261206.md).
 
 2026-12-06 two-phase target-stop focused normal/race 使用 disk2/disk4 临时目录，先全员 Stop 再全员 inventory；失败后重试复用 stopped marker，不重拨已停止目标。未写 `/data1`、未触碰 engine2；仍不代表跨机、掉电、End/quarantine 或 serving。见[记录](hashicorp-target-stop-two-phase-20261206.md)。

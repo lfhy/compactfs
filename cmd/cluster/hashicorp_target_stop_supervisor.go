@@ -100,6 +100,19 @@ func (s HashiCorpTargetStopSupervisor) Stop(ctx context.Context) (cm.HashiCorpTa
 // target-owned stopped marker again, so a retry never turns an accepted-only
 // marker into completion evidence.
 func (s HashiCorpTargetStopSupervisor) Complete(ctx context.Context, accepted cm.HashiCorpTargetStopAccepted, exitStatus int) (cm.HashiCorpTargetStopCompletion, error) {
+	return s.complete(ctx, accepted, exitStatus, nil)
+}
+
+// CompleteWithInventory consumes a previously verified target stop using a
+// caller-provided batch inventory digest. It is used by a manifest set that
+// inspects the whole target once after all members have stopped, avoiding one
+// full state-tree scan per member while retaining the same stopped-marker and
+// completion bindings.
+func (s HashiCorpTargetStopSupervisor) CompleteWithInventory(ctx context.Context, accepted cm.HashiCorpTargetStopAccepted, exitStatus int, inventorySHA256 string) (cm.HashiCorpTargetStopCompletion, error) {
+	return s.complete(ctx, accepted, exitStatus, &inventorySHA256)
+}
+
+func (s HashiCorpTargetStopSupervisor) complete(ctx context.Context, accepted cm.HashiCorpTargetStopAccepted, exitStatus int, inventoryOverride *string) (cm.HashiCorpTargetStopCompletion, error) {
 	var zero cm.HashiCorpTargetStopCompletion
 	if ctx == nil {
 		return zero, fmt.Errorf("%w: target stop supervisor context is nil", ErrMigrationRolloutState)
@@ -135,6 +148,12 @@ func (s HashiCorpTargetStopSupervisor) Complete(ctx context.Context, accepted cm
 		return existing, nil
 	} else if !errors.Is(loadErr, os.ErrNotExist) {
 		return zero, loadErr
+	}
+	if inventoryOverride != nil {
+		if err := validateSHA256Digest("target post-stop inventory", *inventoryOverride); err != nil {
+			return zero, fmt.Errorf("%w: batch target post-stop inventory is invalid: %v", ErrMigrationRolloutProof, err)
+		}
+		return s.finishHashiCorpTargetStopWithInventory(ctx, s.Request, accepted, exitStatus, *inventoryOverride)
 	}
 	if s.RequireInventory && s.InventorySHA256 == nil {
 		return zero, fmt.Errorf("%w: target stop supervisor requires an inventory callback", ErrMigrationRolloutProof)
@@ -228,6 +247,14 @@ func (s HashiCorpTargetStopSupervisor) finishHashiCorpTargetStop(ctx context.Con
 		if err := validateSHA256Digest("target post-stop inventory", inventory); err != nil {
 			return zero, fmt.Errorf("%w: target post-stop inventory callback returned invalid digest: %v", ErrMigrationRolloutProof, err)
 		}
+	}
+	return s.finishHashiCorpTargetStopWithInventory(ctx, request, accepted, exitStatus, inventory)
+}
+
+func (s HashiCorpTargetStopSupervisor) finishHashiCorpTargetStopWithInventory(ctx context.Context, request cm.HashiCorpTargetStopRequest, accepted cm.HashiCorpTargetStopAccepted, exitStatus int, inventory string) (cm.HashiCorpTargetStopCompletion, error) {
+	var zero cm.HashiCorpTargetStopCompletion
+	if err := ctx.Err(); err != nil {
+		return zero, err
 	}
 	now := time.Time{}
 	if s.Now != nil {

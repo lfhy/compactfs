@@ -1,3 +1,5 @@
+2026-12-06 性能/正确性增量：typed stop-all 路径新增 set-level batch inventory，所有成员 stopped 后只做一次严格本地 Inspect+SHA，再复用 digest 写 completion；existing completion retry 跳过扫描且不重拨。focused normal/race 通过。该优化仍不等同 authenticated Meta/Auth product 接线或正式性能资格；owner drain/quarantine/End、跨目录、跨机、掉电继续 OPEN。详见[记录](hashicorp-target-stop-batch-inventory-20261206.md)。
+
 2026-12-06 增量：typed `NewHashiCorpStartedRollbackExecutor` 现强制调用 `RunAllStoppedThenInventory`，全员 target-owned stopped marker 通过后才允许 inventory；已有 completion 不能绕过 accepted-only/missing stopped 证据。focused normal/race 通过。该步仍未接入 Meta/Auth CLI 的 authenticated inventory reader、owner drain/quarantine/Authority End，跨目录原子性、跨机、掉电和正式性能继续 OPEN。详见[记录](migration-rollout-hashicorp-executor-two-phase-20261206.md)。
 
 2026-12-06 新增 additive two-phase target-stop：`Stop`/`Complete` 分离，manifest set 先全员停止再收集 inventory，target-owned stopped marker 支持 crash/retry 时不重拨；normal/race focused 通过。该步未闭合 Authority End/quarantine、跨目录、跨机、掉电或正式性能。见[记录](hashicorp-target-stop-two-phase-20261206.md)。

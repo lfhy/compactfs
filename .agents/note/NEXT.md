@@ -1,3 +1,5 @@
+2026-12-06 Next: pass the explicit batch reader into authenticated Meta/Auth per-member supervisor sets and retain the Authority operation hold through inventory, quarantine and End. The repeated-scan bottleneck is removed, but product assembly, live post-stop readback, cross-host and power-loss remain OPEN.
+
 2026-12-06 Next: bind the typed factory's two-phase stop boundary to authenticated Meta/Auth per-member inventory readers and retain the Authority operation hold through quarantine/End. The factory ordering is now strict, but CLI assembly, live post-stop readback, cross-host and power-loss remain OPEN.
 
 2026-12-06 Next: connect the two-phase per-member boundary to authenticated production supervisors while retaining the Authority operation hold through inventory, quarantine and End; do not infer cross-host or power-loss semantics.

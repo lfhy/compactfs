@@ -2,7 +2,9 @@ package clusterruntime
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
@@ -14,6 +16,12 @@ import (
 type HashiCorpTargetStopInventorySet struct {
 	Manifest    cm.HashiCorpTargetManifest
 	Supervisors map[string]HashiCorpTargetStopSupervisor
+	// InventorySHA256 is an optional caller-owned batch reader. When set,
+	// RunAllStoppedThenInventory invokes it once after every member has a
+	// stopped marker, then gives the resulting aggregate digest to each
+	// supervisor. This avoids rescanning the whole target state tree once per
+	// member while preserving per-member completion bindings.
+	InventorySHA256 func(context.Context) (string, error)
 }
 
 // NewHashiCorpTargetStopInventorySet validates and copies an exact
@@ -171,11 +179,44 @@ func (s HashiCorpTargetStopInventorySet) RunAllStoppedThenInventory(ctx context.
 		stopped = append(stopped, stoppedMember{member: member, supervisor: supervisor, request: request, intentSHA: intentSHA, accepted: accepted, exitStatus: exitStatus})
 	}
 	completions := make([]MigrationStartedRollbackTargetCompletion, 0, len(stopped))
+	batchInventory := ""
+	if s.InventorySHA256 != nil {
+		needsInventory := false
+		for _, item := range stopped {
+			_, loadErr := cm.LoadHashiCorpTargetStopCompletion(cm.HashiCorpTargetStopCompletionPath(item.supervisor.CompletionDirectory))
+			if errors.Is(loadErr, os.ErrNotExist) {
+				needsInventory = true
+				break
+			}
+		}
+		if needsInventory {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			var err error
+			batchInventory, err = s.InventorySHA256(ctx)
+			if err != nil {
+				return nil, fmt.Errorf("%w: batch target inventory: %v", ErrMigrationRolloutProof, err)
+			}
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			if err := validateSHA256Digest("batch target post-stop inventory", batchInventory); err != nil {
+				return nil, err
+			}
+		}
+	}
 	for _, item := range stopped {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		completion, err := item.supervisor.Complete(ctx, item.accepted, item.exitStatus)
+		var completion cm.HashiCorpTargetStopCompletion
+		var err error
+		if s.InventorySHA256 != nil && batchInventory != "" {
+			completion, err = item.supervisor.CompleteWithInventory(ctx, item.accepted, item.exitStatus, batchInventory)
+		} else {
+			completion, err = item.supervisor.Complete(ctx, item.accepted, item.exitStatus)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("%w: complete target member %q: %v", ErrMigrationRolloutProof, item.member.NodeID, err)
 		}

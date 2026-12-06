@@ -168,6 +168,7 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 	stopped := make(map[string]bool, len(manifest.Members))
 	stopAttempts := make(map[string]int, len(manifest.Members))
 	inventoryCalls := 0
+	batchInventoryCalls := 0
 	supervisors := make(map[string]HashiCorpTargetStopSupervisor, len(manifest.Members))
 	for i, member := range manifest.Members {
 		intent, intentDir := publishTwoPhaseIntent(t, root, manifest, member.NodeID, time.Date(2026, 12, 6, 18, i, 0, 0, time.UTC))
@@ -216,13 +217,22 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 	if err != nil {
 		t.Fatal(err)
 	}
+	set.InventorySHA256 = func(context.Context) (string, error) {
+		batchInventoryCalls++
+		for _, candidate := range manifest.Members {
+			if !stopped[candidate.NodeID] {
+				t.Fatalf("batch inventory started before member %s stopped", candidate.NodeID)
+			}
+		}
+		return strings.Repeat("c", 64), nil
+	}
 	if _, err := set.RunAllStoppedThenInventory(context.Background()); err == nil {
 		t.Fatal("first two-phase run unexpectedly succeeded")
 	} else {
 		t.Logf("first two-phase expected error: %v", err)
 	}
-	if inventoryCalls != 0 {
-		t.Fatalf("inventory calls after partial stop=%d want=0", inventoryCalls)
+	if inventoryCalls != 0 || batchInventoryCalls != 0 {
+		t.Fatalf("inventory calls after partial stop=%d batch=%d want=0", inventoryCalls, batchInventoryCalls)
 	}
 	if !stopped[manifest.Members[0].NodeID] || !stopped[manifest.Members[1].NodeID] {
 		t.Fatalf("partial stop state=%v", stopped)
@@ -231,8 +241,8 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(completions) != len(manifest.Members) || inventoryCalls != len(manifest.Members) {
-		t.Fatalf("completions=%d inventory=%d", len(completions), inventoryCalls)
+	if len(completions) != len(manifest.Members) || inventoryCalls != 0 || batchInventoryCalls != 1 {
+		t.Fatalf("completions=%d inventory=%d batch=%d", len(completions), inventoryCalls, batchInventoryCalls)
 	}
 }
 

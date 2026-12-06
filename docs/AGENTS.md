@@ -1,3 +1,5 @@
+2026-12-06 Recorded the batch inventory optimization: one strict local HashiCorp state inspection runs after all stopped markers, then its aggregate digest is reused for per-member completions. It is caller-owned same-host evidence; product lifecycle, End/quarantine, cross-host and power-loss remain open. See [record](hashicorp-target-stop-batch-inventory-20261206.md).
+
 2026-12-06 The typed HashiCorp started-rollback factory now invokes `RunAllStoppedThenInventory`, so every manifest member's target-owned stopped marker is verified before any post-stop inventory. A stale completion cannot bypass an accepted-only or missing stopped marker. The legacy callback remains caller-owned; Meta/Auth CLI assembly, End/quarantine, cross-host and power-loss remain open. See [record](migration-rollout-hashicorp-executor-two-phase-20261206.md).
 
 2026-12-06 Recorded the additive stop-all-then-inventory supervisor boundary and its accepted-only fail-closed retry semantics. It remains same-host owner-return evidence; Authority End/quarantine, serving, cross-host and power-loss are open. See [record](hashicorp-target-stop-two-phase-20261206.md).

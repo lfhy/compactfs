@@ -12,6 +12,8 @@
 
 2026-12-06 CLOSED scoped: Authority HashiCorp netns/veth partition tests now prove isolated processes remain alive before stale/rejected-operation interpretation. OPEN: cross-host network, physical power loss, production lifecycle and formal performance.
 
+2026-12-06 CLOSED scoped: batch inventory now performs one strict local target-state scan after all stopped markers and reuses its digest across completions; retries skip existing completions. OPEN: authenticated Meta/Auth reader assembly and live post-stop readback, owner drain/quarantine/Authority End, cross-directory atomicity, cross-host, power-loss and formal performance.
+
 2026-12-06 CLOSED scoped: the typed started-rollback factory now enforces stop-all-before-inventory and rejects accepted-only/missing stopped markers even when completion files exist. OPEN: authenticated Meta/Auth inventory-reader and CLI assembly, owner drain/quarantine/Authority End integration, cross-directory atomicity, cross-host, power-loss and formal performance.
 
 2026-12-06 CLOSED scoped: `NewHashiCorpStartedRollbackExecutor` now fail-closes missing lifecycle callbacks and non-exact HashiCorp manifest completion/intent maps, and runs the supplied target stop/inventory callback before canonical marker loading. OPEN: production callback assembly in Meta/Auth/server CLI, target lifecycle/readback semantics, quarantine/End integration, cross-directory atomicity, cross-host, power-loss and formal performance.
