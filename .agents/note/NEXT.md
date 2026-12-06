@@ -1335,3 +1335,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-06 Wrapper-backed Auth evidence is rebound. Next: send a real authenticated target-stop RPC to an owned product process and verify completion/readback before any hold/quarantine transition.
 2026-12-06 Real Auth target-stop RPC→Accepted→Run return is covered in same-host netns/veth. Next: bind post-stop inventory/readback and completion to the Authority operation hold/quarantine path; retain cross-host and power-loss as OPEN.
 2026-12-06 Current-head Auth target-stop RPC evidence is bound. Next: connect the accepted stop and Run return to post-stop inventory/readback, completion marker, and Authority operation hold/quarantine; cross-host and power-loss remain OPEN.
+2026-12-06 Meta now has the same-host authenticated target-stop RPC→Run return gate as Auth. Next: connect both product routes to completion/readback and retain operation hold/quarantine through Authority End.
