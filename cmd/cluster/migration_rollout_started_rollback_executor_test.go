@@ -7,9 +7,29 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
+
+func TestStartedRollbackExecutorRequiresOneTargetEvidenceSource(t *testing.T) {
+	_, intent := startedRollbackTestState()
+	callback := func(context.Context) (MigrationStartedRollbackProof, error) {
+		return MigrationStartedRollbackProof{}, nil
+	}
+	for name, executor := range map[string]*StartedRollbackExecutor{
+		"neither": {},
+		"both":    {TargetProof: callback, TargetCompletions: func(context.Context) ([]MigrationStartedRollbackTargetCompletion, error) { return nil, nil }},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := executor.targetProof(t.Context(), intent); err == nil {
+				t.Fatal("ambiguous target evidence source was accepted")
+			} else if !errors.Is(err, ErrMigrationRolloutProof) {
+				t.Fatalf("error=%v does not preserve proof classification", err)
+			}
+		})
+	}
+}
 
 func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T) {
 	cfg, _, _ := newWeightedMigrationRolloutFixture(t)
@@ -67,7 +87,6 @@ func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T)
 		t.Fatal(err)
 	}
 
-	targetProof := startedRollbackExecutorTargetProof(intent)
 	checkpointPath := filepath.Join(filepath.Dir(cfg.StatePath), "started-rollback.checkpoint.json")
 	if err := r.RunStartedRollback(t.Context(), &StartedRollbackExecutor{Rollout: r, CheckpointPath: checkpointPath}); !errors.Is(err, ErrMigrationRolloutState) {
 		t.Fatalf("missing owner drain callback err=%v", err)
@@ -97,11 +116,16 @@ func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T)
 			}
 			return startedRollbackOwnerProof(intent), nil
 		},
-		TargetProof: func(context.Context) (MigrationStartedRollbackProof, error) {
+		TargetIdentity:        "target-a",
+		PreStopFrontierSHA256: strings.Repeat("3", 64),
+		TargetCompletions: func(context.Context) ([]MigrationStartedRollbackTargetCompletion, error) {
 			if !inOwnerDrain {
 				t.Fatal("target proof ran outside owner drain")
 			}
-			return targetProof, nil
+			return []MigrationStartedRollbackTargetCompletion{
+				startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), strings.Repeat("1", 64), time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)),
+				startedRollbackTargetCompletion(t, "member-b", strings.Repeat("b", 64), strings.Repeat("2", 64), time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC)),
+			}, nil
 		},
 		QuarantineMember: func(_ context.Context, member MigrationStartedRollbackMemberProof) error {
 			if !inOwnerDrain {
@@ -258,26 +282,5 @@ func TestStartedRollbackExecutorFinalizesEndedHoldThroughEndStatus(t *testing.T)
 	}
 	if ownerDrainCalls != 1 || endStatusCalls != 1 {
 		t.Fatalf("closed retry invoked callbacks owner_drain=%d end_status=%d", ownerDrainCalls, endStatusCalls)
-	}
-}
-
-func startedRollbackExecutorTargetProof(intent MigrationStartedRollbackIntent) MigrationStartedRollbackProof {
-	members := []MigrationStartedRollbackMemberProof{
-		{MemberID: "member-a", Identity: "member-a-inc", Stopped: true, ExitEvidenceSHA256: strings.Repeat("5", 64)},
-		{MemberID: "member-b", Identity: "member-b-inc", Stopped: true, ExitEvidenceSHA256: strings.Repeat("6", 64)},
-	}
-	memberIDs := []string{members[0].MemberID, members[1].MemberID}
-	memberSetDigest, _ := MigrationStartedRollbackMemberSetSHA256(memberIDs)
-	return MigrationStartedRollbackProof{
-		Format: startedRollbackProofFormat, FormatVersion: startedRollbackProofVersion, Kind: startedRollbackProofTarget,
-		MigrationID: intent.MigrationID, AuthorityMigrationID: intent.AuthorityMigrationID, NativeMigrationID: intent.NativeMigrationID,
-		Destination: intent.Destination, OperationToken: intent.OperationToken,
-		SourceFenceSHA256: intent.SourceFenceSHA256, OperationFenceSHA256: intent.OperationFenceSHA256,
-		Target: &MigrationStartedRollbackTarget{
-			TargetIdentity: "target-a", MemberSetSHA256: memberSetDigest, Stopped: true,
-			PreStopFrontierSHA256: strings.Repeat("3", 64), PostStopInventorySHA256: strings.Repeat("4", 64),
-			DestinationMapSHA256: intent.AuthorityDestinationSHA256, QuarantineMapSHA256: intent.AuthorityQuarantineSHA256,
-			Members: members,
-		},
 	}
 }

@@ -1,4 +1,4 @@
-2026-12-06 Next: consume the completion-derived target proof from an authenticated owner/target quarantine executor while retaining the Authority operation hold. The adapter requires caller-owned inventory digests and does not itself provide target lifecycle, owner drain, Authority End, cross-directory, cross-host or power-loss semantics.
+2026-12-06 Next: connect `StartedRollbackExecutor.TargetCompletions` to the authenticated target supervisor and post-stop inventory producer, then retain the Authority hold through quarantine and End. The new consumer only canonicalizes supplied evidence; it does not implement target lifecycle, cross-directory, cross-host or power-loss semantics.
 
 2026-12-06 Next: consume the materialization checkpoint from the real target open/readback executor and retain the source owner fence through that lifecycle. The marker alone does not perform Node.Start, serving promotion, cross-directory atomicity, cross-host or power-loss recovery.
 

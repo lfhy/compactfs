@@ -28,14 +28,21 @@ type StartedRollbackExecutor struct {
 	// complete attempt. The exact operation binds its lease to the same
 	// Authority token; all other callbacks run inside this scope and outside
 	// the rollout flock.
-	OwnerDrain       func(context.Context, cm.MigrationOperation, func(context.Context) error) error
-	Begin            func(context.Context) (cm.MigrationAdminResult, error)
-	LiveStatus       func(context.Context) (cm.MigrationAdminResult, error)
-	OwnerProof       func(context.Context) (MigrationStartedRollbackProof, error)
-	TargetProof      func(context.Context) (MigrationStartedRollbackProof, error)
-	QuarantineMember func(context.Context, MigrationStartedRollbackMemberProof) error
-	End              func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
-	EndStatus        func(context.Context) (cm.MigrationAdminResult, error)
+	OwnerDrain  func(context.Context, cm.MigrationOperation, func(context.Context) error) error
+	Begin       func(context.Context) (cm.MigrationAdminResult, error)
+	LiveStatus  func(context.Context) (cm.MigrationAdminResult, error)
+	OwnerProof  func(context.Context) (MigrationStartedRollbackProof, error)
+	TargetProof func(context.Context) (MigrationStartedRollbackProof, error)
+	// TargetCompletions is an alternative to TargetProof. The callback must
+	// return every caller-owned post-stop completion marker; the executor
+	// canonicalizes them with TargetIdentity and PreStopFrontierSHA256 before
+	// validating and checkpointing the resulting proof.
+	TargetCompletions     func(context.Context) ([]MigrationStartedRollbackTargetCompletion, error)
+	TargetIdentity        string
+	PreStopFrontierSHA256 string
+	QuarantineMember      func(context.Context, MigrationStartedRollbackMemberProof) error
+	End                   func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
+	EndStatus             func(context.Context) (cm.MigrationAdminResult, error)
 }
 
 // Run advances one retryable started rollback attempt. Missing callbacks fail
@@ -166,10 +173,7 @@ func (e *StartedRollbackExecutor) run(ctx context.Context, expected cm.Migration
 		stage = startedRollbackCheckpointStageIndex(checkpoint.Stage)
 	}
 
-	if e.TargetProof == nil {
-		return fmt.Errorf("%w: target proof callback is required", ErrMigrationRolloutProof)
-	}
-	targetProof, err := e.TargetProof(ctx)
+	targetProof, err := e.targetProof(ctx, intent)
 	if err != nil {
 		return err
 	}
@@ -238,6 +242,20 @@ func (e *StartedRollbackExecutor) run(ctx context.Context, expected cm.Migration
 		return err
 	}
 	return e.finishEndedResult(ctx, checkpoint, operation, endResult)
+}
+
+func (e *StartedRollbackExecutor) targetProof(ctx context.Context, intent MigrationStartedRollbackIntent) (MigrationStartedRollbackProof, error) {
+	if (e.TargetProof == nil) == (e.TargetCompletions == nil) {
+		return MigrationStartedRollbackProof{}, fmt.Errorf("%w: exactly one target proof or target completions callback is required", ErrMigrationRolloutProof)
+	}
+	if e.TargetProof != nil {
+		return e.TargetProof(ctx)
+	}
+	completions, err := e.TargetCompletions(ctx)
+	if err != nil {
+		return MigrationStartedRollbackProof{}, err
+	}
+	return BuildMigrationStartedRollbackTargetProofFromCompletions(intent, e.TargetIdentity, e.PreStopFrontierSHA256, completions)
 }
 
 func (e *StartedRollbackExecutor) acquireLiveOperation(ctx context.Context, intent MigrationStartedRollbackIntent, operation cm.MigrationOperation) (cm.MigrationAdminResult, bool, error) {
