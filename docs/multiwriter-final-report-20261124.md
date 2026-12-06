@@ -1,3 +1,5 @@
+2026-12-06 当前 HEAD `6d8bb620`：Authority HashiCorp netns/veth 多数派/fence/read-admission 全套 normal 25.953s、race 18.297s，通过新增进程存活断言避免 child crash 冒充分区；范围仍限同宿主网络。`7939c4e5` 将 manifest-bound per-member stop/inventory set 接入严格 rollback factory，但生产 CLI、owner drain、quarantine/End、跨机和掉电仍未闭合。
+
 2026-12-05 局部闭合：`MigrationRollout` 新增 nested started rollback intent，真实 weighted durable source fence + Authority operation hold prepare/bind、canonical state round-trip 和缺失 hold fail-closed 通过；`Step`/旧 `Rollback` 不会误用 pre-start rollback。目标 drain、成员 stop/readback、逐目录 quarantine、operation release、跨机/掉电与正式性能仍 OPEN。见[记录](migration-rollout-started-rollback-intent-20261205.md)。
 2026-12-05 局部接线：Meta/Auth 产品认证迁移管理路径现在路由 Authority operation-hold begin/end 精确方法；仅闭合 dispatch，不改变 Authority barrier 或宣称完整 started rollback、跨机、掉电和正式性能。见[记录](authority-operation-hold-product-route-20261205.md)。
 2026-12-05 局部收紧：started intent 不再接受 caller 伪造 hold 阶段，已结束 token 不能通过 Bind 重放；End 后 ACK 丢失观察和完整 executor 仍未闭合。见[记录](migration-rollout-started-rollback-intent-20261205.md)。

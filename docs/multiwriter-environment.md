@@ -1,3 +1,5 @@
+2026-12-06 当前 HEAD `6d8bb620` Authority HashiCorp netns/veth liveness-guard 全套 normal/race 在 disk4 隔离目录通过（25.953s/18.297s）；仅同宿主 Linux namespace/veth，未写 `/data1`、未停用户服务、未修改 engine2。`7939c4e5` 的 typed stop/inventory set 仍是 caller-owned assembly，未接 server CLI。
+
 2026-12-06 范围纠偏：当前 Auth HashiCorp netns gate 的子进程是测试 ELF 中的 `TestAuthHashiCorpNetworkProcessHelper`，内部调用真实 `AuthServer.Run`，不是 `compactfs auth` CLI/product ELF；因此 Auth 记录只能证明同宿主 AuthServer.Run 与 mTLS/多数派行为。Meta netns gate 使用独立的纯 Go `compactfs` product ELF；两者的跨机、掉电与正式性能范围仍分别受原记录约束。详见[纠偏记录](auth-netns-scope-correction-20261206.md)。
 
 2026-12-04 disk4隔离目录运行 weighted Auth 三进程 veth/netns normal/race（CGO0/CGO1），2.913s/4.513s；/data1与engine2未触碰。见[记录](auth-weighted-live-stale-netns-20261204.md)。
