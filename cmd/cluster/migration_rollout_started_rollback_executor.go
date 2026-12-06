@@ -184,6 +184,9 @@ func (e *StartedRollbackExecutor) run(ctx context.Context, expected cm.Migration
 	if targetProof.Target == nil {
 		return fmt.Errorf("%w: target proof payload is missing", ErrMigrationRolloutProof)
 	}
+	if err := e.validateTargetManifest(state, targetProof); err != nil {
+		return err
+	}
 	if stage < startedRollbackCheckpointStageIndex(startedRollbackStageTargetStopped) {
 		target := makeStartedRollbackExecutorCheckpoint(intent, startedRollbackStageTargetStopped, startedRollbackProofTarget, targetDigest)
 		if err := e.Rollout.AdvanceStartedRollbackCheckpointResult(ctx, e.CheckpointPath, target, liveBegin); err != nil {
@@ -242,6 +245,35 @@ func (e *StartedRollbackExecutor) run(ctx context.Context, expected cm.Migration
 		return err
 	}
 	return e.finishEndedResult(ctx, checkpoint, operation, endResult)
+}
+
+func (e *StartedRollbackExecutor) validateTargetManifest(state migrationRolloutState, proof MigrationStartedRollbackProof) error {
+	if state.Destination.Engine != cm.EngineHashiCorpRaft {
+		return nil
+	}
+	path := e.Rollout.cfg.HashiCorpTargetManifestPath
+	if path == "" {
+		return fmt.Errorf("%w: HashiCorp started rollback requires a target manifest", ErrMigrationRolloutProof)
+	}
+	manifest, err := cm.LoadHashiCorpTargetManifest(path)
+	if err != nil {
+		return fmt.Errorf("%w: load HashiCorp target manifest for started rollback: %v", ErrMigrationRolloutProof, err)
+	}
+	if manifest.MigrationID != state.HashiCorpTargetID || manifest.TargetDigest != state.HashiCorpTargetDigest {
+		return fmt.Errorf("%w: target manifest differs from durable rollout target identity", ErrMigrationRolloutProof)
+	}
+	memberIDs := make([]string, 0, len(manifest.Members))
+	for _, member := range manifest.Members {
+		memberIDs = append(memberIDs, member.NodeID)
+	}
+	want, err := MigrationStartedRollbackMemberSetSHA256(memberIDs)
+	if err != nil {
+		return err
+	}
+	if proof.Target == nil || proof.Target.MemberSetSHA256 != want {
+		return fmt.Errorf("%w: target proof member set differs from authenticated target manifest", ErrMigrationRolloutProof)
+	}
+	return nil
 }
 
 func (e *StartedRollbackExecutor) targetProof(ctx context.Context, intent MigrationStartedRollbackIntent) (MigrationStartedRollbackProof, error) {

@@ -88,6 +88,23 @@ func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T)
 	}
 
 	checkpointPath := filepath.Join(filepath.Dir(cfg.StatePath), "started-rollback.checkpoint.json")
+	allCompletions := []MigrationStartedRollbackTargetCompletion{
+		startedRollbackTargetCompletion(t, "target-a", strings.Repeat("a", 64), strings.Repeat("1", 64), time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)),
+		startedRollbackTargetCompletion(t, "target-b", strings.Repeat("b", 64), strings.Repeat("2", 64), time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC)),
+		startedRollbackTargetCompletion(t, "target-c", strings.Repeat("c", 64), strings.Repeat("3", 64), time.Date(2026, 12, 6, 10, 2, 0, 0, time.UTC)),
+	}
+	missingMemberProof, err := BuildMigrationStartedRollbackTargetProofFromCompletions(intent, "target-a", strings.Repeat("3", 64), allCompletions[:2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	manifestCheck := &StartedRollbackExecutor{Rollout: r}
+	state, exists, err := readMigrationRolloutState(cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("read state for manifest check: exists=%t err=%v", exists, err)
+	}
+	if err := manifestCheck.validateTargetManifest(state, missingMemberProof); err == nil {
+		t.Fatal("target proof missing a manifest member was accepted")
+	}
 	if err := r.RunStartedRollback(t.Context(), &StartedRollbackExecutor{Rollout: r, CheckpointPath: checkpointPath}); !errors.Is(err, ErrMigrationRolloutState) {
 		t.Fatalf("missing owner drain callback err=%v", err)
 	}
@@ -122,16 +139,13 @@ func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T)
 			if !inOwnerDrain {
 				t.Fatal("target proof ran outside owner drain")
 			}
-			return []MigrationStartedRollbackTargetCompletion{
-				startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), strings.Repeat("1", 64), time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)),
-				startedRollbackTargetCompletion(t, "member-b", strings.Repeat("b", 64), strings.Repeat("2", 64), time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC)),
-			}, nil
+			return allCompletions, nil
 		},
 		QuarantineMember: func(_ context.Context, member MigrationStartedRollbackMemberProof) error {
 			if !inOwnerDrain {
 				t.Fatal("quarantine ran outside owner drain")
 			}
-			if member.MemberID == "member-b" && failedMember {
+			if member.MemberID == "target-b" && failedMember {
 				failedMember = false
 				return errors.New("target member unavailable")
 			}
@@ -154,21 +168,21 @@ func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if partial.Stage != startedRollbackStageQuarantine || !reflect.DeepEqual(partial.CompletedMemberIDs, []string{"member-a"}) {
+	if partial.Stage != startedRollbackStageQuarantine || !reflect.DeepEqual(partial.CompletedMemberIDs, []string{"target-a"}) {
 		t.Fatalf("partial checkpoint=%+v", partial)
 	}
 
 	if err := executor.Run(t.Context()); err != nil {
 		t.Fatalf("retry executor run: %v", err)
 	}
-	if !reflect.DeepEqual(quarantined, []string{"member-a", "member-b"}) {
+	if !reflect.DeepEqual(quarantined, []string{"target-a", "target-b", "target-c"}) {
 		t.Fatalf("quarantine callbacks=%v", quarantined)
 	}
 	closed, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if closed.Stage != startedRollbackStageClosed || !reflect.DeepEqual(closed.CompletedMemberIDs, []string{"member-a", "member-b"}) {
+	if closed.Stage != startedRollbackStageClosed || !reflect.DeepEqual(closed.CompletedMemberIDs, []string{"target-a", "target-b", "target-c"}) {
 		t.Fatalf("closed checkpoint=%+v", closed)
 	}
 	current, exists, err := readMigrationRolloutState(cfg.StatePath)
