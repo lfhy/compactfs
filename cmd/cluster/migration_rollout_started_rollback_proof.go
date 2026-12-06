@@ -98,6 +98,63 @@ type MigrationStartedRollbackTargetCompletion struct {
 	Completion       cm.HashiCorpTargetStopCompletion
 }
 
+// MigrationStartedRollbackTargetCompletionFile identifies one persisted
+// supervisor marker and the immutable member binding expected by the caller.
+// The loader uses Authority's bounded canonical file reader; it never follows
+// a symlink or treats file presence as live target state.
+type MigrationStartedRollbackTargetCompletionFile struct {
+	Directory        string
+	MemberID         string
+	Identity         string
+	StopIntentSHA256 string
+}
+
+// LoadMigrationStartedRollbackTargetCompletions loads every persisted
+// completion marker in the caller-supplied set. Each path is validated by the
+// Authority completion codec before the set is returned to the proof adapter.
+// Member, identity and stop-intent fields remain caller bindings and are
+// checked again by BuildMigrationStartedRollbackTargetProofFromCompletions.
+func LoadMigrationStartedRollbackTargetCompletions(files []MigrationStartedRollbackTargetCompletionFile) ([]MigrationStartedRollbackTargetCompletion, error) {
+	if len(files) == 0 {
+		return nil, fmt.Errorf("%w: target completion file set is empty", ErrMigrationRolloutProof)
+	}
+	completions := make([]MigrationStartedRollbackTargetCompletion, 0, len(files))
+	for _, file := range files {
+		if strings.TrimSpace(file.Directory) == "" {
+			return nil, fmt.Errorf("%w: target completion directory is empty", ErrMigrationRolloutProof)
+		}
+		if strings.TrimSpace(file.MemberID) == "" || strings.TrimSpace(file.Identity) == "" {
+			return nil, fmt.Errorf("%w: target completion file identity is empty", ErrMigrationRolloutProof)
+		}
+		if err := validateSHA256Digest("target stop intent", file.StopIntentSHA256); err != nil {
+			return nil, err
+		}
+		if err := validateMigrationRolloutPath("target completion directory", file.Directory); err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrMigrationRolloutProof, err)
+		}
+		path := cm.HashiCorpTargetStopCompletionPath(file.Directory)
+		completion, err := cm.LoadHashiCorpTargetStopCompletion(path)
+		if err != nil {
+			return nil, fmt.Errorf("%w: load target completion %q: %v", ErrMigrationRolloutProof, path, err)
+		}
+		completions = append(completions, MigrationStartedRollbackTargetCompletion{
+			MemberID: file.MemberID, Identity: file.Identity, StopIntentSHA256: file.StopIntentSHA256, Completion: completion,
+		})
+	}
+	return completions, nil
+}
+
+// BuildMigrationStartedRollbackTargetProofFromCompletionFiles loads strict
+// persisted markers and then applies the same order-independent proof adapter
+// as the in-memory completion path. It is a read-only evidence boundary.
+func BuildMigrationStartedRollbackTargetProofFromCompletionFiles(intent MigrationStartedRollbackIntent, targetIdentity, preStopFrontierSHA256 string, files []MigrationStartedRollbackTargetCompletionFile) (MigrationStartedRollbackProof, error) {
+	completions, err := LoadMigrationStartedRollbackTargetCompletions(files)
+	if err != nil {
+		return MigrationStartedRollbackProof{}, err
+	}
+	return BuildMigrationStartedRollbackTargetProofFromCompletions(intent, targetIdentity, preStopFrontierSHA256, completions)
+}
+
 // BuildMigrationStartedRollbackTargetProofFromCompletions converts complete
 // per-member supervisor markers into the strict target proof consumed by the
 // started rollback executor. It requires a post-stop inventory digest for

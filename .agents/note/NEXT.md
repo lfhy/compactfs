@@ -1,3 +1,5 @@
+2026-12-06 Next: connect the fixed completion-directory loader to the authenticated supervisor's real per-member output and inventory producer, then retain the Authority hold through quarantine and End. The loader and adapter remain read-only evidence boundaries.
+
 2026-12-06 Next: connect `StartedRollbackExecutor.TargetCompletions` to the authenticated target supervisor and post-stop inventory producer, then retain the Authority hold through quarantine and End. The new consumer only canonicalizes supplied evidence; it does not implement target lifecycle, cross-directory, cross-host or power-loss semantics.
 
 2026-12-06 Next: consume the materialization checkpoint from the real target open/readback executor and retain the source owner fence through that lifecycle. The marker alone does not perform Node.Start, serving promotion, cross-directory atomicity, cross-host or power-loss recovery.

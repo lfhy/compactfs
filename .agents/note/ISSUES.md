@@ -1,3 +1,5 @@
+2026-12-06 CLOSED scoped: fixed per-member completion directories now load through symlink-safe canonical Authority markers before proof assembly. OPEN: authenticated live inventory production, owner/target lifecycle, quarantine/End assembly, cross-directory atomicity, cross-host, power-loss and formal performance.
+
 2026-12-06 CLOSED scoped: `StartedRollbackExecutor` can consume exactly one strict target proof source, including canonical completion markers with caller-supplied inventory/frontier evidence, before checkpointing. OPEN: production owner/target lifecycle assembly, authenticated live readback, quarantine/End integration, cross-directory atomicity, cross-host, power-loss and formal performance.
 
 2026-12-06 CLOSED scoped: completion markers can now be assembled into a canonical started-rollback target proof with exact member/intent bindings and deterministic aggregate inventory evidence. OPEN: production owner/target lifecycle assembly, authenticated live readback, quarantine/End integration, cross-directory atomicity, cross-host, power-loss and formal performance.
