@@ -1,3 +1,5 @@
+2026-12-06 Authority Linux netns/veth MajorityIsolation now asserts every isolated follower and minority/old leader process remains alive before interpreting stale/rejected writes or catch-up; this prevents child crashes from masquerading as network partition. It remains same-host kernel evidence only, not cross-host or power-loss qualification.
+
 2026-12-05 `ResumeHashiCorpFirstStartServingReleaseWithMemberCheck` 在每个 grant 前执行 caller-owned source-fence 检查，失败时保留前序 durable grant、拒绝后续成员和 complete marker；旧入口兼容。它缩短 stale-fence 窗口但不提供分布式原子 fencing，operation token/started rollback 仍 OPEN。见 [记录](../../../docs/hashicorp-serving-release-fence-recheck-20261205.md)。
 
 2026-12-05 `CollectHashiCorpInitializationTransition` 的固定 leader 产品 RPC 现在只对明确 `CodeUnavailable` 做同请求/同连接的 32 次有界重试；leader 首末窗口比较保留所有应用和 seed 历史字段，仅允许 barrier-only Raft 尾缀。真实三 Meta/三 Data rollout、authority normal/race/full gates 通过；不改变 RPC/卷/WAL/snapshot/Sync，也不等同跨机或掉电证据。见 [记录](../../../docs/hashicorp-whole-transition-read-window-retry-20261205.md)。

@@ -78,6 +78,8 @@ func TestAuthorityHashiCorpNetNSMajorityIsolation(t *testing.T) {
 	}
 	followerIndex := authorityHCNetNSIndex(specs, followerID)
 	harness.setBlocked(followerIndex, true)
+	requireAuthorityHCProcessAlive(t, processes[followerID])
+	requireAuthorityHCProcessAlive(t, processes[leaderID])
 	otherID := ""
 	for _, spec := range specs {
 		if spec.NodeID != leaderID && spec.NodeID != followerID {
@@ -88,11 +90,13 @@ func TestAuthorityHashiCorpNetNSMajorityIsolation(t *testing.T) {
 	majority := map[string]*authorityHCProcess{leaderID: processes[leaderID], otherID: processes[otherID]}
 	commitAuthorityHCNetNSTransact(t, leader, 101, 2, `{"key":"netns:majority","value":"committed"}`)
 	waitAuthorityHCNetNSSubset(t, majority, 2, 30*time.Second)
+	requireAuthorityHCProcessAlive(t, processes[followerID])
 	isolatedStatus := mustAuthorityHCStatus(t, processes[followerID])
 	if isolatedStatus.Status.Last >= 2 {
 		t.Fatalf("isolated follower %s advanced during partition: %+v", followerID, isolatedStatus.Status)
 	}
 	harness.setBlocked(followerIndex, false)
+	requireAuthorityHCProcessAlive(t, processes[followerID])
 	waitAuthorityHCNetNSSubset(t, processes, 2, 30*time.Second)
 
 	// Removing both followers leaves the former leader without a majority. A
@@ -106,6 +110,9 @@ func TestAuthorityHashiCorpNetNSMajorityIsolation(t *testing.T) {
 		}
 	}
 	waitAuthorityHCNetNSInactive(t, leader, 8*time.Second)
+	for _, process := range processes {
+		requireAuthorityHCProcessAlive(t, process)
+	}
 	response := mustAuthorityHCCall(t, leader, authorityHCRequest{ID: 102, Op: "transact", Domain: "namespace", Payload: `{"key":"netns:no-majority","value":"must-not-commit"}`})
 	if response.Result != nil || response.Error == "" || (!response.NotLeader && !response.NotReady && !response.Indeterminate) {
 		t.Fatalf("single node acknowledged write without majority: %+v", response)
@@ -125,6 +132,12 @@ func TestAuthorityHashiCorpNetNSMajorityIsolation(t *testing.T) {
 	oldLeader := processes[leaderID]
 	harness.setBlocked(leaderIndex, true)
 	waitAuthorityHCNetNSInactive(t, oldLeader, 15*time.Second)
+	requireAuthorityHCProcessAlive(t, oldLeader)
+	for id, process := range processes {
+		if id != leaderID {
+			requireAuthorityHCProcessAlive(t, process)
+		}
+	}
 	stale := mustAuthorityHCCall(t, oldLeader, authorityHCRequest{
 		ID: 104, Op: "transact", Domain: "namespace", Payload: `{"key":"netns:isolated-old-leader","value":"must-not-commit"}`,
 	})
@@ -145,6 +158,7 @@ func TestAuthorityHashiCorpNetNSMajorityIsolation(t *testing.T) {
 	// as the new term is visible; a stale leader must never append a fourth
 	// mutation merely because its veth came back.
 	harness.setBlocked(leaderIndex, false)
+	requireAuthorityHCProcessAlive(t, oldLeader)
 	rejoined := mustAuthorityHCCall(t, oldLeader, authorityHCRequest{
 		ID: 105, Op: "transact", Domain: "namespace", Payload: `{"key":"netns:stale-rejoin","value":"must-not-commit"}`,
 	})
@@ -546,6 +560,18 @@ func waitAuthorityHCNetNSSubset(t *testing.T, processes map[string]*authorityHCP
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatalf("netns subset did not converge to sequence %d", sequence)
+}
+
+func requireAuthorityHCProcessAlive(t *testing.T, process *authorityHCProcess) {
+	t.Helper()
+	if process == nil {
+		t.Fatal("Authority HashiCorp process is nil")
+	}
+	select {
+	case <-process.done:
+		t.Fatalf("Authority HashiCorp process %s exited during network isolation: %v\nstdout:\n%s\nstderr:\n%s", process.spec.NodeID, process.waitErr, process.output(), process.stderr.String())
+	default:
+	}
 }
 
 func authorityHCNetNSIndex(specs []authorityHCProcessSpec, id string) int {
