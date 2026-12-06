@@ -1,3 +1,5 @@
+2026-12-06 Recheck the bounded HashiCorp materialization staging optimization under the full repository gates, then keep priority on binding the proven Meta/Auth batch inventory to a single long-lived owner-drain + Authority hold + quarantine/End coordinator. This local copy optimization does not close production cutover, cross-host or power-loss acceptance.
+
 2026-12-06 Next: assemble a valid Authority migration manifest and target-manifest/engine-open chain before retrying product inventory; do not publish a target manifest alone or treat no-leader startup as a pass. Preserve strict identity checks and same-host-only scope.
 
 2026-12-06 Next: resolve the observed Auth target/runtime `PeerNodeID` binding conflict with a versioned compatible identity contract, then rerun the real three-member Stop→batch inventory gate. Do not weaken unique manifest or strict state checks; cross-host/power-loss remain OPEN.

@@ -10,10 +10,13 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lfhy/compactfs/utils"
 )
+
+const maxHashiCorpStateMaterializeWorkers = 4
 
 // MaterializeHashiCorpTargetState copies already materialized per-member
 // HashiCorp state into fresh destination directories. It never creates a Raft
@@ -48,15 +51,32 @@ func MaterializeHashiCorpTargetState(target HashiCorpTargetManifest, sources, de
 	}
 
 	type stagedState struct{ node, stage, destination string }
-	staged := make([]stagedState, 0, len(target.Members))
+	type materializePlan struct {
+		member      HashiCorpTargetMember
+		source      string
+		destination string
+		stage       string
+		existing    bool
+	}
+	// Member trees are disjoint after normalizeHashiCorpStateDirectories and
+	// rejectHashiCorpStatePathOverlap. Preflight all paths in manifest order,
+	// then overlap at most four member copy/inspect jobs. Keep one result slot
+	// per manifest member so error selection and publication order stay
+	// deterministic even when the I/O workers finish out of order.
+	plans := make([]materializePlan, len(target.Members))
+	stagedByMember := make([]stagedState, len(target.Members))
+	memberErrs := make([]error, len(target.Members))
 	defer func() {
-		for _, item := range staged {
-			_ = os.RemoveAll(item.stage)
+		for _, item := range stagedByMember {
+			if item.stage != "" {
+				_ = os.RemoveAll(item.stage)
+			}
 		}
 	}()
-	for _, member := range target.Members {
+	for index, member := range target.Members {
 		source := sourceDirs[member.NodeID]
 		destination := destinationDirs[member.NodeID]
+		plan := materializePlan{member: member, source: source, destination: destination}
 		if info, statErr := os.Lstat(destination); statErr == nil {
 			if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 				return zero, fmt.Errorf("%w: destination state for %q is not a regular directory", ErrMigrationMismatch, member.NodeID)
@@ -65,27 +85,69 @@ func MaterializeHashiCorpTargetState(target HashiCorpTargetManifest, sources, de
 			if inspectErr != nil || got != want[member.NodeID] {
 				return zero, fmt.Errorf("%w: existing destination state for %q differs from source", ErrMigrationMismatch, member.NodeID)
 			}
-			continue
+			plan.existing = true
 		} else if !errors.Is(statErr, os.ErrNotExist) {
 			return zero, fmt.Errorf("%w: inspect destination state for %q: %v", ErrMigrationMismatch, member.NodeID, statErr)
+		} else {
+			parent := filepath.Dir(destination)
+			if err := os.MkdirAll(parent, 0700); err != nil {
+				return zero, fmt.Errorf("%w: create destination parent for %q: %v", ErrMigrationMismatch, member.NodeID, err)
+			}
+			plan.stage = destination + ".compactfs-hashicorp-state-" + target.MigrationID + "-" + hashicorpStateNodeSuffix(member.NodeID)
+			if _, stageErr := os.Lstat(plan.stage); stageErr == nil {
+				return zero, fmt.Errorf("%w: staging directory already exists for %q", ErrMigrationMismatch, member.NodeID)
+			} else if !errors.Is(stageErr, os.ErrNotExist) {
+				return zero, fmt.Errorf("%w: inspect staging directory for %q: %v", ErrMigrationMismatch, member.NodeID, stageErr)
+			}
+			stagedByMember[index] = stagedState{node: member.NodeID, stage: plan.stage, destination: destination}
 		}
-		parent := filepath.Dir(destination)
-		if err := os.MkdirAll(parent, 0700); err != nil {
-			return zero, fmt.Errorf("%w: create destination parent for %q: %v", ErrMigrationMismatch, member.NodeID, err)
+		plans[index] = plan
+	}
+	pending := 0
+	for _, plan := range plans {
+		if !plan.existing {
+			pending++
 		}
-		stage := destination + ".compactfs-hashicorp-state-" + target.MigrationID + "-" + hashicorpStateNodeSuffix(member.NodeID)
-		if _, statErr := os.Lstat(stage); statErr == nil {
-			return zero, fmt.Errorf("%w: staging directory already exists for %q", ErrMigrationMismatch, member.NodeID)
-		} else if !errors.Is(statErr, os.ErrNotExist) {
-			return zero, fmt.Errorf("%w: inspect staging directory for %q: %v", ErrMigrationMismatch, member.NodeID, statErr)
+	}
+	if pending > 0 {
+		jobs := make(chan int)
+		workerCount := pending
+		if workerCount > maxHashiCorpStateMaterializeWorkers {
+			workerCount = maxHashiCorpStateMaterializeWorkers
 		}
-		staged = append(staged, stagedState{node: member.NodeID, stage: stage, destination: destination})
-		if err := copyHashiCorpStateTree(source, stage); err != nil {
+		var workers sync.WaitGroup
+		for worker := 0; worker < workerCount; worker++ {
+			workers.Add(1)
+			go func() {
+				defer workers.Done()
+				for index := range jobs {
+					plan := plans[index]
+					if err := copyHashiCorpStateTree(plan.source, plan.stage); err != nil {
+						memberErrs[index] = err
+						continue
+					}
+					got, inspectErr := inspectHashiCorpTargetStateMember(target, plan.member, plan.stage)
+					if inspectErr != nil || got != want[plan.member.NodeID] {
+						memberErrs[index] = fmt.Errorf("%w: staged destination state for %q differs from source", ErrMigrationMismatch, plan.member.NodeID)
+					}
+				}
+			}()
+		}
+		for index, plan := range plans {
+			if !plan.existing {
+				jobs <- index
+			}
+		}
+		close(jobs)
+		workers.Wait()
+	}
+	staged := make([]stagedState, 0, len(target.Members))
+	for index, err := range memberErrs {
+		if err != nil {
 			return zero, err
 		}
-		got, inspectErr := inspectHashiCorpTargetStateMember(target, member, stage)
-		if inspectErr != nil || got != want[member.NodeID] {
-			return zero, fmt.Errorf("%w: staged destination state for %q differs from source", ErrMigrationMismatch, member.NodeID)
+		if stagedByMember[index].stage != "" {
+			staged = append(staged, stagedByMember[index])
 		}
 	}
 	// The source must remain at exactly the inspected cut. This closes the

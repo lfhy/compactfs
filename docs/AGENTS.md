@@ -1,3 +1,5 @@
+2026-12-06 Recorded the bounded HashiCorp state materialization staging optimization: independent member copies overlap behind a four-worker cap while preflight, final inventory, publication and durability boundaries remain unchanged. No throughput or physical qualification is claimed. See [record](authority-hashicorp-materialization-parallel-20261206.md).
+
 2026-12-06 Recorded a real Auth product netns inventory failure: ordinary shared `raft:<GroupID>` runtime peer identity conflicts with the unique per-member target-manifest identity required by strict inventory. No completion PASS was recorded; the next implementation must resolve the versioned binding. See [record](hashicorp-target-inventory-auth-peer-identity-20261206.md).
 
 2026-12-06 Recorded the explicit `NewHashiCorpTargetStopInventorySetWithStateDirectories` assembly seam for future Meta/Auth integration; it binds caller-supplied maps and keeps process/RPC/owner lifecycle external. See [record](hashicorp-target-stop-batch-inventory-20261206.md).
