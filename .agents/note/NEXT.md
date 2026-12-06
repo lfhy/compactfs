@@ -1332,3 +1332,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-06 Local product callback→cancel→Run-return bridge is now wired. Next: bind its completion to an authenticated supervisor, target inventory/readback and operation-hold/quarantine checkpoints; keep cross-host and power-loss OPEN.
 2026-12-06 Current-head Meta/Auth netns reruns are recorded. Next: exercise the callback bridge through a real authenticated target-stop RPC and bind completion to inventory/readback and operation-hold/quarantine checkpoints.
 2026-12-06 Rebind the Auth netns evidence after the helper wrapper change, then exercise a real authenticated target-stop RPC; retain completion/readback and operation-hold/quarantine checkpoints.
+2026-12-06 Wrapper-backed Auth evidence is rebound. Next: send a real authenticated target-stop RPC to an owned product process and verify completion/readback before any hold/quarantine transition.
