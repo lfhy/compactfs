@@ -2,8 +2,8 @@
 
 2026-12-06 `HashiCorpTargetStopInventorySet` adds an explicit
 `ParallelStop` option. The default remains the existing manifest-order
-serial stop path. When enabled, each member's caller-owned target stop runs in
-its own goroutine, all callbacks are joined, and errors are selected in
+serial stop path. When enabled, caller-owned target stops run behind a
+four-worker cap, all callbacks are joined, and errors are selected in
 manifest order. Batch inventory and completion publication still begin only
 after every member has returned a successful stopped marker.
 

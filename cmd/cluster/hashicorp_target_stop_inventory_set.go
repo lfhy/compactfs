@@ -32,6 +32,8 @@ type HashiCorpTargetStopInventorySet struct {
 	InventorySHA256 func(context.Context) (string, error)
 }
 
+const maxParallelHashiCorpTargetStops = 4
+
 // NewHashiCorpTargetStopInventorySetWithStateDirectories assembles the typed
 // stop set with one deferred, aggregate state inventory reader. The caller
 // still owns every authenticated RPC, process lifecycle callback and
@@ -202,18 +204,29 @@ func (s HashiCorpTargetStopInventorySet) RunAllStoppedThenInventory(ctx context.
 	}
 	if s.ParallelStop {
 		stopErrors := make([]error, len(stopped))
+		jobs := make(chan int)
+		workerCount := len(stopped)
+		if workerCount > maxParallelHashiCorpTargetStops {
+			workerCount = maxParallelHashiCorpTargetStops
+		}
 		var stopWG sync.WaitGroup
-		stopWG.Add(len(stopped))
-		for index := range stopped {
+		stopWG.Add(workerCount)
+		for worker := 0; worker < workerCount; worker++ {
 			go func(index int) {
 				defer stopWG.Done()
-				item := &stopped[index]
-				item.accepted, item.exitStatus, stopErrors[index] = item.supervisor.Stop(ctx)
-				if stopErrors[index] != nil {
-					stopErrors[index] = fmt.Errorf("%w: stop target member %q: %v", ErrMigrationRolloutProof, item.member.NodeID, stopErrors[index])
+				for index := range jobs {
+					item := &stopped[index]
+					item.accepted, item.exitStatus, stopErrors[index] = item.supervisor.Stop(ctx)
+					if stopErrors[index] != nil {
+						stopErrors[index] = fmt.Errorf("%w: stop target member %q: %v", ErrMigrationRolloutProof, item.member.NodeID, stopErrors[index])
+					}
 				}
-			}(index)
+			}(worker)
 		}
+		for index := range stopped {
+			jobs <- index
+		}
+		close(jobs)
 		stopWG.Wait()
 		for _, err := range stopErrors {
 			if err != nil {

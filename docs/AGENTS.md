@@ -1,6 +1,6 @@
 2026-12-06 Recorded bounded HashiCorp state inventory scans: independent member reads use a four-worker cap and canonical indexed results, with existing descriptor, hash, format and durability semantics retained. No performance or physical qualification is claimed. See [record](authority-hashicorp-state-inventory-parallel-20261206.md).
 
-2026-12-06 Recorded the explicit `ParallelStop` target-stop scheduling option: all independent callbacks join before manifest-order failure selection and inventory remains after the all-stopped boundary. It is not enabled by the production CLI and is not a physical/performance qualification. See [record](hashicorp-target-stop-parallel-20261206.md).
+2026-12-06 Recorded the explicit `ParallelStop` target-stop scheduling option: independent callbacks use a four-worker cap, all join before manifest-order failure selection, and inventory remains after the all-stopped boundary. It is not enabled by the production CLI and is not a physical/performance qualification. See [record](hashicorp-target-stop-parallel-20261206.md).
 
 2026-12-06 Recorded the bounded HashiCorp state materialization staging optimization: independent member copies overlap behind a four-worker cap while preflight, final inventory, publication and durability boundaries remain unchanged. No throughput or physical qualification is claimed. See [record](authority-hashicorp-materialization-parallel-20261206.md).
 
