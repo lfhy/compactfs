@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-func newHashiCorpTargetStopIntentTestDir(t *testing.T) string {
+func newHashiCorpTargetStopIntentTestDir(t testing.TB) string {
 	t.Helper()
 	root := "/srv/compactfs-xfs/disk4"
 	if err := os.MkdirAll(root, 0700); err != nil {
@@ -27,7 +27,7 @@ func newHashiCorpTargetStopIntentTestDir(t *testing.T) string {
 	return dir
 }
 
-func hashicorpTargetStopIntentTestTarget(t *testing.T) HashiCorpTargetManifest {
+func hashicorpTargetStopIntentTestTarget(t testing.TB) HashiCorpTargetManifest {
 	t.Helper()
 	target := HashiCorpTargetManifest{
 		Format: hashicorpTargetManifestFormat, FormatVersion: hashicorpTargetManifestVersion,
@@ -77,6 +77,13 @@ func TestHashiCorpTargetStopIntentRoundTripAndBinding(t *testing.T) {
 	}
 	if loaded != intent {
 		t.Fatalf("loaded intent=%+v want=%+v", loaded, intent)
+	}
+	loadedWithDigest, loadedRaw, loadedDigest, err := loadHashiCorpTargetStopIntentWithDigest(HashiCorpTargetStopIntentPath(dir))
+	if err != nil {
+		t.Fatalf("load intent with digest: %v", err)
+	}
+	if loadedWithDigest != intent || !bytes.Equal(loadedRaw, raw) || loadedDigest != digest {
+		t.Fatalf("loaded canonical bytes/digest differ: intent=%+v raw=%q digest=%q", loadedWithDigest, loadedRaw, loadedDigest)
 	}
 	inspected, err := InspectHashiCorpTargetStopIntent(HashiCorpTargetStopIntentPath(dir), target, rolloutID, fence, "node-b")
 	if err != nil || inspected != intent {
@@ -243,6 +250,43 @@ func TestHashiCorpTargetStopIntentConcurrentExactPublish(t *testing.T) {
 	if loaded != intent {
 		t.Fatalf("concurrent publish changed marker: got=%+v want=%+v", loaded, intent)
 	}
+}
+
+func BenchmarkHashiCorpTargetStopIntentDigestPath(b *testing.B) {
+	target := hashicorpTargetStopIntentTestTarget(b)
+	intent, err := BuildHashiCorpTargetStopIntent(target, strings.Repeat("b", 32), strings.Repeat("c", 64), "node-a", time.Date(2026, 12, 6, 9, 20, 0, 0, time.UTC))
+	if err != nil {
+		b.Fatal(err)
+	}
+	dir, err := os.MkdirTemp("/srv/compactfs-xfs/disk4", "compactfs-target-stop-intent-bench-")
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.Cleanup(func() { _ = os.RemoveAll(dir) })
+	if err := PublishHashiCorpTargetStopIntent(dir, intent); err != nil {
+		b.Fatal(err)
+	}
+	path := HashiCorpTargetStopIntentPath(dir)
+	b.Run("legacy_load_then_marshal", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			loaded, err := LoadHashiCorpTargetStopIntent(path)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if _, err := HashiCorpTargetStopIntentSHA256(loaded); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
+	b.Run("single_canonical_load_and_hash", func(b *testing.B) {
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			if _, _, _, err := loadHashiCorpTargetStopIntentWithDigest(path); err != nil {
+				b.Fatal(err)
+			}
+		}
+	})
 }
 
 func mustMarshalJSON(t *testing.T, value any) []byte {

@@ -148,12 +148,11 @@ func HashiCorpTargetStopHandlerWithCallback(intentPath, memberID string, onAccep
 		if request.IntentPath != expectedPath || request.MemberID != memberID {
 			return nil, cluster.Error(cluster.CodeInvalidArgument, "target stop request is not bound to this member")
 		}
-		intent, err := LoadHashiCorpTargetStopIntent(expectedPath)
+		intent, _, intentSHA, err := loadHashiCorpTargetStopIntentWithDigest(expectedPath)
 		if err != nil {
 			return nil, migrationRPCError(err)
 		}
-		intentSHA, err := HashiCorpTargetStopIntentSHA256(intent)
-		if err != nil || intentSHA != request.IntentSHA256 || intent.NodeID != request.MemberID {
+		if intentSHA != request.IntentSHA256 || intent.NodeID != request.MemberID {
 			return nil, cluster.Error(cluster.CodeConflict, "target stop intent digest or member differs")
 		}
 		accepted := HashiCorpTargetStopAccepted{

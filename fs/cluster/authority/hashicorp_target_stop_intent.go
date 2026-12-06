@@ -136,34 +136,55 @@ func PublishHashiCorpTargetStopIntent(directory string, intent HashiCorpTargetSt
 // marker. Unknown/duplicate fields, trailing JSON, symlinks and noncanonical
 // bytes are rejected.
 func LoadHashiCorpTargetStopIntent(path string) (HashiCorpTargetStopIntent, error) {
+	intent, _, err := loadHashiCorpTargetStopIntentCanonical(path)
+	return intent, err
+}
+
+// loadHashiCorpTargetStopIntentWithDigest reads and strictly validates one
+// canonical marker, retaining the exact bytes used for the canonical check and
+// hashing those bytes once. Callers that need the marker identity after a
+// durable read can use SHA256 directly instead of marshaling the decoded
+// structure a second time.
+func loadHashiCorpTargetStopIntentWithDigest(path string) (HashiCorpTargetStopIntent, []byte, string, error) {
+	intent, raw, err := loadHashiCorpTargetStopIntentCanonical(path)
+	if err != nil {
+		return intent, nil, "", err
+	}
+	sum := sha256.Sum256(raw)
+	return intent, raw, hex.EncodeToString(sum[:]), nil
+}
+
+// loadHashiCorpTargetStopIntentCanonical reads and strictly validates one
+// canonical marker, retaining the exact bytes used for the canonical check.
+func loadHashiCorpTargetStopIntentCanonical(path string) (HashiCorpTargetStopIntent, []byte, error) {
 	var intent HashiCorpTargetStopIntent
 	normalized, err := normalizeHashiCorpInventoryPath(path)
 	if err != nil {
-		return intent, err
+		return intent, nil, err
 	}
 	raw, err := readHashiCorpRegularFile(normalized, maxHashicorpTargetStopIntentBytes)
 	if err != nil {
-		return intent, err
+		return intent, nil, err
 	}
 	if err := rejectDuplicateJSONKeys(raw); err != nil {
-		return intent, fmt.Errorf("%w: target stop intent: %v", ErrMigrationMismatch, err)
+		return intent, nil, fmt.Errorf("%w: target stop intent: %v", ErrMigrationMismatch, err)
 	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&intent); err != nil {
-		return intent, fmt.Errorf("%w: decode target stop intent: %v", ErrMigrationMismatch, err)
+		return intent, nil, fmt.Errorf("%w: decode target stop intent: %v", ErrMigrationMismatch, err)
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return intent, fmt.Errorf("%w: target stop intent has trailing data", ErrMigrationMismatch)
+		return intent, nil, fmt.Errorf("%w: target stop intent has trailing data", ErrMigrationMismatch)
 	}
 	canonical, err := json.Marshal(intent)
 	if err != nil || !bytes.Equal(raw, canonical) {
-		return intent, fmt.Errorf("%w: target stop intent is not canonical JSON", ErrMigrationMismatch)
+		return intent, nil, fmt.Errorf("%w: target stop intent is not canonical JSON", ErrMigrationMismatch)
 	}
 	if err := validateHashiCorpTargetStopIntent(intent); err != nil {
-		return intent, err
+		return intent, nil, err
 	}
-	return intent, nil
+	return intent, raw, nil
 }
 
 // InspectHashiCorpTargetStopIntent verifies that a persisted marker still
