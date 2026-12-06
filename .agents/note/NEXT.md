@@ -1,3 +1,5 @@
+2026-12-07 Credential cluster identity binding is closed before dial. The remaining live CLI work still needs prepared durable operation/proof artifacts and real target supervisors; existing product stop/inventory fixtures do not prove full started rollback.
+
 2026-12-07 The started-rollback CLI assembly seam is implemented with explicit endpoint/credential/request/hook descriptor and fail-closed canonical file loading. Next is a real same-host product CLI run using prepared credentials and target supervisors, then a separate audit of cross-directory retry and End recovery. Do not infer lifecycle inputs or claim cross-host/power-loss evidence.
 
 2026-12-07 Quarantine callback assembly is now available through `NewHashiCorpStartedRollbackQuarantineSet`, with durable manifest/inventory binding and idempotent partial whole-root retry. Next work remains wiring this adapter plus the existing target runtime and owner/Authority End callbacks into an explicit product CLI command with all endpoints/credentials/hooks supplied by the caller; do not infer them from paths. Cross-directory atomicity, cross-host, physical power-loss and formal performance remain OPEN.

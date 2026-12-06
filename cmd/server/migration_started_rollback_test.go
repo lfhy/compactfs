@@ -1,6 +1,7 @@
 package server
 
 import (
+	"github.com/lfhy/compactfs/fs/cluster"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,5 +55,15 @@ func TestStartedRollbackOperationCanonicalRoundTrip(t *testing.T) {
 	}
 	if _, err := loadStartedRollbackOperation(path); err != nil {
 		t.Fatalf("canonical operation rejected: %v", err)
+	}
+}
+
+func TestValidateStartedRollbackRPCClusterBindsTargetIdentity(t *testing.T) {
+	rpc := cluster.RPCClientConfig{ClusterID: "cluster-a"}
+	if err := validateStartedRollbackRPCCluster(rpc, "cluster-a", "Authority"); err != nil {
+		t.Fatalf("matching cluster rejected: %v", err)
+	}
+	if err := validateStartedRollbackRPCCluster(rpc, "cluster-b", "target node-a"); err == nil {
+		t.Fatal("mismatched target cluster accepted")
 	}
 }

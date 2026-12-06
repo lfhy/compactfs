@@ -93,9 +93,16 @@ func (c *migrationRolloutCommand) newStartedRollbackExecutor(rollout *clusterrun
 	if err != nil {
 		return nil, err
 	}
+	targetManifest, err := cm.LoadHashiCorpTargetManifest(conf.ExpandUser(c.hashicorpTargetManifest))
+	if err != nil {
+		return nil, fmt.Errorf("started-rollback target manifest: %w", err)
+	}
 	authorityRPC, err := loadStartedRollbackAdminRPC(runtime.Authority.AdminConfig)
 	if err != nil {
 		return nil, fmt.Errorf("started-rollback Authority admin config: %w", err)
+	}
+	if err := validateStartedRollbackRPCCluster(authorityRPC, targetManifest.ClusterID, "Authority"); err != nil {
+		return nil, err
 	}
 	targets := make(map[string]clusterruntime.HashiCorpStartedRollbackTargetRuntime, len(runtime.Members))
 	for memberID, descriptor := range runtime.Members {
@@ -105,6 +112,9 @@ func (c *migrationRolloutCommand) newStartedRollbackExecutor(rollout *clusterrun
 		rpc, err := loadStartedRollbackAdminRPC(descriptor.AdminConfig)
 		if err != nil {
 			return nil, fmt.Errorf("target %q admin config: %w", memberID, err)
+		}
+		if err := validateStartedRollbackRPCCluster(rpc, targetManifest.ClusterID, "target "+memberID); err != nil {
+			return nil, err
 		}
 		cancelCommand, err := validateStartedRollbackHook(descriptor.CancelCommand, memberID+" cancel")
 		if err != nil {
@@ -198,6 +208,13 @@ func loadStartedRollbackAdminRPC(path string) (cluster.RPCClientConfig, error) {
 		return cluster.RPCClientConfig{}, errors.New("started rollback runtime requires an admin cluster config")
 	}
 	return config.RPCConfig(), nil
+}
+
+func validateStartedRollbackRPCCluster(rpc cluster.RPCClientConfig, targetClusterID, role string) error {
+	if strings.TrimSpace(targetClusterID) == "" || rpc.ClusterID != targetClusterID {
+		return fmt.Errorf("started-rollback %s admin config cluster %q differs from target cluster %q", role, rpc.ClusterID, targetClusterID)
+	}
+	return nil
 }
 
 func validateStartedRollbackHook(argv []string, role string) ([]string, error) {

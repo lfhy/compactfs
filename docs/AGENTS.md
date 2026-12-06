@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback CLI follow-up binds all admin credential cluster identities to the target manifest before RPC dialing; mismatch is a fail-closed input error.
+
 2026-12-07 Recorded the explicit `migration-rollout started-rollback` CLI assembly. Canonical descriptor/operation/proof and complete per-member endpoint/credential/request/Cancel/Wait inputs are required; shell hooks and malformed or incomplete JSON fail before RPC. The path composes existing runtime/quarantine adapters but has no cross-host, power-loss or formal performance qualification. See [record](migration-rollout-started-rollback-cli-20261207.md).
 
 2026-12-07 Added the HashiCorp started-rollback quarantine adapter record. It binds target/Authority manifests, rollback inventory digest and explicit root maps, validates stopped zero-write non-serving member proofs, and reuses the strict whole-root helper for complete preflight and idempotent retries. It is same-host assembly evidence; CLI lifecycle, cross-directory atomicity, cross-host, power-loss and formal performance remain OPEN. See [record](migration-rollout-hashicorp-quarantine-adapter-20261207.md).
