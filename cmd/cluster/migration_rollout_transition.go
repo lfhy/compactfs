@@ -120,8 +120,21 @@ func (r *MigrationRollout) stepHashiCorpInitializationTransition(ctx context.Con
 			}
 			return true, nil
 		}
+		// A release-pending retry is still before the serving grant. Re-read
+		// the immutable materialization marker and the opened target state now;
+		// the transition proof's earlier inventory cannot cover a later raft.db
+		// or snapshot mutation. Never invoke ResumeServing on a changed target.
+		if err := r.validateHashiCorpMaterializationBeforeTargetReadback(*state, chain.Authority); err != nil {
+			return false, err
+		}
+		_, readbackDigest, err := r.inspectHashiCorpTargetReadback(*state)
+		if err != nil {
+			return false, err
+		}
+		if readbackDigest != chain.Intent.CompletedInventorySHA256 {
+			return false, fmt.Errorf("%w: HashiCorp target readback changed before serving release", ErrMigrationRolloutProof)
+		}
 		var result cm.HashiCorpFirstStartServingReleaseResult
-		var err error
 		if ops.ResumeServingWithMemberCheck != nil {
 			var check cm.HashiCorpFirstStartServingReleaseMemberCheck
 			if sourceRequiresDurableFence(chain.Authority.Source.Engine) {

@@ -90,13 +90,32 @@ func TestMigrationInitializationTransitionActualArtifactRecovery(t *testing.T) {
 				}
 				fixed[path] = raw
 			}
-			for _, stage := range []string{"proof-sync-failure", "pending-state-failure", "release-failure", "serving-state-failure", "serving-readonly", "wrong-proof-binding", "canceled"} {
+			for _, stage := range []string{"proof-sync-failure", "pending-state-failure", "release-failure", "readback-drift", "serving-state-failure", "serving-readonly", "wrong-proof-binding", "canceled"} {
 				t.Run(stage, func(t *testing.T) {
 					state := initializationTransitionBoundaryClone(t, original)
 					if stage != "serving-readonly" {
 						state.Phase = migrationRolloutPhaseReleasePending
 						state.Proof = MigrationTargetProof{}
 						state.ProofSHA256 = ""
+					}
+					if stage == "readback-drift" {
+						member := ""
+						for id := range cfg.HashiCorpTargetStateDirectories {
+							member = id
+							break
+						}
+						if member == "" {
+							t.Fatal("target state directory map is empty")
+						}
+						raftPath := filepath.Join(cfg.HashiCorpTargetStateDirectories[member], "raft.db")
+						raw, err := os.ReadFile(raftPath)
+						if err != nil {
+							t.Fatal(err)
+						}
+						if err := os.WriteFile(raftPath, append(append([]byte(nil), raw...), byte('x')), 0600); err != nil {
+							t.Fatal(err)
+						}
+						t.Cleanup(func() { _ = os.WriteFile(raftPath, raw, 0600) })
 					}
 					if stage == "proof-sync-failure" || stage == "pending-state-failure" {
 						state.Phase = migrationRolloutPhaseTarget
@@ -152,6 +171,10 @@ func TestMigrationInitializationTransitionActualArtifactRecovery(t *testing.T) {
 						if done || err == nil {
 							t.Fatal("foreign original proof digest accepted")
 						}
+					case "readback-drift":
+						if done || !errors.Is(err, ErrMigrationRolloutProof) {
+							t.Fatalf("target readback drift was accepted: %t %v", done, err)
+						}
 					case "canceled":
 						if done || !errors.Is(err, context.Canceled) {
 							t.Fatalf("cancellation ignored: %v", err)
@@ -168,6 +191,9 @@ func TestMigrationInitializationTransitionActualArtifactRecovery(t *testing.T) {
 						}
 						if stage == "release-failure" {
 							wantR = 1
+						}
+						if stage == "readback-drift" {
+							wantR = 0
 						}
 						if stage == "serving-state-failure" {
 							wantW, wantR = 1, 1
