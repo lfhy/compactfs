@@ -99,21 +99,31 @@ type MigrationStartedRollbackTargetCompletion struct {
 }
 
 // MigrationStartedRollbackTargetCompletionFile identifies one persisted
-// supervisor marker and the immutable member binding expected by the caller.
-// The loader uses Authority's bounded canonical file reader; it never follows
-// a symlink or treats file presence as live target state.
+// supervisor marker and the immutable member/intent binding expected by the
+// caller. Directory is where the completion marker is retained; IntentPath is
+// the separately persisted accepted stop intent and may live elsewhere. The
+// loader uses Authority's bounded canonical readers; it never follows a
+// symlink or treats file presence as live target state.
 type MigrationStartedRollbackTargetCompletionFile struct {
 	Directory        string
 	MemberID         string
 	Identity         string
 	StopIntentSHA256 string
+	// IntentPath is the exact canonical stop-intent path accepted by the
+	// target member. CompletionDirectory is intentionally independent: a
+	// supervisor may retain its completion marker outside the target root, so
+	// the path must be supplied and checked explicitly instead of inferred
+	// from the marker directory.
+	IntentPath string
 }
 
 // LoadMigrationStartedRollbackTargetCompletions loads every persisted
-// completion marker in the caller-supplied set. Each path is validated by the
-// Authority completion codec before the set is returned to the proof adapter.
-// Member, identity and stop-intent fields remain caller bindings and are
-// checked again by BuildMigrationStartedRollbackTargetProofFromCompletions.
+// completion marker in the caller-supplied set. The referenced stop intent is
+// loaded and hashed first, and both its member ID and digest must match the
+// descriptor; the completion's intent_path must match the same descriptor.
+// Each path is validated by the Authority codecs before the set is returned to
+// the proof adapter. Member, identity and stop-intent fields remain caller
+// bindings and are checked again by BuildMigrationStartedRollbackTargetProofFromCompletions.
 func LoadMigrationStartedRollbackTargetCompletions(files []MigrationStartedRollbackTargetCompletionFile) ([]MigrationStartedRollbackTargetCompletion, error) {
 	if len(files) == 0 {
 		return nil, fmt.Errorf("%w: target completion file set is empty", ErrMigrationRolloutProof)
@@ -123,7 +133,7 @@ func LoadMigrationStartedRollbackTargetCompletions(files []MigrationStartedRollb
 		if strings.TrimSpace(file.Directory) == "" {
 			return nil, fmt.Errorf("%w: target completion directory is empty", ErrMigrationRolloutProof)
 		}
-		if strings.TrimSpace(file.MemberID) == "" || strings.TrimSpace(file.Identity) == "" {
+		if strings.TrimSpace(file.MemberID) == "" || strings.TrimSpace(file.Identity) == "" || strings.TrimSpace(file.IntentPath) == "" {
 			return nil, fmt.Errorf("%w: target completion file identity is empty", ErrMigrationRolloutProof)
 		}
 		if err := validateSHA256Digest("target stop intent", file.StopIntentSHA256); err != nil {
@@ -132,10 +142,24 @@ func LoadMigrationStartedRollbackTargetCompletions(files []MigrationStartedRollb
 		if err := validateMigrationRolloutPath("target completion directory", file.Directory); err != nil {
 			return nil, fmt.Errorf("%w: %v", ErrMigrationRolloutProof, err)
 		}
+		intent, err := cm.LoadHashiCorpTargetStopIntent(file.IntentPath)
+		if err != nil {
+			return nil, fmt.Errorf("%w: load target stop intent %q: %v", ErrMigrationRolloutProof, file.IntentPath, err)
+		}
+		intentSHA, err := cm.HashiCorpTargetStopIntentSHA256(intent)
+		if err != nil {
+			return nil, fmt.Errorf("%w: hash target stop intent %q: %v", ErrMigrationRolloutProof, file.IntentPath, err)
+		}
+		if intentSHA != file.StopIntentSHA256 || intent.NodeID != file.MemberID {
+			return nil, fmt.Errorf("%w: target stop intent binding differs for member %q", ErrMigrationRolloutProof, file.MemberID)
+		}
 		path := cm.HashiCorpTargetStopCompletionPath(file.Directory)
 		completion, err := cm.LoadHashiCorpTargetStopCompletion(path)
 		if err != nil {
 			return nil, fmt.Errorf("%w: load target completion %q: %v", ErrMigrationRolloutProof, path, err)
+		}
+		if completion.IntentPath != file.IntentPath {
+			return nil, fmt.Errorf("%w: target completion intent path differs for member %q", ErrMigrationRolloutProof, file.MemberID)
 		}
 		completions = append(completions, MigrationStartedRollbackTargetCompletion{
 			MemberID: file.MemberID, Identity: file.Identity, StopIntentSHA256: file.StopIntentSHA256, Completion: completion,
