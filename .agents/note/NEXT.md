@@ -1,3 +1,5 @@
+2026-12-06 Review explicit `ParallelStop` only for callers that can prove independent lifecycle ownership; keep production CLI serial until the long-lived owner-drain/Authority hold/quarantine/End coordinator exists. Re-run any opt-in product fixture separately; same-host test evidence cannot close physical qualifications.
+
 2026-12-06 Recheck the bounded HashiCorp materialization staging optimization under the full repository gates, then keep priority on binding the proven Meta/Auth batch inventory to a single long-lived owner-drain + Authority hold + quarantine/End coordinator. This local copy optimization does not close production cutover, cross-host or power-loss acceptance.
 
 2026-12-06 Next: assemble a valid Authority migration manifest and target-manifest/engine-open chain before retrying product inventory; do not publish a target manifest alone or treat no-leader startup as a pass. Preserve strict identity checks and same-host-only scope.

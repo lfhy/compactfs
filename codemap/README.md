@@ -1,3 +1,5 @@
+2026-12-06 `HashiCorpTargetStopInventorySet.ParallelStop` optionally overlaps independent caller-owned Stop callbacks, joins all of them, chooses errors in manifest order, and leaves inventory/completion after the all-stopped boundary. It defaults false and does not alter the production CLI. See [record](../docs/hashicorp-target-stop-parallel-20261206.md).
+
 2026-12-06 `MaterializeHashiCorpTargetState` keeps manifest-order path preflight and serial publication but uses at most four workers for disjoint missing-member copy/inspect jobs. Each result remains indexed for deterministic errors and cleanup; source/destination rechecks and `SyncDir` boundaries are unchanged. See [record](../docs/authority-hashicorp-materialization-parallel-20261206.md).
 
 2026-12-06 Auth product inventory assembly remains blocked by an observed identity mismatch: ordinary shared `raft:<GroupID>` runtime state cannot satisfy the unique target-manifest `PeerNodeID` plus strict identity readback simultaneously. Keep this as an explicit open compatibility item; no weakening or PASS claim. See [record](../docs/hashicorp-target-inventory-auth-peer-identity-20261206.md).

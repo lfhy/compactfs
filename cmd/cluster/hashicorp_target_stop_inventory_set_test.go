@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -167,6 +168,9 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 	t.Cleanup(cleanup)
 	stopped := make(map[string]bool, len(manifest.Members))
 	stopAttempts := make(map[string]int, len(manifest.Members))
+	var stateMu sync.Mutex
+	entered := 0
+	release := make(chan struct{})
 	inventoryCalls := 0
 	batchInventoryCalls := 0
 	supervisors := make(map[string]HashiCorpTargetStopSupervisor, len(manifest.Members))
@@ -192,22 +196,40 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 				return cm.PublishHashiCorpTargetStopAcceptedMarker(intentDir, accepted)
 			},
 			WaitTarget: func(context.Context) (int, error) {
+				stateMu.Lock()
 				stopAttempts[memberID]++
+				attempt := stopAttempts[memberID]
+				stateMu.Unlock()
 				if err := cm.PublishHashiCorpTargetStopStoppedMarker(intentDir, request, time.Date(2026, 12, 6, 18, i, 30, 0, time.UTC), nil); err != nil {
 					return 0, err
 				}
+				stateMu.Lock()
 				stopped[memberID] = true
-				if memberID == manifest.Members[1].NodeID && stopAttempts[memberID] == 1 {
+				entered++
+				allEntered := entered == len(manifest.Members)
+				stateMu.Unlock()
+				if allEntered {
+					close(release)
+				}
+				<-release
+				if memberID == manifest.Members[1].NodeID && attempt == 1 {
 					return 0, errors.New("simulated second target stop failure after owner marker")
 				}
 				return 0, nil
 			},
 			InventorySHA256: func(context.Context) (string, error) {
+				stateMu.Lock()
 				inventoryCalls++
+				missing := ""
 				for _, candidate := range manifest.Members {
 					if !stopped[candidate.NodeID] {
-						t.Fatalf("inventory started before member %s stopped", candidate.NodeID)
+						missing = candidate.NodeID
+						break
 					}
+				}
+				stateMu.Unlock()
+				if missing != "" {
+					t.Fatalf("inventory started before member %s stopped", missing)
 				}
 				return strings.Repeat("b", 64), nil
 			},
@@ -217,12 +239,20 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 	if err != nil {
 		t.Fatal(err)
 	}
+	set.ParallelStop = true
 	set.InventorySHA256 = func(context.Context) (string, error) {
+		stateMu.Lock()
 		batchInventoryCalls++
+		missing := ""
 		for _, candidate := range manifest.Members {
 			if !stopped[candidate.NodeID] {
-				t.Fatalf("batch inventory started before member %s stopped", candidate.NodeID)
+				missing = candidate.NodeID
+				break
 			}
+		}
+		stateMu.Unlock()
+		if missing != "" {
+			t.Fatalf("batch inventory started before member %s stopped", missing)
 		}
 		return strings.Repeat("c", 64), nil
 	}
@@ -231,18 +261,28 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 	} else {
 		t.Logf("first two-phase expected error: %v", err)
 	}
-	if inventoryCalls != 0 || batchInventoryCalls != 0 {
-		t.Fatalf("inventory calls after partial stop=%d batch=%d want=0", inventoryCalls, batchInventoryCalls)
+	stateMu.Lock()
+	gotEntered, gotInventory, gotBatchInventory := entered, inventoryCalls, batchInventoryCalls
+	firstStopped, secondStopped := stopped[manifest.Members[0].NodeID], stopped[manifest.Members[1].NodeID]
+	stateMu.Unlock()
+	if gotEntered != len(manifest.Members) {
+		t.Fatalf("parallel stop callbacks entered=%d want=%d", gotEntered, len(manifest.Members))
 	}
-	if !stopped[manifest.Members[0].NodeID] || !stopped[manifest.Members[1].NodeID] {
+	if gotInventory != 0 || gotBatchInventory != 0 {
+		t.Fatalf("inventory calls after partial stop=%d batch=%d want=0", gotInventory, gotBatchInventory)
+	}
+	if !firstStopped || !secondStopped {
 		t.Fatalf("partial stop state=%v", stopped)
 	}
 	completions, err := set.RunAllStoppedThenInventory(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(completions) != len(manifest.Members) || inventoryCalls != 0 || batchInventoryCalls != 1 {
-		t.Fatalf("completions=%d inventory=%d batch=%d", len(completions), inventoryCalls, batchInventoryCalls)
+	stateMu.Lock()
+	gotInventory, gotBatchInventory = inventoryCalls, batchInventoryCalls
+	stateMu.Unlock()
+	if len(completions) != len(manifest.Members) || gotInventory != 0 || gotBatchInventory != 1 {
+		t.Fatalf("completions=%d inventory=%d batch=%d", len(completions), gotInventory, gotBatchInventory)
 	}
 }
 

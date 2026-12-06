@@ -1,3 +1,5 @@
+2026-12-06 Recorded the explicit `ParallelStop` target-stop scheduling option: all independent callbacks join before manifest-order failure selection and inventory remains after the all-stopped boundary. It is not enabled by the production CLI and is not a physical/performance qualification. See [record](hashicorp-target-stop-parallel-20261206.md).
+
 2026-12-06 Recorded the bounded HashiCorp state materialization staging optimization: independent member copies overlap behind a four-worker cap while preflight, final inventory, publication and durability boundaries remain unchanged. No throughput or physical qualification is claimed. See [record](authority-hashicorp-materialization-parallel-20261206.md).
 
 2026-12-06 Recorded a real Auth product netns inventory failure: ordinary shared `raft:<GroupID>` runtime peer identity conflicts with the unique per-member target-manifest identity required by strict inventory. No completion PASS was recorded; the next implementation must resolve the versioned binding. See [record](hashicorp-target-inventory-auth-peer-identity-20261206.md).
