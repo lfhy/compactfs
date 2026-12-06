@@ -1,3 +1,5 @@
+2026-12-06 Next: assemble the typed factory into authenticated Meta/Auth/server lifecycle ownership, keep owner drain and the Authority operation hold through every per-member quarantine retry and End, and add real product integration tests. Do not change the legacy CLI default or infer cross-host/power-loss semantics from same-host markers.
+
 2026-12-06 Next: connect `HashiCorpTargetStopInventorySet.Run` to the strict executor factory and authenticated product-owned per-member supervisors, then retain the Authority hold through quarantine and End. The adapter validates caller-owned evidence but does not create process lifecycle, CLI wiring, cross-directory atomicity, cross-host or power-loss semantics.
 
 2026-12-06 Next: exercise the Authority liveness guards under the remaining real network isolation matrix and keep cross-host/power-loss claims explicitly blocked; do not treat same-host netns as physical-machine evidence.
