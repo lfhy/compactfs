@@ -357,20 +357,52 @@ func TestAuthHashiCorpNetworkIsolationNetNS(t *testing.T) {
 		ClusterID: specs[targetIndex].Config.ClusterID, NodeID: clusterauth.NodeID,
 		AccessKeyID: admin.AccessKeyID, SecretAccessKey: admin.SecretAccessKey, MaxMessageBytes: 64 << 20,
 	}}
-	accepted, err := rpc.Request(ctx, request)
-	if err != nil {
-		t.Fatalf("authenticated Auth target-stop RPC: %v", err)
-	}
-	if err := cm.ValidateHashiCorpTargetStopAccepted(accepted, request); err != nil {
-		t.Fatalf("validate Auth target-stop acceptance: %v", err)
-	}
-	select {
-	case <-active[targetIndex].done:
-	case <-time.After(30 * time.Second):
-		t.Fatalf("Auth target %s did not return after accepted target-stop", specs[targetIndex].Config.ReplicaID)
-	}
-	if err := active[targetIndex].exitError(); err != nil && !errors.Is(err, context.Canceled) {
-		t.Fatalf("Auth target %s exited with error after accepted target-stop: %v", specs[targetIndex].Config.ReplicaID, err)
+	if strings.TrimSpace(os.Getenv(authHashiCorpNetNSBinaryEnv)) != "" {
+		completionDirectory := filepath.Join(root, "target-stop-completion")
+		supervisor := clusterruntime.HashiCorpTargetStopSupervisor{
+			Client: rpc, Request: request, CompletionDirectory: completionDirectory,
+			CancelTarget: func(context.Context) error {
+				return clusterruntime.ErrHashiCorpTargetStopAlreadyStopping
+			},
+			WaitTarget: func(context.Context) (int, error) {
+				select {
+				case <-active[targetIndex].done:
+					if err := active[targetIndex].exitError(); err != nil && !errors.Is(err, context.Canceled) {
+						return -1, err
+					}
+					return 0, nil
+				case <-time.After(30 * time.Second):
+					return -1, fmt.Errorf("Auth target %s did not return after accepted target-stop", specs[targetIndex].Config.ReplicaID)
+				}
+			},
+			Now: func() time.Time { return time.Date(2026, 12, 6, 12, 5, 0, 0, time.UTC) },
+		}
+		completion, err := supervisor.Run(ctx)
+		if err != nil {
+			t.Fatalf("Auth target-stop supervisor: %v", err)
+		}
+		if completion.ExitStatus != 0 || completion.IntentPath != request.IntentPath || completion.StopIntentSHA256 != request.IntentSHA256 {
+			t.Fatalf("Auth target-stop completion=%+v", completion)
+		}
+		if _, err := cm.LoadHashiCorpTargetStopCompletion(cm.HashiCorpTargetStopCompletionPath(completionDirectory)); err != nil {
+			t.Fatalf("load Auth target-stop completion: %v", err)
+		}
+	} else {
+		accepted, err := rpc.Request(ctx, request)
+		if err != nil {
+			t.Fatalf("authenticated Auth target-stop RPC: %v", err)
+		}
+		if err := cm.ValidateHashiCorpTargetStopAccepted(accepted, request); err != nil {
+			t.Fatalf("validate Auth target-stop acceptance: %v", err)
+		}
+		select {
+		case <-active[targetIndex].done:
+		case <-time.After(30 * time.Second):
+			t.Fatalf("Auth target %s did not return after accepted target-stop", specs[targetIndex].Config.ReplicaID)
+		}
+		if err := active[targetIndex].exitError(); err != nil && !errors.Is(err, context.Canceled) {
+			t.Fatalf("Auth target %s exited with error after accepted target-stop: %v", specs[targetIndex].Config.ReplicaID, err)
+		}
 	}
 }
 
