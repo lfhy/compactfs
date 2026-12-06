@@ -330,6 +330,10 @@ func TestAuthHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	if err != nil || !authHashiCorpNetNSHasPolicy(recoveredCatalog, "netns-auth-replacement") || !authHashiCorpNetNSHasPolicy(recoveredCatalog, "netns-auth-majority") {
 		t.Fatalf("replacement Auth catalog=%+v err=%v", recoveredCatalog, err)
 	}
+	// Re-select a live leader after the stale probe and restart. A HashiCorp
+	// follower can transiently report the recovered WAL while still being a
+	// Candidate; target-stop RPC must be sent only after a fresh leader read.
+	leader = waitAuthHashiCorpNetNSLeader(t, ctx, addresses, active)
 
 	// Exercise the product route over the real namespace/veth transport after
 	// the quorum and stale-writer checks. Accepted must cause the target Run to
