@@ -1,3 +1,10 @@
+2026-12-06 `NewHashiCorpStartedRollbackExecutor` is an explicit strict
+assembly boundary requiring caller-owned owner/Authority/target-stop-and-
+inventory/quarantine callbacks plus exact manifest-bound completion and intent
+maps. It does not create lifecycle callbacks or change the legacy server CLI;
+target freshness and cross-host/power-loss claims remain external. See
+[record](../../docs/migration-rollout-hashicorp-executor-factory-20261206.md).
+
 2026-12-06 `StartedRollbackExecutor` accepts exactly one target evidence source, including manifest-bound `TargetCompletionDirectories` plus `TargetIntentDirectories`. It reloads the configured HashiCorp target manifest, requires exact member maps, and reuses the canonical completion-to-proof adapter; weighted destinations, missing/extra/swapped members and partial map configuration fail closed. This remains offline caller-owned evidence and does not implement target stop/readback, quarantine, Authority End, cross-directory, cross-host or power-loss semantics. See [record](../../docs/migration-rollout-started-rollback-manifest-completion-executor-20261206.md).
 
 2026-12-06 `LoadMigrationStartedRollbackTargetCompletions` now requires the caller's exact canonical stop-intent path, loads that immutable intent through Authority, hashes it, and requires its NodeID/incarnation/digest plus the completion `intent_path` to match the descriptor. Completion directories may remain separate supervisor output paths; path-only, digest-only or foreign-incarnation evidence is rejected before proof adaptation. See [record](../../docs/migration-rollout-target-completion-file-loader-20261206.md).

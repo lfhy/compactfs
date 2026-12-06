@@ -1,3 +1,10 @@
+2026-12-06 `cmd/cluster.NewHashiCorpStartedRollbackExecutor` assembles a
+fail-closed HashiCorp started-rollback executor from caller-owned owner,
+Authority, target stop/inventory, quarantine and End callbacks plus exact
+manifest-bound completion/intent maps. It copies the maps and loads canonical
+markers only during target proof; it does not own lifecycle or alter the
+server CLI. See [assembly record](../docs/migration-rollout-hashicorp-executor-factory-20261206.md).
+
 2026-12-06 `StartedRollbackExecutor` can consume manifest-bound completion and intent directory maps as its single target evidence source. It loads the configured HashiCorp target manifest, enforces an exact member-key set, then reuses `BuildMigrationStartedRollbackTargetProofFromCompletions`; the map source is rejected for weighted targets and partial/ambiguous source selection. See [record](../docs/migration-rollout-started-rollback-manifest-completion-executor-20261206.md).
 
 2026-12-06 `cmd/cluster.LoadMigrationStartedRollbackTargetCompletionsForManifest` derives completion descriptors from a validated HashiCorp target manifest and exact per-member completion/intent maps, checking static member and target identity before canonical marker loading. This is offline evidence assembly only; live inventory freshness and rollback lifecycle remain external. See [record](../docs/migration-rollout-target-completion-manifest-adapter-20261206.md).

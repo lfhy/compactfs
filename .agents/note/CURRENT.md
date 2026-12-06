@@ -1,3 +1,9 @@
+2026-12-06 Added `NewHashiCorpStartedRollbackExecutor`, a strict caller-owned
+assembly factory requiring owner/Authority/target-stop-and-inventory/quarantine
+callbacks and exact HashiCorp manifest-bound completion/intent maps. It copies
+maps and loads canonical markers only after the supplied target lifecycle
+callback; legacy CLI/default behavior is unchanged. See [record](../../docs/migration-rollout-hashicorp-executor-factory-20261206.md).
+
 2026-12-06 `StartedRollbackExecutor` now accepts manifest-bound HashiCorp completion/intent directory maps as exactly one target evidence source. It reloads the configured target manifest, requires exact member keys, rejects weighted/partial/ambiguous sources, and sends loaded markers through the existing proof adapter. Normal/race focused executor tests pass; this remains offline caller-owned evidence without target lifecycle, quarantine/End, cross-directory, cross-host or power-loss qualification. See [record](../../docs/migration-rollout-started-rollback-manifest-completion-executor-20261206.md).
 
 2026-12-06 Started rollback executor now binds HashiCorp target proof member sets to the durable target manifest migration/digest before target checkpoint or quarantine callbacks. A two-member proof cannot stand in for a configured three-member target. This remains local membership evidence only; per-member identity/readback and production lifecycle remain open. See [record](../../docs/migration-rollout-started-rollback-manifest-binding-20261206.md).
