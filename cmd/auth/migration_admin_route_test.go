@@ -59,3 +59,11 @@ func TestAuthServerTargetStopHandlerInjection(t *testing.T) {
 		t.Fatalf("injected target stop handler called=%t err=%v", called, err)
 	}
 }
+
+func TestAuthServerTargetStopAcceptedBuildsBoundHandler(t *testing.T) {
+	server := &AuthServer{TargetStopAccepted: func(cm.HashiCorpTargetStopRequest) error { return nil }}
+	handler, err := server.targetStopHandler(t.TempDir(), "auth-a")
+	if err != nil || handler == nil {
+		t.Fatalf("callback-only target stop handler=%v err=%v", handler, err)
+	}
+}

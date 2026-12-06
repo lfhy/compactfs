@@ -43,6 +43,10 @@ func (s *AuthServer) migrationAdminHandler(authority *cm.Authority, server func(
 	return authMigrationAdmin(authority, server, s.TargetStopHandler)
 }
 
+func (s *AuthServer) targetStopHandler(directory, memberID string) (cluster.RPCHandler, error) {
+	return clusterruntime.BuildHashiCorpTargetStopHandler(directory, memberID, s.TargetStopHandler, s.TargetStopAccepted)
+}
+
 func (c *Command) runRaftAuth(ctx context.Context, identity cluster.Config, state string) error {
 	clusterruntime.ResolveBootstrap(&identity, c.config)
 	directory := ""
@@ -106,7 +110,7 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	var initialization *authInitializationOwner
 	var captureInit cluster.RPCHandler
 	var captureMember cluster.RPCHandler
-	targetStop, err := clusterruntime.BuildHashiCorpTargetStopHandler(directory, cfg.ReplicaID, s.TargetStopHandler, s.TargetStopAccepted)
+	targetStop, err := s.targetStopHandler(directory, cfg.ReplicaID)
 	if err != nil {
 		return errors.Join(fmt.Errorf("prepare Auth target stop handler: %w", err), authority.Close())
 	}

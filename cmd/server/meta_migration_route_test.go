@@ -42,3 +42,12 @@ func TestMetaServerTargetStopHandlerInjection(t *testing.T) {
 		t.Fatalf("injected target stop handler called=%t err=%v", called, err)
 	}
 }
+
+func TestMetaServerTargetStopAcceptedBuildsBoundHandler(t *testing.T) {
+	dir := t.TempDir()
+	server := &MetaServer{TargetStopAccepted: func(cm.HashiCorpTargetStopRequest) error { return nil }}
+	handler, err := server.targetStopHandler(dir, "meta-a")
+	if err != nil || handler == nil {
+		t.Fatalf("callback-only target stop handler=%v err=%v", handler, err)
+	}
+}

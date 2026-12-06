@@ -44,6 +44,10 @@ func (s *MetaServer) migrationAdminHandler(authority *cm.Authority, files func()
 	return newMetaMigrationAdminHandler(authority, files, s.TargetStopHandler)
 }
 
+func (s *MetaServer) targetStopHandler(directory, memberID string) (cluster.RPCHandler, error) {
+	return clusterruntime.BuildHashiCorpTargetStopHandler(directory, memberID, s.TargetStopHandler, s.TargetStopAccepted)
+}
+
 // onceErrorCloser preserves the first close result while making every later
 // call replay that result. Run registers two conditional defers:
 // the early one only fires before Raft starts, and the late one fires after Raft
@@ -297,7 +301,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	snapshotAdmin := cm.AdminSnapshotHandler(authority)
 	initializationAdmin := newMetaProductInitializationHandler(authority, &active)
 	var memberAdmin cluster.RPCHandler
-	targetStop, err := clusterruntime.BuildHashiCorpTargetStopHandler(paths.Authority, cfg.ReplicaID, s.TargetStopHandler, s.TargetStopAccepted)
+	targetStop, err := s.targetStopHandler(paths.Authority, cfg.ReplicaID)
 	if err != nil {
 		return fmt.Errorf("prepare Meta target stop handler: %w", err)
 	}
