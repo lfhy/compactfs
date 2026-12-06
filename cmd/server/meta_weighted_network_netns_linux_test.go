@@ -213,6 +213,11 @@ func TestMetaWeightedNetworkIsolationNetNS(t *testing.T) {
 			netns.setBlocked(i, true)
 		}
 	}
+	for i := range metaProcesses {
+		if i != leader.index && metaProcesses[i].hasExited() {
+			t.Fatalf("isolated weighted follower %d exited before minority check: %v", i, metaProcesses[i].exitError())
+		}
+	}
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		status, statusErr := readMetaRuntimeStatus(ctx, "http://"+addresses[leader.index], clientHTTP)

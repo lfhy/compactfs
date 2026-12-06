@@ -260,6 +260,11 @@ func TestMetaHashiCorpNetworkIsolationNetNS(t *testing.T) {
 			netns.setBlocked(i, true)
 		}
 	}
+	for i := range metaProcesses {
+		if i != leader.index && metaProcesses[i].hasExited() {
+			t.Fatalf("isolated HashiCorp follower %d exited before minority check: %v", i, metaProcesses[i].exitError())
+		}
+	}
 	deadline := time.Now().Add(10 * time.Second)
 	lostLeader := false
 	for time.Now().Before(deadline) {

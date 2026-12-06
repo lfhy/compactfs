@@ -275,6 +275,11 @@ func TestMetaHashiCorpIptablesNetworkIsolationNetNS(t *testing.T) {
 			firewall.block(i)
 		}
 	}
+	for i := range metaProcesses {
+		if i != leader.index && metaProcesses[i].hasExited() {
+			t.Fatalf("iptables-isolated follower %d exited before minority check: %v", i, metaProcesses[i].exitError())
+		}
+	}
 	deadline := time.Now().Add(10 * time.Second)
 	lostLeader := false
 	for time.Now().Before(deadline) {
