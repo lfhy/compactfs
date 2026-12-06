@@ -127,7 +127,10 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 			keys[ak] = id
 		}
 	}
+	life, cancel := context.WithCancel(ctx)
+	defer cancel()
 	var authServer *clusterauth.Server
+	var ownerDrainSession *clusterruntime.MigrationOwnerDrainSession
 	var initialization *authInitializationOwner
 	var captureInit cluster.RPCHandler
 	var captureMember cluster.RPCHandler
@@ -135,7 +138,9 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	if err != nil {
 		return errors.Join(fmt.Errorf("prepare Auth target stop handler: %w", err), authority.Close())
 	}
-	migrationAdmin := authMigrationAdmin(authority, func() *clusterauth.Server { return authServer }, targetStop)
+	migrationAdmin := authMigrationAdminWithOwnerDrain(authority, func() *clusterauth.Server { return authServer }, func() *clusterruntime.MigrationOwnerDrainSession {
+		return ownerDrainSession
+	}, targetStop)
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		switch method {
 		case cm.MethodMigrationCaptureMember, cm.MethodMigrationCaptureMemberInitTransition:
@@ -174,6 +179,28 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 		defer cancel()
 		result = errors.Join(result, drainErr, raftErr, auth.Close(stop))
 	}()
+	ownerDrainSession, err = clusterruntime.NewMigrationOwnerDrainSession(clusterruntime.MigrationOwnerDrainSessionConfig{
+		Parent: life,
+		Quiesce: func(control context.Context, callback func() error) error {
+			if authServer == nil {
+				return errors.New("Auth quiesce service is unavailable")
+			}
+			control = context.WithValue(control, authMigrationServingContextKey{}, true)
+			return authServer.QuiesceForAuthorityMigration(control, callback)
+		},
+		Begin: func(control context.Context, migrationID, token string) (cm.MigrationAdminResult, error) {
+			operation, beginErr := authority.BeginMigrationOperation(control, migrationID, token)
+			return authMigrationAdminResult(authority, &operation), beginErr
+		},
+		End: func(control context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+			endErr := authority.EndMigrationOperation(control, operation)
+			return authMigrationAdminResult(authority, nil), endErr
+		},
+	})
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, ownerDrainSession.Close()) }()
 	if err := registerAuthAuthority(authority, auth); err != nil {
 		return err
 	}
@@ -192,7 +219,6 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	mux.HandleFunc("/replicaz", func(w http.ResponseWriter, _ *http.Request) {
 		_ = json.NewEncoder(w).Encode(authority.Status())
 	})
-	life, cancel := context.WithCancel(ctx)
 	initialization = &authInitializationOwner{server: auth, life: life}
 	captureInit = authInitializationCaptureHandler(authority, initialization)
 	captureMember = authMemberStateCaptureHandler(authority, auth, life)
@@ -234,4 +260,15 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	fmt.Fprintf(os.Stderr, "compactfs Auth Raft replica=%s listen=%s group=%s signing_epoch=%d\n", cfg.ReplicaID, listener.Addr(), cfg.Consensus.GroupID, cfg.AuthEpoch)
 	<-life.Done()
 	return nil
+}
+
+func authMigrationAdminResult(authority *cm.Authority, operation *cm.MigrationOperation) cm.MigrationAdminResult {
+	result := cm.MigrationAdminResult{Status: authority.Status()}
+	if fence, ok := authority.MigrationFence(); ok {
+		result.Fence = &fence
+	}
+	if operation != nil {
+		result.Operation = operation
+	}
+	return result
 }

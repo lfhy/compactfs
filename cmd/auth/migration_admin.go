@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 
+	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/fs/cluster"
 	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
@@ -24,6 +25,16 @@ func isAuthMigrationAdminMethod(method string) bool {
 // the Authority handler still performs the quorum barrier and native
 // watermark validation before persisting the migration fence.
 func authMigrationAdmin(authority *cm.Authority, server func() *clusterauth.Server, targetStop ...cluster.RPCHandler) cluster.RPCHandler {
+	return authMigrationAdminWithOwnerDrain(authority, server, nil, targetStop...)
+}
+
+// authMigrationAdminWithOwnerDrain keeps the authenticated operation begin
+// and end pair inside one Auth owner barrier when ownerDrain is supplied.
+// The getter is late-bound because AuthServer.Run constructs its RPC handler
+// before the native Auth service and its life-scoped session are published.
+// Nil keeps the existing direct Authority operation path for paired and test
+// assemblies that do not own a long-lived session.
+func authMigrationAdminWithOwnerDrain(authority *cm.Authority, server func() *clusterauth.Server, ownerDrain func() *clusterruntime.MigrationOwnerDrainSession, targetStop ...cluster.RPCHandler) cluster.RPCHandler {
 	quiesce := func(ctx context.Context, callback func() error) (json.RawMessage, error) {
 		if server == nil {
 			return nil, errors.New("Auth quiesce service is unavailable")
@@ -46,7 +57,28 @@ func authMigrationAdmin(authority *cm.Authority, server func() *clusterauth.Serv
 		}
 		return json.Marshal(proof)
 	}
-	legacy := cm.AdminMigrationHandlerWithQuiesce(authority, quiesce)
+	var legacy cluster.RPCHandler
+	if ownerDrain == nil {
+		legacy = cm.AdminMigrationHandlerWithQuiesce(authority, quiesce)
+	} else {
+		operations := cm.MigrationOperationHandlers{
+			Begin: func(ctx context.Context, migrationID, token string) (cm.MigrationAdminResult, error) {
+				session := ownerDrain()
+				if session == nil {
+					return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Auth owner drain session is unavailable")
+				}
+				return session.Begin(ctx, migrationID, token)
+			},
+			End: func(ctx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+				session := ownerDrain()
+				if session == nil {
+					return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Auth owner drain session is unavailable")
+				}
+				return session.End(ctx, operation)
+			},
+		}
+		legacy = cm.AdminMigrationHandlerWithQuiesceAndOperations(authority, quiesce, operations)
+	}
 	capture := cm.AdminMigrationSourceCaptureHandler(authority, "auth", quiesce)
 	return func(ctx context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if method == cm.MethodHashiCorpTargetStop {

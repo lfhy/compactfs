@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
+	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
@@ -65,5 +67,63 @@ func TestAuthServerTargetStopAcceptedBuildsBoundHandler(t *testing.T) {
 	handler, err := server.targetStopHandler(t.TempDir(), "auth-a")
 	if err != nil || handler == nil {
 		t.Fatalf("callback-only target stop handler=%v err=%v", handler, err)
+	}
+}
+
+func TestAuthMigrationAdminOwnerDrainRouteUsesSessionOperations(t *testing.T) {
+	fence := cm.MigrationFence{
+		Format: "compactfs-authority-migration-fence", FormatVersion: 1,
+		MigrationID: strings.Repeat("1", 32), AuthorityMigrationID: strings.Repeat("2", 32), NativeMigrationID: strings.Repeat("3", 32),
+		Destination: cm.MigrationEngine{Engine: cm.EngineHashiCorpRaft, Version: cm.EngineVersionV1},
+		Source:      cm.MigrationCut{Engine: cm.EngineWeightedRaft, EngineVersion: cm.EngineVersionV1, ClusterID: "c", NodeID: "n", Incarnation: "i", Epoch: 1, Last: 1, Committed: 1, Applied: 1, HeadHash: strings.Repeat("a", 32)},
+	}
+	digest, err := cm.MigrationFenceSHA256(fence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := strings.Repeat("b", 64)
+	fence.OperationToken = token
+	operation := cm.MigrationOperation{MigrationID: fence.MigrationID, Token: token, FenceSHA256: digest}
+	session, err := clusterruntime.NewMigrationOwnerDrainSession(clusterruntime.MigrationOwnerDrainSessionConfig{
+		Parent:  context.Background(),
+		Quiesce: func(_ context.Context, callback func() error) error { return callback() },
+		Begin: func(context.Context, string, string) (cm.MigrationAdminResult, error) {
+			return cm.MigrationAdminResult{Fence: &fence, Operation: &operation}, nil
+		},
+		End: func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+			ended := fence
+			ended.OperationToken = ""
+			return cm.MigrationAdminResult{Fence: &ended}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	handler := authMigrationAdminWithOwnerDrain(nil, nil, func() *clusterruntime.MigrationOwnerDrainSession { return session })
+	admin := cluster.Principal{ID: "operator", Roles: []string{"admin"}}
+	beginRaw, err := json.Marshal(cm.MigrationOperationBeginRequest{MigrationID: operation.MigrationID, Token: operation.Token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := handler(context.Background(), admin, cm.MethodMigrationOperationBegin, beginRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	begin, ok := value.(cm.MigrationAdminResult)
+	if !ok || begin.Operation == nil || *begin.Operation != operation {
+		t.Fatalf("begin value=%T %+v", value, value)
+	}
+	endRaw, err := json.Marshal(cm.MigrationOperationEndRequest{Operation: operation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err = handler(context.Background(), admin, cm.MethodMigrationOperationEnd, endRaw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	end, ok := value.(cm.MigrationAdminResult)
+	if !ok || end.Fence == nil || end.Fence.OperationToken != "" {
+		t.Fatalf("end value=%T %+v", value, value)
 	}
 }
