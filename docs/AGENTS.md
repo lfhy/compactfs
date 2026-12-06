@@ -1,3 +1,5 @@
+2026-12-06 Started rollback now consumes a configured HashiCorp target manifest plus exact per-member completion/intent directory maps through the existing strict proof adapter. Missing, extra, swapped, partial, ambiguous, or weighted-target sources fail closed; this is offline evidence only and does not claim target lifecycle or cross-host/power-loss completion. See [record](migration-rollout-started-rollback-manifest-completion-executor-20261206.md).
+
 2026-12-06 Started rollback completion-file loader now binds each retained completion to a separately loaded canonical stop-intent marker, matching intent path, digest and member ID before proof adaptation. Supervisor output directories may be external; this remains offline evidence and does not prove live stop/readback or cross-host semantics. See [record](migration-rollout-target-completion-file-loader-20261206.md).
 
 2026-12-06 Files create-batch decode removes short-lived duplicate maps with bounded prefix scans. The focused benchmark records allocation diagnostics only; wire, durability and distributed confirmation semantics remain unchanged. See [record](files-create-batch-decode-20261206.md).

@@ -1,3 +1,5 @@
+2026-12-06 Next: connect the manifest-bound completion/intent directory maps to the authenticated per-member supervisor output and inventory producer, then retain the Authority operation hold through quarantine and End. The executor map source only loads canonical offline evidence and does not establish target stop/readback, cross-directory, cross-host or power-loss semantics.
+
 2026-12-06 Next: bind each manifest member to an authenticated per-member target identity and post-stop inventory producer, then connect those callbacks to quarantine and End while retaining the source operation hold. Membership binding alone does not prove target stop, drain or cross-directory completion.
 
 2026-12-06 Next: connect the fixed completion-directory loader to the authenticated supervisor's real per-member output and inventory producer, then retain the Authority hold through quarantine and End. The loader and adapter remain read-only evidence boundaries.

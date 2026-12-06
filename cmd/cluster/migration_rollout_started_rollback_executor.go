@@ -37,12 +37,20 @@ type StartedRollbackExecutor struct {
 	// return every caller-owned post-stop completion marker; the executor
 	// canonicalizes them with TargetIdentity and PreStopFrontierSHA256 before
 	// validating and checkpointing the resulting proof.
-	TargetCompletions     func(context.Context) ([]MigrationStartedRollbackTargetCompletion, error)
-	TargetIdentity        string
-	PreStopFrontierSHA256 string
-	QuarantineMember      func(context.Context, MigrationStartedRollbackMemberProof) error
-	End                   func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
-	EndStatus             func(context.Context) (cm.MigrationAdminResult, error)
+	TargetCompletions func(context.Context) ([]MigrationStartedRollbackTargetCompletion, error)
+	// TargetCompletionDirectories and TargetIntentDirectories are a manifest-
+	// bound alternative to TargetCompletions. Each map must contain exactly one
+	// directory for every member in the configured HashiCorp target manifest.
+	// The executor loads the canonical stop intents/completions and then uses
+	// the same proof adapter as the callback path; directory maps never grant
+	// authority for weighted or another destination engine.
+	TargetCompletionDirectories map[string]string
+	TargetIntentDirectories     map[string]string
+	TargetIdentity              string
+	PreStopFrontierSHA256       string
+	QuarantineMember            func(context.Context, MigrationStartedRollbackMemberProof) error
+	End                         func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
+	EndStatus                   func(context.Context) (cm.MigrationAdminResult, error)
 }
 
 // Run advances one retryable started rollback attempt. Missing callbacks fail
@@ -277,15 +285,53 @@ func (e *StartedRollbackExecutor) validateTargetManifest(state migrationRolloutS
 }
 
 func (e *StartedRollbackExecutor) targetProof(ctx context.Context, intent MigrationStartedRollbackIntent) (MigrationStartedRollbackProof, error) {
-	if (e.TargetProof == nil) == (e.TargetCompletions == nil) {
-		return MigrationStartedRollbackProof{}, fmt.Errorf("%w: exactly one target proof or target completions callback is required", ErrMigrationRolloutProof)
+	mapSource := e.TargetCompletionDirectories != nil || e.TargetIntentDirectories != nil
+	if mapSource && (e.TargetCompletionDirectories == nil || e.TargetIntentDirectories == nil) {
+		return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target completion and intent directory maps must be configured together", ErrMigrationRolloutProof)
+	}
+	sources := 0
+	if e.TargetProof != nil {
+		sources++
+	}
+	if e.TargetCompletions != nil {
+		sources++
+	}
+	if mapSource {
+		sources++
+	}
+	if sources != 1 {
+		return MigrationStartedRollbackProof{}, fmt.Errorf("%w: exactly one target proof, target completions callback, or manifest-bound completion maps is required", ErrMigrationRolloutProof)
 	}
 	if e.TargetProof != nil {
 		return e.TargetProof(ctx)
 	}
-	completions, err := e.TargetCompletions(ctx)
-	if err != nil {
-		return MigrationStartedRollbackProof{}, err
+	var completions []MigrationStartedRollbackTargetCompletion
+	if e.TargetCompletions != nil {
+		var err error
+		completions, err = e.TargetCompletions(ctx)
+		if err != nil {
+			return MigrationStartedRollbackProof{}, err
+		}
+	} else {
+		if intent.Destination.Engine != cm.EngineHashiCorpRaft {
+			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: manifest-bound target completion maps require HashiCorp destination", ErrMigrationRolloutProof)
+		}
+		if e.Rollout == nil {
+			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: manifest-bound target completion maps require rollout configuration", ErrMigrationRolloutProof)
+		}
+		path := e.Rollout.cfg.HashiCorpTargetManifestPath
+		if path == "" {
+			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: manifest-bound target completion maps require a HashiCorp target manifest", ErrMigrationRolloutProof)
+		}
+		manifest, err := cm.LoadHashiCorpTargetManifest(path)
+		if err != nil {
+			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: load HashiCorp target manifest for completion maps: %v", ErrMigrationRolloutProof, err)
+		}
+		var loadErr error
+		completions, loadErr = LoadMigrationStartedRollbackTargetCompletionsForManifest(manifest, e.TargetCompletionDirectories, e.TargetIntentDirectories)
+		if loadErr != nil {
+			return MigrationStartedRollbackProof{}, loadErr
+		}
 	}
 	return BuildMigrationStartedRollbackTargetProofFromCompletions(intent, e.TargetIdentity, e.PreStopFrontierSHA256, completions)
 }

@@ -3,6 +3,7 @@ package clusterruntime
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -18,8 +19,19 @@ func TestStartedRollbackExecutorRequiresOneTargetEvidenceSource(t *testing.T) {
 		return MigrationStartedRollbackProof{}, nil
 	}
 	for name, executor := range map[string]*StartedRollbackExecutor{
-		"neither": {},
-		"both":    {TargetProof: callback, TargetCompletions: func(context.Context) ([]MigrationStartedRollbackTargetCompletion, error) { return nil, nil }},
+		"neither":        {},
+		"both callbacks": {TargetProof: callback, TargetCompletions: func(context.Context) ([]MigrationStartedRollbackTargetCompletion, error) { return nil, nil }},
+		"callback and manifest maps": {
+			TargetCompletions:           func(context.Context) ([]MigrationStartedRollbackTargetCompletion, error) { return nil, nil },
+			TargetCompletionDirectories: map[string]string{},
+			TargetIntentDirectories:     map[string]string{},
+		},
+		"proof and manifest maps": {
+			TargetProof:                 callback,
+			TargetCompletionDirectories: map[string]string{},
+			TargetIntentDirectories:     map[string]string{},
+		},
+		"partial manifest maps": {TargetCompletionDirectories: map[string]string{}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := executor.targetProof(t.Context(), intent); err == nil {
@@ -28,6 +40,84 @@ func TestStartedRollbackExecutorRequiresOneTargetEvidenceSource(t *testing.T) {
 				t.Fatalf("error=%v does not preserve proof classification", err)
 			}
 		})
+	}
+}
+
+func TestStartedRollbackExecutorConsumesManifestCompletionDirectoryMaps(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	target, err := cm.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp("/srv/compactfs-xfs/disk4", "compactfs-started-rollback-executor-manifest-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	completionDirectories := make(map[string]string, len(target.Members))
+	intentDirectories := make(map[string]string, len(target.Members))
+	inventoryDigests := []string{strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64)}
+	for i, member := range target.Members {
+		completion, completionDirectory, intentDirectory := publishManifestBoundCompletion(t, root, target, member.NodeID, inventoryDigests[i], time.Date(2026, 12, 6, 14, i, 0, 0, time.UTC))
+		if completion.MemberID != member.NodeID {
+			t.Fatalf("completion member=%q want=%q", completion.MemberID, member.NodeID)
+		}
+		completionDirectories[member.NodeID] = completionDirectory
+		intentDirectories[member.NodeID] = intentDirectory
+	}
+	_, intent := startedRollbackTestState()
+	intent.Destination = cm.MigrationEngine{Engine: cm.EngineHashiCorpRaft, Version: cm.EngineVersionV1}
+	executor := &StartedRollbackExecutor{
+		Rollout:                     &MigrationRollout{cfg: cfg},
+		TargetCompletionDirectories: completionDirectories,
+		TargetIntentDirectories:     intentDirectories,
+		TargetIdentity:              "target-manifest",
+		PreStopFrontierSHA256:       strings.Repeat("3", 64),
+	}
+	proof, err := executor.targetProof(t.Context(), intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if proof.Target == nil || len(proof.Target.Members) != len(target.Members) {
+		t.Fatalf("manifest-bound target proof=%+v", proof.Target)
+	}
+	for i, member := range target.Members {
+		if proof.Target.Members[i].MemberID != member.NodeID || proof.Target.Members[i].Identity != member.Incarnation {
+			t.Fatalf("proof member[%d]=%+v manifest member=%+v", i, proof.Target.Members[i], member)
+		}
+	}
+
+	missing := make(map[string]string, len(completionDirectories)-1)
+	for memberID, directory := range completionDirectories {
+		if memberID != target.Members[0].NodeID {
+			missing[memberID] = directory
+		}
+	}
+	executor.TargetCompletionDirectories = missing
+	if _, err := executor.targetProof(t.Context(), intent); err == nil {
+		t.Fatal("manifest-bound completion map missing a member was accepted")
+	} else if !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("missing-member error=%v does not preserve proof classification", err)
+	}
+
+	extra := make(map[string]string, len(completionDirectories)+1)
+	for memberID, directory := range completionDirectories {
+		extra[memberID] = directory
+	}
+	extra["foreign"] = completionDirectories[target.Members[0].NodeID]
+	executor.TargetCompletionDirectories = extra
+	if _, err := executor.targetProof(t.Context(), intent); err == nil {
+		t.Fatal("manifest-bound completion map with an extra member was accepted")
+	} else if !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("extra-member error=%v does not preserve proof classification", err)
+	}
+
+	executor.TargetCompletionDirectories = completionDirectories
+	intent.Destination.Engine = cm.EngineWeightedRaft
+	if _, err := executor.targetProof(t.Context(), intent); err == nil {
+		t.Fatal("manifest-bound completion maps were accepted for weighted target")
+	} else if !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("weighted target error=%v does not preserve proof classification", err)
 	}
 }
 

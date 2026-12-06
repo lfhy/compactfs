@@ -1,3 +1,5 @@
+2026-12-06 CLOSED scoped: `StartedRollbackExecutor` now loads exact HashiCorp manifest-bound completion and intent directory maps and routes them through the existing completion proof adapter. Missing, extra, swapped, partial, ambiguous, and weighted-target map sources fail closed. OPEN: authenticated target stop/readback and inventory production, quarantine/End integration, cross-directory atomicity, cross-host, power-loss and formal performance.
+
 2026-12-06 CLOSED scoped: started rollback executor now compares the completion-derived target member set with the durable HashiCorp manifest ID/digest before checkpointing. OPEN: per-member identity/readback, owner/target lifecycle, quarantine/End assembly, cross-directory atomicity, cross-host, power-loss and formal performance.
 
 2026-12-06 CLOSED scoped: fixed per-member completion directories now load through symlink-safe canonical Authority markers before proof assembly. OPEN: authenticated live inventory production, owner/target lifecycle, quarantine/End assembly, cross-directory atomicity, cross-host, power-loss and formal performance.
