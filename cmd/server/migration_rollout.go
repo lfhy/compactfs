@@ -38,27 +38,29 @@ type migrationRolloutCommand struct {
 	hashicorpInitializationAdminConfig string
 	action                             string
 
-	statePath, authoritySource, authorityDestination                                                                     string
-	nativeManifest, nativeDestination                                                                                    string
-	authorityQuarantine, nativeQuarantine                                                                                string
-	metaQuiesceEvidence, authQuiesceEvidence, nativeDrainEvidence                                                        string
-	hashicorpTargetManifest, hashicorpTargetInventory, hashicorpTargetStateDirs                                          string
-	hashicorpAuthorityDestinationDirs                                                                                    string
-	hashicorpAuthorityQuarantineDirs                                                                                     string
-	hashicorpConversionReceipt                                                                                           string
-	hashicorpFirstStartRestoreBundle, hashicorpFirstStartSeedInventory                                                   string
-	hashicorpTargetSourceInventory, hashicorpTargetSourceStateDirs, hashicorpSourceMembership, hashicorpTargetQuarantine string
-	hashicorpSourceCapture                                                                                               string
-	destinationEngine                                                                                                    string
-	destinationVersion                                                                                                   uint64
-	stopCommand, fenceCommand, startCommand                                                                              string
-	confirmCommand, rollbackCommand                                                                                      string
-	timeout                                                                                                              time.Duration
+	statePath, authoritySource, authorityDestination                                                                        string
+	nativeManifest, nativeDestination                                                                                       string
+	authorityQuarantine, nativeQuarantine                                                                                   string
+	metaQuiesceEvidence, authQuiesceEvidence, nativeDrainEvidence                                                           string
+	hashicorpTargetManifest, hashicorpTargetInventory, hashicorpTargetStateDirs                                             string
+	hashicorpAuthorityDestinationDirs                                                                                       string
+	hashicorpAuthorityQuarantineDirs                                                                                        string
+	hashicorpConversionReceipt                                                                                              string
+	hashicorpFirstStartRestoreBundle, hashicorpFirstStartSeedInventory                                                      string
+	hashicorpTargetSourceInventory, hashicorpTargetSourceStateDirs, hashicorpSourceMembership, hashicorpTargetQuarantine    string
+	hashicorpSourceCapture                                                                                                  string
+	startedRollbackCheckpoint, startedRollbackOwnerProof, startedRollbackRuntime, startedRollbackOperation                  string
+	startedRollbackCompletionDirs, startedRollbackIntentDirs, startedRollbackTargetIdentity, startedRollbackPreStopFrontier string
+	destinationEngine                                                                                                       string
+	destinationVersion                                                                                                      uint64
+	stopCommand, fenceCommand, startCommand                                                                                 string
+	confirmCommand, rollbackCommand                                                                                         string
+	timeout                                                                                                                 time.Duration
 }
 
 func (c *migrationRolloutCommand) Init(args ...string) error {
-	if len(args) == 0 || (args[0] != "step" && args[0] != "rollback") {
-		return errors.New("server migration-rollout requires step or rollback")
+	if len(args) == 0 || (args[0] != "step" && args[0] != "rollback" && args[0] != "started-rollback") {
+		return errors.New("server migration-rollout requires step, rollback or started-rollback")
 	}
 	c.action, args = args[0], args[1:]
 	configPath, err := conf.DefaultPath()
@@ -101,6 +103,14 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.hashicorpSourceMembership, "hashicorp-source-membership", group, "hashicorp_source_membership", "", "weighted source membership evidence JSON required for weighted-to-HashiCorp rollout")
 	f.StringConfigVar(&c.hashicorpSourceCapture, "hashicorp-source-capture", group, "hashicorp_source_capture", "", "authenticated weighted source capture JSON bound to the rollout cut")
 	f.StringConfigVar(&c.hashicorpTargetQuarantine, "hashicorp-target-quarantine", group, "hashicorp_target_quarantine", "", "HashiCorp target-state rollback quarantine directory")
+	f.StringConfigVar(&c.startedRollbackCheckpoint, "started-rollback-checkpoint", group, "started_rollback_checkpoint", "", "durable started-rollback executor checkpoint JSON")
+	f.StringConfigVar(&c.startedRollbackOwnerProof, "started-rollback-owner-proof", group, "started_rollback_owner_proof", "", "durable owner-drain proof JSON reloaded on each attempt")
+	f.StringConfigVar(&c.startedRollbackRuntime, "started-rollback-runtime", group, "started_rollback_runtime", "", "explicit Authority/target endpoint, credential and lifecycle-hook descriptor JSON")
+	f.StringConfigVar(&c.startedRollbackOperation, "started-rollback-operation", group, "started_rollback_operation", "", "durable operation tuple JSON bound to the started rollback intent")
+	f.StringConfigVar(&c.startedRollbackCompletionDirs, "started-rollback-completion-dirs", group, "started_rollback_completion_dirs", "", "JSON map of target member IDs to completion directories")
+	f.StringConfigVar(&c.startedRollbackIntentDirs, "started-rollback-intent-dirs", group, "started_rollback_intent_dirs", "", "JSON map of target member IDs to stop-intent directories")
+	f.StringConfigVar(&c.startedRollbackTargetIdentity, "started-rollback-target-identity", group, "started_rollback_target_identity", "", "authenticated target identity bound into target proof")
+	f.StringConfigVar(&c.startedRollbackPreStopFrontier, "started-rollback-pre-stop-frontier", group, "started_rollback_pre_stop_frontier", "", "SHA-256 frontier digest captured before target stop")
 	f.StringConfigVar(&c.destinationEngine, "destination-engine", group, "destination_engine", "", "target Authority engine")
 	f.Uint64ConfigVar(&c.destinationVersion, "destination-version", group, "destination_version", 0, "target Authority engine version")
 	f.StringConfigVar(&c.stopCommand, "stop-command", group, "stop_command", "", "JSON argv that stops the old service")
@@ -114,6 +124,9 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	}
 	if len(f.Args()) != 0 {
 		return errors.New("server migration-rollout does not accept positional arguments")
+	}
+	if c.action == "started-rollback" {
+		return c.validateStartedRollbackCLI()
 	}
 	freshFirstStart := c.destinationEngine == string(clusterauthority.EngineHashiCorpRaft) &&
 		c.hashicorpFirstStartRestoreBundle != "" && c.hashicorpFirstStartSeedInventory != "" &&
@@ -197,7 +210,16 @@ func (c *migrationRolloutCommand) run(ctx context.Context, out io.Writer) error 
 		return err
 	}
 	done := false
-	if c.action == "rollback" {
+	if c.action == "started-rollback" {
+		executor, err := c.newStartedRollbackExecutor(rollout)
+		if err != nil {
+			return err
+		}
+		if err := executor.Run(ctx); err != nil {
+			return err
+		}
+		done = true
+	} else if c.action == "rollback" {
 		if err := rollout.Rollback(ctx); err != nil {
 			return err
 		}
@@ -222,25 +244,28 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 	if err != nil {
 		return nil, err
 	}
-	stop, err := clusterruntime.ParseProcessCommand(c.stopCommand)
-	if err != nil {
-		return nil, fmt.Errorf("stop-command: %w", err)
-	}
-	fence, err := clusterruntime.ParseProcessCommand(c.fenceCommand)
-	if err != nil {
-		return nil, fmt.Errorf("fence-command: %w", err)
-	}
-	start, err := clusterruntime.ParseProcessCommand(c.startCommand)
-	if err != nil {
-		return nil, fmt.Errorf("start-command: %w", err)
-	}
-	confirm, err := clusterruntime.ParseProcessCommand(c.confirmCommand)
-	if err != nil {
-		return nil, fmt.Errorf("confirm-command: %w", err)
-	}
-	rollback, err := clusterruntime.ParseProcessCommand(c.rollbackCommand)
-	if err != nil {
-		return nil, fmt.Errorf("rollback-command: %w", err)
+	var stop, fence, start, confirm, rollback []string
+	if c.action != "started-rollback" {
+		stop, err = clusterruntime.ParseProcessCommand(c.stopCommand)
+		if err != nil {
+			return nil, fmt.Errorf("stop-command: %w", err)
+		}
+		fence, err = clusterruntime.ParseProcessCommand(c.fenceCommand)
+		if err != nil {
+			return nil, fmt.Errorf("fence-command: %w", err)
+		}
+		start, err = clusterruntime.ParseProcessCommand(c.startCommand)
+		if err != nil {
+			return nil, fmt.Errorf("start-command: %w", err)
+		}
+		confirm, err = clusterruntime.ParseProcessCommand(c.confirmCommand)
+		if err != nil {
+			return nil, fmt.Errorf("confirm-command: %w", err)
+		}
+		rollback, err = clusterruntime.ParseProcessCommand(c.rollbackCommand)
+		if err != nil {
+			return nil, fmt.Errorf("rollback-command: %w", err)
+		}
 	}
 	var targetStateDirs map[string]string
 	var targetSourceStateDirs map[string]string
@@ -294,7 +319,7 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		HashiCorpTargetQuarantineDirectory:    conf.ExpandUser(c.hashicorpTargetQuarantine),
 		Destination:                           clusterauthority.MigrationEngine{Engine: clusterauthority.EngineID(c.destinationEngine), Version: uint32(c.destinationVersion)},
 		StopCommand:                           stop, FenceCommand: fence, StartCommand: start, ConfirmCommand: confirm,
-		RollbackCommand: rollback, OperationTimeout: c.timeout,
+		RollbackCommand: rollback, OperationTimeout: c.timeout, StartedRollbackRuntime: c.action == "started-rollback",
 	})
 }
 

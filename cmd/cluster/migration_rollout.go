@@ -91,6 +91,10 @@ var (
 // the same preflight inputs; the source inventory/map are rechecked only after
 // stop and fence, then the destination inventory is published before start.
 type MigrationRolloutConfig struct {
+	// StartedRollbackRuntime selects the explicit executor-only constructor
+	// path. It is process-local configuration and is never persisted in rollout
+	// state; the runtime action still requires all durable evidence and hooks.
+	StartedRollbackRuntime            bool `json:"-"`
 	HashiCorpInitializationTransition *MigrationHashiCorpInitializationTransitionConfig
 	// AuthorityService scopes this one Authority/native bundle to meta or auth.
 	// Empty retains the historical two-service evidence contract.
@@ -438,12 +442,14 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 		}
 		seenEvidencePaths[clean] = name
 	}
-	for name, command := range map[string][]string{
-		"stop": cfg.StopCommand, "fence": cfg.FenceCommand, "start": cfg.StartCommand,
-		"confirm": cfg.ConfirmCommand, "rollback": cfg.RollbackCommand,
-	} {
-		if err := validateMigrationRolloutCommand(name, command); err != nil {
-			return nil, err
+	if !cfg.StartedRollbackRuntime {
+		for name, command := range map[string][]string{
+			"stop": cfg.StopCommand, "fence": cfg.FenceCommand, "start": cfg.StartCommand,
+			"confirm": cfg.ConfirmCommand, "rollback": cfg.RollbackCommand,
+		} {
+			if err := validateMigrationRolloutCommand(name, command); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if cfg.OperationTimeout == 0 {

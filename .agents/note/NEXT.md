@@ -1,3 +1,5 @@
+2026-12-07 The started-rollback CLI assembly seam is implemented with explicit endpoint/credential/request/hook descriptor and fail-closed canonical file loading. Next is a real same-host product CLI run using prepared credentials and target supervisors, then a separate audit of cross-directory retry and End recovery. Do not infer lifecycle inputs or claim cross-host/power-loss evidence.
+
 2026-12-07 Quarantine callback assembly is now available through `NewHashiCorpStartedRollbackQuarantineSet`, with durable manifest/inventory binding and idempotent partial whole-root retry. Next work remains wiring this adapter plus the existing target runtime and owner/Authority End callbacks into an explicit product CLI command with all endpoints/credentials/hooks supplied by the caller; do not infer them from paths. Cross-directory atomicity, cross-host, physical power-loss and formal performance remain OPEN.
 
 2026-12-07 Next: replace the same-host target protocol fixture with explicit product target supervisors and quarantine/End callbacks before any CLI qualification; preserve the fail-closed boundary and do not call this cross-host/power-loss evidence.

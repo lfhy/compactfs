@@ -1,3 +1,5 @@
+2026-12-07 增量：新增独立 `cpfs server migration-rollout started-rollback` CLI 组装路径，要求 canonical operation/owner proof/runtime descriptor、完整成员 endpoint/admin/request/completion/intent/Cancel/Wait 和 checkpoint/identity/frontier；旧 `step`/`rollback` 不变。该步只证明 fail-closed 组装和 hook 身份复核，真实三成员 product CLI、跨目录原子性、跨机、掉电和正式性能仍 OPEN。详见[migration-rollout-started-rollback-cli-20261207](migration-rollout-started-rollback-cli-20261207.md)。
+
 2026-12-06 追加真实阻塞：仅预发布 `hashicorp-target.json` 的 Auth product netns 尝试在选主前被严格拒绝，日志为 Authority migration manifest 缺失；未形成 leader 或 completion PASS。必须先完成 migration-manifest/target-manifest/engine-open 生产链，再重跑 inventory。详见[记录](hashicorp-target-inventory-auth-peer-identity-20261206.md)。
 
 2026-12-06 真实 Auth product netns Stop→batch inventory 尝试记录为 FAIL/CLOSED-BLOCKED：全员 stop 后严格 Inspect 到达实际 HashiCorp state，但普通运行时共享 `raft:<GroupID>` 与唯一 target-manifest `PeerNodeID`/严格 state matching 冲突；未发布 completion PASS。需先做版本化 identity binding 或 manifest-selected startup，再重跑三成员证据。详见[记录](hashicorp-target-inventory-auth-peer-identity-20261206.md)。

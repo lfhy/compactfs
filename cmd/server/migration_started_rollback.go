@@ -1,0 +1,254 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os/exec"
+	"strings"
+
+	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
+	"github.com/lfhy/compactfs/conf"
+	"github.com/lfhy/compactfs/fs/cluster"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+)
+
+type startedRollbackRuntimeDescriptor struct {
+	Authority startedRollbackAuthorityDescriptor         `json:"authority"`
+	Members   map[string]startedRollbackMemberDescriptor `json:"members"`
+}
+
+type startedRollbackAuthorityDescriptor struct {
+	Endpoint    string `json:"endpoint"`
+	AdminConfig string `json:"admin_config"`
+}
+
+type startedRollbackMemberDescriptor struct {
+	Endpoint            string                        `json:"endpoint"`
+	AdminConfig         string                        `json:"admin_config"`
+	Request             cm.HashiCorpTargetStopRequest `json:"request"`
+	CompletionDirectory string                        `json:"completion_directory"`
+	CancelCommand       []string                      `json:"cancel_command"`
+	WaitCommand         []string                      `json:"wait_command"`
+}
+
+func (c *migrationRolloutCommand) validateStartedRollbackCLI() error {
+	for name, value := range map[string]string{
+		"state": c.statePath, "authority-source": c.authoritySource, "native-manifest": c.nativeManifest,
+		"native-destination": c.nativeDestination, "native-quarantine": c.nativeQuarantine,
+		"native-drain-evidence": c.nativeDrainEvidence, "hashicorp-target-manifest": c.hashicorpTargetManifest,
+		"hashicorp-target-inventory": c.hashicorpTargetInventory, "hashicorp-target-state-dirs": c.hashicorpTargetStateDirs,
+		"hashicorp-target-quarantine": c.hashicorpTargetQuarantine, "hashicorp-authority-destination-dirs": c.hashicorpAuthorityDestinationDirs,
+		"hashicorp-authority-quarantine-dirs": c.hashicorpAuthorityQuarantineDirs,
+		"started-rollback-checkpoint":         c.startedRollbackCheckpoint, "started-rollback-owner-proof": c.startedRollbackOwnerProof,
+		"started-rollback-runtime": c.startedRollbackRuntime, "started-rollback-operation": c.startedRollbackOperation,
+		"started-rollback-completion-dirs": c.startedRollbackCompletionDirs, "started-rollback-intent-dirs": c.startedRollbackIntentDirs,
+		"started-rollback-target-identity": c.startedRollbackTargetIdentity, "started-rollback-pre-stop-frontier": c.startedRollbackPreStopFrontier,
+	} {
+		if strings.TrimSpace(value) == "" {
+			return fmt.Errorf("started-rollback requires %s", name)
+		}
+	}
+	if c.destinationEngine != string(cm.EngineHashiCorpRaft) || c.destinationVersion == 0 || c.timeout <= 0 {
+		return errors.New("started-rollback requires HashiCorp destination and positive version/timeout")
+	}
+	if c.hashicorpConversionReceipt == "" {
+		return errors.New("started-rollback requires the bound HashiCorp conversion receipt")
+	}
+	if c.authorityService == "" {
+		if c.metaQuiesceEvidence == "" || c.authQuiesceEvidence == "" {
+			return errors.New("started-rollback legacy scope requires Meta and Auth evidence paths")
+		}
+	} else if c.authorityService != "meta" && c.authorityService != "auth" {
+		return errors.New("started-rollback Authority service must be empty, meta or auth")
+	}
+	return nil
+}
+
+func (c *migrationRolloutCommand) newStartedRollbackExecutor(rollout *clusterruntime.MigrationRollout) (*clusterruntime.StartedRollbackExecutor, error) {
+	operation, err := loadStartedRollbackOperation(conf.ExpandUser(c.startedRollbackOperation))
+	if err != nil {
+		return nil, fmt.Errorf("started-rollback-operation: %w", err)
+	}
+	runtime, err := loadStartedRollbackRuntime(conf.ExpandUser(c.startedRollbackRuntime))
+	if err != nil {
+		return nil, fmt.Errorf("started-rollback-runtime: %w", err)
+	}
+	completionDirectories, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.startedRollbackCompletionDirs))
+	if err != nil {
+		return nil, fmt.Errorf("started-rollback-completion-dirs: %w", err)
+	}
+	intentDirectories, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.startedRollbackIntentDirs))
+	if err != nil {
+		return nil, fmt.Errorf("started-rollback-intent-dirs: %w", err)
+	}
+	targetStateDirectories, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpTargetStateDirs))
+	if err != nil {
+		return nil, fmt.Errorf("hashicorp-target-state-dirs: %w", err)
+	}
+	quarantine, err := clusterruntime.NewHashiCorpStartedRollbackQuarantineSet(rollout)
+	if err != nil {
+		return nil, err
+	}
+	authorityRPC, err := loadStartedRollbackAdminRPC(runtime.Authority.AdminConfig)
+	if err != nil {
+		return nil, fmt.Errorf("started-rollback Authority admin config: %w", err)
+	}
+	targets := make(map[string]clusterruntime.HashiCorpStartedRollbackTargetRuntime, len(runtime.Members))
+	for memberID, descriptor := range runtime.Members {
+		if err := cm.ValidateHashiCorpTargetStopRequest(descriptor.Request); err != nil {
+			return nil, fmt.Errorf("target %q request: %w", memberID, err)
+		}
+		rpc, err := loadStartedRollbackAdminRPC(descriptor.AdminConfig)
+		if err != nil {
+			return nil, fmt.Errorf("target %q admin config: %w", memberID, err)
+		}
+		cancelCommand, err := validateStartedRollbackHook(descriptor.CancelCommand, memberID+" cancel")
+		if err != nil {
+			return nil, err
+		}
+		waitCommand, err := validateStartedRollbackHook(descriptor.WaitCommand, memberID+" wait")
+		if err != nil {
+			return nil, err
+		}
+		targets[memberID] = clusterruntime.HashiCorpStartedRollbackTargetRuntime{
+			Endpoint: descriptor.Endpoint, RPC: rpc, Request: descriptor.Request,
+			CompletionDirectory: descriptor.CompletionDirectory,
+			CancelTarget:        func(ctx context.Context) error { return runStartedRollbackCancel(ctx, cancelCommand) },
+			WaitTarget:          func(ctx context.Context) (int, error) { return runStartedRollbackWait(ctx, waitCommand) },
+		}
+	}
+	ownerProofPath := conf.ExpandUser(c.startedRollbackOwnerProof)
+	ownerProof := func(context.Context) (clusterruntime.MigrationStartedRollbackProof, error) {
+		return clusterruntime.LoadMigrationStartedRollbackProof(ownerProofPath)
+	}
+	return clusterruntime.NewHashiCorpStartedRollbackRuntimeExecutor(clusterruntime.HashiCorpStartedRollbackRuntimeConfig{
+		Rollout: rollout, CheckpointPath: conf.ExpandUser(c.startedRollbackCheckpoint),
+		Authority:  clusterruntime.HashiCorpStartedRollbackAuthorityRuntime{Endpoint: runtime.Authority.Endpoint, RPC: authorityRPC, Operation: operation},
+		OwnerProof: ownerProof, QuarantineMember: quarantine.MemberCallback(), TargetMembers: targets,
+		TargetCompletionDirectories: completionDirectories, TargetIntentDirectories: intentDirectories,
+		TargetStateDirectories: targetStateDirectories, TargetIdentity: c.startedRollbackTargetIdentity,
+		PreStopFrontierSHA256: c.startedRollbackPreStopFrontier,
+	})
+}
+
+func loadStartedRollbackRuntime(path string) (startedRollbackRuntimeDescriptor, error) {
+	var descriptor startedRollbackRuntimeDescriptor
+	if err := rejectServerPathSymlinks(path); err != nil {
+		return descriptor, err
+	}
+	raw, err := readServerBoundedRegularFile(path, 256<<10, "started rollback runtime must be a bounded regular file")
+	if err != nil {
+		return descriptor, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&descriptor); err != nil {
+		return descriptor, err
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return descriptor, errors.New("started rollback runtime has trailing data")
+	}
+	canonical, err := json.Marshal(descriptor)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return descriptor, errors.New("started rollback runtime is not canonical JSON")
+	}
+	if strings.TrimSpace(descriptor.Authority.Endpoint) == "" || strings.TrimSpace(descriptor.Authority.AdminConfig) == "" || len(descriptor.Members) == 0 {
+		return descriptor, errors.New("started rollback runtime requires Authority and target member descriptors")
+	}
+	return descriptor, nil
+}
+
+func loadStartedRollbackOperation(path string) (cm.MigrationOperation, error) {
+	var operation cm.MigrationOperation
+	if err := rejectServerPathSymlinks(path); err != nil {
+		return operation, err
+	}
+	raw, err := readServerBoundedRegularFile(path, 16<<10, "started rollback operation must be a bounded regular file")
+	if err != nil {
+		return operation, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&operation); err != nil {
+		return operation, err
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return operation, errors.New("started rollback operation has trailing data")
+	}
+	canonical, err := json.Marshal(operation)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return operation, errors.New("started rollback operation is not canonical JSON")
+	}
+	if operation.MigrationID == "" || len(operation.Token) != 64 || len(operation.FenceSHA256) != 64 || strings.ToLower(operation.Token) != operation.Token || strings.ToLower(operation.FenceSHA256) != operation.FenceSHA256 {
+		return operation, errors.New("started rollback operation has invalid identity, token or fence digest")
+	}
+	return operation, nil
+}
+
+func loadStartedRollbackAdminRPC(path string) (cluster.RPCClientConfig, error) {
+	config, err := cluster.LoadConfig(conf.ExpandUser(path))
+	if err != nil {
+		return cluster.RPCClientConfig{}, err
+	}
+	if config.Role != "admin" {
+		return cluster.RPCClientConfig{}, errors.New("started rollback runtime requires an admin cluster config")
+	}
+	return config.RPCConfig(), nil
+}
+
+func validateStartedRollbackHook(argv []string, role string) ([]string, error) {
+	if len(argv) == 0 {
+		return nil, fmt.Errorf("started rollback target %s hook is required", role)
+	}
+	raw, err := json.Marshal(argv)
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := clusterruntime.ParseProcessCommand(string(raw))
+	if err != nil {
+		return nil, fmt.Errorf("started rollback target %s hook: %w", role, err)
+	}
+	return parsed, nil
+}
+
+func runStartedRollbackCancel(ctx context.Context, argv []string) error {
+	if ctx == nil {
+		return errors.New("started rollback cancel context is nil")
+	}
+	validated, err := validateStartedRollbackHook(argv, "cancel")
+	if err != nil {
+		return err
+	}
+	command := exec.CommandContext(ctx, validated[0], validated[1:]...)
+	if err := command.Run(); err != nil {
+		return err
+	}
+	return nil
+}
+
+func runStartedRollbackWait(ctx context.Context, argv []string) (int, error) {
+	if ctx == nil {
+		return 0, errors.New("started rollback wait context is nil")
+	}
+	validated, err := validateStartedRollbackHook(argv, "wait")
+	if err != nil {
+		return 0, err
+	}
+	command := exec.CommandContext(ctx, validated[0], validated[1:]...)
+	err = command.Run()
+	if err == nil {
+		return 0, nil
+	}
+	if ctx.Err() != nil {
+		return 0, ctx.Err()
+	}
+	var exitErr *exec.ExitError
+	if errors.As(err, &exitErr) {
+		return exitErr.ExitCode(), nil
+	}
+	return 0, err
+}
