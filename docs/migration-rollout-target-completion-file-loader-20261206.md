@@ -4,4 +4,6 @@
 
 `BuildMigrationStartedRollbackTargetProofFromCompletionFiles` composes that read-only loader with the completion-to-proof adapter. The caller still supplies member identity, stop-intent digest, target identity and pre-stop frontier, and the marker must contain a caller-collected post-stop inventory digest. File presence and a successful decode do not prove a live target stopped, drained, or authorized; owner/target lifecycle, Authority End and quarantine remain executor callbacks.
 
+`LoadMigrationStartedRollbackTargetCompletionsForManifest` is the stricter assembly entry point for production callers: it derives identity, intent path and digest from one validated target manifest, requires exact completion/intent maps for every manifest member, and rejects static target identity drift before delegating to this loader. It remains offline supervisor evidence and does not create or refresh inventory.
+
 The disk4-only regression publishes two canonical markers and their stop intents, loads them in reverse order, verifies canonical proof output, and rejects empty, missing, symlinked, member, intent-path, digest and incarnation mismatches. No `/data1` path is used.

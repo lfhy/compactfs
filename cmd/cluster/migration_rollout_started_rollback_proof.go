@@ -117,6 +117,65 @@ type MigrationStartedRollbackTargetCompletionFile struct {
 	IntentPath string
 }
 
+// LoadMigrationStartedRollbackTargetCompletionsForManifest derives the
+// immutable per-member bindings from one validated HashiCorp target manifest.
+// Completion and intent directories are separate because a supervisor may
+// retain its output outside the target root. Both maps must contain exactly
+// the manifest member set; no caller-supplied identity, digest or path can
+// silently select a different target member.
+func LoadMigrationStartedRollbackTargetCompletionsForManifest(manifest cm.HashiCorpTargetManifest, completionDirectories, intentDirectories map[string]string) ([]MigrationStartedRollbackTargetCompletion, error) {
+	if err := cm.ValidateHashiCorpTargetManifest(manifest); err != nil {
+		return nil, fmt.Errorf("%w: validate target manifest for completion set: %v", ErrMigrationRolloutProof, err)
+	}
+	if len(completionDirectories) != len(manifest.Members) || len(intentDirectories) != len(manifest.Members) {
+		return nil, fmt.Errorf("%w: target completion and intent directory sets must match manifest members", ErrMigrationRolloutProof)
+	}
+	files := make([]MigrationStartedRollbackTargetCompletionFile, 0, len(manifest.Members))
+	for _, member := range manifest.Members {
+		completionDirectory, completionOK := completionDirectories[member.NodeID]
+		intentDirectory, intentOK := intentDirectories[member.NodeID]
+		if !completionOK || !intentOK || strings.TrimSpace(completionDirectory) == "" || strings.TrimSpace(intentDirectory) == "" {
+			return nil, fmt.Errorf("%w: missing completion or intent directory for target member %q", ErrMigrationRolloutProof, member.NodeID)
+		}
+		intentPath := cm.HashiCorpTargetStopIntentPath(intentDirectory)
+		intent, err := cm.LoadHashiCorpTargetStopIntent(intentPath)
+		if err != nil {
+			return nil, fmt.Errorf("%w: load target stop intent for member %q: %v", ErrMigrationRolloutProof, member.NodeID, err)
+		}
+		if intent.NodeID != member.NodeID || intent.PeerNodeID != member.PeerNodeID || intent.Incarnation != member.Incarnation || intent.TargetMigrationID != manifest.MigrationID || intent.TargetDigest != manifest.TargetDigest || intent.ClusterID != manifest.ClusterID || intent.GroupID != manifest.GroupID || intent.Generation != manifest.Generation || intent.Epoch != manifest.Epoch {
+			return nil, fmt.Errorf("%w: target stop intent differs from manifest member %q", ErrMigrationRolloutProof, member.NodeID)
+		}
+		intentSHA, err := cm.HashiCorpTargetStopIntentSHA256(intent)
+		if err != nil {
+			return nil, fmt.Errorf("%w: hash target stop intent for member %q: %v", ErrMigrationRolloutProof, member.NodeID, err)
+		}
+		files = append(files, MigrationStartedRollbackTargetCompletionFile{
+			Directory: completionDirectory, MemberID: member.NodeID, Identity: member.Incarnation,
+			StopIntentSHA256: intentSHA, IntentPath: intentPath,
+		})
+	}
+	for memberID := range completionDirectories {
+		if _, ok := manifestMemberByID(manifest, memberID); !ok {
+			return nil, fmt.Errorf("%w: completion directory has unknown target member %q", ErrMigrationRolloutProof, memberID)
+		}
+	}
+	for memberID := range intentDirectories {
+		if _, ok := manifestMemberByID(manifest, memberID); !ok {
+			return nil, fmt.Errorf("%w: intent directory has unknown target member %q", ErrMigrationRolloutProof, memberID)
+		}
+	}
+	return LoadMigrationStartedRollbackTargetCompletions(files)
+}
+
+func manifestMemberByID(manifest cm.HashiCorpTargetManifest, memberID string) (cm.HashiCorpTargetMember, bool) {
+	for _, member := range manifest.Members {
+		if member.NodeID == memberID {
+			return member, true
+		}
+	}
+	return cm.HashiCorpTargetMember{}, false
+}
+
 // LoadMigrationStartedRollbackTargetCompletions loads every persisted
 // completion marker in the caller-supplied set. The referenced stop intent is
 // loaded and hashed first, and both its member ID and digest must match the

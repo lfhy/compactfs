@@ -2,6 +2,7 @@ package clusterruntime
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -77,6 +78,67 @@ func TestLoadMigrationStartedRollbackTargetCompletionsRejectsMissingOrUnsafeMark
 	}
 }
 
+func TestLoadMigrationStartedRollbackTargetCompletionsForManifestBindsExactMembers(t *testing.T) {
+	cfg := newMigrationRolloutFixture(t)
+	target, err := cm.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp("/srv/compactfs-xfs/disk4", "compactfs-started-rollback-manifest-completions-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	completionDirectories := make(map[string]string, len(target.Members))
+	intentDirectories := make(map[string]string, len(target.Members))
+	for i, member := range target.Members {
+		completion, completionDirectory, intentDirectory := publishManifestBoundCompletion(t, root, target, member.NodeID, strings.Repeat(fmt.Sprintf("%x", i+1), 64)[:64], time.Date(2026, 12, 6, 13, i, 0, 0, time.UTC))
+		if completion.MemberID != member.NodeID {
+			t.Fatalf("completion member=%q want=%q", completion.MemberID, member.NodeID)
+		}
+		completionDirectories[member.NodeID] = completionDirectory
+		intentDirectories[member.NodeID] = intentDirectory
+	}
+	completions, err := LoadMigrationStartedRollbackTargetCompletionsForManifest(target, completionDirectories, intentDirectories)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(completions) != len(target.Members) {
+		t.Fatalf("completion count=%d want=%d", len(completions), len(target.Members))
+	}
+	for i, member := range target.Members {
+		if completions[i].MemberID != member.NodeID || completions[i].Identity != member.Incarnation {
+			t.Fatalf("completion[%d]=%+v target=%+v", i, completions[i], member)
+		}
+	}
+
+	missing := make(map[string]string, len(completionDirectories)-1)
+	for memberID, directory := range completionDirectories {
+		if memberID != target.Members[0].NodeID {
+			missing[memberID] = directory
+		}
+	}
+	if _, err := LoadMigrationStartedRollbackTargetCompletionsForManifest(target, missing, intentDirectories); err == nil {
+		t.Fatal("missing completion member was accepted")
+	}
+	extra := make(map[string]string, len(completionDirectories)+1)
+	for memberID, directory := range completionDirectories {
+		extra[memberID] = directory
+	}
+	extra["foreign"] = completionDirectories[target.Members[0].NodeID]
+	if _, err := LoadMigrationStartedRollbackTargetCompletionsForManifest(target, extra, intentDirectories); err == nil {
+		t.Fatal("extra completion member was accepted")
+	}
+	swapped := make(map[string]string, len(intentDirectories))
+	for memberID, directory := range intentDirectories {
+		swapped[memberID] = directory
+	}
+	swapped[target.Members[0].NodeID], swapped[target.Members[1].NodeID] = swapped[target.Members[1].NodeID], swapped[target.Members[0].NodeID]
+	if _, err := LoadMigrationStartedRollbackTargetCompletionsForManifest(target, completionDirectories, swapped); err == nil {
+		t.Fatal("swapped intent directories were accepted")
+	}
+}
+
 func publishStartedRollbackCompletion(t *testing.T, root string, completion cm.HashiCorpTargetStopCompletion) string {
 	t.Helper()
 	directory := filepath.Join(root, completion.MemberID)
@@ -134,4 +196,35 @@ func publishStartedRollbackBoundCompletion(t *testing.T, root, memberID, invento
 		t.Fatal(err)
 	}
 	return MigrationStartedRollbackTargetCompletion{MemberID: memberID, Identity: intent.Incarnation, StopIntentSHA256: intentSHA, Completion: completion}, completionDir
+}
+
+func publishManifestBoundCompletion(t *testing.T, root string, target cm.HashiCorpTargetManifest, memberID, inventorySHA256 string, acceptedAt time.Time) (cm.HashiCorpTargetStopCompletion, string, string) {
+	t.Helper()
+	intentDirectory := filepath.Join(root, "intent-"+memberID)
+	intent, err := cm.BuildHashiCorpTargetStopIntent(target, strings.Repeat("f", 32), strings.Repeat("e", 64), memberID, acceptedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cm.PublishHashiCorpTargetStopIntent(intentDirectory, intent); err != nil {
+		t.Fatal(err)
+	}
+	intentPath := cm.HashiCorpTargetStopIntentPath(intentDirectory)
+	intentSHA, err := cm.HashiCorpTargetStopIntentSHA256(intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request, err := cm.NewHashiCorpTargetStopRequest(intentPath, intentSHA, memberID, "supervisor-"+memberID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted := cm.HashiCorpTargetStopAccepted{Format: "compactfs-hashicorp-target-stop-accepted", FormatVersion: 1, Phase: "accepted", IntentPath: intentPath, IntentSHA256: intentSHA, MemberID: memberID, CallerID: request.CallerID, AcceptedAt: acceptedAt.UTC().Format(time.RFC3339)}
+	completion, err := cm.BuildHashiCorpTargetStopCompletionFromAccepted(request, accepted, 0, acceptedAt.Add(time.Minute), inventorySHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	completionDirectory := filepath.Join(root, "completion-"+memberID)
+	if err := cm.PublishHashiCorpTargetStopCompletion(completionDirectory, completion); err != nil {
+		t.Fatal(err)
+	}
+	return completion, completionDirectory, intentDirectory
 }
