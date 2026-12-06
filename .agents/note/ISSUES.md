@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: runtime builder refuses inferred or incomplete Authority/target lifecycle inputs before any dial. OPEN: server CLI assembly, owner proof/quarantine effects, cross-directory atomicity, cross-host, power-loss and formal performance.
+
 2026-12-07 CLOSED scoped: factory `OwnerDrainSource` now binds OwnerDrain and End to one exact Begin/End source and refuses explicit callback mixing; Begin remains caller-supplied because executor API omits operation. OPEN: target Stop/inventory/quarantine, CLI assembly, cross-directory, cross-host, power-loss and formal performance.
 
 2026-12-07 CLOSED scoped: `MigrationAuthorityOperationRPC.OwnerDrainCallback` validates exact operation identity and scopes the callback whose authenticated remote Begin/End retain Meta/Auth mutation barriers; normal/race ordering tests pass. OPEN: production command assembly, target lifecycle/readback/quarantine, cross-directory atomicity, cross-host, power-loss and formal performance.
