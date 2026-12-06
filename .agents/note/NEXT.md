@@ -1,3 +1,4 @@
+2026-12-06 Next: bind stopped-marker recovery to real authenticated per-member inventory and retain the Authority operation hold through quarantine/End; the marker alone remains a local owner-return proof.
 2026-12-06 Next: add a target-owner lifecycle join that publishes durable stopped evidence after the same process confirms Run exit; coordinator-only receipts and accepted markers remain insufficient for recovery.
 2026-12-06 Receipt implementation remains gated: accepted-only recovery needs either target-owned durable stopped evidence or a real `RecoverAccepted` owner callback that queries the same target; a coordinator-written receipt after `Wait` only moves the crash window and cannot authorize inventory/rollback.
 

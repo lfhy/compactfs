@@ -1,3 +1,5 @@
+2026-12-06 Added `HashiCorpTargetStopStoppedMarker`: target-owned clean-Run-return marker bound to the exact accepted marker digest and request identity, with canonical no-replace publication and strict load. It does not prove inventory, Authority End/quarantine, serving, cross-host or power-loss behavior. See [record](../../../docs/hashicorp-target-stop-stopped-marker-20261206.md).
+
 2026-12-06 `PublishHashiCorpTargetStopAcceptedMarker` now binds `marker.IntentPath` to the canonical target directory before no-replace publication; a marker from another member root fails closed. This hardens the caller-owned path boundary only and does not prove callback delivery, Stop/Wait, inventory, End, cross-host or power-loss behavior. See [record](../../../docs/hashicorp-target-stop-accepted-marker-binding-20261206.md).
 
 2026-12-06 Authority Linux netns/veth MajorityIsolation now asserts every isolated follower and minority/old leader process remains alive before interpreting stale/rejected writes or catch-up; this prevents child crashes from masquerading as network partition. It remains same-host kernel evidence only, not cross-host or power-loss qualification.

@@ -1,3 +1,5 @@
+2026-12-06 Target-stop lifecycle now has a target-owned clean-Run-return marker and a supervisor recovery path that refuses accepted-only redial; inventory/completion and Authority End remain external. See [stopped marker](../docs/hashicorp-target-stop-stopped-marker-20261206.md).
+
 2026-12-06 Accepted-marker publication now rejects a marker whose canonical intent path belongs to a different target directory; this is a path-binding guard only. See [binding record](../docs/hashicorp-target-stop-accepted-marker-binding-20261206.md).
 
 2026-12-06 `cmd/cluster.HashiCorpTargetStopInventorySet` binds caller-owned `HashiCorpTargetStopSupervisor` values to every validated HashiCorp manifest member, invokes them in manifest order, and returns strict completion records only after intent/member/caller/inventory checks. It is an assembly adapter; it does not own target processes or change CLI behavior. See [record](../docs/hashicorp-target-stop-inventory-set-20261206.md).

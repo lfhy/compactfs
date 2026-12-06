@@ -82,9 +82,15 @@ func restartCutAdvanced(next, previous clustermeta.SnapshotRestartState) bool {
 // from a runtime InstallSnapshot. Each attempt constructs a new MetaServer after
 // the previous attempt has closed every listener, database and Raft owner.
 func (c *Command) runWeightedMeta(ctx context.Context, cfg cluster.Config) error {
+	paths, err := normalizeMetaServerPaths(c)
+	if err != nil {
+		return err
+	}
 	return superviseWeightedMetaRestarts(ctx, func(runCtx context.Context) error {
-		return clusterruntime.RunWithHashiCorpTargetStopResponse(runCtx, func(life context.Context, enqueue func(context.Context, clustermeta.HashiCorpTargetStopRequest) error) error {
+		return clusterruntime.RunWithHashiCorpTargetStopResponseAndStopped(runCtx, func(life context.Context, enqueue func(context.Context, clustermeta.HashiCorpTargetStopRequest) error) error {
 			return (&MetaServer{command: c, Identity: cfg, TargetStopAcceptedWithContext: enqueue}).Run(life)
+		}, func(request clustermeta.HashiCorpTargetStopRequest, runErr error) error {
+			return clustermeta.PublishHashiCorpTargetStopStoppedMarker(paths.Authority, request, time.Now().UTC(), runErr)
 		})
 	}, os.Stderr)
 }

@@ -1,3 +1,5 @@
+2026-12-06 当前 HEAD target-owned stopped-marker 边界已接入 Meta/Auth lifecycle wrapper：accepted request 后同一 target Run clean return 才发布 canonical marker；supervisor 只读验证 accepted digest/stopped binding，accepted-only、损坏和 mismatch 均拒绝重拨。normal/race focused 通过；仅同宿主 owner-return 证据，不包含 inventory/End/跨机/掉电。详见[记录](hashicorp-target-stop-stopped-marker-20261206.md)。
+
 2026-12-06 当前 HEAD `ed4396a3`：Authority target-stop 在 callback/ACK 前持久化 versioned target-owned accepted marker；exact retry 复用同一 `AcceptedAt`/digest，concurrent exact、fork、损坏/非 canonical/symlink marker normal/race 通过（focused 0.029s/1.092s）。该 marker 只证明 target-owned acceptance identity，不证明 callback 入队、Stop/Wait、inventory、End、跨机或掉电；完整 CLI lifecycle 仍 OPEN。
 
 2026-12-06 当前 HEAD `6d8bb620` 的 Authority HashiCorp netns/veth 三项多数派/fence/read-admission回归 normal 25.953s、race 18.297s；新增存活断言覆盖 fence 复制、少数派拒绝、clear/reactivation、旧 leader 隔离、替代选主和重连。证据仍限同宿主 Linux 网络，不代表跨物理机、掉电或完整 production rollout。另有 `7939c4e5` typed target stop/inventory set 接入 rollback factory，但 CLI 生命周期接线仍 OPEN。

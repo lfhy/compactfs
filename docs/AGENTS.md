@@ -1,3 +1,5 @@
+2026-12-06 Recorded the target-owned stopped-marker lifecycle boundary and accepted-only fail-closed recovery. The evidence remains same-host target Run return only; inventory, End/quarantine, serving, cross-host and power-loss are open. See [record](hashicorp-target-stop-stopped-marker-20261206.md).
+
 2026-12-06 Added a directory-binding negative control for accepted-marker publication: the canonical intent path must belong to the target member root. This remains a local caller-owned path guard, not lifecycle or cross-host evidence. See [record](hashicorp-target-stop-accepted-marker-binding-20261206.md).
 
 2026-12-06 验收矩阵、环境账本和最终报告已绑定 `ed4396a3` 的 target-owned accepted marker 与 normal/race/full checks；明确该 marker 只固定 ACK 身份，不证明 callback/Stop/Wait/inventory/End、跨机或掉电，生产 lifecycle 仍 OPEN。

@@ -1,3 +1,5 @@
+2026-12-06 target-owned stopped marker 已接入 Meta/Auth owner wrapper，并在 supervisor 侧实现 accepted-digest 绑定恢复；只有 accepted request + clean same-target Run return 才生成，accepted-only/malformed/mismatch fail-closed。focused normal/race 通过；该证据不等同 inventory、Authority End、serving、跨机或掉电。见[记录](hashicorp-target-stop-stopped-marker-20261206.md)。
+
 2026-12-06 当前 HEAD `ed4396a3` 新增 target-owned accepted marker：handler 在 callback/ACK 前以 canonical no-replace+fsync 发布，exact retry 复用同一 ACK identity；normal/race focused authority 0.029s/1.092s，全量 test/vet/build 通过。该证据不包含 queue delivery、Stop/Wait、全员 inventory、Authority End、跨机或掉电，production lifecycle 接线仍 OPEN。
 
 2026-12-06 当前 HEAD `6d8bb620`：Authority HashiCorp netns/veth 多数派/fence/read-admission 全套 normal 25.953s、race 18.297s，通过新增进程存活断言避免 child crash 冒充分区；范围仍限同宿主网络。`7939c4e5` 将 manifest-bound per-member stop/inventory set 接入严格 rollback factory，但生产 CLI、owner drain、quarantine/End、跨机和掉电仍未闭合。

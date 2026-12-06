@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
@@ -75,6 +76,11 @@ func (s HashiCorpTargetStopSupervisor) Run(ctx context.Context) (cm.HashiCorpTar
 	if s.RequireInventory && s.InventorySHA256 == nil {
 		return zero, fmt.Errorf("%w: target stop supervisor requires an inventory callback", ErrMigrationRolloutProof)
 	}
+	if accepted, stopped, recovered, err := loadHashiCorpTargetStopStoppedRecovery(s.Request); err != nil {
+		return zero, err
+	} else if recovered {
+		return s.finishHashiCorpTargetStop(ctx, s.Request, accepted, stopped.ExitStatus)
+	}
 	accepted, err := s.Client.Request(ctx, s.Request)
 	if err != nil {
 		return zero, err
@@ -95,8 +101,17 @@ func (s HashiCorpTargetStopSupervisor) Run(ctx context.Context) (cm.HashiCorpTar
 	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
+	return s.finishHashiCorpTargetStop(ctx, s.Request, accepted, exitStatus)
+}
+
+func (s HashiCorpTargetStopSupervisor) finishHashiCorpTargetStop(ctx context.Context, request cm.HashiCorpTargetStopRequest, accepted cm.HashiCorpTargetStopAccepted, exitStatus int) (cm.HashiCorpTargetStopCompletion, error) {
+	var zero cm.HashiCorpTargetStopCompletion
+	if err := ctx.Err(); err != nil {
+		return zero, err
+	}
 	var inventory string
 	if s.InventorySHA256 != nil {
+		var err error
 		inventory, err = s.InventorySHA256(ctx)
 		if err != nil {
 			return zero, fmt.Errorf("target post-stop inventory: %w", errors.Join(ErrMigrationRolloutProof, err))
@@ -114,7 +129,7 @@ func (s HashiCorpTargetStopSupervisor) Run(ctx context.Context) (cm.HashiCorpTar
 	if s.Now != nil {
 		now = s.Now()
 	}
-	completion, err := cm.BuildHashiCorpTargetStopCompletionFromAccepted(s.Request, accepted, exitStatus, now, inventory)
+	completion, err := cm.BuildHashiCorpTargetStopCompletionFromAccepted(request, accepted, exitStatus, now, inventory)
 	if err != nil {
 		return zero, fmt.Errorf("%w: build target stop completion: %v", ErrMigrationRolloutProof, err)
 	}
@@ -122,6 +137,43 @@ func (s HashiCorpTargetStopSupervisor) Run(ctx context.Context) (cm.HashiCorpTar
 		return zero, fmt.Errorf("%w: publish target stop completion: %v", ErrMigrationRollout, err)
 	}
 	return completion, nil
+}
+
+func loadHashiCorpTargetStopStoppedRecovery(request cm.HashiCorpTargetStopRequest) (cm.HashiCorpTargetStopAccepted, cm.HashiCorpTargetStopStoppedMarker, bool, error) {
+	var zeroAccepted cm.HashiCorpTargetStopAccepted
+	var zeroStopped cm.HashiCorpTargetStopStoppedMarker
+	directory := filepath.Dir(request.IntentPath)
+	stopped, stoppedErr := cm.LoadHashiCorpTargetStopStoppedMarker(cm.HashiCorpTargetStopStoppedMarkerPath(directory))
+	if stoppedErr != nil {
+		if !errors.Is(stoppedErr, os.ErrNotExist) {
+			return zeroAccepted, zeroStopped, false, fmt.Errorf("%w: load target-owned stopped marker: %v", ErrMigrationRolloutProof, stoppedErr)
+		}
+		acceptedPath := cm.HashiCorpTargetStopAcceptedMarkerPath(directory)
+		if _, acceptedErr := cm.LoadHashiCorpTargetStopAcceptedMarker(acceptedPath); acceptedErr == nil {
+			return zeroAccepted, zeroStopped, false, fmt.Errorf("%w: target-owned accepted marker exists without stopped marker", ErrMigrationRolloutProof)
+		} else if !errors.Is(acceptedErr, os.ErrNotExist) {
+			return zeroAccepted, zeroStopped, false, fmt.Errorf("%w: load target-owned accepted marker: %v", ErrMigrationRolloutProof, acceptedErr)
+		}
+		return zeroAccepted, zeroStopped, false, nil
+	}
+	if stopped.RunStatus != "returned" || stopped.ExitStatus != 0 || stopped.RunError != "" {
+		return zeroAccepted, zeroStopped, false, fmt.Errorf("%w: target-owned stopped marker is not a clean return", ErrMigrationRolloutProof)
+	}
+	accepted, acceptedErr := cm.LoadHashiCorpTargetStopAcceptedMarker(cm.HashiCorpTargetStopAcceptedMarkerPath(directory))
+	if acceptedErr != nil {
+		return zeroAccepted, zeroStopped, false, fmt.Errorf("%w: stopped marker has no accepted marker: %v", ErrMigrationRolloutProof, acceptedErr)
+	}
+	if err := cm.ValidateHashiCorpTargetStopAccepted(accepted.Accepted(), request); err != nil {
+		return zeroAccepted, zeroStopped, false, fmt.Errorf("%w: stopped marker accepted binding differs: %v", ErrMigrationRolloutProof, err)
+	}
+	digest, err := cm.HashiCorpTargetStopAcceptedMarkerSHA256(accepted)
+	if err != nil || digest != stopped.AcceptedMarkerSHA256 {
+		return zeroAccepted, zeroStopped, false, fmt.Errorf("%w: stopped marker accepted digest differs", ErrMigrationRolloutProof)
+	}
+	if stopped.IntentPath != request.IntentPath || stopped.IntentSHA256 != request.IntentSHA256 || stopped.MemberID != request.MemberID || stopped.CallerID != request.CallerID || stopped.AcceptedAt != accepted.AcceptedAt {
+		return zeroAccepted, zeroStopped, false, fmt.Errorf("%w: stopped marker request binding differs", ErrMigrationRolloutProof)
+	}
+	return accepted.Accepted(), stopped, true, nil
 }
 
 func hashiCorpTargetStopCompletionMatchesRequest(completion cm.HashiCorpTargetStopCompletion, request cm.HashiCorpTargetStopRequest) bool {

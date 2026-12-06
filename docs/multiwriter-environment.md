@@ -1,3 +1,5 @@
+2026-12-06 target-owned stopped-marker 回归使用 disk2/disk4 临时目录，纯 Go normal/race focused 通过；Meta/Auth wrapper 在 clean Run return 后发布，supervisor recovery 不重拨 accepted-only target。未写 `/data1`、未停服务、未触碰 engine2；范围不含 inventory/End、跨机或掉电。见[记录](hashicorp-target-stop-stopped-marker-20261206.md)。
+
 2026-12-06 当前 HEAD `ed4396a3` 的 target-stop accepted-marker focused authority 回归在纯 Go normal/race（0.029s/1.092s）通过；测试使用临时目录，不写 `/data1`，marker 仅是 target-owned acceptance identity，不代表 callback、Stop/Wait、inventory、End、跨机或掉电。全量 normal `go test ./...`、vet、纯 Go build 也通过；首次全量中的既有 cmd/server 偶发三节点健康不足随后单包与全量重跑通过。
 
 2026-12-06 当前 HEAD `6d8bb620` Authority HashiCorp netns/veth liveness-guard 全套 normal/race 在 disk4 隔离目录通过（25.953s/18.297s）；仅同宿主 Linux namespace/veth，未写 `/data1`、未停用户服务、未修改 engine2。`7939c4e5` 的 typed stop/inventory set 仍是 caller-owned assembly，未接 server CLI。

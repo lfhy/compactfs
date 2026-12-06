@@ -63,6 +63,85 @@ func newHashiCorpTargetStopSupervisorCompletionDir(t *testing.T) string {
 	return dir
 }
 
+func newHashiCorpTargetStopSupervisorOwnedTarget(t *testing.T) (string, cm.HashiCorpTargetStopRequest) {
+	t.Helper()
+	dir := newHashiCorpTargetStopSupervisorCompletionDir(t)
+	intentPath := cm.HashiCorpTargetStopIntentPath(dir)
+	request, err := cm.NewHashiCorpTargetStopRequest(intentPath, strings.Repeat("a", 64), "node-a", "operator-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted := cm.HashiCorpTargetStopAcceptedMarker{
+		Format: "compactfs-hashicorp-target-stop-accepted-marker", FormatVersion: 1, Phase: "accepted",
+		IntentPath: intentPath, IntentSHA256: request.IntentSHA256, MemberID: request.MemberID,
+		CallerID: request.CallerID, AcceptedAt: time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC).Format(time.RFC3339),
+	}
+	if err := cm.PublishHashiCorpTargetStopAcceptedMarker(dir, accepted); err != nil {
+		t.Fatal(err)
+	}
+	return dir, request
+}
+
+func TestHashiCorpTargetStopSupervisorRecoversFromTargetOwnedStoppedMarker(t *testing.T) {
+	targetDir, request := newHashiCorpTargetStopSupervisorOwnedTarget(t)
+	if err := cm.PublishHashiCorpTargetStopStoppedMarker(targetDir, request, time.Date(2026, 12, 6, 12, 1, 0, 0, time.UTC), nil); err != nil {
+		t.Fatal(err)
+	}
+	completionDir := newHashiCorpTargetStopSupervisorCompletionDir(t)
+	inventoried := false
+	supervisor := HashiCorpTargetStopSupervisor{
+		Request: request, CompletionDirectory: completionDir, RequireInventory: true,
+		CancelTarget: func(context.Context) error { t.Fatal("cancel redialed after target-owned stopped marker"); return nil },
+		WaitTarget: func(context.Context) (int, error) {
+			t.Fatal("wait redialed after target-owned stopped marker")
+			return 0, nil
+		},
+		InventorySHA256: func(context.Context) (string, error) {
+			inventoried = true
+			return strings.Repeat("b", 64), nil
+		},
+	}
+	completion, err := supervisor.Run(context.Background())
+	if err != nil || !inventoried || completion.ExitStatus != 0 || completion.TargetStateInventorySHA256 != strings.Repeat("b", 64) {
+		t.Fatalf("recovered completion=%+v inventoried=%t err=%v", completion, inventoried, err)
+	}
+}
+
+func TestHashiCorpTargetStopSupervisorRejectsAcceptedOnlyAndMalformedStoppedMarker(t *testing.T) {
+	targetDir, request := newHashiCorpTargetStopSupervisorOwnedTarget(t)
+	completionDir := newHashiCorpTargetStopSupervisorCompletionDir(t)
+	noRedial := func(context.Context) error { t.Fatal("redialed accepted-only target"); return nil }
+	noWait := func(context.Context) (int, error) { t.Fatal("waited accepted-only target"); return 0, nil }
+	supervisor := HashiCorpTargetStopSupervisor{Request: request, CompletionDirectory: completionDir, CancelTarget: noRedial, WaitTarget: noWait}
+	if _, err := supervisor.Run(context.Background()); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("accepted-only err=%v", err)
+	}
+	if err := cm.PublishHashiCorpTargetStopStoppedMarker(targetDir, request, time.Date(2026, 12, 6, 12, 1, 0, 0, time.UTC), nil); err != nil {
+		t.Fatal(err)
+	}
+	valid, err := cm.LoadHashiCorpTargetStopStoppedMarker(cm.HashiCorpTargetStopStoppedMarkerPath(targetDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid.AcceptedMarkerSHA256 = strings.Repeat("d", 64)
+	raw, err := cm.MarshalHashiCorpTargetStopStoppedMarker(valid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cm.HashiCorpTargetStopStoppedMarkerPath(targetDir), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := supervisor.Run(context.Background()); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("mismatched stopped marker err=%v", err)
+	}
+	if err := os.WriteFile(cm.HashiCorpTargetStopStoppedMarkerPath(targetDir), []byte(`{"format":"bad"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := supervisor.Run(context.Background()); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("malformed stopped marker err=%v", err)
+	}
+}
+
 func TestHashiCorpTargetStopSupervisorOrdersCallbacksAndPersistsCompletion(t *testing.T) {
 	request := newHashiCorpTargetStopSupervisorRequest(t)
 	client, cleanup := newHashiCorpTargetStopSupervisorFixture(t, request)

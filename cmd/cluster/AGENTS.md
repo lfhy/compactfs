@@ -1,3 +1,5 @@
+2026-12-06 `RunWithHashiCorpTargetStopResponseAndStopped` publishes target-owned stopped evidence only after an accepted request, clean target Run return and watcher join; `HashiCorpTargetStopSupervisor` recovers only from a strictly bound stopped marker and rejects accepted-only redial. Inventory/completion remain caller-owned and no End/serving/cross-host/power-loss claim is made. See [record](../../docs/hashicorp-target-stop-stopped-marker-20261206.md).
+
 2026-12-06 `HashiCorpTargetStopInventorySet` validates an exact manifest-member set of strict per-member supervisors, runs them in canonical member order, and rechecks each returned completion against its stop intent/member/caller/inventory before adapting proof. Persisted completions remain idempotent; no CLI/default or cross-host claim. See [record](../../docs/hashicorp-target-stop-inventory-set-20261206.md).
 
 2026-12-06 `NewHashiCorpStartedRollbackExecutor` is an explicit strict

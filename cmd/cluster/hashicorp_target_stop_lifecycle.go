@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
@@ -25,7 +26,7 @@ func RunWithHashiCorpTargetStop(ctx context.Context, run func(context.Context, f
 	}
 	return runHashiCorpTargetStop(ctx, func(life context.Context, enqueue func(context.Context, cm.HashiCorpTargetStopRequest) error) error {
 		return run(life, func(request cm.HashiCorpTargetStopRequest) error { return enqueue(nil, request) })
-	})
+	}, nil)
 }
 
 // RunWithHashiCorpTargetStopResponse is the response-aware product bridge.
@@ -39,19 +40,42 @@ func RunWithHashiCorpTargetStopResponse(ctx context.Context, run func(context.Co
 	if run == nil {
 		return fmt.Errorf("%w: target stop lifecycle runner is nil", ErrMigrationRolloutState)
 	}
-	return runHashiCorpTargetStop(ctx, run)
+	return runHashiCorpTargetStop(ctx, run, nil)
 }
 
-func runHashiCorpTargetStop(ctx context.Context, run func(context.Context, func(context.Context, cm.HashiCorpTargetStopRequest) error) error) error {
+// RunWithHashiCorpTargetStopResponseAndStopped is the target-owner lifecycle
+// bridge. onStopped runs only after the same target runner has returned cleanly
+// and the cancellation watcher has joined. It receives the exact accepted
+// request and a nil runner error; it must persist any stopped evidence before
+// returning.
+// No inventory, Authority End or serving permission is inferred here.
+func RunWithHashiCorpTargetStopResponseAndStopped(ctx context.Context, run func(context.Context, func(context.Context, cm.HashiCorpTargetStopRequest) error) error, onStopped func(cm.HashiCorpTargetStopRequest, error) error) error {
+	if ctx == nil {
+		return fmt.Errorf("%w: target stop lifecycle context is nil", ErrMigrationRolloutState)
+	}
+	if run == nil {
+		return fmt.Errorf("%w: target stop lifecycle runner is nil", ErrMigrationRolloutState)
+	}
+	if onStopped == nil {
+		return fmt.Errorf("%w: target stop stopped callback is nil", ErrMigrationRolloutState)
+	}
+	return runHashiCorpTargetStop(ctx, run, onStopped)
+}
+
+func runHashiCorpTargetStop(ctx context.Context, run func(context.Context, func(context.Context, cm.HashiCorpTargetStopRequest) error) error, onStopped func(cm.HashiCorpTargetStopRequest, error) error) error {
 	life, cancel := context.WithCancel(ctx)
 	defer cancel()
-	type acceptedSignal struct{ responseQueued <-chan struct{} }
+	type acceptedSignal struct {
+		request        cm.HashiCorpTargetStopRequest
+		responseQueued <-chan struct{}
+	}
 	accepted := make(chan acceptedSignal, 1)
 	stopWatcherDone := make(chan struct{})
+	var acceptedMu sync.Mutex
+	var acceptedRequest *cm.HashiCorpTargetStopRequest
 	go func() {
 		defer close(stopWatcherDone)
-		select {
-		case signal := <-accepted:
+		consume := func(signal acceptedSignal) {
 			if signal.responseQueued != nil {
 				select {
 				case <-signal.responseQueued:
@@ -59,7 +83,19 @@ func runHashiCorpTargetStop(ctx context.Context, run func(context.Context, func(
 				}
 			}
 			cancel()
+		}
+		select {
+		case signal := <-accepted:
+			consume(signal)
 		case <-life.Done():
+			// run may have returned and canceled life immediately after a
+			// successful enqueue. Prefer the buffered accepted signal so the
+			// target-owned stopped marker is not lost to select randomness.
+			select {
+			case signal := <-accepted:
+				consume(signal)
+			default:
+			}
 		}
 	}()
 	enqueue := func(callCtx context.Context, request cm.HashiCorpTargetStopRequest) error {
@@ -72,7 +108,13 @@ func runHashiCorpTargetStop(ctx context.Context, run func(context.Context, func(
 		default:
 		}
 		select {
-		case accepted <- acceptedSignal{responseQueued: cluster.RPCResponseQueued(callCtx)}:
+		case accepted <- acceptedSignal{request: request, responseQueued: cluster.RPCResponseQueued(callCtx)}:
+			acceptedMu.Lock()
+			if acceptedRequest == nil {
+				copy := request
+				acceptedRequest = &copy
+			}
+			acceptedMu.Unlock()
 			return nil
 		default:
 			return ErrHashiCorpTargetStopQueueFull
@@ -81,5 +123,13 @@ func runHashiCorpTargetStop(ctx context.Context, run func(context.Context, func(
 	err := run(life, enqueue)
 	cancel()
 	<-stopWatcherDone
+	acceptedMu.Lock()
+	stoppedRequest := acceptedRequest
+	acceptedMu.Unlock()
+	if onStopped != nil && stoppedRequest != nil && err == nil {
+		if stoppedErr := onStopped(*stoppedRequest, err); stoppedErr != nil {
+			return errors.Join(err, ErrMigrationRolloutProof, fmt.Errorf("persist target stopped evidence: %w", stoppedErr))
+		}
+	}
 	return err
 }

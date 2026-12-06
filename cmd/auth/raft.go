@@ -65,10 +65,16 @@ func (c *Command) runRaftAuth(ctx context.Context, identity cluster.Config, stat
 	if c.ha != nil {
 		directory = conf.ExpandUser(c.ha.authorityDirectory)
 	}
+	stoppedDirectory := directory
+	if stoppedDirectory == "" {
+		stoppedDirectory = state + ".authority"
+	}
 	server := &AuthServer{Identity: identity, StatePath: state, AuthorityDirectory: directory, Host: c.host, Port: c.port, Advertise: c.advertise, Gateway: c.gatewayOptions.Gateway, MeshKey: c.key}
-	return clusterruntime.RunWithHashiCorpTargetStopResponse(ctx, func(life context.Context, enqueue func(context.Context, cm.HashiCorpTargetStopRequest) error) error {
+	return clusterruntime.RunWithHashiCorpTargetStopResponseAndStopped(ctx, func(life context.Context, enqueue func(context.Context, cm.HashiCorpTargetStopRequest) error) error {
 		server.TargetStopAcceptedWithContext = enqueue
 		return server.Run(life)
+	}, func(request cm.HashiCorpTargetStopRequest, runErr error) error {
+		return cm.PublishHashiCorpTargetStopStoppedMarker(stoppedDirectory, request, time.Now().UTC(), runErr)
 	})
 }
 
