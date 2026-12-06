@@ -150,7 +150,7 @@ func LoadMigrationStartedRollbackTargetCompletions(files []MigrationStartedRollb
 		if err != nil {
 			return nil, fmt.Errorf("%w: hash target stop intent %q: %v", ErrMigrationRolloutProof, file.IntentPath, err)
 		}
-		if intentSHA != file.StopIntentSHA256 || intent.NodeID != file.MemberID {
+		if intentSHA != file.StopIntentSHA256 || intent.NodeID != file.MemberID || intent.Incarnation != file.Identity {
 			return nil, fmt.Errorf("%w: target stop intent binding differs for member %q", ErrMigrationRolloutProof, file.MemberID)
 		}
 		path := cm.HashiCorpTargetStopCompletionPath(file.Directory)

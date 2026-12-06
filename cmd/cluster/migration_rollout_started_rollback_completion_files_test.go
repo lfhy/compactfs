@@ -56,10 +56,11 @@ func TestLoadMigrationStartedRollbackTargetCompletionsRejectsMissingOrUnsafeMark
 		"binding":       {{Directory: validDirectory, MemberID: "member-b", Identity: valid.Identity, StopIntentSHA256: valid.StopIntentSHA256, IntentPath: valid.Completion.IntentPath}},
 		"intent path":   {{Directory: validDirectory, MemberID: valid.MemberID, Identity: valid.Identity, StopIntentSHA256: valid.StopIntentSHA256, IntentPath: filepath.Join(root, "other-member", "hashicorp-target-stop-intent.json")}},
 		"intent digest": {{Directory: validDirectory, MemberID: valid.MemberID, Identity: valid.Identity, StopIntentSHA256: strings.Repeat("c", 64), IntentPath: valid.Completion.IntentPath}},
+		"identity":      {{Directory: validDirectory, MemberID: valid.MemberID, Identity: "foreign-incarnation", StopIntentSHA256: valid.StopIntentSHA256, IntentPath: valid.Completion.IntentPath}},
 	}
 	for name, files := range tests {
 		t.Run(name, func(t *testing.T) {
-			if name == "binding" || name == "intent path" || name == "intent digest" {
+			if name == "binding" || name == "intent path" || name == "intent digest" || name == "identity" {
 				if _, err := BuildMigrationStartedRollbackTargetProofFromCompletionFiles(intent, "target-a", strings.Repeat("3", 64), files); err == nil {
 					t.Fatal("marker binding mismatch was accepted")
 				} else if !errors.Is(err, ErrMigrationRolloutProof) {
@@ -132,5 +133,5 @@ func publishStartedRollbackBoundCompletion(t *testing.T, root, memberID, invento
 	if err := cm.PublishHashiCorpTargetStopCompletion(completionDir, completion); err != nil {
 		t.Fatal(err)
 	}
-	return MigrationStartedRollbackTargetCompletion{MemberID: memberID, Identity: memberID + "-incarnation", StopIntentSHA256: intentSHA, Completion: completion}, completionDir
+	return MigrationStartedRollbackTargetCompletion{MemberID: memberID, Identity: intent.Incarnation, StopIntentSHA256: intentSHA, Completion: completion}, completionDir
 }
