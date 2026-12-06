@@ -1,3 +1,5 @@
+2026-12-06 OPEN gate: accepted-only target-stop recovery must fail closed unless the target owns durable stopped evidence or the supervisor has a real `RecoverAccepted` query for the same target. Writing a coordinator receipt after `Wait` cannot remove the Wait→publish crash window; no receipt API or two-phase set was added.
+
 2026-12-06 OPEN: a full-member stop-all-then-inventory path lacks a versioned durable accepted/stopped receipt. The discarded in-memory two-phase attempt could redial an already stopped target after a crash between wait and final completion publication; current `HashiCorpTargetStopInventorySet.Run` remains per-member stop→wait→inventory only.
 
 2026-12-06 CLOSED scoped: the strict executor factory now accepts the typed manifest-bound stop/inventory set as exactly one evidence source and passes its canonical records to the proof adapter. OPEN: authenticated Meta/Auth/server lifecycle assembly, owner drain/quarantine/End integration, cross-directory atomicity, cross-host, power-loss and formal performance.

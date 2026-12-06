@@ -1,3 +1,5 @@
+2026-12-06 Receipt implementation remains gated: accepted-only recovery needs either target-owned durable stopped evidence or a real `RecoverAccepted` owner callback that queries the same target; a coordinator-written receipt after `Wait` only moves the crash window and cannot authorize inventory/rollback.
+
 2026-12-06 Next: before a full-member stop-all-then-inventory fixture, add a versioned durable accepted/stopped receipt and crash-retry semantics. The current per-member `Run` ordering must not be presented as all-members stopped evidence; do not wire the incomplete two-phase experiment.
 
 2026-12-06 Next: assemble the typed factory into authenticated Meta/Auth/server lifecycle ownership, keep owner drain and the Authority operation hold through every per-member quarantine retry and End, and add real product integration tests. Do not change the legacy CLI default or infer cross-host/power-loss semantics from same-host markers.
