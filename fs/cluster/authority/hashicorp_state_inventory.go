@@ -16,18 +16,20 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
 	"time"
 
 	"github.com/lfhy/compactfs/utils/hashicorpraft"
 )
 
 const (
-	hashicorpStateInventoryFormat  = "compactfs-hashicorp-state-inventory"
-	hashicorpStateInventoryVersion = uint32(1)
-	maxStateInventoryDocumentBytes = int64(64 << 20)
-	maxStateInventoryFiles         = 1 << 20
-	maxStateInventoryBytes         = uint64(16 << 30)
-	maxStateInventorySmallFile     = int64(64 << 10)
+	hashicorpStateInventoryFormat     = "compactfs-hashicorp-state-inventory"
+	hashicorpStateInventoryVersion    = uint32(1)
+	maxStateInventoryDocumentBytes    = int64(64 << 20)
+	maxStateInventoryFiles            = 1 << 20
+	maxStateInventoryBytes            = uint64(16 << 30)
+	maxStateInventorySmallFile        = int64(64 << 10)
+	maxHashiCorpStateInventoryWorkers = 4
 )
 
 // LoadHashiCorpTargetStateInventory reads a canonical, operator-published
@@ -145,13 +147,34 @@ func InspectHashiCorpTargetState(target HashiCorpTargetManifest, directories map
 		CreatedAt: now.UTC().Format(time.RFC3339),
 		Members:   make([]HashiCorpTargetStateRecord, 0, len(target.Members)),
 	}
-	for _, member := range target.Members {
-		directory := normalized[member.NodeID]
-		record, err := inspectHashiCorpTargetStateMember(target, member, directory)
+	records := make([]HashiCorpTargetStateRecord, len(target.Members))
+	errs := make([]error, len(target.Members))
+	jobs := make(chan int)
+	workerCount := len(target.Members)
+	if workerCount > maxHashiCorpStateInventoryWorkers {
+		workerCount = maxHashiCorpStateInventoryWorkers
+	}
+	var workers sync.WaitGroup
+	workers.Add(workerCount)
+	for worker := 0; worker < workerCount; worker++ {
+		go func() {
+			defer workers.Done()
+			for index := range jobs {
+				member := target.Members[index]
+				records[index], errs[index] = inspectHashiCorpTargetStateMember(target, member, normalized[member.NodeID])
+			}
+		}()
+	}
+	for index := range target.Members {
+		jobs <- index
+	}
+	close(jobs)
+	workers.Wait()
+	for index, err := range errs {
 		if err != nil {
 			return HashiCorpTargetStateInventory{}, err
 		}
-		inventory.Members = append(inventory.Members, record)
+		inventory.Members = append(inventory.Members, records[index])
 	}
 	if err := ValidateHashiCorpTargetStateInventory(target, inventory); err != nil {
 		return HashiCorpTargetStateInventory{}, err

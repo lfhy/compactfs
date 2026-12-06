@@ -1,3 +1,5 @@
+2026-12-06 `InspectHashiCorpTargetState` uses at most four workers for independent member reads, then validates indexed records in canonical manifest order. It preserves read-only descriptors, bounds, hashes and inventory ordering; no formal throughput or physical claim follows. See [record](../docs/authority-hashicorp-state-inventory-parallel-20261206.md).
+
 2026-12-06 `HashiCorpTargetStopInventorySet.ParallelStop` optionally overlaps independent caller-owned Stop callbacks, joins all of them, chooses errors in manifest order, and leaves inventory/completion after the all-stopped boundary. It defaults false and does not alter the production CLI. See [record](../docs/hashicorp-target-stop-parallel-20261206.md).
 
 2026-12-06 `MaterializeHashiCorpTargetState` keeps manifest-order path preflight and serial publication but uses at most four workers for disjoint missing-member copy/inspect jobs. Each result remains indexed for deterministic errors and cleanup; source/destination rechecks and `SyncDir` boundaries are unchanged. See [record](../docs/authority-hashicorp-materialization-parallel-20261206.md).
