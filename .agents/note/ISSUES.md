@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: current HEAD `cee6700d` has fresh normal pure-Go same-host Authority, Auth product and Meta product netns/iptables isolation passes. OPEN: race rerun for this HEAD, cross-host, power-loss, weighted conversion, owner drain/Authority End/quarantine and formal performance qualification.
+
 2026-12-07 CLOSED scoped: `ParallelComplete` can overlap independent target completion publication behind four workers with deterministic join/error ordering and path-overlap refusal. OPEN: production CLI assembly, owner drain/quarantine/End, cross-host, power-loss and formal performance.
 
 2026-12-07 CLOSED scoped: the transition-boundary refusal test matrix reuses one real weighted fixture through cloned configuration maps, preserving per-case refusal and no-side-effect checks. This does not close production lifecycle, cross-host, power-loss, or formal performance acceptance.

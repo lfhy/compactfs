@@ -1,0 +1,50 @@
+# Current HEAD network isolation evidence (2026-12-07)
+
+This record binds the following real same-host Linux namespace tests to
+`cee6700d8ed7dc295cec06cd6c7f7332a5dc4510`:
+
+- Linux `6.12.0-211.73.1.el10_2.x86_64`
+- Go `go1.26.0 linux/amd64`
+- iproute2 `6.17.0`, iptables `1.8.11 (nf_tables)`
+- normal runs: `CGO_ENABLED=0 GOWORK=off`
+- all temporary roots: `/srv/compactfs-xfs/disk4`
+
+The Authority run used three real HashiCorp Authority processes in owned
+network namespaces/veths and covered majority isolation, leader termination
+with the migration fence, and read admission before lease expiry:
+
+```text
+COMPACTFS_AUTHORITY_NETNS=1 CGO_ENABLED=0 GOWORK=off \
+  go test ./fs/cluster/authority \
+  -run 'TestAuthorityHashiCorpNetNS(MajorityIsolation|MigrationFenceLeaderKill|ReadAdmissionBeforeLeaseExpiry)' \
+  -count=1 -v                                      PASS 24.454s package time
+```
+
+The Auth product run used three real `AuthServer` processes and the built
+`/root/compactfs/bin/compactfs` helper. It passed election/isolation, stale
+writer rejection, restart/recovery, target stop, and the batch inventory
+digest (`d112cbad...` in the test log):
+
+```text
+COMPACTFS_AUTH_HASHICORP_PRODUCT_NETNS=1 \
+  CPFS_AUTH_HASHICORP_NETNS_BINARY=/root/compactfs/bin/compactfs \
+  CGO_ENABLED=0 GOWORK=off go test ./cmd/auth \
+  -run TestAuthHashiCorpNetworkIsolationProductNetNS -count=1 -v  PASS 4.569s
+```
+
+The Meta product run used three real product processes and namespace-local
+iptables DROP rules on HashiCorp Raft ports. It passed DROP counters, paused
+writer fencing, stale Meta write rejection, restart/recovery and convergence:
+
+```text
+COMPACTFS_META_HASHICORP_IPTABLES_NETNS=1 \
+  CPFS_META_RESTART_BINARY=/root/compactfs/bin/compactfs \
+  CGO_ENABLED=0 GOWORK=off go test ./cmd/server \
+  -run TestMetaHashiCorpIptablesNetworkIsolationNetNS -count=1 -v  PASS 7.615s
+```
+
+These normal runs are real same-host kernel and multi-process evidence. The
+first unconfigured Authority invocation was intentionally skipped and is not
+counted as a pass. No race run, cross-physical-host behavior, power-loss
+recovery, weighted-to-HashiCorp WAL/native conversion, owner drain, or formal
+end-to-end performance qualification is claimed here.

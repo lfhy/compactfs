@@ -1,3 +1,5 @@
+2026-12-07 Re-run the fresh netns evidence under race settings only if needed for the acceptance matrix; do not promote normal same-host results to cross-host or power-loss qualification. Keep priority on the missing long-lived Meta/Auth owner-drain + Authority hold + quarantine/End coordinator.
+
 2026-12-07 Re-run affected/full gates for the `ParallelComplete` opt-in and keep it disabled in production until callers prove independent completion directories and lifecycle ownership. Continue the open Meta/Auth long-lived owner-drain + Authority hold + quarantine/End coordinator work.
 
 2026-12-07 Re-run affected and full repository gates after the refusal-matrix fixture reuse. Keep the production CLI and target-stop default unchanged; this only removes repeated test setup. Continue the open Meta/Auth long-lived owner-drain + Authority hold + quarantine/End coordinator work.
