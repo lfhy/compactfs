@@ -255,6 +255,77 @@ func TestMigrationOwnerDrainSessionEndHonorsCallerCancellation(t *testing.T) {
 	}
 }
 
+func TestMigrationOwnerDrainSessionDetachesBarrierAndRetriesEnd(t *testing.T) {
+	parent, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fence := testOwnerDrainFence()
+	digest, err := cm.MigrationFenceSHA256(fence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := strings.Repeat("7", 64)
+	op := cm.MigrationOperation{MigrationID: fence.MigrationID, Token: token, FenceSHA256: digest}
+	fence.OperationToken = token
+	var held atomic.Bool
+	var endCalls atomic.Int32
+	released := make(chan struct{})
+	session, err := NewMigrationOwnerDrainSession(MigrationOwnerDrainSessionConfig{
+		Parent: parent,
+		Quiesce: func(_ context.Context, callback func() error) error {
+			held.Store(true)
+			defer func() {
+				held.Store(false)
+				close(released)
+			}()
+			return callback()
+		},
+		Begin: func(context.Context, string, string) (cm.MigrationAdminResult, error) {
+			return cm.MigrationAdminResult{Fence: &fence, Operation: &op}, nil
+		},
+		End: func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+			if endCalls.Add(1) == 1 {
+				return cm.MigrationAdminResult{}, errors.New("detached End response lost")
+			}
+			ended := fence
+			ended.OperationToken = ""
+			return cm.MigrationAdminResult{Fence: &ended}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	if _, err := session.Begin(context.Background(), fence.MigrationID, token); err != nil {
+		t.Fatal(err)
+	}
+	if !held.Load() {
+		t.Fatal("owner barrier was not held after Begin")
+	}
+	if err := session.Detach(context.Background()); err != nil {
+		t.Fatalf("Detach: %v", err)
+	}
+	if err := session.Detach(context.Background()); err != nil {
+		t.Fatalf("repeated Detach: %v", err)
+	}
+	select {
+	case <-released:
+	case <-time.After(time.Second):
+		t.Fatal("Detach did not release owner barrier")
+	}
+	if held.Load() {
+		t.Fatal("owner barrier remained held after Detach")
+	}
+	if _, err := session.End(context.Background(), op); err == nil || !strings.Contains(err.Error(), "detached End response lost") {
+		t.Fatalf("first detached End error=%v", err)
+	}
+	if _, err := session.End(context.Background(), op); err != nil {
+		t.Fatalf("retry detached End: %v", err)
+	}
+	if endCalls.Load() != 2 {
+		t.Fatalf("detached End callback calls=%d", endCalls.Load())
+	}
+}
+
 func testOwnerDrainFence() cm.MigrationFence {
 	return cm.MigrationFence{
 		Format: "compactfs-authority-migration-fence", FormatVersion: 1,

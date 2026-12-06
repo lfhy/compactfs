@@ -17,6 +17,9 @@ import (
 // Begin returns after the Authority hold is durable, while Quiesce remains
 // held in the session goroutine. End performs Authority End inside that same
 // Quiesce callback and returns only after the barrier has been released.
+// Detach releases that local callback for a retiring generation but keeps the
+// exact operation session alive so a later End can still clear the distributed
+// token.
 type MigrationOwnerDrainSession struct {
 	cancel context.CancelFunc
 	cmd    chan migrationOwnerDrainCommand
@@ -43,6 +46,7 @@ type migrationOwnerDrainCommandKind uint8
 const (
 	migrationOwnerDrainBegin migrationOwnerDrainCommandKind = iota + 1
 	migrationOwnerDrainEnd
+	migrationOwnerDrainDetach
 	migrationOwnerDrainFinished
 )
 
@@ -53,12 +57,16 @@ type migrationOwnerDrainReply struct {
 }
 
 type migrationOwnerDrainActive struct {
-	migration  string
-	token      string
-	beginReady chan struct{}
-	begin      migrationOwnerDrainReply
-	end        chan migrationOwnerDrainRequest
-	finished   chan struct{}
+	migration      string
+	token          string
+	beginReady     chan struct{}
+	begin          migrationOwnerDrainReply
+	end            chan migrationOwnerDrainRequest
+	finished       chan struct{}
+	detach         chan struct{}
+	detachedReady  chan struct{}
+	detachedResult migrationOwnerDrainReply
+	cancelLocal    context.CancelFunc
 }
 
 type migrationOwnerDrainRequest struct {
@@ -107,7 +115,7 @@ func (s *MigrationOwnerDrainSession) run(ctx context.Context, cfg MigrationOwner
 			// callers that raced cancellation still receive a terminal error.
 			if ctx.Err() != nil {
 				switch command.kind {
-				case migrationOwnerDrainBegin, migrationOwnerDrainEnd:
+				case migrationOwnerDrainBegin, migrationOwnerDrainEnd, migrationOwnerDrainDetach:
 					command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionClosed}
 				}
 				continue
@@ -124,9 +132,11 @@ func (s *MigrationOwnerDrainSession) run(ctx context.Context, cfg MigrationOwner
 				}
 				active = &migrationOwnerDrainActive{
 					migration: command.migration, token: command.token,
-					beginReady: make(chan struct{}),
-					end:        make(chan migrationOwnerDrainRequest, 1),
-					finished:   make(chan struct{}),
+					beginReady:    make(chan struct{}),
+					end:           make(chan migrationOwnerDrainRequest, 1),
+					finished:      make(chan struct{}),
+					detach:        make(chan struct{}),
+					detachedReady: make(chan struct{}),
 				}
 				command.reply <- migrationOwnerDrainReply{session: active}
 				go s.execute(ctx, cfg, active)
@@ -144,6 +154,31 @@ func (s *MigrationOwnerDrainSession) run(ctx context.Context, cfg MigrationOwner
 				default:
 					command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionActive}
 				}
+			case migrationOwnerDrainDetach:
+				if active == nil {
+					command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionClosed}
+					continue
+				}
+				select {
+				case <-active.beginReady:
+					if active.begin.err != nil {
+						command.reply <- migrationOwnerDrainReply{err: active.begin.err}
+						continue
+					}
+				default:
+					command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionActive}
+					continue
+				}
+				select {
+				case <-active.detach:
+					command.reply <- migrationOwnerDrainReply{session: active}
+				default:
+					close(active.detach)
+					if active.cancelLocal != nil {
+						active.cancelLocal()
+					}
+					command.reply <- migrationOwnerDrainReply{session: active}
+				}
 			case migrationOwnerDrainFinished:
 				if active != nil {
 					active = nil
@@ -157,7 +192,11 @@ func (s *MigrationOwnerDrainSession) execute(ctx context.Context, cfg MigrationO
 	var completed *migrationOwnerDrainReply
 	var completedReply chan migrationOwnerDrainReply
 	var qerr error
+	var detachedReady bool
+	localCtx, cancelLocal := context.WithCancel(ctx)
+	active.cancelLocal = cancelLocal
 	defer func() {
+		cancelLocal()
 		// On the normal path, synchronously clear the manager's active session
 		// before the execute goroutine exits. This closes the window in which a
 		// second End could be queued after the callback stopped consuming it.
@@ -178,6 +217,14 @@ func (s *MigrationOwnerDrainSession) execute(ctx context.Context, cfg MigrationO
 			}
 		}
 	drained:
+		if !detachedReady {
+			select {
+			case <-active.detach:
+				active.detachedResult = migrationOwnerDrainReply{err: errOwnerDrainSessionClosed}
+				close(active.detachedReady)
+			default:
+			}
+		}
 		close(active.finished)
 		if completed != nil && completedReply != nil {
 			if qerr != nil {
@@ -193,7 +240,7 @@ func (s *MigrationOwnerDrainSession) execute(ctx context.Context, cfg MigrationO
 		close(active.beginReady)
 		beginReady = true
 	}
-	qerr = cfg.Quiesce(ctx, func() error {
+	qerr = cfg.Quiesce(localCtx, func() error {
 		result, err := cfg.Begin(ctx, active.migration, active.token)
 		if err != nil {
 			publishBegin(migrationOwnerDrainReply{result: result, err: err})
@@ -234,8 +281,8 @@ func (s *MigrationOwnerDrainSession) execute(ctx context.Context, cfg MigrationO
 					return nil
 				}
 				request.result <- migrationOwnerDrainReply{result: endResult, err: endErr}
-			case <-ctx.Done():
-				return ctx.Err()
+			case <-localCtx.Done():
+				return localCtx.Err()
 			}
 		}
 	})
@@ -244,6 +291,43 @@ func (s *MigrationOwnerDrainSession) execute(ctx context.Context, cfg MigrationO
 			qerr = fmt.Errorf("%w: owner drain quiesce callback was not invoked", ErrMigrationRolloutState)
 		}
 		publishBegin(migrationOwnerDrainReply{err: qerr})
+		return
+	}
+	if completed == nil && completedReply == nil && active.begin.result.Operation != nil && active.begin.err == nil {
+		select {
+		case <-active.detach:
+			// Quiesce has returned, so the caller-owned local barrier is no
+			// longer held. Keep the exact operation alive for a later End.
+			active.detachedResult = migrationOwnerDrainReply{}
+			close(active.detachedReady)
+			detachedReady = true
+			qerr = nil
+			operation := *active.begin.result.Operation
+			for {
+				select {
+				case request := <-active.end:
+					if request.operation != operation {
+						request.result <- migrationOwnerDrainReply{err: fmt.Errorf("%w: owner drain operation differs from begin", ErrMigrationRolloutProof)}
+						continue
+					}
+					endResult, endErr := cfg.End(ctx, operation)
+					if endErr == nil {
+						if validateErr := cm.ValidateMigrationOperationEndResult(endResult, operation); validateErr != nil {
+							endErr = fmt.Errorf("%w: validate owner drain end response: %v", ErrMigrationRolloutProof, validateErr)
+						}
+					}
+					if endErr == nil {
+						completed = &migrationOwnerDrainReply{result: endResult}
+						completedReply = request.result
+						return
+					}
+					request.result <- migrationOwnerDrainReply{result: endResult, err: endErr}
+				case <-ctx.Done():
+					return
+				}
+			}
+		default:
+		}
 	}
 }
 
@@ -302,6 +386,37 @@ func (s *MigrationOwnerDrainSession) End(ctx context.Context, operation cm.Migra
 		return zero, ctx.Err()
 	case <-s.done:
 		return zero, errOwnerDrainSessionClosed
+	}
+}
+
+// Detach releases the local Quiesce barrier while retaining the authenticated
+// operation session for a later End. It is intended for generation retirement:
+// the owner can close its local Files service without dropping the durable
+// Authority token. Detach never claims distributed End; callers must still
+// invoke End with the exact operation, and Close remains a terminal boundary.
+func (s *MigrationOwnerDrainSession) Detach(ctx context.Context) error {
+	if s == nil || ctx == nil {
+		return fmt.Errorf("%w: owner drain session is nil", ErrMigrationRolloutState)
+	}
+	reply := make(chan migrationOwnerDrainReply, 1)
+	select {
+	case s.cmd <- migrationOwnerDrainCommand{kind: migrationOwnerDrainDetach, reply: reply}:
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-s.done:
+		return errOwnerDrainSessionClosed
+	}
+	created := <-reply
+	if created.err != nil {
+		return created.err
+	}
+	select {
+	case <-created.session.detachedReady:
+		return created.session.detachedResult.err
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-s.done:
+		return errOwnerDrainSessionClosed
 	}
 }
 
