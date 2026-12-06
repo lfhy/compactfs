@@ -1,3 +1,5 @@
+2026-12-06 Next: consume the completion-derived target proof from an authenticated owner/target quarantine executor while retaining the Authority operation hold. The adapter requires caller-owned inventory digests and does not itself provide target lifecycle, owner drain, Authority End, cross-directory, cross-host or power-loss semantics.
+
 2026-12-06 Next: consume the materialization checkpoint from the real target open/readback executor and retain the source owner fence through that lifecycle. The marker alone does not perform Node.Start, serving promotion, cross-directory atomicity, cross-host or power-loss recovery.
 
 2026-12-06 Next: connect the injected Meta/Auth target-stop callback to an external supervisor that owns cancel/wait and post-stop inventory. Keep nil fail-closed and do not make Run self-cancel or infer serving authorization.

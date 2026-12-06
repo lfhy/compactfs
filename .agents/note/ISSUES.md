@@ -1,3 +1,5 @@
+2026-12-06 CLOSED scoped: completion markers can now be assembled into a canonical started-rollback target proof with exact member/intent bindings and deterministic aggregate inventory evidence. OPEN: production owner/target lifecycle assembly, authenticated live readback, quarantine/End integration, cross-directory atomicity, cross-host, power-loss and formal performance.
+
 2026-12-06 CLOSED scoped: the offline materialization package now has a versioned no-replace checkpoint binding plan/checkpoint, seed, sidecar bundle and target identity. OPEN: weighted WAL/native conversion, real Node.Start/readback executor, owner fence/drain, serving promotion, cross-directory, cross-host, power-loss and formal performance.
 
 2026-12-06 CLOSED scoped: MetaServer/AuthServer now expose an optional TargetStopHandler and pass it through Run to the authenticated migration-admin route; nil remains unavailable and focused normal/race forwarding passes. OPEN: external supervisor lifecycle, target stop/readback, Authority hold end, serving authorization, cross-host, power-loss and formal performance.

@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"sort"
 	"strings"
 
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
@@ -84,6 +85,99 @@ type MigrationStartedRollbackMemberProof struct {
 	AcceptedWrites     uint64 `json:"accepted_writes"`
 	Serving            bool   `json:"serving"`
 	ExitEvidenceSHA256 string `json:"exit_evidence_sha256"`
+}
+
+// MigrationStartedRollbackTargetCompletion is one caller-owned supervisor
+// result for a target member. StopIntentSHA256 must be the digest of the
+// member-specific durable stop intent; Completion must be the canonical marker
+// published after the accepted RPC and process wait.
+type MigrationStartedRollbackTargetCompletion struct {
+	MemberID         string
+	Identity         string
+	StopIntentSHA256 string
+	Completion       cm.HashiCorpTargetStopCompletion
+}
+
+// BuildMigrationStartedRollbackTargetProofFromCompletions converts complete
+// per-member supervisor markers into the strict target proof consumed by the
+// started rollback executor. It requires a post-stop inventory digest for
+// every member and computes the aggregate inventory digest from the ordered
+// member/inventory/completion identities. It never infers inventory, serving
+// state, accepted writes, or Authority lifecycle from an exit status.
+func BuildMigrationStartedRollbackTargetProofFromCompletions(intent MigrationStartedRollbackIntent, targetIdentity, preStopFrontierSHA256 string, completions []MigrationStartedRollbackTargetCompletion) (MigrationStartedRollbackProof, error) {
+	if len(completions) == 0 {
+		return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target completion set is empty", ErrMigrationRolloutProof)
+	}
+	if strings.TrimSpace(targetIdentity) == "" {
+		return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target identity is empty", ErrMigrationRolloutProof)
+	}
+	if err := validateSHA256Digest("target pre-stop frontier", preStopFrontierSHA256); err != nil {
+		return MigrationStartedRollbackProof{}, err
+	}
+	ordered := append([]MigrationStartedRollbackTargetCompletion(nil), completions...)
+	for i := range ordered {
+		if strings.TrimSpace(ordered[i].MemberID) == "" || strings.TrimSpace(ordered[i].Identity) == "" {
+			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target completion identity is empty", ErrMigrationRolloutProof)
+		}
+		if err := validateSHA256Digest("target stop intent", ordered[i].StopIntentSHA256); err != nil {
+			return MigrationStartedRollbackProof{}, err
+		}
+		if ordered[i].Completion.MemberID != ordered[i].MemberID || ordered[i].Completion.StopIntentSHA256 != ordered[i].StopIntentSHA256 {
+			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target completion binding differs for member %q", ErrMigrationRolloutProof, ordered[i].MemberID)
+		}
+		if ordered[i].Completion.IntentPath == "" || ordered[i].Completion.AcceptedAt == "" || ordered[i].Completion.TargetStateInventorySHA256 == "" {
+			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target completion lacks accepted path or post-stop inventory for member %q", ErrMigrationRolloutProof, ordered[i].MemberID)
+		}
+		if _, err := cm.MarshalHashiCorpTargetStopCompletion(ordered[i].Completion); err != nil {
+			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: validate target completion for member %q: %v", ErrMigrationRolloutProof, ordered[i].MemberID, err)
+		}
+	}
+	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].MemberID < ordered[j].MemberID })
+	memberProofs := make([]MigrationStartedRollbackMemberProof, 0, len(ordered))
+	aggregate := make([]startedRollbackInventoryEvidence, 0, len(ordered))
+	for i, item := range ordered {
+		if i > 0 && item.MemberID == ordered[i-1].MemberID {
+			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: duplicate target completion member %q", ErrMigrationRolloutProof, item.MemberID)
+		}
+		completionDigest, err := cm.HashiCorpTargetStopCompletionSHA256(item.Completion)
+		if err != nil {
+			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: hash target completion for member %q: %v", ErrMigrationRolloutProof, item.MemberID, err)
+		}
+		memberProofs = append(memberProofs, MigrationStartedRollbackMemberProof{MemberID: item.MemberID, Identity: item.Identity, Stopped: true, ExitEvidenceSHA256: completionDigest})
+		aggregate = append(aggregate, startedRollbackInventoryEvidence{MemberID: item.MemberID, InventorySHA256: item.Completion.TargetStateInventorySHA256, CompletionSHA256: completionDigest})
+	}
+	aggregateRaw, err := json.Marshal(aggregate)
+	if err != nil {
+		return MigrationStartedRollbackProof{}, fmt.Errorf("%w: encode target inventory evidence: %v", ErrMigrationRolloutProof, err)
+	}
+	aggregateSHA := sha256.Sum256(aggregateRaw)
+	memberIDs := make([]string, 0, len(memberProofs))
+	for _, member := range memberProofs {
+		memberIDs = append(memberIDs, member.MemberID)
+	}
+	memberSetSHA, err := MigrationStartedRollbackMemberSetSHA256(memberIDs)
+	if err != nil {
+		return MigrationStartedRollbackProof{}, err
+	}
+	proof := MigrationStartedRollbackProof{
+		Format: startedRollbackProofFormat, FormatVersion: startedRollbackProofVersion, Kind: startedRollbackProofTarget,
+		MigrationID: intent.MigrationID, AuthorityMigrationID: intent.AuthorityMigrationID, NativeMigrationID: intent.NativeMigrationID,
+		Destination: intent.Destination, OperationToken: intent.OperationToken,
+		SourceFenceSHA256: intent.SourceFenceSHA256, OperationFenceSHA256: intent.OperationFenceSHA256,
+		Target: &MigrationStartedRollbackTarget{TargetIdentity: targetIdentity, MemberSetSHA256: memberSetSHA,
+			Stopped: true, PreStopFrontierSHA256: preStopFrontierSHA256, PostStopInventorySHA256: hex.EncodeToString(aggregateSHA[:]),
+			DestinationMapSHA256: intent.AuthorityDestinationSHA256, QuarantineMapSHA256: intent.AuthorityQuarantineSHA256, Members: memberProofs},
+	}
+	if _, err := EncodeMigrationStartedRollbackProof(proof); err != nil {
+		return MigrationStartedRollbackProof{}, err
+	}
+	return proof, nil
+}
+
+type startedRollbackInventoryEvidence struct {
+	MemberID         string `json:"member_id"`
+	InventorySHA256  string `json:"inventory_sha256"`
+	CompletionSHA256 string `json:"completion_sha256"`
 }
 
 // EncodeMigrationStartedRollbackProof returns the only durable representation
