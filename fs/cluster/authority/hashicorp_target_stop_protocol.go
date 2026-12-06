@@ -3,7 +3,9 @@ package authority
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -177,11 +179,47 @@ func hashiCorpTargetStopHandlerWithCallbacks(expectedPath, memberID string, path
 		if intentSHA != request.IntentSHA256 || intent.NodeID != request.MemberID {
 			return nil, cluster.Error(cluster.CodeConflict, "target stop intent digest or member differs")
 		}
-		accepted := HashiCorpTargetStopAccepted{
-			Format: hashicorpTargetStopAcceptedFormat, FormatVersion: hashicorpTargetStopAcceptedVersion,
-			Phase: hashicorpTargetStopAcceptedPhase, IntentPath: request.IntentPath,
-			IntentSHA256: request.IntentSHA256, MemberID: request.MemberID,
-			CallerID: request.CallerID, AcceptedAt: time.Now().UTC().Format(time.RFC3339),
+		acceptedPath := HashiCorpTargetStopAcceptedMarkerPath(filepath.Dir(expectedPath))
+		marker, markerErr := LoadHashiCorpTargetStopAcceptedMarker(acceptedPath)
+		markerExists := markerErr == nil
+		if markerErr != nil && !errors.Is(markerErr, os.ErrNotExist) {
+			return nil, migrationRPCError(markerErr)
+		}
+		var accepted HashiCorpTargetStopAccepted
+		if markerExists {
+			accepted = marker.Accepted()
+			if err := ValidateHashiCorpTargetStopAccepted(accepted, request); err != nil {
+				return nil, migrationRPCError(err)
+			}
+		} else {
+			accepted = HashiCorpTargetStopAccepted{
+				Format: hashicorpTargetStopAcceptedFormat, FormatVersion: hashicorpTargetStopAcceptedVersion,
+				Phase: hashicorpTargetStopAcceptedPhase, IntentPath: request.IntentPath,
+				IntentSHA256: request.IntentSHA256, MemberID: request.MemberID,
+				CallerID: request.CallerID, AcceptedAt: time.Now().UTC().Format(time.RFC3339),
+			}
+		}
+		if !markerExists {
+			marker, err := BuildHashiCorpTargetStopAcceptedMarker(accepted)
+			if err != nil {
+				return nil, migrationRPCError(err)
+			}
+			if err := PublishHashiCorpTargetStopAcceptedMarker(filepath.Dir(expectedPath), marker); err != nil {
+				if !errors.Is(err, ErrMigrationFork) {
+					return nil, migrationRPCError(err)
+				}
+				// A concurrent exact request may have published the durable
+				// identity after our initial load. Reuse that winner only when
+				// its binding is exactly this request; every other fork fails.
+				winner, loadErr := LoadHashiCorpTargetStopAcceptedMarker(acceptedPath)
+				if loadErr != nil {
+					return nil, migrationRPCError(loadErr)
+				}
+				accepted = winner.Accepted()
+				if bindErr := ValidateHashiCorpTargetStopAccepted(accepted, request); bindErr != nil {
+					return nil, cluster.Error(cluster.CodeConflict, bindErr.Error())
+				}
+			}
 		}
 		if onAcceptedWithContext != nil {
 			if err := onAcceptedWithContext(ctx, request); err != nil {
