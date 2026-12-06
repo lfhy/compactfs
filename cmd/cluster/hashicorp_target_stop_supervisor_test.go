@@ -1,0 +1,150 @@
+package clusterruntime
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+)
+
+func newHashiCorpTargetStopSupervisorFixture(t *testing.T, request cm.HashiCorpTargetStopRequest) (HashiCorpTargetStopRPC, func()) {
+	t.Helper()
+	server, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID: "target-stop-supervisor", NodeID: "target-a", PingInterval: time.Hour,
+		Keys: map[string]cluster.Identity{"operator-ak": {Principal: request.CallerID, SecretAccessKey: strings.Repeat("s", 32), Roles: []string{"admin"}}},
+		Handler: func(_ context.Context, _ cluster.Principal, method string, raw json.RawMessage) (any, error) {
+			if method != cm.MethodHashiCorpTargetStop {
+				return nil, errors.New("unexpected method")
+			}
+			var got cm.HashiCorpTargetStopRequest
+			if err := json.Unmarshal(raw, &got); err != nil {
+				return nil, err
+			}
+			return cm.HashiCorpTargetStopAccepted{
+				Format: "compactfs-hashicorp-target-stop-accepted", FormatVersion: 1, Phase: "accepted",
+				IntentPath: got.IntentPath, IntentSHA256: got.IntentSHA256, MemberID: got.MemberID,
+				CallerID: got.CallerID, AcceptedAt: time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC).Format(time.RFC3339),
+			}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpServer := httptest.NewServer(server)
+	cleanup := func() { httpServer.Close(); _ = server.Close(context.Background()) }
+	return HashiCorpTargetStopRPC{Endpoint: httpServer.URL, RPC: cluster.RPCClientConfig{
+		ClusterID: "target-stop-supervisor", NodeID: "target-a", AccessKeyID: "operator-ak", SecretAccessKey: strings.Repeat("s", 32), PingInterval: time.Hour,
+	}}, cleanup
+}
+
+func newHashiCorpTargetStopSupervisorRequest(t *testing.T) cm.HashiCorpTargetStopRequest {
+	t.Helper()
+	request, err := cm.NewHashiCorpTargetStopRequest("/srv/compactfs-xfs/disk4/target-stop-supervisor/intent.json", strings.Repeat("a", 64), "node-a", "operator-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	return request
+}
+
+func newHashiCorpTargetStopSupervisorCompletionDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/srv/compactfs-xfs/disk4", "compactfs-target-stop-supervisor-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
+}
+
+func TestHashiCorpTargetStopSupervisorOrdersCallbacksAndPersistsCompletion(t *testing.T) {
+	request := newHashiCorpTargetStopSupervisorRequest(t)
+	client, cleanup := newHashiCorpTargetStopSupervisorFixture(t, request)
+	t.Cleanup(cleanup)
+	dir := newHashiCorpTargetStopSupervisorCompletionDir(t)
+	var order []string
+	supervisor := HashiCorpTargetStopSupervisor{
+		Client: client, Request: request, CompletionDirectory: dir,
+		CancelTarget: func(context.Context) error { order = append(order, "cancel"); return nil },
+		WaitTarget:   func(context.Context) (int, error) { order = append(order, "wait"); return -1, nil },
+		InventorySHA256: func(context.Context) (string, error) {
+			order = append(order, "inventory")
+			return strings.Repeat("b", 64), nil
+		},
+		Now: func() time.Time { return time.Date(2026, 12, 6, 12, 1, 2, 0, time.UTC) },
+	}
+	completion, err := supervisor.Run(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(order, ",") != "cancel,wait,inventory" {
+		t.Fatalf("callback order=%v", order)
+	}
+	if completion.ExitStatus != -1 || completion.IntentPath != request.IntentPath || completion.AcceptedAt == "" || completion.TargetStateInventorySHA256 != strings.Repeat("b", 64) {
+		t.Fatalf("completion=%+v", completion)
+	}
+	// The persisted completion is the retry boundary; the target may already
+	// be gone, so an idempotent retry must not dial it again.
+	cleanup()
+	second := supervisor
+	second.CancelTarget = func(context.Context) error { t.Fatal("cancel called on idempotent retry"); return nil }
+	second.WaitTarget = func(context.Context) (int, error) { t.Fatal("wait called on idempotent retry"); return 0, nil }
+	second.InventorySHA256 = func(context.Context) (string, error) { t.Fatal("inventory called on idempotent retry"); return "", nil }
+	retried, err := second.Run(context.Background())
+	if err != nil || retried != completion {
+		t.Fatalf("retry completion=%+v err=%v want=%+v", retried, err, completion)
+	}
+}
+
+func TestHashiCorpTargetStopSupervisorCancellationAndForkFailClosed(t *testing.T) {
+	request := newHashiCorpTargetStopSupervisorRequest(t)
+	client, cleanup := newHashiCorpTargetStopSupervisorFixture(t, request)
+	t.Cleanup(cleanup)
+	dir := newHashiCorpTargetStopSupervisorCompletionDir(t)
+	called := false
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	supervisor := HashiCorpTargetStopSupervisor{Client: client, Request: request, CompletionDirectory: dir,
+		CancelTarget: func(context.Context) error { called = true; return nil }, WaitTarget: func(context.Context) (int, error) { called = true; return 0, nil }}
+	if _, err := supervisor.Run(ctx); !errors.Is(err, context.Canceled) || called {
+		t.Fatalf("pre-canceled run err=%v called=%t", err, called)
+	}
+
+	fork, err := cm.BuildHashiCorpTargetStopCompletion(request.IntentSHA256, request.MemberID, 0, time.Date(2026, 12, 6, 12, 2, 0, 0, time.UTC), "", "other-supervisor")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cm.PublishHashiCorpTargetStopCompletion(dir, fork); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := supervisor.Run(context.Background()); !errors.Is(err, cm.ErrMigrationFork) {
+		t.Fatalf("fork completion err=%v", err)
+	}
+}
+
+func TestHashiCorpTargetStopSupervisorStopsBeforeWaitAndInventoryErrors(t *testing.T) {
+	request := newHashiCorpTargetStopSupervisorRequest(t)
+	client, cleanup := newHashiCorpTargetStopSupervisorFixture(t, request)
+	t.Cleanup(cleanup)
+	dir := newHashiCorpTargetStopSupervisorCompletionDir(t)
+	waited, inventoried := false, false
+	cancelErr := errors.New("cancel failed")
+	supervisor := HashiCorpTargetStopSupervisor{Client: client, Request: request, CompletionDirectory: dir,
+		CancelTarget: func(context.Context) error { return cancelErr }, WaitTarget: func(context.Context) (int, error) { waited = true; return 0, nil }, InventorySHA256: func(context.Context) (string, error) { inventoried = true; return "", nil }}
+	if _, err := supervisor.Run(context.Background()); !errors.Is(err, cancelErr) || waited || inventoried {
+		t.Fatalf("cancel failure err=%v waited=%t inventoried=%t", err, waited, inventoried)
+	}
+
+	waitErr := errors.New("wait failed")
+	supervisor.CancelTarget = func(context.Context) error { return nil }
+	supervisor.WaitTarget = func(context.Context) (int, error) { return 0, waitErr }
+	if _, err := supervisor.Run(context.Background()); !errors.Is(err, waitErr) || inventoried {
+		t.Fatalf("wait failure err=%v inventoried=%t", err, inventoried)
+	}
+}

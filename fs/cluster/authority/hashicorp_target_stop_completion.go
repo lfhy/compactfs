@@ -34,8 +34,10 @@ type HashiCorpTargetStopCompletion struct {
 	FormatVersion              uint32 `json:"format_version"`
 	Phase                      string `json:"phase"`
 	StopIntentSHA256           string `json:"stop_intent_sha256"`
+	IntentPath                 string `json:"intent_path,omitempty"`
 	MemberID                   string `json:"member_id"`
 	ExitStatus                 int    `json:"exit_status"`
+	AcceptedAt                 string `json:"accepted_at,omitempty"`
 	FinishedAt                 string `json:"finished_at"`
 	TargetStateInventorySHA256 string `json:"target_state_inventory_sha256,omitempty"`
 	SupervisorID               string `json:"supervisor_id"`
@@ -69,6 +71,25 @@ func BuildHashiCorpTargetStopCompletion(stopIntentSHA256, memberID string, exitS
 // NewHashiCorpTargetStopCompletion is an alias for BuildHashiCorpTargetStopCompletion.
 func NewHashiCorpTargetStopCompletion(stopIntentSHA256, memberID string, exitStatus int, finishedAt time.Time, targetStateInventorySHA256, supervisorID string) (HashiCorpTargetStopCompletion, error) {
 	return BuildHashiCorpTargetStopCompletion(stopIntentSHA256, memberID, exitStatus, finishedAt, targetStateInventorySHA256, supervisorID)
+}
+
+// BuildHashiCorpTargetStopCompletionFromAccepted extends the legacy
+// completion shape with the exact accepted request path and timestamp while
+// retaining the observed process exit status and existing digest fields.
+func BuildHashiCorpTargetStopCompletionFromAccepted(request HashiCorpTargetStopRequest, accepted HashiCorpTargetStopAccepted, exitStatus int, finishedAt time.Time, targetStateInventorySHA256 string) (HashiCorpTargetStopCompletion, error) {
+	if err := ValidateHashiCorpTargetStopAccepted(accepted, request); err != nil {
+		return HashiCorpTargetStopCompletion{}, err
+	}
+	marker, err := BuildHashiCorpTargetStopCompletion(request.IntentSHA256, request.MemberID, exitStatus, finishedAt, targetStateInventorySHA256, request.CallerID)
+	if err != nil {
+		return HashiCorpTargetStopCompletion{}, err
+	}
+	marker.IntentPath = request.IntentPath
+	marker.AcceptedAt = accepted.AcceptedAt
+	if err := validateHashiCorpTargetStopCompletion(marker); err != nil {
+		return HashiCorpTargetStopCompletion{}, err
+	}
+	return marker, nil
 }
 
 // MarshalHashiCorpTargetStopCompletion returns canonical JSON bytes.
@@ -193,6 +214,17 @@ func validateHashiCorpTargetStopCompletion(marker HashiCorpTargetStopCompletion)
 	}
 	if marker.TargetStateInventorySHA256 != "" && !isLowerHex(marker.TargetStateInventorySHA256, sha256.Size*2) {
 		return fmt.Errorf("%w: invalid target state inventory digest in completion", ErrMigrationMismatch)
+	}
+	if marker.IntentPath != "" {
+		if normalized, err := normalizeHashiCorpTargetStopPath(marker.IntentPath); err != nil || normalized != marker.IntentPath {
+			return fmt.Errorf("%w: invalid target stop completion intent path", ErrMigrationMismatch)
+		}
+	}
+	if marker.AcceptedAt != "" {
+		accepted, err := time.Parse(time.RFC3339, marker.AcceptedAt)
+		if err != nil || accepted.UTC().Format(time.RFC3339) != marker.AcceptedAt {
+			return fmt.Errorf("%w: invalid target stop completion accepted timestamp", ErrMigrationMismatch)
+		}
 	}
 	return nil
 }

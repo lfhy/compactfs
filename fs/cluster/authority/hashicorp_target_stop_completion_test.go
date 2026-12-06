@@ -69,6 +69,33 @@ func TestHashiCorpTargetStopCompletionRoundTripAndFork(t *testing.T) {
 	}
 }
 
+func TestHashiCorpTargetStopCompletionFromAcceptedRetainsExitObservation(t *testing.T) {
+	request, err := NewHashiCorpTargetStopRequest("/srv/compactfs-xfs/disk4/target-stop-completion/intent.json", strings.Repeat("a", 64), "node-a", "supervisor-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	accepted := HashiCorpTargetStopAccepted{
+		Format: hashicorpTargetStopAcceptedFormat, FormatVersion: hashicorpTargetStopAcceptedVersion,
+		Phase: hashicorpTargetStopAcceptedPhase, IntentPath: request.IntentPath, IntentSHA256: request.IntentSHA256,
+		MemberID: request.MemberID, CallerID: request.CallerID, AcceptedAt: time.Date(2026, 12, 6, 10, 5, 0, 0, time.UTC).Format(time.RFC3339),
+	}
+	marker, err := BuildHashiCorpTargetStopCompletionFromAccepted(request, accepted, 17, time.Date(2026, 12, 6, 10, 6, 0, 0, time.UTC), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if marker.ExitStatus != 17 || marker.IntentPath != request.IntentPath || marker.AcceptedAt != accepted.AcceptedAt || marker.SupervisorID != request.CallerID {
+		t.Fatalf("marker=%+v", marker)
+	}
+	dir := newHashiCorpTargetStopCompletionTestDir(t)
+	if err := PublishHashiCorpTargetStopCompletion(dir, marker); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadHashiCorpTargetStopCompletion(HashiCorpTargetStopCompletionPath(dir))
+	if err != nil || loaded != marker {
+		t.Fatalf("loaded=%+v err=%v want=%+v", loaded, err, marker)
+	}
+}
+
 func TestHashiCorpTargetStopCompletionRejectsMalformedAndInvalidValues(t *testing.T) {
 	base, err := BuildHashiCorpTargetStopCompletion(strings.Repeat("a", 64), "node-a", 0, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC), "", "supervisor-a")
 	if err != nil {

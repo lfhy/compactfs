@@ -1,7 +1,7 @@
 # HashiCorp target stop completion marker (2026-12-06)
 
 `fs/cluster/authority/hashicorp_target_stop_completion.go` adds a durable
-completion artifact for a future external supervisor. It binds the exact stop
+completion artifact for the external supervisor boundary. It binds the exact stop
 intent SHA, member ID and supervisor ID, records the observed process exit
 status (`-1` means signal termination, `0..255` are normal exit codes), and
 records a canonical UTC completion time. An optional lower-case SHA-256 binds a
