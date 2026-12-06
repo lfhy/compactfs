@@ -286,31 +286,35 @@ func mustReadMigrationTransitionBoundary(t *testing.T, path string) []byte {
 }
 
 func TestMigrationInitializationTransitionConfigRefusalsBeforeState(t *testing.T) {
+	// The fixture starts a real weighted Authority and waits for its durable
+	// cut. Every case below only changes configuration, so rebuilding the same
+	// evidence for each refusal needlessly serialized that startup cost.
+	base := syntheticFreshRolloutRootFixture(t)
 	for _, stage := range []string{"hold", "history", "scope", "no-rpc-secret", "short-rpc-secret", "negative-handshake", "negative-write", "negative-ping", "inflight-limit", "queue-limit", "wrong-control-identity", "wrong-cluster", "missing-member", "unknown-member", "duplicate-endpoint", "raft-address", "control-path", "empty-query", "opaque-endpoint", "source-output-overlap", "source-equals-runtime", "missing-root-member", "unknown-state-member", "wrong-state-root", "runtime-output-overlap", "state-output-overlap", "plan-complete-output-overlap", "symlink-parent", "unbound-source-artifact"} {
 		t.Run(stage, func(t *testing.T) {
-			f := syntheticFreshRolloutRootFixture(t)
-			f.cfg.AuthorityService = "meta"
-			f.cfg.AuthQuiesceEvidencePath = ""
-			f.cfg.HashiCorpFirstStartServingHold = true
-			f.cfg.HashiCorpFirstStartServingHistory = true
-			root := filepath.Dir(f.cfg.StatePath)
-			image := filepath.Join(root, "unqualified-source-image")
+			cfg := cloneMigrationRolloutConfigForBoundaryTest(base.cfg)
+			cfg.AuthorityService = "meta"
+			cfg.AuthQuiesceEvidencePath = ""
+			cfg.HashiCorpFirstStartServingHold = true
+			cfg.HashiCorpFirstStartServingHistory = true
+			root := filepath.Dir(cfg.StatePath)
+			image := filepath.Join(root, "unqualified-source-image-"+stage)
 			if err := os.Mkdir(image, 0700); err != nil {
 				t.Fatal(err)
 			}
-			tr := &MigrationHashiCorpInitializationTransitionConfig{SourceImageDirectory: image, ActivationIntentPath: filepath.Join(root, "activation-intent.json"), ProofPath: filepath.Join(root, "whole-proof.json"), ServingReleasePlanPath: filepath.Join(root, "serving-plan.json"), Endpoints: map[string]string{}, RPC: cluster.RPCClientConfig{ClusterID: f.target.ClusterID, NodeID: "meta", AccessKeyID: "local-config-fixture", SecretAccessKey: strings.Repeat("s", 32)}}
-			for i, m := range f.target.Members {
+			tr := &MigrationHashiCorpInitializationTransitionConfig{SourceImageDirectory: image, ActivationIntentPath: filepath.Join(root, "activation-intent.json"), ProofPath: filepath.Join(root, "whole-proof.json"), ServingReleasePlanPath: filepath.Join(root, "serving-plan.json"), Endpoints: map[string]string{}, RPC: cluster.RPCClientConfig{ClusterID: base.target.ClusterID, NodeID: "meta", AccessKeyID: "local-config-fixture", SecretAccessKey: strings.Repeat("s", 32)}}
+			for i, m := range base.target.Members {
 				tr.Endpoints[m.NodeID] = "http://127.0.0.1:" + []string{"41001", "41002", "41003"}[i]
 			}
-			f.cfg.HashiCorpInitializationTransition = tr
-			first := f.target.Members[0].NodeID
+			cfg.HashiCorpInitializationTransition = tr
+			first := base.target.Members[0].NodeID
 			switch stage {
 			case "hold":
-				f.cfg.HashiCorpFirstStartServingHold = false
+				cfg.HashiCorpFirstStartServingHold = false
 			case "history":
-				f.cfg.HashiCorpFirstStartServingHistory = false
+				cfg.HashiCorpFirstStartServingHistory = false
 			case "scope":
-				f.cfg.AuthorityService = ""
+				cfg.AuthorityService = ""
 			case "no-rpc-secret":
 				tr.RPC.SecretAccessKey = ""
 			case "short-rpc-secret":
@@ -334,7 +338,7 @@ func TestMigrationInitializationTransitionConfigRefusalsBeforeState(t *testing.T
 			case "unknown-member":
 				tr.Endpoints["foreign-member"] = "http://127.0.0.1:41004"
 			case "duplicate-endpoint":
-				tr.Endpoints[f.target.Members[1].NodeID] = tr.Endpoints[first]
+				tr.Endpoints[base.target.Members[1].NodeID] = tr.Endpoints[first]
 			case "raft-address":
 				tr.Endpoints[first] = "127.0.0.1:41001"
 			case "control-path":
@@ -346,17 +350,17 @@ func TestMigrationInitializationTransitionConfigRefusalsBeforeState(t *testing.T
 			case "source-output-overlap":
 				tr.ProofPath = filepath.Join(image, "unexpected-proof.json")
 			case "source-equals-runtime":
-				tr.SourceImageDirectory = f.cfg.HashiCorpAuthorityDestinationDirectories[first]
+				tr.SourceImageDirectory = cfg.HashiCorpAuthorityDestinationDirectories[first]
 			case "missing-root-member":
-				delete(f.cfg.HashiCorpAuthorityDestinationDirectories, first)
+				delete(cfg.HashiCorpAuthorityDestinationDirectories, first)
 			case "unknown-state-member":
-				f.cfg.HashiCorpTargetStateDirectories["foreign-member"] = filepath.Join(root, "foreign-runtime", "hashicorp")
+				cfg.HashiCorpTargetStateDirectories["foreign-member"] = filepath.Join(root, "foreign-runtime", "hashicorp")
 			case "wrong-state-root":
-				f.cfg.HashiCorpTargetStateDirectories[first] = filepath.Join(root, "wrong-state", "hashicorp")
+				cfg.HashiCorpTargetStateDirectories[first] = filepath.Join(root, "wrong-state", "hashicorp")
 			case "runtime-output-overlap":
-				tr.ProofPath = filepath.Join(f.cfg.HashiCorpAuthorityDestinationDirectories[first], "unexpected-proof.json")
+				tr.ProofPath = filepath.Join(cfg.HashiCorpAuthorityDestinationDirectories[first], "unexpected-proof.json")
 			case "state-output-overlap":
-				tr.ProofPath = f.cfg.StatePath
+				tr.ProofPath = cfg.StatePath
 			case "plan-complete-output-overlap":
 				tr.ProofPath = tr.ServingReleasePlanPath + ".complete"
 			case "symlink-parent":
@@ -369,22 +373,44 @@ func TestMigrationInitializationTransitionConfigRefusalsBeforeState(t *testing.T
 				// No real CPFSAIM1 artifact exists: this synthetic fixture must
 				// never qualify a new state8 source or trigger lifecycle commands.
 			}
-			_, err := NewMigrationRollout(f.cfg)
+			_, err := NewMigrationRollout(cfg)
 			if err == nil {
 				t.Fatal("invalid/unqualified source configuration created coordinator")
 			}
 			if stage != "unbound-source-artifact" && strings.Contains(err.Error(), filepath.Join(image, "authority-snapshot-image")) {
 				t.Fatalf("missing source masked the actual %s boundary: %v", stage, err)
 			}
-			if _, err := os.Lstat(f.cfg.StatePath); !errors.Is(err, os.ErrNotExist) {
+			if _, err := os.Lstat(cfg.StatePath); !errors.Is(err, os.ErrNotExist) {
 				t.Fatalf("refusal wrote state: %v", err)
 			}
 			if raw, err := os.ReadFile(os.Getenv("CPFS_MIGRATION_TEST_LOG")); err == nil && len(raw) != 0 {
 				t.Fatal("refusal ran lifecycle command")
 			}
-			assertSyntheticFirstStartNotPromoted(t, f.cfg)
+			assertSyntheticFirstStartNotPromoted(t, cfg)
 		})
 	}
+}
+
+func cloneMigrationRolloutConfigForBoundaryTest(cfg MigrationRolloutConfig) MigrationRolloutConfig {
+	cloneMap := func(in map[string]string) map[string]string {
+		if in == nil {
+			return nil
+		}
+		out := make(map[string]string, len(in))
+		for key, value := range in {
+			out[key] = value
+		}
+		return out
+	}
+	cfg.HashiCorpAuthorityDestinationDirectories = cloneMap(cfg.HashiCorpAuthorityDestinationDirectories)
+	cfg.HashiCorpAuthorityQuarantineDirectories = cloneMap(cfg.HashiCorpAuthorityQuarantineDirectories)
+	cfg.HashiCorpTargetStateDirectories = cloneMap(cfg.HashiCorpTargetStateDirectories)
+	if cfg.HashiCorpInitializationTransition != nil {
+		transition := *cfg.HashiCorpInitializationTransition
+		transition.Endpoints = cloneMap(cfg.HashiCorpInitializationTransition.Endpoints)
+		cfg.HashiCorpInitializationTransition = &transition
+	}
+	return cfg
 }
 
 func TestMigrationInitializationTransitionAllowsServingCompleteArtifactPair(t *testing.T) {

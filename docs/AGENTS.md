@@ -1,3 +1,5 @@
+2026-12-07 Recorded the transition-boundary refusal test optimization: one real weighted fixture is reused through deep-copied configuration maps, with distinct source paths and the existing no-side-effect assertions retained. This is test wall-clock work only, not a product performance qualification. See [record](migration-transition-boundary-test-reuse-20261207.md).
+
 2026-12-06 Recorded bounded HashiCorp state inventory scans: independent member reads use a four-worker cap and canonical indexed results, with existing descriptor, hash, format and durability semantics retained. No performance or physical qualification is claimed. See [record](authority-hashicorp-state-inventory-parallel-20261206.md).
 
 2026-12-06 Recorded the explicit `ParallelStop` target-stop scheduling option: independent callbacks use a four-worker cap, all join before manifest-order failure selection, and inventory remains after the all-stopped boundary. It is not enabled by the production CLI and is not a physical/performance qualification. See [record](hashicorp-target-stop-parallel-20261206.md).
