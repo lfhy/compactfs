@@ -1,0 +1,318 @@
+package clusterruntime
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+)
+
+// MigrationOwnerDrainSession holds one local owner barrier across the
+// authenticated Authority operation begin/end pair. The manager is a
+// channel-owned state machine: it deliberately has no process mutex or TTL
+// and never manufactures a distributed lease. A caller must keep the same
+// operation token and fence digest for the complete session.
+//
+// Begin returns after the Authority hold is durable, while Quiesce remains
+// held in the session goroutine. End performs Authority End inside that same
+// Quiesce callback and returns only after the barrier has been released.
+type MigrationOwnerDrainSession struct {
+	cancel context.CancelFunc
+	cmd    chan migrationOwnerDrainCommand
+	done   chan struct{}
+}
+
+type MigrationOwnerDrainSessionConfig struct {
+	Parent  context.Context
+	Quiesce func(context.Context, func() error) error
+	Begin   func(context.Context, string, string) (cm.MigrationAdminResult, error)
+	End     func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
+}
+
+type migrationOwnerDrainCommand struct {
+	kind      migrationOwnerDrainCommandKind
+	migration string
+	token     string
+	operation cm.MigrationOperation
+	reply     chan migrationOwnerDrainReply
+}
+
+type migrationOwnerDrainCommandKind uint8
+
+const (
+	migrationOwnerDrainBegin migrationOwnerDrainCommandKind = iota + 1
+	migrationOwnerDrainEnd
+	migrationOwnerDrainFinished
+)
+
+type migrationOwnerDrainReply struct {
+	session *migrationOwnerDrainActive
+	result  cm.MigrationAdminResult
+	err     error
+}
+
+type migrationOwnerDrainActive struct {
+	migration  string
+	token      string
+	beginReady chan struct{}
+	begin      migrationOwnerDrainReply
+	end        chan migrationOwnerDrainRequest
+	finished   chan struct{}
+}
+
+type migrationOwnerDrainRequest struct {
+	operation cm.MigrationOperation
+	result    chan migrationOwnerDrainReply
+}
+
+var (
+	errOwnerDrainSessionClosed = errors.New("migration owner drain session is closed")
+	errOwnerDrainSessionActive = errors.New("another migration owner drain session is active")
+)
+
+// NewMigrationOwnerDrainSession starts a channel-owned session manager. The
+// parent context is also the hard shutdown boundary; cancellation releases a
+// held Quiesce callback without pretending that Authority End succeeded.
+func NewMigrationOwnerDrainSession(cfg MigrationOwnerDrainSessionConfig) (*MigrationOwnerDrainSession, error) {
+	if cfg.Parent == nil {
+		return nil, fmt.Errorf("%w: owner drain session parent context is nil", ErrMigrationRolloutState)
+	}
+	if cfg.Quiesce == nil || cfg.Begin == nil || cfg.End == nil {
+		return nil, fmt.Errorf("%w: owner drain session requires quiesce, begin and end callbacks", ErrMigrationRolloutState)
+	}
+	life, cancel := context.WithCancel(cfg.Parent)
+	s := &MigrationOwnerDrainSession{cancel: cancel, cmd: make(chan migrationOwnerDrainCommand), done: make(chan struct{})}
+	go s.run(life, cfg)
+	return s, nil
+}
+
+func (s *MigrationOwnerDrainSession) run(ctx context.Context, cfg MigrationOwnerDrainSessionConfig) {
+	defer close(s.done)
+	var active *migrationOwnerDrainActive
+	for {
+		select {
+		case <-ctx.Done():
+			// The session callback observes ctx.Done and releases Quiesce.
+			if active != nil {
+				// Do not let Close return while a caller-owned callback still
+				// owns the local barrier. A callback that ignores cancellation
+				// must keep the lifecycle close blocked rather than leaking it.
+				<-active.finished
+			}
+			return
+		case command := <-s.cmd:
+			// Once the parent is cancelled, do not enqueue new work into an
+			// execute goroutine that is leaving. Public replies are buffered, so
+			// callers that raced cancellation still receive a terminal error.
+			if ctx.Err() != nil {
+				switch command.kind {
+				case migrationOwnerDrainBegin, migrationOwnerDrainEnd:
+					command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionClosed}
+				}
+				continue
+			}
+			switch command.kind {
+			case migrationOwnerDrainBegin:
+				if active != nil {
+					if active.migration != command.migration || active.token != command.token {
+						command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionActive}
+						continue
+					}
+					command.reply <- migrationOwnerDrainReply{session: active}
+					continue
+				}
+				active = &migrationOwnerDrainActive{
+					migration: command.migration, token: command.token,
+					beginReady: make(chan struct{}),
+					end:        make(chan migrationOwnerDrainRequest, 1),
+					finished:   make(chan struct{}),
+				}
+				command.reply <- migrationOwnerDrainReply{session: active}
+				go s.execute(ctx, cfg, active)
+			case migrationOwnerDrainEnd:
+				if active == nil {
+					command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionClosed}
+					continue
+				}
+				if command.operation.MigrationID != active.migration {
+					command.reply <- migrationOwnerDrainReply{err: fmt.Errorf("%w: owner drain migration ID differs", ErrMigrationRolloutProof)}
+					continue
+				}
+				select {
+				case active.end <- migrationOwnerDrainRequest{operation: command.operation, result: command.reply}:
+				default:
+					command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionActive}
+				}
+			case migrationOwnerDrainFinished:
+				if active != nil {
+					active = nil
+				}
+			}
+		}
+	}
+}
+
+func (s *MigrationOwnerDrainSession) execute(ctx context.Context, cfg MigrationOwnerDrainSessionConfig, active *migrationOwnerDrainActive) {
+	var completed *migrationOwnerDrainReply
+	var completedReply chan migrationOwnerDrainReply
+	var qerr error
+	defer func() {
+		// On the normal path, synchronously clear the manager's active session
+		// before the execute goroutine exits. This closes the window in which a
+		// second End could be queued after the callback stopped consuming it.
+		select {
+		case s.cmd <- migrationOwnerDrainCommand{kind: migrationOwnerDrainFinished}:
+		case <-ctx.Done():
+		}
+		// A Quiesce implementation may refuse entry without invoking the
+		// callback. Publish that result so Begin cannot wait forever on the
+		// callback-scoped readiness channel, and reject any End requests that
+		// arrived while the session was leaving.
+		for {
+			select {
+			case request := <-active.end:
+				request.result <- migrationOwnerDrainReply{err: errOwnerDrainSessionClosed}
+			default:
+				goto drained
+			}
+		}
+	drained:
+		close(active.finished)
+		if completed != nil && completedReply != nil {
+			if qerr != nil {
+				completedReply <- migrationOwnerDrainReply{result: completed.result, err: fmt.Errorf("%w: owner drain quiesce release: %v", ErrMigrationRolloutState, qerr)}
+			} else {
+				completedReply <- *completed
+			}
+		}
+	}()
+	beginReady := false
+	publishBegin := func(reply migrationOwnerDrainReply) {
+		active.begin = reply
+		close(active.beginReady)
+		beginReady = true
+	}
+	qerr = cfg.Quiesce(ctx, func() error {
+		result, err := cfg.Begin(ctx, active.migration, active.token)
+		if err != nil {
+			publishBegin(migrationOwnerDrainReply{result: result, err: err})
+			return err
+		}
+		if result.Operation == nil {
+			err = fmt.Errorf("%w: owner drain begin response lacks operation", ErrMigrationRolloutProof)
+			publishBegin(migrationOwnerDrainReply{result: result, err: err})
+			return err
+		}
+		operation := *result.Operation
+		if operation.MigrationID != active.migration || operation.Token != active.token {
+			err = fmt.Errorf("%w: owner drain begin response differs from request", ErrMigrationRolloutProof)
+			publishBegin(migrationOwnerDrainReply{result: result, err: err})
+			return err
+		}
+		if err = cm.ValidateMigrationOperationBeginResult(result, operation); err != nil {
+			publishBegin(migrationOwnerDrainReply{result: result, err: fmt.Errorf("%w: validate owner drain begin response: %v", ErrMigrationRolloutProof, err)})
+			return err
+		}
+		publishBegin(migrationOwnerDrainReply{result: result})
+		for {
+			select {
+			case request := <-active.end:
+				if request.operation != operation {
+					request.result <- migrationOwnerDrainReply{err: fmt.Errorf("%w: owner drain operation differs from begin", ErrMigrationRolloutProof)}
+					continue
+				}
+				endResult, endErr := cfg.End(ctx, operation)
+				if endErr == nil {
+					if validateErr := cm.ValidateMigrationOperationEndResult(endResult, operation); validateErr != nil {
+						endErr = fmt.Errorf("%w: validate owner drain end response: %v", ErrMigrationRolloutProof, validateErr)
+					}
+				}
+				if endErr == nil {
+					completed = &migrationOwnerDrainReply{result: endResult}
+					completedReply = request.result
+					return nil
+				}
+				request.result <- migrationOwnerDrainReply{result: endResult, err: endErr}
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	})
+	if !beginReady {
+		if qerr == nil {
+			qerr = fmt.Errorf("%w: owner drain quiesce callback was not invoked", ErrMigrationRolloutState)
+		}
+		publishBegin(migrationOwnerDrainReply{err: qerr})
+	}
+}
+
+// Begin installs one session or joins an exact retry of the same migration
+// and token. It returns only after the durable Authority Begin response has
+// been validated; the local Quiesce callback remains held afterward.
+func (s *MigrationOwnerDrainSession) Begin(ctx context.Context, migrationID, token string) (cm.MigrationAdminResult, error) {
+	var zero cm.MigrationAdminResult
+	if s == nil || ctx == nil {
+		return zero, fmt.Errorf("%w: owner drain session is nil", ErrMigrationRolloutState)
+	}
+	reply := make(chan migrationOwnerDrainReply, 1)
+	select {
+	case s.cmd <- migrationOwnerDrainCommand{kind: migrationOwnerDrainBegin, migration: migrationID, token: token, reply: reply}:
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	case <-s.done:
+		return zero, errOwnerDrainSessionClosed
+	}
+	created := <-reply
+	if created.err != nil {
+		return zero, created.err
+	}
+	select {
+	case <-created.session.beginReady:
+		return created.session.begin.result, created.session.begin.err
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	case <-s.done:
+		return zero, errOwnerDrainSessionClosed
+	}
+}
+
+// End sends the exact operation to the held session and waits until the End
+// callback succeeds and the local Quiesce callback has returned.
+func (s *MigrationOwnerDrainSession) End(ctx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+	var zero cm.MigrationAdminResult
+	if s == nil || ctx == nil {
+		return zero, fmt.Errorf("%w: owner drain session is nil", ErrMigrationRolloutState)
+	}
+	reply := make(chan migrationOwnerDrainReply, 1)
+	select {
+	case s.cmd <- migrationOwnerDrainCommand{kind: migrationOwnerDrainEnd, operation: operation, reply: reply}:
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	case <-s.done:
+		return zero, errOwnerDrainSessionClosed
+	}
+	select {
+	case result := <-reply:
+		if result.err != nil {
+			return result.result, result.err
+		}
+		return result.result, nil
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	case <-s.done:
+		return zero, errOwnerDrainSessionClosed
+	}
+}
+
+// Close cancels the session and joins its state machine. It is a lifecycle
+// boundary, not a distributed End; callers must not treat it as proof that
+// the Authority operation was released.
+func (s *MigrationOwnerDrainSession) Close() error {
+	if s == nil {
+		return nil
+	}
+	s.cancel()
+	<-s.done
+	return nil
+}
