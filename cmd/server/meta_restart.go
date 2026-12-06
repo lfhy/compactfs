@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/fs/cluster"
 	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
 )
@@ -82,7 +83,9 @@ func restartCutAdvanced(next, previous clustermeta.SnapshotRestartState) bool {
 // the previous attempt has closed every listener, database and Raft owner.
 func (c *Command) runWeightedMeta(ctx context.Context, cfg cluster.Config) error {
 	return superviseWeightedMetaRestarts(ctx, func(runCtx context.Context) error {
-		return (&MetaServer{command: c, Identity: cfg}).Run(runCtx)
+		return clusterruntime.RunWithHashiCorpTargetStop(runCtx, func(life context.Context, enqueue func(clustermeta.HashiCorpTargetStopRequest) error) error {
+			return (&MetaServer{command: c, Identity: cfg, TargetStopAccepted: enqueue}).Run(life)
+		})
 	}, os.Stderr)
 }
 

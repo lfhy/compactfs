@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"time"
 
@@ -44,7 +45,11 @@ func (s *AuthServer) migrationAdminHandler(authority *cm.Authority, server func(
 }
 
 func (s *AuthServer) targetStopHandler(directory, memberID string) (cluster.RPCHandler, error) {
-	return clusterruntime.BuildHashiCorpTargetStopHandler(directory, memberID, s.TargetStopHandler, s.TargetStopAccepted)
+	absolute, err := filepath.Abs(directory)
+	if err != nil {
+		return nil, err
+	}
+	return clusterruntime.BuildHashiCorpTargetStopHandler(absolute, memberID, s.TargetStopHandler, s.TargetStopAccepted)
 }
 
 func (c *Command) runRaftAuth(ctx context.Context, identity cluster.Config, state string) error {
@@ -54,7 +59,10 @@ func (c *Command) runRaftAuth(ctx context.Context, identity cluster.Config, stat
 		directory = conf.ExpandUser(c.ha.authorityDirectory)
 	}
 	server := &AuthServer{Identity: identity, StatePath: state, AuthorityDirectory: directory, Host: c.host, Port: c.port, Advertise: c.advertise, Gateway: c.gatewayOptions.Gateway, MeshKey: c.key}
-	return server.Run(ctx)
+	return clusterruntime.RunWithHashiCorpTargetStop(ctx, func(life context.Context, enqueue func(cm.HashiCorpTargetStopRequest) error) error {
+		server.TargetStopAccepted = enqueue
+		return server.Run(life)
+	})
 }
 
 func (s *AuthServer) Run(ctx context.Context) (result error) {
