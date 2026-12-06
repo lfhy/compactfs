@@ -1,3 +1,5 @@
+2026-12-06 Recorded the explicit `NewHashiCorpTargetStopInventorySetWithStateDirectories` assembly seam for future Meta/Auth integration; it binds caller-supplied maps and keeps process/RPC/owner lifecycle external. See [record](hashicorp-target-stop-batch-inventory-20261206.md).
+
 2026-12-06 Recorded the batch inventory optimization: one strict local HashiCorp state inspection runs after all stopped markers, then its aggregate digest is reused for per-member completions. It is caller-owned same-host evidence; product lifecycle, End/quarantine, cross-host and power-loss remain open. See [record](hashicorp-target-stop-batch-inventory-20261206.md).
 
 2026-12-06 The typed HashiCorp started-rollback factory now invokes `RunAllStoppedThenInventory`, so every manifest member's target-owned stopped marker is verified before any post-stop inventory. A stale completion cannot bypass an accepted-only or missing stopped marker. The legacy callback remains caller-owned; Meta/Auth CLI assembly, End/quarantine, cross-host and power-loss remain open. See [record](migration-rollout-hashicorp-executor-two-phase-20261206.md).

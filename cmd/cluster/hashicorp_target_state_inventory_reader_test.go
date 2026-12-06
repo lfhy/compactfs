@@ -72,6 +72,59 @@ func TestHashiCorpTargetStateInventoryReaderBindsAndHashesReadOnlyState(t *testi
 	}
 }
 
+func TestNewHashiCorpTargetStopInventorySetWithStateDirectoriesBindsBatchReader(t *testing.T) {
+	t.Setenv("TMPDIR", "/srv/compactfs-xfs/disk4")
+	cfg := newMigrationRolloutFixture(t)
+	authorityManifest, err := cm.LoadAuthorityMigrationManifest(cfg.AuthorityDestinationDirectory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp("/srv/compactfs-xfs/disk4", "compactfs-target-inventory-builder-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	manifestPath, _, stateDirectories := writeRolloutTargetState(t, root, authorityManifest)
+	target, err := cm.LoadHashiCorpTargetManifest(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	supervisors := make(map[string]HashiCorpTargetStopSupervisor, len(target.Members))
+	for _, member := range target.Members {
+		intent, intentDirectory := publishTwoPhaseIntent(t, root, target, member.NodeID, time.Date(2026, 12, 6, 19, 10, 0, 0, time.UTC))
+		intentSHA, err := cm.HashiCorpTargetStopIntentSHA256(intent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request, err := cm.NewHashiCorpTargetStopRequest(cm.HashiCorpTargetStopIntentPath(intentDirectory), intentSHA, member.NodeID, "operator-builder")
+		if err != nil {
+			t.Fatal(err)
+		}
+		completionDirectory := filepath.Join(root, "completion", member.NodeID)
+		if err := os.MkdirAll(completionDirectory, 0700); err != nil {
+			t.Fatal(err)
+		}
+		supervisors[member.NodeID] = HashiCorpTargetStopSupervisor{Request: request, CompletionDirectory: completionDirectory, RequireInventory: true}
+	}
+	now := time.Date(2026, 12, 6, 19, 11, 0, 0, time.UTC)
+	set, err := NewHashiCorpTargetStopInventorySetWithStateDirectories(target, supervisors, stateDirectories, func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantInventory, err := cm.InspectHashiCorpTargetState(target, stateDirectories, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := cm.HashiCorpTargetStateInventorySHA256(target, wantInventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := set.InventorySHA256(context.Background())
+	if err != nil || got != want {
+		t.Fatalf("builder batch digest=%q want=%q err=%v", got, want, err)
+	}
+}
+
 func TestNewHashiCorpTargetStateInventoryReaderRejectsLooseMaps(t *testing.T) {
 	t.Setenv("TMPDIR", "/srv/compactfs-xfs/disk4")
 	cfg := newMigrationRolloutFixture(t)

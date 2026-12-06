@@ -1,3 +1,5 @@
+2026-12-06 Next: use `NewHashiCorpTargetStopInventorySetWithStateDirectories` in an opt-in authenticated Meta/Auth three-member assembly test, with real per-member stop/wait and local post-stop Inspect+SHA. Keep Authority hold through quarantine/End and label AuthServer helper versus Meta product ELF; cross-host/power-loss remain OPEN.
+
 2026-12-06 Next: pass the explicit batch reader into authenticated Meta/Auth per-member supervisor sets and retain the Authority operation hold through inventory, quarantine and End. The repeated-scan bottleneck is removed, but product assembly, live post-stop readback, cross-host and power-loss remain OPEN.
 
 2026-12-06 Next: bind the typed factory's two-phase stop boundary to authenticated Meta/Auth per-member inventory readers and retain the Authority operation hold through quarantine/End. The factory ordering is now strict, but CLI assembly, live post-stop readback, cross-host and power-loss remain OPEN.

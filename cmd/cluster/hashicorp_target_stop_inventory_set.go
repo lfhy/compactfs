@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
@@ -22,6 +23,24 @@ type HashiCorpTargetStopInventorySet struct {
 	// supervisor. This avoids rescanning the whole target state tree once per
 	// member while preserving per-member completion bindings.
 	InventorySHA256 func(context.Context) (string, error)
+}
+
+// NewHashiCorpTargetStopInventorySetWithStateDirectories assembles the typed
+// stop set with one deferred, aggregate state inventory reader. The caller
+// still owns every authenticated RPC, process lifecycle callback and
+// completion/intent directory; state directories are accepted only through
+// this explicit manifest-bound map and are not inferred from a target path.
+func NewHashiCorpTargetStopInventorySetWithStateDirectories(manifest cm.HashiCorpTargetManifest, supervisors map[string]HashiCorpTargetStopSupervisor, stateDirectories map[string]string, now func() time.Time) (HashiCorpTargetStopInventorySet, error) {
+	set, err := NewHashiCorpTargetStopInventorySet(manifest, supervisors)
+	if err != nil {
+		return set, err
+	}
+	reader, err := NewHashiCorpTargetStateInventoryReader(manifest, stateDirectories, now)
+	if err != nil {
+		return set, err
+	}
+	set.InventorySHA256 = reader.Read
+	return set, nil
 }
 
 // NewHashiCorpTargetStopInventorySet validates and copies an exact

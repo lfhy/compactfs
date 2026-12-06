@@ -17,6 +17,12 @@ read-only evidence; it does not provide live post-stop RPC, owner drain,
 quarantine, Authority End, cross-directory atomicity, cross-host networking,
 power-loss recovery or formal performance qualification.
 
+`NewHashiCorpTargetStopInventorySetWithStateDirectories` is the explicit
+assembly seam for later Meta/Auth integration. It requires the caller to pass
+the complete manifest, supervisor map and state-directory map; it never derives
+state paths from an intent or process path and it does not own RPC, cancel,
+wait, owner-drain, quarantine or End callbacks.
+
 Focused tests cover one batch read after all members stop, retry without redial,
 map binding, canceled contexts and state identity tampering. Test data stays
 under `/srv/compactfs-xfs` and does not touch `/data1`.
