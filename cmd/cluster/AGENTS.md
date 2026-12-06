@@ -1,3 +1,5 @@
+2026-12-06 `HashiCorpTargetStopInventorySet` validates an exact manifest-member set of strict per-member supervisors, runs them in canonical member order, and rechecks each returned completion against its stop intent/member/caller/inventory before adapting proof. Persisted completions remain idempotent; no CLI/default or cross-host claim. See [record](../../docs/hashicorp-target-stop-inventory-set-20261206.md).
+
 2026-12-06 `NewHashiCorpStartedRollbackExecutor` is an explicit strict
 assembly boundary requiring caller-owned owner/Authority/target-stop-and-
 inventory/quarantine callbacks plus exact manifest-bound completion and intent

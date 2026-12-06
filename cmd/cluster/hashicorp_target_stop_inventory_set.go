@@ -1,0 +1,121 @@
+package clusterruntime
+
+import (
+	"context"
+	"fmt"
+
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+)
+
+// HashiCorpTargetStopInventorySet owns the deterministic per-member boundary
+// between authenticated target-stop supervisors and started-rollback proof
+// consumption. The supervisors remain caller-owned; this adapter only binds
+// their requests and returned markers to one immutable target manifest.
+type HashiCorpTargetStopInventorySet struct {
+	Manifest    cm.HashiCorpTargetManifest
+	Supervisors map[string]HashiCorpTargetStopSupervisor
+}
+
+// NewHashiCorpTargetStopInventorySet validates and copies an exact
+// manifest-member supervisor set. Every supervisor must require a canonical
+// post-stop inventory, so a legacy stop-only marker can never enter the
+// started-rollback completion path.
+func NewHashiCorpTargetStopInventorySet(manifest cm.HashiCorpTargetManifest, supervisors map[string]HashiCorpTargetStopSupervisor) (HashiCorpTargetStopInventorySet, error) {
+	var set HashiCorpTargetStopInventorySet
+	if err := cm.ValidateHashiCorpTargetManifest(manifest); err != nil {
+		return set, fmt.Errorf("%w: validate target manifest for stop inventory set: %v", ErrMigrationRolloutProof, err)
+	}
+	if len(supervisors) != len(manifest.Members) {
+		return set, fmt.Errorf("%w: target supervisor set has %d members, want %d", ErrMigrationRolloutProof, len(supervisors), len(manifest.Members))
+	}
+	known := make(map[string]cm.HashiCorpTargetMember, len(manifest.Members))
+	for _, member := range manifest.Members {
+		known[member.NodeID] = member
+	}
+	copied := make(map[string]HashiCorpTargetStopSupervisor, len(supervisors))
+	for memberID, supervisor := range supervisors {
+		member, ok := known[memberID]
+		if !ok {
+			return set, fmt.Errorf("%w: target supervisor set has unknown member %q", ErrMigrationRolloutProof, memberID)
+		}
+		if !supervisor.RequireInventory {
+			return set, fmt.Errorf("%w: target supervisor for member %q must require inventory", ErrMigrationRolloutProof, memberID)
+		}
+		if err := cm.ValidateHashiCorpTargetStopRequest(supervisor.Request); err != nil {
+			return set, fmt.Errorf("%w: validate target stop request for member %q: %v", ErrMigrationRolloutProof, memberID, err)
+		}
+		if supervisor.Request.MemberID != member.NodeID {
+			return set, fmt.Errorf("%w: target stop request member differs for %q", ErrMigrationRolloutProof, memberID)
+		}
+		copied[memberID] = supervisor
+	}
+	set.Manifest = manifest
+	set.Supervisors = copied
+	return set, nil
+}
+
+// Run invokes each supervisor in the manifest's canonical member order. A
+// persisted completion is returned idempotently by the supervisor itself;
+// retries therefore do not require the target process or RPC endpoint to be
+// alive. Every result is checked against its exact intent, member, caller and
+// inventory before being exposed to the rollback proof adapter.
+func (s HashiCorpTargetStopInventorySet) Run(ctx context.Context) ([]MigrationStartedRollbackTargetCompletion, error) {
+	if ctx == nil {
+		return nil, fmt.Errorf("%w: target stop inventory set context is nil", ErrMigrationRolloutState)
+	}
+	if err := cm.ValidateHashiCorpTargetManifest(s.Manifest); err != nil {
+		return nil, fmt.Errorf("%w: validate target manifest for stop inventory run: %v", ErrMigrationRolloutProof, err)
+	}
+	if len(s.Supervisors) != len(s.Manifest.Members) {
+		return nil, fmt.Errorf("%w: target supervisor set changed after construction", ErrMigrationRolloutProof)
+	}
+	completions := make([]MigrationStartedRollbackTargetCompletion, 0, len(s.Manifest.Members))
+	for _, member := range s.Manifest.Members {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		supervisor, ok := s.Supervisors[member.NodeID]
+		if !ok {
+			return nil, fmt.Errorf("%w: target supervisor is missing for member %q", ErrMigrationRolloutProof, member.NodeID)
+		}
+		request := supervisor.Request
+		intent, err := cm.LoadHashiCorpTargetStopIntent(request.IntentPath)
+		if err != nil {
+			return nil, fmt.Errorf("%w: load target stop intent for member %q: %v", ErrMigrationRolloutProof, member.NodeID, err)
+		}
+		intentSHA, err := cm.HashiCorpTargetStopIntentSHA256(intent)
+		if err != nil {
+			return nil, fmt.Errorf("%w: hash target stop intent for member %q: %v", ErrMigrationRolloutProof, member.NodeID, err)
+		}
+		if request.IntentSHA256 != intentSHA {
+			return nil, fmt.Errorf("%w: target stop request digest differs for member %q", ErrMigrationRolloutProof, member.NodeID)
+		}
+		if err := validateHashiCorpTargetStopIntentMember(intent, s.Manifest, member); err != nil {
+			return nil, err
+		}
+		completion, err := supervisor.Run(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if completion.MemberID != member.NodeID || completion.IntentPath != request.IntentPath || completion.StopIntentSHA256 != intentSHA || completion.SupervisorID != request.CallerID {
+			return nil, fmt.Errorf("%w: target stop completion differs for member %q", ErrMigrationRolloutProof, member.NodeID)
+		}
+		if completion.AcceptedAt == "" || completion.TargetStateInventorySHA256 == "" {
+			return nil, fmt.Errorf("%w: target stop completion lacks accepted or inventory evidence for member %q", ErrMigrationRolloutProof, member.NodeID)
+		}
+		if _, err := cm.MarshalHashiCorpTargetStopCompletion(completion); err != nil {
+			return nil, fmt.Errorf("%w: validate target stop completion for member %q: %v", ErrMigrationRolloutProof, member.NodeID, err)
+		}
+		completions = append(completions, MigrationStartedRollbackTargetCompletion{
+			MemberID: member.NodeID, Identity: member.Incarnation, StopIntentSHA256: intentSHA, Completion: completion,
+		})
+	}
+	return completions, nil
+}
+
+func validateHashiCorpTargetStopIntentMember(intent cm.HashiCorpTargetStopIntent, manifest cm.HashiCorpTargetManifest, member cm.HashiCorpTargetMember) error {
+	if intent.NodeID != member.NodeID || intent.PeerNodeID != member.PeerNodeID || intent.Incarnation != member.Incarnation || intent.TargetMigrationID != manifest.MigrationID || intent.TargetDigest != manifest.TargetDigest || intent.ClusterID != manifest.ClusterID || intent.GroupID != manifest.GroupID || intent.Generation != manifest.Generation || intent.Epoch != manifest.Epoch {
+		return fmt.Errorf("%w: target stop intent differs from manifest member %q", ErrMigrationRolloutProof, member.NodeID)
+	}
+	return nil
+}
