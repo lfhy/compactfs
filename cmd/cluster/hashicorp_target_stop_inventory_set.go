@@ -49,7 +49,9 @@ func NewHashiCorpTargetStopInventorySet(manifest cm.HashiCorpTargetManifest, sup
 		}
 		copied[memberID] = supervisor
 	}
-	set.Manifest = manifest
+	manifestCopy := manifest
+	manifestCopy.Members = append([]cm.HashiCorpTargetMember(nil), manifest.Members...)
+	set.Manifest = manifestCopy
 	set.Supervisors = copied
 	return set, nil
 }

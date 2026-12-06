@@ -58,6 +58,7 @@ func TestHashiCorpTargetStopInventorySetRunsManifestOrderAndRetriesMarkers(t *te
 			t.Fatalf("completion[%d]=%+v member=%+v", i, got[i], member)
 		}
 	}
+	manifest.Members[0].NodeID = "caller-mutated"
 	// The constructor copies the map. Removing a caller entry cannot remove
 	// the durable, idempotent supervisor used by a retry.
 	delete(supervisors, manifest.Members[0].NodeID)
