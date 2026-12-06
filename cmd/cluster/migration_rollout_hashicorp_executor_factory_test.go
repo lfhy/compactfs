@@ -52,6 +52,14 @@ func TestNewHashiCorpStartedRollbackExecutorBindsStrictAssembly(t *testing.T) {
 	if called != 1 || proof.Target == nil || len(proof.Target.Members) != len(completionDirectories) {
 		t.Fatalf("target callback=%d proof=%+v", called, proof.Target)
 	}
+	typedCompletionDirectories := make(map[string]string, len(completionDirectories))
+	typedIntentDirectories := make(map[string]string, len(intentDirectories))
+	for memberID, directory := range completionDirectories {
+		typedCompletionDirectories[memberID] = directory
+	}
+	for memberID, directory := range intentDirectories {
+		typedIntentDirectories[memberID] = directory
+	}
 	// The factory copies maps, so changing the caller-owned map cannot alter
 	// the assembled executor's evidence source.
 	for memberID := range completionDirectories {
@@ -60,6 +68,61 @@ func TestNewHashiCorpStartedRollbackExecutorBindsStrictAssembly(t *testing.T) {
 	}
 	if _, err := executor.targetProof(t.Context(), intent); err != nil {
 		t.Fatalf("copied completion map was affected by caller mutation: %v", err)
+	}
+
+	// The typed per-member set is an equivalent, mutually exclusive assembly
+	// path and supplies the canonical completion records directly.
+	manifest, err := cm.LoadHashiCorpTargetManifest(cfg.rollout.cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	supervisors := make(map[string]HashiCorpTargetStopSupervisor, len(manifest.Members))
+	for _, member := range manifest.Members {
+		completion, err := cm.LoadHashiCorpTargetStopCompletion(cm.HashiCorpTargetStopCompletionPath(typedCompletionDirectories[member.NodeID]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		request, err := cm.NewHashiCorpTargetStopRequest(completion.IntentPath, completion.StopIntentSHA256, member.NodeID, completion.SupervisorID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		supervisors[member.NodeID] = HashiCorpTargetStopSupervisor{
+			Request: request, CompletionDirectory: typedCompletionDirectories[member.NodeID], RequireInventory: true,
+			CancelTarget: func(context.Context) error { return nil },
+			WaitTarget:   func(context.Context) (int, error) { return 0, nil },
+		}
+	}
+	set, err := NewHashiCorpTargetStopInventorySet(manifest, supervisors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setAssembly := assembly
+	setAssembly.TargetStopAndInventory = nil
+	setAssembly.TargetStopInventorySet = &set
+	setAssembly.TargetCompletionDirectories = typedCompletionDirectories
+	setAssembly.TargetIntentDirectories = typedIntentDirectories
+	setExecutor, err := NewHashiCorpStartedRollbackExecutor(setAssembly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	setProof, err := setExecutor.targetProof(t.Context(), intent)
+	if err != nil || setProof.Target == nil || len(setProof.Target.Members) != len(manifest.Members) {
+		t.Fatalf("typed set proof=%+v err=%v", setProof.Target, err)
+	}
+	wrongPathSet := set
+	wrongPathSet.Supervisors = copyHashiCorpTargetStopSupervisors(set.Supervisors)
+	wrongPath := wrongPathSet.Supervisors[manifest.Members[0].NodeID]
+	wrongPath.CompletionDirectory = filepath.Join(filepath.Dir(wrongPath.CompletionDirectory), "other-completion")
+	wrongPathSet.Supervisors[manifest.Members[0].NodeID] = wrongPath
+	wrongPathAssembly := setAssembly
+	wrongPathAssembly.TargetStopInventorySet = &wrongPathSet
+	if _, err := NewHashiCorpStartedRollbackExecutor(wrongPathAssembly); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("set path mismatch err=%v", err)
+	}
+	ambiguous := assembly
+	ambiguous.TargetStopInventorySet = &set
+	if _, err := NewHashiCorpStartedRollbackExecutor(ambiguous); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("ambiguous stop assembly err=%v", err)
 	}
 }
 
@@ -90,11 +153,14 @@ func TestNewHashiCorpStartedRollbackExecutorRejectsIncompleteAssembly(t *testing
 		"status":                func(c *HashiCorpStartedRollbackExecutorConfig) { c.LiveStatus = nil },
 		"owner proof":           func(c *HashiCorpStartedRollbackExecutorConfig) { c.OwnerProof = nil },
 		"target stop inventory": func(c *HashiCorpStartedRollbackExecutorConfig) { c.TargetStopAndInventory = nil },
-		"quarantine":            func(c *HashiCorpStartedRollbackExecutorConfig) { c.QuarantineMember = nil },
-		"end":                   func(c *HashiCorpStartedRollbackExecutorConfig) { c.End = nil },
-		"end status":            func(c *HashiCorpStartedRollbackExecutorConfig) { c.EndStatus = nil },
-		"completion map":        func(c *HashiCorpStartedRollbackExecutorConfig) { c.TargetCompletionDirectories = nil },
-		"intent map":            func(c *HashiCorpStartedRollbackExecutorConfig) { c.TargetIntentDirectories = nil },
+		"both target assemblies": func(c *HashiCorpStartedRollbackExecutorConfig) {
+			c.TargetStopInventorySet = &HashiCorpTargetStopInventorySet{}
+		},
+		"quarantine":     func(c *HashiCorpStartedRollbackExecutorConfig) { c.QuarantineMember = nil },
+		"end":            func(c *HashiCorpStartedRollbackExecutorConfig) { c.End = nil },
+		"end status":     func(c *HashiCorpStartedRollbackExecutorConfig) { c.EndStatus = nil },
+		"completion map": func(c *HashiCorpStartedRollbackExecutorConfig) { c.TargetCompletionDirectories = nil },
+		"intent map":     func(c *HashiCorpStartedRollbackExecutorConfig) { c.TargetIntentDirectories = nil },
 		"empty member": func(c *HashiCorpStartedRollbackExecutorConfig) {
 			c.TargetCompletionDirectories = map[string]string{"target-a": ""}
 		},

@@ -25,6 +25,10 @@ type HashiCorpStartedRollbackExecutorConfig struct {
 	// stop supervisor and post-stop inventory producer. It is caller-owned; the
 	// factory only invokes it immediately before loading the published markers.
 	TargetStopAndInventory func(context.Context) error
+	// TargetStopInventorySet is the typed per-member assembly path. It is
+	// mutually exclusive with TargetStopAndInventory and returns the canonical
+	// completion records produced by the manifest-bound supervisors directly.
+	TargetStopInventorySet *HashiCorpTargetStopInventorySet
 	QuarantineMember       func(context.Context, MigrationStartedRollbackMemberProof) error
 	End                    func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
 	EndStatus              func(context.Context) (cm.MigrationAdminResult, error)
@@ -55,6 +59,9 @@ func NewHashiCorpStartedRollbackExecutor(cfg HashiCorpStartedRollbackExecutorCon
 	if err := validateMigrationRolloutPath("started rollback checkpoint", cfg.CheckpointPath); err != nil {
 		return nil, err
 	}
+	if (cfg.TargetStopAndInventory == nil) == (cfg.TargetStopInventorySet == nil) {
+		return nil, fmt.Errorf("%w: exactly one target stop and inventory assembly is required", ErrMigrationRolloutState)
+	}
 	for _, required := range []struct {
 		name    string
 		missing bool
@@ -63,7 +70,6 @@ func NewHashiCorpStartedRollbackExecutor(cfg HashiCorpStartedRollbackExecutorCon
 		{"Authority Begin", cfg.Begin == nil},
 		{"Authority status", cfg.LiveStatus == nil},
 		{"owner proof", cfg.OwnerProof == nil},
-		{"target stop and inventory", cfg.TargetStopAndInventory == nil},
 		{"quarantine", cfg.QuarantineMember == nil},
 		{"Authority End", cfg.End == nil},
 		{"Authority EndStatus", cfg.EndStatus == nil},
@@ -97,6 +103,16 @@ func NewHashiCorpStartedRollbackExecutor(cfg HashiCorpStartedRollbackExecutorCon
 	if err != nil {
 		return nil, err
 	}
+	var stopSet *HashiCorpTargetStopInventorySet
+	if cfg.TargetStopInventorySet != nil {
+		if err := bindHashiCorpTargetStopInventorySet(*cfg.TargetStopInventorySet, manifest, completionDirectories, intentDirectories); err != nil {
+			return nil, err
+		}
+		copied := *cfg.TargetStopInventorySet
+		copied.Manifest.Members = append([]cm.HashiCorpTargetMember(nil), copied.Manifest.Members...)
+		copied.Supervisors = copyHashiCorpTargetStopSupervisors(copied.Supervisors)
+		stopSet = &copied
+	}
 	executor := &StartedRollbackExecutor{
 		Rollout: cfg.Rollout, CheckpointPath: cfg.CheckpointPath,
 		OwnerDrain: cfg.OwnerDrain, Begin: cfg.Begin, LiveStatus: cfg.LiveStatus,
@@ -109,6 +125,9 @@ func NewHashiCorpStartedRollbackExecutor(cfg HashiCorpStartedRollbackExecutorCon
 	// this factory, so callers cannot accidentally supply a second evidence
 	// source or bypass the target stop/inventory callback.
 	executor.TargetCompletions = func(ctx context.Context) ([]MigrationStartedRollbackTargetCompletion, error) {
+		if stopSet != nil {
+			return stopSet.Run(ctx)
+		}
 		if err := cfg.TargetStopAndInventory(ctx); err != nil {
 			return nil, err
 		}
@@ -123,6 +142,33 @@ func NewHashiCorpStartedRollbackExecutor(cfg HashiCorpStartedRollbackExecutorCon
 		return completions, nil
 	}
 	return executor, nil
+}
+
+func bindHashiCorpTargetStopInventorySet(set HashiCorpTargetStopInventorySet, manifest cm.HashiCorpTargetManifest, completionDirectories, intentDirectories map[string]string) error {
+	if set.Manifest.MigrationID != manifest.MigrationID || set.Manifest.TargetDigest != manifest.TargetDigest || set.Manifest.ClusterID != manifest.ClusterID || set.Manifest.GroupID != manifest.GroupID || set.Manifest.Generation != manifest.Generation || set.Manifest.Epoch != manifest.Epoch || len(set.Manifest.Members) != len(manifest.Members) {
+		return fmt.Errorf("%w: target stop inventory set manifest differs from rollout manifest", ErrMigrationRolloutProof)
+	}
+	for i, member := range manifest.Members {
+		if set.Manifest.Members[i] != member {
+			return fmt.Errorf("%w: target stop inventory set member differs for %q", ErrMigrationRolloutProof, member.NodeID)
+		}
+		supervisor, ok := set.Supervisors[member.NodeID]
+		if !ok || supervisor.CompletionDirectory != completionDirectories[member.NodeID] || supervisor.Request.IntentPath != cm.HashiCorpTargetStopIntentPath(intentDirectories[member.NodeID]) {
+			return fmt.Errorf("%w: target stop inventory set paths differ for %q", ErrMigrationRolloutProof, member.NodeID)
+		}
+	}
+	if len(set.Supervisors) != len(manifest.Members) {
+		return fmt.Errorf("%w: target stop inventory set members are incomplete", ErrMigrationRolloutProof)
+	}
+	return nil
+}
+
+func copyHashiCorpTargetStopSupervisors(source map[string]HashiCorpTargetStopSupervisor) map[string]HashiCorpTargetStopSupervisor {
+	copied := make(map[string]HashiCorpTargetStopSupervisor, len(source))
+	for memberID, supervisor := range source {
+		copied[memberID] = supervisor
+	}
+	return copied
 }
 
 func copyManifestDirectoryMap(manifest cm.HashiCorpTargetManifest, source map[string]string, kind string) (map[string]string, error) {
