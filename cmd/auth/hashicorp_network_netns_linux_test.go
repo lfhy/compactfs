@@ -5,6 +5,8 @@ package auth
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -62,6 +65,7 @@ func TestAuthHashiCorpNetworkProcessHelper(t *testing.T) {
 		t.Fatalf("invalid helper config: %v", err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
 	done := make(chan error, 1)
 	go func() {
 		done <- clusterruntime.RunWithHashiCorpTargetStop(ctx, func(life context.Context, enqueue func(cm.HashiCorpTargetStopRequest) error) error {
@@ -76,13 +80,25 @@ func TestAuthHashiCorpNetworkProcessHelper(t *testing.T) {
 			}).Run(life)
 		})
 	}()
-	// Keep the helper alive until the parent closes its control pipe. A named
-	// ready file is deliberately unnecessary: the parent observes /healthz and
-	// therefore tests the same service listener used by clients.
-	_, _ = bufio.NewReader(os.Stdin).ReadString('\x00')
-	cancel()
-	if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
-		t.Fatal(err)
+	// Keep the helper alive until the parent closes its control pipe, while also
+	// allowing an accepted target-stop callback to finish Run and terminate the
+	// subprocess. Waiting on stdin unconditionally would mask the product
+	// lifecycle cancellation and make an accepted RPC look like a hung target.
+	controlDone := make(chan struct{})
+	go func() {
+		_, _ = bufio.NewReader(os.Stdin).ReadString('\x00')
+		close(controlDone)
+	}()
+	select {
+	case err := <-done:
+		if err != nil && !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
+	case <-controlDone:
+		cancel()
+		if err := <-done; err != nil && !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
 	}
 }
 
@@ -313,6 +329,96 @@ func TestAuthHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	if err != nil || !authHashiCorpNetNSHasPolicy(recoveredCatalog, "netns-auth-replacement") || !authHashiCorpNetNSHasPolicy(recoveredCatalog, "netns-auth-majority") {
 		t.Fatalf("replacement Auth catalog=%+v err=%v", recoveredCatalog, err)
 	}
+
+	// Exercise the product route over the real namespace/veth transport after
+	// the quorum and stale-writer checks. Accepted must cause the target Run to
+	// return through its bounded lifecycle bridge; it is not a stop-completion
+	// or inventory proof.
+	targetIndex := leader
+	_, intent, err := authHashiCorpNetNSTargetStopFixture(specs, pins, targetIndex)
+	if err != nil {
+		t.Fatalf("build Auth target-stop fixture: %v", err)
+	}
+	intentDirectory := specs[targetIndex].StatePath + ".authority"
+	if err := cm.PublishHashiCorpTargetStopIntent(intentDirectory, intent); err != nil {
+		t.Fatalf("publish Auth target-stop intent: %v", err)
+	}
+	intentSHA, err := cm.HashiCorpTargetStopIntentSHA256(intent)
+	if err != nil {
+		t.Fatalf("hash Auth target-stop intent: %v", err)
+	}
+	callerID := specs[targetIndex].Config.Identities[admin.AccessKeyID].Principal
+	request, err := cm.NewHashiCorpTargetStopRequest(cm.HashiCorpTargetStopIntentPath(intentDirectory), intentSHA, specs[targetIndex].Config.ReplicaID, callerID)
+	if err != nil {
+		t.Fatalf("build Auth target-stop request: %v", err)
+	}
+	rpc := clusterruntime.HashiCorpTargetStopRPC{Endpoint: specs[targetIndex].Advertise + clusterauth.ControlPath, RPC: cluster.RPCClientConfig{
+		ClusterID: specs[targetIndex].Config.ClusterID, NodeID: clusterauth.NodeID,
+		AccessKeyID: admin.AccessKeyID, SecretAccessKey: admin.SecretAccessKey, MaxMessageBytes: 64 << 20,
+	}}
+	accepted, err := rpc.Request(ctx, request)
+	if err != nil {
+		t.Fatalf("authenticated Auth target-stop RPC: %v", err)
+	}
+	if err := cm.ValidateHashiCorpTargetStopAccepted(accepted, request); err != nil {
+		t.Fatalf("validate Auth target-stop acceptance: %v", err)
+	}
+	select {
+	case <-active[targetIndex].done:
+	case <-time.After(30 * time.Second):
+		t.Fatalf("Auth target %s did not return after accepted target-stop", specs[targetIndex].Config.ReplicaID)
+	}
+	if err := active[targetIndex].exitError(); err != nil && !errors.Is(err, context.Canceled) {
+		t.Fatalf("Auth target %s exited with error after accepted target-stop: %v", specs[targetIndex].Config.ReplicaID, err)
+	}
+}
+
+func authHashiCorpNetNSTargetStopFixture(specs []authHashiCorpNetNSSpec, pins map[string]string, targetIndex int) (cm.HashiCorpTargetManifest, cm.HashiCorpTargetStopIntent, error) {
+	members := make([]cm.HashiCorpTargetMember, 0, len(specs))
+	for _, spec := range specs {
+		if spec.Config.Consensus == nil || spec.Config.Consensus.Hashicorp == nil {
+			return cm.HashiCorpTargetManifest{}, cm.HashiCorpTargetStopIntent{}, fmt.Errorf("missing HashiCorp config for %s", spec.Config.ReplicaID)
+		}
+		h := spec.Config.Consensus.Hashicorp
+		members = append(members, cm.HashiCorpTargetMember{
+			NodeID: spec.Config.ReplicaID, Address: h.Advertise,
+			PeerNodeID: "raft:" + spec.Config.ReplicaID, Incarnation: spec.Config.Incarnation,
+			Epoch: spec.Config.AuthEpoch, CertificateFingerprint: pins[spec.Config.ReplicaID],
+		})
+	}
+	sort.Slice(members, func(i, j int) bool { return members[i].NodeID < members[j].NodeID })
+	base := specs[targetIndex].Config.Consensus.Hashicorp
+	target := cm.HashiCorpTargetManifest{
+		Format: "compactfs-hashicorp-target", FormatVersion: 1,
+		MigrationID: strings.Repeat("e", 32), ClusterID: specs[targetIndex].Config.ClusterID,
+		GroupID: base.GroupID, Generation: base.Generation, Epoch: specs[targetIndex].Config.AuthEpoch,
+		Members: members, CreatedAt: time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC).Format(time.RFC3339),
+	}
+	type targetIdentity struct {
+		ClusterID  string                     `json:"cluster_id"`
+		GroupID    string                     `json:"group_id"`
+		Generation uint64                     `json:"generation"`
+		Epoch      uint64                     `json:"epoch"`
+		Members    []cm.HashiCorpTargetMember `json:"members"`
+	}
+	raw, err := json.Marshal(targetIdentity{target.ClusterID, target.GroupID, target.Generation, target.Epoch, target.Members})
+	if err != nil {
+		return cm.HashiCorpTargetManifest{}, cm.HashiCorpTargetStopIntent{}, err
+	}
+	sum := sha256.Sum256(raw)
+	target.TargetDigest = hex.EncodeToString(sum[:])
+	if err := cm.ValidateHashiCorpTargetManifest(target); err != nil {
+		return cm.HashiCorpTargetManifest{}, cm.HashiCorpTargetStopIntent{}, err
+	}
+	memberID := members[0].NodeID
+	for _, member := range members {
+		if member.NodeID == specs[targetIndex].Config.ReplicaID {
+			memberID = member.NodeID
+			break
+		}
+	}
+	intent, err := cm.BuildHashiCorpTargetStopIntent(target, strings.Repeat("f", 32), strings.Repeat("a", 64), memberID, time.Date(2026, 12, 6, 12, 1, 0, 0, time.UTC))
+	return target, intent, err
 }
 
 type authHashiCorpNetNS struct {
