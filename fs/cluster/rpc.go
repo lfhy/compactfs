@@ -43,6 +43,25 @@ type Principal struct {
 type RPCHandler func(context.Context, Principal, string, json.RawMessage) (any, error)
 type Authenticator func(accessKeyID, securityToken string) (Identity, error)
 
+type rpcResponseQueuedContextKey struct{}
+
+// RPCResponseQueued returns a channel that closes after the response for the
+// current RPC handler has been queued to the connection writer. Lifecycle
+// callbacks that cancel their serving process after an accepted request can
+// wait on this boundary without guessing a time delay. The channel is nil for
+// handlers invoked outside an RPC server.
+func RPCResponseQueued(ctx context.Context) <-chan struct{} {
+	if ctx == nil {
+		return nil
+	}
+	queued, _ := ctx.Value(rpcResponseQueuedContextKey{}).(<-chan struct{})
+	return queued
+}
+
+func withRPCResponseQueued(ctx context.Context, queued <-chan struct{}) context.Context {
+	return context.WithValue(ctx, rpcResponseQueuedContextKey{}, queued)
+}
+
 type RPCServerConfig struct {
 	ClusterID        string
 	NodeID           string
@@ -628,6 +647,8 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 			deadline = time.Unix(0, f.Deadline)
 		}
 		callCtx, stop := context.WithDeadline(ctx, deadline)
+		responseQueued := make(chan struct{})
+		callCtx = withRPCResponseQueued(callCtx, (<-chan struct{})(responseQueued))
 		active[f.RequestID] = stop
 		activeMu.Unlock()
 		handlers.Add(1)
@@ -677,6 +698,7 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 				response.Error = Error(CodeResourceExhausted, "RPC response exceeds size limit")
 			}
 			queued = respond(rpcOutbound{frame: response, payloadValidated: err == nil, sizeValidated: fits, beforeWrite: retire})
+			close(responseQueued)
 			if queued && s.afterResponseQueued != nil {
 				s.afterResponseQueued(f.RequestID)
 			}

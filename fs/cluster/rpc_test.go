@@ -203,6 +203,31 @@ func TestRPCConcurrentMatchingAndTypedErrors(t *testing.T) {
 	}
 }
 
+func TestRPCResponseQueuedContextClosesAfterResponseIsQueued(t *testing.T) {
+	captured := make(chan (<-chan struct{}), 1)
+	_, _, client := rpcFixture(t, func(ctx context.Context, _ Principal, _ string, _ json.RawMessage) (any, error) {
+		queued := RPCResponseQueued(ctx)
+		if queued == nil {
+			t.Error("RPC response-queued channel missing from handler context")
+		} else {
+			captured <- queued
+		}
+		return "accepted", nil
+	}, nil)
+	var result string
+	if err := client.Call(context.Background(), "response-aware", nil, &result); err != nil {
+		t.Fatal(err)
+	}
+	if result != "accepted" {
+		t.Fatalf("response=%q", result)
+	}
+	select {
+	case <-<-captured:
+	case <-time.After(time.Second):
+		t.Fatal("response-queued channel did not close after response enqueue")
+	}
+}
+
 func TestRPCFastFrameSizeMatchesJSON(t *testing.T) {
 	frames := []rpcFrame{
 		{Version: ProtocolVersion, Type: "request", ClusterID: "cluster", NodeID: "meta", ConnID: "conn", Sequence: 17, RequestID: "42", Method: "authority.exchange", Deadline: 123456789, Payload: json.RawMessage(`{"operation":"status"}`), Signature: strings.Repeat("0", 64)},

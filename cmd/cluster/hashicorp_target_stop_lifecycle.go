@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
 
@@ -22,19 +23,46 @@ func RunWithHashiCorpTargetStop(ctx context.Context, run func(context.Context, f
 	if run == nil {
 		return fmt.Errorf("%w: target stop lifecycle runner is nil", ErrMigrationRolloutState)
 	}
+	return runHashiCorpTargetStop(ctx, func(life context.Context, enqueue func(context.Context, cm.HashiCorpTargetStopRequest) error) error {
+		return run(life, func(request cm.HashiCorpTargetStopRequest) error { return enqueue(nil, request) })
+	})
+}
+
+// RunWithHashiCorpTargetStopResponse is the response-aware product bridge.
+// The callback receives the RPC call context; cancellation waits until the
+// RPC server has queued its Accepted response, eliminating an EOF race when
+// shutting down a WebSocket-backed product listener.
+func RunWithHashiCorpTargetStopResponse(ctx context.Context, run func(context.Context, func(context.Context, cm.HashiCorpTargetStopRequest) error) error) error {
+	if ctx == nil {
+		return fmt.Errorf("%w: target stop lifecycle context is nil", ErrMigrationRolloutState)
+	}
+	if run == nil {
+		return fmt.Errorf("%w: target stop lifecycle runner is nil", ErrMigrationRolloutState)
+	}
+	return runHashiCorpTargetStop(ctx, run)
+}
+
+func runHashiCorpTargetStop(ctx context.Context, run func(context.Context, func(context.Context, cm.HashiCorpTargetStopRequest) error) error) error {
 	life, cancel := context.WithCancel(ctx)
 	defer cancel()
-	accepted := make(chan cm.HashiCorpTargetStopRequest, 1)
+	type acceptedSignal struct{ responseQueued <-chan struct{} }
+	accepted := make(chan acceptedSignal, 1)
 	stopWatcherDone := make(chan struct{})
 	go func() {
 		defer close(stopWatcherDone)
 		select {
-		case <-accepted:
+		case signal := <-accepted:
+			if signal.responseQueued != nil {
+				select {
+				case <-signal.responseQueued:
+				case <-life.Done():
+				}
+			}
 			cancel()
 		case <-life.Done():
 		}
 	}()
-	enqueue := func(request cm.HashiCorpTargetStopRequest) error {
+	enqueue := func(callCtx context.Context, request cm.HashiCorpTargetStopRequest) error {
 		if err := cm.ValidateHashiCorpTargetStopRequest(request); err != nil {
 			return fmt.Errorf("%w: validate target stop request: %v", ErrMigrationRolloutProof, err)
 		}
@@ -44,7 +72,7 @@ func RunWithHashiCorpTargetStop(ctx context.Context, run func(context.Context, f
 		default:
 		}
 		select {
-		case accepted <- request:
+		case accepted <- acceptedSignal{responseQueued: cluster.RPCResponseQueued(callCtx)}:
 			return nil
 		default:
 			return ErrHashiCorpTargetStopQueueFull

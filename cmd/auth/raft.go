@@ -38,6 +38,10 @@ type AuthServer struct {
 	// target-stop marker and replica identity. The hook must not cancel or wait
 	// for Run from inside the RPC request.
 	TargetStopAccepted func(cm.HashiCorpTargetStopRequest) error
+	// TargetStopAcceptedWithContext is the response-aware variant used by the
+	// CLI lifecycle bridge. It may wait for cluster.RPCResponseQueued before
+	// returning control to the process cancellation watcher.
+	TargetStopAcceptedWithContext func(context.Context, cm.HashiCorpTargetStopRequest) error
 }
 
 func (s *AuthServer) migrationAdminHandler(authority *cm.Authority, server func() *clusterauth.Server) cluster.RPCHandler {
@@ -49,6 +53,9 @@ func (s *AuthServer) targetStopHandler(directory, memberID string) (cluster.RPCH
 	if err != nil {
 		return nil, err
 	}
+	if s.TargetStopAcceptedWithContext != nil {
+		return clusterruntime.BuildHashiCorpTargetStopHandlerWithContext(absolute, memberID, s.TargetStopHandler, s.TargetStopAcceptedWithContext)
+	}
 	return clusterruntime.BuildHashiCorpTargetStopHandler(absolute, memberID, s.TargetStopHandler, s.TargetStopAccepted)
 }
 
@@ -59,8 +66,8 @@ func (c *Command) runRaftAuth(ctx context.Context, identity cluster.Config, stat
 		directory = conf.ExpandUser(c.ha.authorityDirectory)
 	}
 	server := &AuthServer{Identity: identity, StatePath: state, AuthorityDirectory: directory, Host: c.host, Port: c.port, Advertise: c.advertise, Gateway: c.gatewayOptions.Gateway, MeshKey: c.key}
-	return clusterruntime.RunWithHashiCorpTargetStop(ctx, func(life context.Context, enqueue func(cm.HashiCorpTargetStopRequest) error) error {
-		server.TargetStopAccepted = enqueue
+	return clusterruntime.RunWithHashiCorpTargetStopResponse(ctx, func(life context.Context, enqueue func(context.Context, cm.HashiCorpTargetStopRequest) error) error {
+		server.TargetStopAcceptedWithContext = enqueue
 		return server.Run(life)
 	})
 }

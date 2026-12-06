@@ -83,8 +83,8 @@ func restartCutAdvanced(next, previous clustermeta.SnapshotRestartState) bool {
 // the previous attempt has closed every listener, database and Raft owner.
 func (c *Command) runWeightedMeta(ctx context.Context, cfg cluster.Config) error {
 	return superviseWeightedMetaRestarts(ctx, func(runCtx context.Context) error {
-		return clusterruntime.RunWithHashiCorpTargetStop(runCtx, func(life context.Context, enqueue func(clustermeta.HashiCorpTargetStopRequest) error) error {
-			return (&MetaServer{command: c, Identity: cfg, TargetStopAccepted: enqueue}).Run(life)
+		return clusterruntime.RunWithHashiCorpTargetStopResponse(runCtx, func(life context.Context, enqueue func(context.Context, clustermeta.HashiCorpTargetStopRequest) error) error {
+			return (&MetaServer{command: c, Identity: cfg, TargetStopAcceptedWithContext: enqueue}).Run(life)
 		})
 	}, os.Stderr)
 }

@@ -38,6 +38,10 @@ type MetaServer struct {
 	// target-stop marker and replica identity. The hook must not cancel or wait
 	// for Run from inside the RPC request.
 	TargetStopAccepted func(cm.HashiCorpTargetStopRequest) error
+	// TargetStopAcceptedWithContext is the response-aware variant used by the
+	// CLI lifecycle bridge. It may wait for cluster.RPCResponseQueued before
+	// returning control to the process cancellation watcher.
+	TargetStopAcceptedWithContext func(context.Context, cm.HashiCorpTargetStopRequest) error
 }
 
 func (s *MetaServer) migrationAdminHandler(authority *cm.Authority, files func() *clusterfs.Server) cluster.RPCHandler {
@@ -45,6 +49,9 @@ func (s *MetaServer) migrationAdminHandler(authority *cm.Authority, files func()
 }
 
 func (s *MetaServer) targetStopHandler(directory, memberID string) (cluster.RPCHandler, error) {
+	if s.TargetStopAcceptedWithContext != nil {
+		return clusterruntime.BuildHashiCorpTargetStopHandlerWithContext(directory, memberID, s.TargetStopHandler, s.TargetStopAcceptedWithContext)
+	}
 	return clusterruntime.BuildHashiCorpTargetStopHandler(directory, memberID, s.TargetStopHandler, s.TargetStopAccepted)
 }
 

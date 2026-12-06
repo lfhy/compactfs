@@ -118,6 +118,24 @@ func NewHashiCorpTargetStopHandler(intentPath, memberID string, onAccepted func(
 	return HashiCorpTargetStopHandlerWithCallback(expectedPath, memberID, onAccepted), nil
 }
 
+// NewHashiCorpTargetStopHandlerWithContext is the response-aware variant for
+// product lifecycle assembly. The callback receives the RPC call context so a
+// caller can observe cluster.RPCResponseQueued before cancelling its serving
+// process. It still must enqueue and return without waiting for Run or exit.
+func NewHashiCorpTargetStopHandlerWithContext(intentPath, memberID string, onAccepted func(context.Context, HashiCorpTargetStopRequest) error) (cluster.RPCHandler, error) {
+	expectedPath, err := normalizeHashiCorpTargetStopPath(intentPath)
+	if err != nil {
+		return nil, err
+	}
+	if expectedPath != intentPath {
+		return nil, fmt.Errorf("%w: target stop intent path is not canonical", ErrMigrationMismatch)
+	}
+	if err := validateHashiCorpStopIdentity(memberID, "member"); err != nil {
+		return nil, err
+	}
+	return hashiCorpTargetStopHandlerWithCallbacks(expectedPath, memberID, nil, nil, onAccepted), nil
+}
+
 // HashiCorpTargetStopHandlerWithCallback is the runtime composition hook for
 // a caller-owned supervisor. The callback runs only after the marker and
 // authenticated request have been accepted; it must enqueue a bounded stop
@@ -125,6 +143,10 @@ func NewHashiCorpTargetStopHandler(intentPath, memberID string, onAccepted func(
 // rejects the request, so a full queue cannot be reported as Accepted.
 func HashiCorpTargetStopHandlerWithCallback(intentPath, memberID string, onAccepted func(HashiCorpTargetStopRequest) error) cluster.RPCHandler {
 	expectedPath, pathErr := normalizeHashiCorpTargetStopPath(intentPath)
+	return hashiCorpTargetStopHandlerWithCallbacks(expectedPath, memberID, pathErr, onAccepted, nil)
+}
+
+func hashiCorpTargetStopHandlerWithCallbacks(expectedPath, memberID string, pathErr error, onAccepted func(HashiCorpTargetStopRequest) error, onAcceptedWithContext func(context.Context, HashiCorpTargetStopRequest) error) cluster.RPCHandler {
 	return func(ctx context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if method != MethodHashiCorpTargetStop {
 			return nil, cluster.Error(cluster.CodeNotFound, "unknown HashiCorp target stop method")
@@ -161,7 +183,11 @@ func HashiCorpTargetStopHandlerWithCallback(intentPath, memberID string, onAccep
 			IntentSHA256: request.IntentSHA256, MemberID: request.MemberID,
 			CallerID: request.CallerID, AcceptedAt: time.Now().UTC().Format(time.RFC3339),
 		}
-		if onAccepted != nil {
+		if onAcceptedWithContext != nil {
+			if err := onAcceptedWithContext(ctx, request); err != nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "target stop supervisor is not accepting requests")
+			}
+		} else if onAccepted != nil {
 			if err := onAccepted(request); err != nil {
 				return nil, cluster.Error(cluster.CodeUnavailable, "target stop supervisor is not accepting requests")
 			}
