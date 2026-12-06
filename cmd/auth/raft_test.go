@@ -139,6 +139,92 @@ func TestAuthRaftEmptyMembershipUsesSelfAndConsumedBootstrapCannotRevote(t *test
 	}
 }
 
+func TestAuthServerRunOwnsMigrationOperationSession(t *testing.T) {
+	directory := initializedCluster(t)
+	cfg, err := cluster.LoadConfig(filepath.Join(directory, "auth.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	clusterruntime.ResolveBootstrap(&cfg, filepath.Join(directory, "auth.json"))
+	cfg.Consensus.Members = nil
+	address := backupFreeAddress(t)
+	_, portText, _ := net.SplitHostPort(address)
+	var port int
+	if _, err := fmt.Sscan(portText, &port); err != nil {
+		t.Fatal(err)
+	}
+	node := &authRaftTestNode{config: cfg, url: "http://" + address, server: AuthServer{
+		Identity: cfg, StatePath: filepath.Join(t.TempDir(), "node", "state.db"), Host: "127.0.0.1", Port: port,
+	}}
+	startAuthRaftTestNode(t, node)
+	t.Cleanup(func() { stopAuthRaftTestNode(t, node) })
+	waitAuthRaftTestLeader(t, []*authRaftTestNode{node})
+	admin, err := cluster.LoadConfig(filepath.Join(directory, "admin.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	client, err := cluster.DialRPC(ctx, node.url+clusterauth.ControlPath, cluster.RPCClientConfig{
+		ClusterID: cfg.ClusterID, NodeID: clusterauth.NodeID, AccessKeyID: admin.AccessKeyID, SecretAccessKey: admin.SecretAccessKey,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	var status cm.Status
+	response, err := http.Get(node.url + "/replicaz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.NewDecoder(response.Body).Decode(&status); err != nil {
+		_ = response.Body.Close()
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if !status.Active || status.Last == 0 || status.Last != status.Committed || status.Committed != status.Applied {
+		t.Fatalf("Auth did not expose a stable migration source cut: %+v", status)
+	}
+	fence := cm.MigrationFence{
+		Format: "compactfs-authority-migration-fence", FormatVersion: 1,
+		MigrationID: strings.Repeat("1", 32), AuthorityMigrationID: strings.Repeat("2", 32), NativeMigrationID: strings.Repeat("3", 32),
+		Destination: cm.MigrationEngine{Engine: cm.EngineHashiCorpRaft, Version: cm.EngineVersionV1},
+		Source: cm.MigrationCut{Engine: cm.EngineWeightedRaft, EngineVersion: cm.EngineVersionV1,
+			ClusterID: status.ClusterID, NodeID: status.NodeID, Incarnation: status.Incarnation, Epoch: status.Epoch,
+			Last: status.Last, Committed: status.Committed, Applied: status.Applied, HeadHash: status.HeadHash},
+	}
+	var fenced cm.MigrationAdminResult
+	if err := client.Call(ctx, cm.MethodMigrationFence, cm.MigrationFenceRequest{Fence: fence}, &fenced); err != nil {
+		t.Fatalf("real AuthServer fence: %v", err)
+	}
+	if fenced.Fence == nil || *fenced.Fence != fence || !fenced.Quiesced {
+		t.Fatalf("real AuthServer fence response=%+v", fenced)
+	}
+	token := strings.Repeat("a", 64)
+	var began cm.MigrationAdminResult
+	if err := client.Call(ctx, cm.MethodMigrationOperationBegin, cm.MigrationOperationBeginRequest{MigrationID: fence.MigrationID, Token: token}, &began); err != nil {
+		t.Fatalf("real AuthServer operation begin: %v", err)
+	}
+	if began.Operation == nil || began.Operation.Token != token || began.Fence == nil || began.Fence.OperationToken != token {
+		t.Fatalf("real AuthServer begin response=%+v", began)
+	}
+	operation := *began.Operation
+	var held cm.MigrationAdminResult
+	if err := client.Call(ctx, cm.MethodMigrationStatus, struct{}{}, &held); err != nil {
+		t.Fatalf("real AuthServer held status: %v", err)
+	}
+	if held.Operation == nil || held.Operation.Token != token {
+		t.Fatalf("real AuthServer did not retain operation hold: %+v", held)
+	}
+	var ended cm.MigrationAdminResult
+	if err := client.Call(ctx, cm.MethodMigrationOperationEnd, cm.MigrationOperationEndRequest{Operation: operation}, &ended); err != nil {
+		t.Fatalf("real AuthServer operation end: %v", err)
+	}
+	if ended.Fence == nil || ended.Fence.OperationToken != "" || ended.Operation != nil {
+		t.Fatalf("real AuthServer end response=%+v", ended)
+	}
+}
+
 func TestAuthRaftAutomaticFailoverMinorityGateAndRecovery(t *testing.T) {
 	testAuthRaftAutomaticFailoverMinorityGateAndRecovery(t, false)
 }
