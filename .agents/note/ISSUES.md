@@ -1,3 +1,5 @@
+2026-12-06 OPEN: a full-member stop-all-then-inventory path lacks a versioned durable accepted/stopped receipt. The discarded in-memory two-phase attempt could redial an already stopped target after a crash between wait and final completion publication; current `HashiCorpTargetStopInventorySet.Run` remains per-member stop→wait→inventory only.
+
 2026-12-06 CLOSED scoped: the strict executor factory now accepts the typed manifest-bound stop/inventory set as exactly one evidence source and passes its canonical records to the proof adapter. OPEN: authenticated Meta/Auth/server lifecycle assembly, owner drain/quarantine/End integration, cross-directory atomicity, cross-host, power-loss and formal performance.
 
 2026-12-06 CLOSED scoped: `HashiCorpTargetStopInventorySet` now requires an exact validated manifest supervisor set, strict inventory, canonical intent/completion bindings and deterministic member order; manifest mutation after construction no longer changes the set. OPEN: factory/product CLI wiring, owner/target quarantine/End assembly, cross-directory atomicity, cross-host, power-loss and formal performance.
