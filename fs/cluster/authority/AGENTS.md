@@ -1,4 +1,4 @@
-2026-12-07 Current HEAD `cee6700d` re-ran the real Authority HashiCorp netns/veth majority isolation, leader-kill migration-fence, and read-admission tests with normal pure-Go settings; all passed. This is same-host kernel evidence only, not cross-host, power-loss or formal performance qualification. See [record](../../../docs/current-head-netns-multiwriter-20261207.md).
+2026-12-07 Current HEAD `cee6700d` re-ran the real Authority HashiCorp netns/veth majority isolation, leader-kill migration-fence, and read-admission tests under normal and race settings; all passed. This is same-host kernel evidence only, not cross-host, power-loss or formal performance qualification. See [record](../../../docs/current-head-netns-multiwriter-20261207.md).
 
 2026-12-06 `InspectHashiCorpTargetState` now scans disjoint member trees with at most four workers and records results by manifest index before canonical validation. Descriptor binding, limits, hashes, format and read-only semantics remain unchanged; no formal throughput or physical qualification is claimed. See [record](../../../docs/authority-hashicorp-state-inventory-parallel-20261206.md).
 

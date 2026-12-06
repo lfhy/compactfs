@@ -1,4 +1,4 @@
-2026-12-07 Current HEAD `cee6700d` re-ran real normal pure-Go Authority netns/veth, Auth product netns/veth and Meta product iptables isolation. All three passed on isolated disk4 roots; no cross-host, power-loss, race or formal performance claim. See [record](../../docs/current-head-netns-multiwriter-20261207.md).
+2026-12-07 Current HEAD `cee6700d` re-ran real normal and race Authority netns/veth, Auth product netns/veth and Meta product iptables isolation. All six runs passed on isolated disk4 roots; no cross-host, power-loss or formal performance claim. See [record](../../docs/current-head-netns-multiwriter-20261207.md).
 
 2026-12-07 `HashiCorpTargetStopInventorySet.ParallelComplete` now optionally runs independent completion callbacks with a four-worker cap after shared inventory, joins all callbacks and preserves manifest-order errors/results; exact and ancestor completion path overlap fails closed. Focused normal/race barrier regression passes. Production CLI remains serial; no physical or formal performance claim. See [record](../../docs/hashicorp-target-completion-parallel-20261207.md).
 

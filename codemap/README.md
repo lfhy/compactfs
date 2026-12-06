@@ -1,4 +1,4 @@
-2026-12-07 Current HEAD `cee6700d` has fresh normal pure-Go same-host netns/iptables passes for Authority majority/fence/read-admission, Auth product and Meta product isolation. This evidence does not qualify cross-host, power-loss, race or formal performance. See [`docs/current-head-netns-multiwriter-20261207.md`](../docs/current-head-netns-multiwriter-20261207.md).
+2026-12-07 Current HEAD `cee6700d` has fresh normal and race same-host netns/iptables passes for Authority majority/fence/read-admission, Auth product and Meta product isolation. This evidence does not qualify cross-host, power-loss or formal performance. See [`docs/current-head-netns-multiwriter-20261207.md`](../docs/current-head-netns-multiwriter-20261207.md).
 
 2026-12-07 `HashiCorpTargetStopInventorySet.ParallelComplete` is an explicit opt-in for bounded completion publication after shared inventory; indexed results and manifest-order errors remain deterministic, while exact/ancestor completion path overlap is rejected. Production defaults stay serial. See [`docs/hashicorp-target-completion-parallel-20261207.md`](../docs/hashicorp-target-completion-parallel-20261207.md).
 

@@ -43,8 +43,25 @@ COMPACTFS_META_HASHICORP_IPTABLES_NETNS=1 \
   -run TestMetaHashiCorpIptablesNetworkIsolationNetNS -count=1 -v  PASS 7.615s
 ```
 
-These normal runs are real same-host kernel and multi-process evidence. The
+The same three gates were rerun with the race detector and passed:
+
+```text
+COMPACTFS_AUTHORITY_NETNS=1 CGO_ENABLED=1 GOWORK=off \
+  go test -race ./fs/cluster/authority \
+  -run 'TestAuthorityHashiCorpNetNS(MajorityIsolation|MigrationFenceLeaderKill|ReadAdmissionBeforeLeaseExpiry)' \
+  -count=1 -v                                      PASS 22.284s package time
+COMPACTFS_AUTH_HASHICORP_PRODUCT_NETNS=1 \
+  CPFS_AUTH_HASHICORP_NETNS_BINARY=/root/compactfs/bin/compactfs \
+  CGO_ENABLED=1 GOWORK=off go test -race ./cmd/auth \
+  -run TestAuthHashiCorpNetworkIsolationProductNetNS -count=1 -v  PASS 6.860s
+COMPACTFS_META_HASHICORP_IPTABLES_NETNS=1 \
+  CPFS_META_RESTART_BINARY=/root/compactfs/bin/compactfs \
+  CGO_ENABLED=1 GOWORK=off go test -race ./cmd/server \
+  -run TestMetaHashiCorpIptablesNetworkIsolationNetNS -count=1 -v  PASS 8.357s
+```
+
+These normal and race runs are real same-host kernel and multi-process evidence. The
 first unconfigured Authority invocation was intentionally skipped and is not
-counted as a pass. No race run, cross-physical-host behavior, power-loss
-recovery, weighted-to-HashiCorp WAL/native conversion, owner drain, or formal
-end-to-end performance qualification is claimed here.
+counted as a pass. Cross-physical-host behavior, power-loss recovery,
+weighted-to-HashiCorp WAL/native conversion, owner drain, or formal end-to-end
+performance qualification is not claimed here.

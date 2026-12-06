@@ -1,4 +1,4 @@
-2026-12-07 Recorded current-HEAD `cee6700d` real Authority, Auth product and Meta iptables namespace regression passes under normal pure-Go settings. The record separates intentional skips and leaves race, cross-host, power-loss and formal performance qualification open. See [record](current-head-netns-multiwriter-20261207.md).
+2026-12-07 Recorded current-HEAD `cee6700d` real Authority, Auth product and Meta iptables namespace regression passes under normal and race settings. The record separates intentional skips and leaves cross-host, power-loss and formal performance qualification open. See [record](current-head-netns-multiwriter-20261207.md).
 
 2026-12-07 Recorded the explicit `ParallelComplete` target completion scheduling option: at most four independent callbacks run concurrently, all join before manifest-order error selection, and overlapping completion directories fail closed. The default and production CLI remain serial; this is not physical or formal performance qualification. See [record](hashicorp-target-completion-parallel-20261207.md).
 
