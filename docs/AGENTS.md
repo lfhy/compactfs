@@ -1,3 +1,5 @@
+2026-12-06 Recorded a real Auth product netns inventory failure: ordinary shared `raft:<GroupID>` runtime peer identity conflicts with the unique per-member target-manifest identity required by strict inventory. No completion PASS was recorded; the next implementation must resolve the versioned binding. See [record](hashicorp-target-inventory-auth-peer-identity-20261206.md).
+
 2026-12-06 Recorded the explicit `NewHashiCorpTargetStopInventorySetWithStateDirectories` assembly seam for future Meta/Auth integration; it binds caller-supplied maps and keeps process/RPC/owner lifecycle external. See [record](hashicorp-target-stop-batch-inventory-20261206.md).
 
 2026-12-06 Recorded the batch inventory optimization: one strict local HashiCorp state inspection runs after all stopped markers, then its aggregate digest is reused for per-member completions. It is caller-owned same-host evidence; product lifecycle, End/quarantine, cross-host and power-loss remain open. See [record](hashicorp-target-stop-batch-inventory-20261206.md).

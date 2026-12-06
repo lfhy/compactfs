@@ -1,3 +1,5 @@
+2026-12-06 真实 Auth product netns Stop→batch inventory 尝试记录为 FAIL/CLOSED-BLOCKED：全员 stop 后严格 Inspect 到达实际 HashiCorp state，但普通运行时共享 `raft:<GroupID>` 与唯一 target-manifest `PeerNodeID`/严格 state matching 冲突；未发布 completion PASS。需先做版本化 identity binding 或 manifest-selected startup，再重跑三成员证据。详见[记录](hashicorp-target-inventory-auth-peer-identity-20261206.md)。
+
 2026-12-06 新增显式 generic builder：`NewHashiCorpTargetStopInventorySetWithStateDirectories` 要求 caller 传入完整 manifest、supervisor 和 state-dir map，再绑定 deferred batch reader；不从 intent/process 路径推导、不接管 RPC/Cancel/Wait/owner drain/quarantine/End。该步为后续 Meta/Auth 三成员真实接线准备，尚未宣称 CLI/跨机/掉电/正式性能完成。详见[记录](hashicorp-target-stop-batch-inventory-20261206.md)。
 
 2026-12-06 性能/正确性增量：typed stop-all 路径新增 set-level batch inventory，所有成员 stopped 后只做一次严格本地 Inspect+SHA，再复用 digest 写 completion；existing completion retry 跳过扫描且不重拨。focused normal/race 通过。该优化仍不等同 authenticated Meta/Auth product 接线或正式性能资格；owner drain/quarantine/End、跨目录、跨机、掉电继续 OPEN。详见[记录](hashicorp-target-stop-batch-inventory-20261206.md)。

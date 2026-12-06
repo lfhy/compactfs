@@ -12,6 +12,8 @@
 
 2026-12-06 CLOSED scoped: Authority HashiCorp netns/veth partition tests now prove isolated processes remain alive before stale/rejected-operation interpretation. OPEN: cross-host network, physical power loss, production lifecycle and formal performance.
 
+2026-12-06 OPEN real product blocker: Auth three-member Stop→batch inventory reached strict local Inspect but ordinary shared `raft:<GroupID>` identities conflict with unique target-manifest `PeerNodeID` and strict state matching. No completion PASS; requires versioned identity binding or manifest-selected product startup. Cross-host, power-loss and formal performance remain OPEN.
+
 2026-12-06 CLOSED scoped: an explicit generic set builder now binds caller-supplied state directories to the deferred batch reader without path inference. OPEN: opt-in authenticated Meta/Auth three-member assembly, live target post-stop readback, owner drain/quarantine/Authority End, cross-directory atomicity, cross-host, power-loss and formal performance.
 
 2026-12-06 CLOSED scoped: batch inventory now performs one strict local target-state scan after all stopped markers and reuses its digest across completions; retries skip existing completions. OPEN: authenticated Meta/Auth reader assembly and live post-stop readback, owner drain/quarantine/Authority End, cross-directory atomicity, cross-host, power-loss and formal performance.

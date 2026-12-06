@@ -1,3 +1,5 @@
+2026-12-06 Auth product inventory assembly remains blocked by an observed identity mismatch: ordinary shared `raft:<GroupID>` runtime state cannot satisfy the unique target-manifest `PeerNodeID` plus strict identity readback simultaneously. Keep this as an explicit open compatibility item; no weakening or PASS claim. See [record](../docs/hashicorp-target-inventory-auth-peer-identity-20261206.md).
+
 2026-12-06 `NewHashiCorpTargetStopInventorySetWithStateDirectories` is the explicit future product assembly seam: caller-supplied manifest, supervisors and state maps bind to the deferred batch reader; no path inference or lifecycle ownership is introduced. See [record](../docs/hashicorp-target-stop-batch-inventory-20261206.md).
 
 2026-12-06 `HashiCorpTargetStopInventorySet` can run one caller-owned batch inventory after all stopped markers and reuse the digest for each completion; `HashiCorpTargetStateInventoryReader` binds the exact manifest/state map and defers strict inspection until then. This removes an O(members) repeated full-tree scan without changing lifecycle ownership. See [record](../docs/hashicorp-target-stop-batch-inventory-20261206.md).
