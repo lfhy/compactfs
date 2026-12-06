@@ -3,7 +3,9 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 
+	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
@@ -27,6 +29,26 @@ func isMigrationAdminMethod(method string) bool {
 // owns every namespace barrier and returned as opaque JSON so the authority
 // package does not depend on the files package.
 func newMetaMigrationAdminHandler(authority *cm.Authority, files func() *clusterfs.Server, targetStop ...cluster.RPCHandler) cluster.RPCHandler {
+	return newMetaMigrationAdminHandlerWithOwnerDrain(authority, files, nil, targetStop...)
+}
+
+func metaMigrationAdminResult(authority *cm.Authority, operation *cm.MigrationOperation) cm.MigrationAdminResult {
+	result := cm.MigrationAdminResult{Status: authority.Status()}
+	if fence, ok := authority.MigrationFence(); ok {
+		result.Fence = &fence
+	}
+	if operation != nil {
+		result.Operation = operation
+	}
+	return result
+}
+
+// newMetaMigrationAdminHandlerWithOwnerDrain keeps the legacy fence/capture
+// barrier route while routing durable operation Begin/End through the
+// generation registry when supplied. The registry owns old-generation
+// sessions after Files retirement; the fence route still samples the current
+// published Files service directly.
+func newMetaMigrationAdminHandlerWithOwnerDrain(authority *cm.Authority, files func() *clusterfs.Server, ownerDrain func() *clusterruntime.MigrationOwnerDrainRegistry, targetStop ...cluster.RPCHandler) cluster.RPCHandler {
 	quiesce := func(ctx context.Context, install func() error) (json.RawMessage, error) {
 		if files == nil {
 			return nil, cluster.Error(cluster.CodeUnavailable, "Meta filesystem service is unavailable")
@@ -49,7 +71,30 @@ func newMetaMigrationAdminHandler(authority *cm.Authority, files func() *cluster
 		})
 		return evidence, err
 	}
-	legacy := cm.AdminMigrationHandlerWithQuiesce(authority, quiesce)
+	var legacy cluster.RPCHandler
+	if ownerDrain == nil {
+		legacy = cm.AdminMigrationHandlerWithQuiesce(authority, quiesce)
+	} else {
+		operations := cm.MigrationOperationHandlers{
+			Begin: func(ctx context.Context, migrationID, token string) (cm.MigrationAdminResult, error) {
+				registry := ownerDrain()
+				if registry == nil {
+					return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Meta owner drain registry is unavailable")
+				}
+				result, err := registry.Begin(ctx, migrationID, token)
+				return result, metaOwnerDrainRPCError(err)
+			},
+			End: func(ctx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+				registry := ownerDrain()
+				if registry == nil {
+					return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Meta owner drain registry is unavailable")
+				}
+				result, err := registry.End(ctx, operation)
+				return result, metaOwnerDrainRPCError(err)
+			},
+		}
+		legacy = cm.AdminMigrationHandlerWithQuiesceAndOperations(authority, quiesce, operations)
+	}
 	capture := cm.AdminMigrationSourceCaptureHandler(authority, "meta", quiesce)
 	return func(ctx context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if method == cm.MethodHashiCorpTargetStop {
@@ -63,4 +108,16 @@ func newMetaMigrationAdminHandler(authority *cm.Authority, files func() *cluster
 		}
 		return legacy(ctx, principal, method, raw)
 	}
+}
+
+func metaOwnerDrainRPCError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if errors.Is(err, clusterruntime.ErrMigrationOwnerDrainRegistryClosed) ||
+		errors.Is(err, clusterruntime.ErrMigrationOwnerDrainGenerationNotFound) ||
+		errors.Is(err, clusterruntime.ErrMigrationOwnerDrainOperationNotFound) {
+		return cluster.Error(cluster.CodeUnavailable, err.Error())
+	}
+	return err
 }

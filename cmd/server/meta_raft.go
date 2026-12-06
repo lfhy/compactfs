@@ -276,6 +276,23 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	transport.Proxy = nil
 	defer transport.CloseIdleConnections()
 	gateClient := &http.Client{Transport: transport, Timeout: 5 * time.Second}
+	life, cancel := context.WithCancel(ctx)
+	defer cancel()
+	ownerDrainRegistry, err := clusterruntime.NewMigrationOwnerDrainRegistry(clusterruntime.MigrationOwnerDrainRegistryConfig{
+		Parent: life,
+		Begin: func(control context.Context, migrationID, token string) (cm.MigrationAdminResult, error) {
+			operation, beginErr := authority.BeginMigrationOperation(control, migrationID, token)
+			return metaMigrationAdminResult(authority, &operation), beginErr
+		},
+		End: func(control context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+			endErr := authority.EndMigrationOperation(control, operation)
+			return metaMigrationAdminResult(authority, nil), endErr
+		},
+	})
+	if err != nil {
+		return err
+	}
+	defer func() { result = errors.Join(result, ownerDrainRegistry.Close()) }()
 	registration := namespaceRegistry(cfg, registry.Handle)
 	registrationBarrier := authority.LeaderBarrier
 	if clusterruntime.UsesHashicorpConsensus(cfg) {
@@ -312,12 +329,12 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	if err != nil {
 		return fmt.Errorf("prepare Meta target stop handler: %w", err)
 	}
-	migrationAdmin := newMetaMigrationAdminHandler(authority, func() *clusterfs.Server {
+	migrationAdmin := newMetaMigrationAdminHandlerWithOwnerDrain(authority, func() *clusterfs.Server {
 		if published := active.Load(); published != nil {
 			return published.files
 		}
 		return nil
-	}, targetStop)
+	}, func() *clusterruntime.MigrationOwnerDrainRegistry { return ownerDrainRegistry }, targetStop)
 	raftCompactionAdmin := cm.AdminRaftWALCompactionHandler(authority, c.allowRaftWALCompaction)
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if method == cm.MethodMigrationCaptureMember || method == cm.MethodMigrationCaptureMemberInitTransition {
@@ -414,8 +431,6 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		}
 		http.Error(w, "Meta initializing", http.StatusServiceUnavailable)
 	})
-	life, cancel := context.WithCancel(ctx)
-	defer cancel()
 	memberAdmin = newMetaMemberStateCaptureHandler(authority, life)
 	server := &http.Server{Handler: mux, ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
 	done := make(chan error, 1)
@@ -476,11 +491,29 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	var serviceCancel context.CancelFunc
 	var serviceTerm uint64
 	var serviceActivation uint64
+	var serviceGenerationKey clusterruntime.MigrationOwnerDrainGenerationKey
+	var serviceRegistered bool
 	var serviceRetiring bool
 	var leaseFenceTerm uint64
 	var leaseFenceActivation uint64
 	var retirementRetry time.Time
 	closeServices := func() error {
+		if serviceRegistered {
+			if life.Err() != nil {
+				// Parent shutdown is terminal. Release local sessions through the
+				// registry without claiming a distributed End.
+				_ = ownerDrainRegistry.Close()
+				serviceRegistered = false
+			} else {
+				retireCtx, cancelRetire := context.WithTimeout(context.Background(), 30*time.Second)
+				err := ownerDrainRegistry.Retire(retireCtx, serviceGenerationKey)
+				cancelRetire()
+				if err != nil {
+					return err
+				}
+				serviceRegistered = false
+			}
+		}
 		active.Store(nil)
 		backupMu.Lock()
 		backupHandler = nil
@@ -585,6 +618,28 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 				fmt.Fprintf(os.Stderr, "compactfs Meta opening applied state: %v\n", err)
 			} else {
 				services = opened
+				generationFiles := opened.Files
+				serviceGenerationKey = metaOwnerDrainGenerationKey(v)
+				if err := ownerDrainRegistry.Activate(context.Background(), serviceGenerationKey, clusterruntime.MigrationOwnerDrainGenerationConfig{
+					Quiesce: func(control context.Context, callback func() error) error {
+						return generationFiles.Quiesce(control, callback)
+					},
+				}); err != nil {
+					serviceRetiring = true
+					if closeErr := closeServices(); closeErr != nil {
+						err = errors.Join(err, closeErr)
+						retirementRetry = time.Now().Add(time.Second)
+					} else {
+						serviceRetiring = false
+						retirementRetry = time.Time{}
+					}
+					if life.Err() != nil {
+						return nil
+					}
+					fmt.Fprintf(os.Stderr, "compactfs Meta owner-drain generation activation failed: %v\n", err)
+					continue
+				}
+				serviceRegistered = true
 				backupMu.Lock()
 				backupHandler = newNamespaceBackupHandler(services.roots.backupSource(), cfg.ClusterID, newClusterBackupHandler(services.roots.backupSource(), cfg.ClusterID, services.Runtime.FileSystem.VolumeID(), services.roots.protection), services.roots.protection)
 				backupMu.Unlock()
@@ -617,6 +672,10 @@ func closeMetaFileRuntime(ctx context.Context, gate *metaFileGate, closeOwned fu
 		return closeOwned()
 	}
 	return nil
+}
+
+func metaOwnerDrainGenerationKey(status cm.Status) clusterruntime.MigrationOwnerDrainGenerationKey {
+	return clusterruntime.MigrationOwnerDrainGenerationKey(fmt.Sprintf("%s\x00%s\x00%s\x00%d\x00%d\x00%d", status.ClusterID, status.NodeID, status.Incarnation, status.Epoch, status.Term, status.Activation))
 }
 
 func alignRaftNodeRegistration(ctx context.Context, client *http.Client, cfg cluster.Config, status cm.Status, p cluster.Principal, method string, raw json.RawMessage) (json.RawMessage, error) {
