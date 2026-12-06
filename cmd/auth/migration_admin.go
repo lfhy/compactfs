@@ -12,7 +12,7 @@ import (
 
 func isAuthMigrationAdminMethod(method string) bool {
 	switch method {
-	case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationCaptureSource:
+	case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationCaptureSource, cm.MethodHashiCorpTargetStop:
 		return true
 	default:
 		return false
@@ -23,7 +23,7 @@ func isAuthMigrationAdminMethod(method string) bool {
 // Auth catalog mutation barrier. The barrier is process-local evidence only;
 // the Authority handler still performs the quorum barrier and native
 // watermark validation before persisting the migration fence.
-func authMigrationAdmin(authority *cm.Authority, server func() *clusterauth.Server) cluster.RPCHandler {
+func authMigrationAdmin(authority *cm.Authority, server func() *clusterauth.Server, targetStop ...cluster.RPCHandler) cluster.RPCHandler {
 	quiesce := func(ctx context.Context, callback func() error) (json.RawMessage, error) {
 		if server == nil {
 			return nil, errors.New("Auth quiesce service is unavailable")
@@ -49,6 +49,12 @@ func authMigrationAdmin(authority *cm.Authority, server func() *clusterauth.Serv
 	legacy := cm.AdminMigrationHandlerWithQuiesce(authority, quiesce)
 	capture := cm.AdminMigrationSourceCaptureHandler(authority, "auth", quiesce)
 	return func(ctx context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
+		if method == cm.MethodHashiCorpTargetStop {
+			if len(targetStop) == 0 || targetStop[0] == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "Auth target stop supervisor is unavailable")
+			}
+			return targetStop[0](ctx, principal, method, raw)
+		}
 		if method == cm.MethodMigrationCaptureSource {
 			return capture(ctx, principal, method, raw)
 		}

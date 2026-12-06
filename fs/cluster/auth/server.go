@@ -150,7 +150,7 @@ func (s *Server) handle(ctx context.Context, principal cluster.Principal, method
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if strings.HasPrefix(method, "authority.migration.") {
+	if strings.HasPrefix(method, "authority.migration.") || method == "authority.hashicorp.target.stop" {
 		if s.other == nil {
 			return nil, cluster.Error(cluster.CodeUnavailable, "Auth migration authority is unavailable")
 		}

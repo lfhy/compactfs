@@ -59,3 +59,4 @@
 - Config.ReplicaKeys仅为固定物理Auth成员认证authority.*运输：不依赖可撤销用户目录，不允许identity.lookup、token.issue或admin方法。普通请求先执行Gate的quorum read/applied barrier，再重新lookup当前调用方，不能拿追赶前的旧admin角色授权。Drain只关闭并join RPC而保留DB，组装方随后停止Raft后台Apply，最后Close释放DB。
 2026-12-05 Auth HashiCorp 三进程网络隔离门禁在 `9cee1dd1` RPC 大帧认证变更后 normal/race 重跑通过，覆盖多数派、丢多数拒写、替代选主、旧 leader stale write 和恢复追赶；同宿主证据仍不替代跨机、掉电、operator drain/fence 或 WAL/native executor。见 [记录](../../../docs/auth-hashicorp-netns-current-9cee1dd1.md)。
 2026-12-05 `28d3016e` 后 Auth HashiCorp netns/veth 回归再次覆盖多数派、替代选主、stale write 拒绝和重启追赶；这只是同宿主网络回归，不替代 WAL/native executor、operator drain/fence、跨机或掉电资格。见 [记录](../../../docs/auth-hashicorp-netns-current-28d3016e.md)。
+2026-12-06 Auth control dispatch treats `authority.hashicorp.target.stop` as admin migration traffic so an explicit product handler can receive it; no implicit lifecycle cancellation or wait is performed. See [record](../../../docs/hashicorp-target-stop-product-route-20261206.md).
