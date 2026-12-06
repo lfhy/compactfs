@@ -4,16 +4,12 @@ package server
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -179,12 +175,18 @@ func TestMetaHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	metaProcesses := make([]*metaRestartProcess, 3)
 	metaConfigs := make([]cluster.Config, 3)
 	metaArgs := make([][]string, 3)
+	authorityDirectories := make(map[string]string, len(metaConfigs))
 	for i := range addresses {
 		state := filepath.Join(root, fmt.Sprintf("meta-%d", i+1))
 		metaConfigs[i], err = cluster.LoadConfig(filepath.Join(credentials, fmt.Sprintf("meta-%d.json", i+1)))
 		if err != nil {
 			t.Fatal(err)
 		}
+		authorityDirectories[metaConfigs[i].ReplicaID] = filepath.Join(state, "authority")
+	}
+	prepareMetaHashiCorpNetNSAuthorityRoots(t, root, metaConfigs, hashicorpAddresses, tlsFixture.pins, authorityDirectories)
+	for i := range addresses {
+		state := filepath.Join(root, fmt.Sprintf("meta-%d", i+1))
 		args := []string{
 			"server", "meta", "-c", emptyConfig, "--cluster-config", filepath.Join(credentials, fmt.Sprintf("meta-%d.json", i+1)),
 			"--listen", addresses[i], "--advertise", "http://" + addresses[i], "--metadata", filepath.Join(state, "namespace.db"),
@@ -381,11 +383,11 @@ func TestMetaHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	// checks. Accepted must make the selected product Run return through the
 	// bounded lifecycle bridge; it is not a completion or inventory proof.
 	targetIndex := leader.index
-	_, intent, err := metaHashiCorpNetNSTargetStopFixture(metaConfigs, hashicorpAddresses, tlsFixture.pins, targetIndex)
+	targetManifest, intent, err := metaHashiCorpNetNSTargetStopFixture(metaConfigs, authorityDirectories, targetIndex)
 	if err != nil {
 		t.Fatalf("build Meta target-stop fixture: %v", err)
 	}
-	intentDirectory := filepath.Join(root, fmt.Sprintf("meta-%d", targetIndex+1), "authority")
+	intentDirectory := authorityDirectories[metaConfigs[targetIndex].ReplicaID]
 	if err := cm.PublishHashiCorpTargetStopIntent(intentDirectory, intent); err != nil {
 		t.Fatalf("publish Meta target-stop intent: %v", err)
 	}
@@ -417,47 +419,151 @@ func TestMetaHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	if err := metaProcesses[targetIndex].exitError(); err != nil {
 		t.Logf("Meta target %s returned after accepted target-stop: %v", metaConfigs[targetIndex].ReplicaID, err)
 	}
+	if err := runMetaHashiCorpNetNSBatchInventory(t, root, targetManifest, authorityDirectories, metaConfigs, metaProcesses, addresses, admin, ctx, request); err != nil {
+		t.Fatalf("Meta target stop batch inventory: %v", err)
+	}
 }
 
-func metaHashiCorpNetNSTargetStopFixture(configs []cluster.Config, addresses []string, pins map[string]string, targetIndex int) (cm.HashiCorpTargetManifest, cm.HashiCorpTargetStopIntent, error) {
-	if len(configs) != len(addresses) || len(configs) == 0 {
-		return cm.HashiCorpTargetManifest{}, cm.HashiCorpTargetStopIntent{}, fmt.Errorf("Meta target fixture config/address count mismatch")
+func prepareMetaHashiCorpNetNSAuthorityRoots(t *testing.T, root string, configs []cluster.Config, addresses []string, pins map[string]string, destinations map[string]string) {
+	t.Helper()
+	if len(configs) == 0 || len(configs) != len(addresses) || len(destinations) != len(configs) {
+		t.Fatal("Meta HashiCorp migration fixture member map is incomplete")
+	}
+	first := configs[0]
+	if first.Consensus == nil || first.Consensus.GroupID == "" || first.Consensus.Generation == 0 {
+		t.Fatal("Meta HashiCorp migration fixture requires weighted consensus identity")
+	}
+	now := time.Date(2026, 12, 6, 13, 0, 0, 0, time.UTC)
+	sourceDirectory := filepath.Join(root, "authority-source")
+	source, err := cm.Open(cm.Config{
+		Directory: sourceDirectory, ClusterID: first.ClusterID, NodeID: first.ReplicaID,
+		PeerNodeID: "raft:weighted-source", Incarnation: first.Incarnation, Epoch: first.AuthEpoch,
+		Role: cm.Follower, Engine: cm.EngineWeightedRaft, EngineVersion: cm.EngineVersionV1, Weighted: true,
+	})
+	if err != nil {
+		t.Fatalf("open Meta weighted migration source: %v", err)
+	}
+	if err := source.Close(); err != nil {
+		t.Fatalf("close Meta weighted migration source: %v", err)
+	}
+	authorityManifest, err := cm.PlanAuthorityMigrationTo(sourceDirectory, cm.EngineHashiCorpRaft, now)
+	if err != nil {
+		t.Fatalf("plan Meta HashiCorp migration source: %v", err)
 	}
 	members := make([]cm.HashiCorpTargetMember, 0, len(configs))
 	for i, cfg := range configs {
-		if cfg.Consensus == nil || cfg.Consensus.GroupID == "" || cfg.Consensus.Generation == 0 {
-			return cm.HashiCorpTargetManifest{}, cm.HashiCorpTargetStopIntent{}, fmt.Errorf("missing Meta consensus identity for %s", cfg.ReplicaID)
+		if cfg.Consensus == nil {
+			t.Fatalf("Meta HashiCorp config %s has no consensus", cfg.ReplicaID)
 		}
-		members = append(members, cm.HashiCorpTargetMember{
-			NodeID: cfg.ReplicaID, Address: addresses[i], PeerNodeID: "raft:" + cfg.ReplicaID,
-			Incarnation: cfg.Incarnation, Epoch: cfg.AuthEpoch, CertificateFingerprint: pins[cfg.ReplicaID],
-		})
+		members = append(members, cm.HashiCorpTargetMember{NodeID: cfg.ReplicaID, Address: addresses[i], PeerNodeID: "raft:" + cfg.ReplicaID, Incarnation: cfg.Incarnation, Epoch: cfg.AuthEpoch, CertificateFingerprint: pins[cfg.ReplicaID]})
 	}
-	sort.Slice(members, func(i, j int) bool { return members[i].NodeID < members[j].NodeID })
-	cfg := configs[targetIndex]
-	target := cm.HashiCorpTargetManifest{
-		Format: "compactfs-hashicorp-target", FormatVersion: 1, MigrationID: strings.Repeat("e", 32),
-		ClusterID: cfg.ClusterID, GroupID: cfg.Consensus.GroupID, Generation: cfg.Consensus.Generation,
-		Epoch: cfg.AuthEpoch, Members: members, CreatedAt: time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC).Format(time.RFC3339),
-	}
-	type targetIdentity struct {
-		ClusterID  string                     `json:"cluster_id"`
-		GroupID    string                     `json:"group_id"`
-		Generation uint64                     `json:"generation"`
-		Epoch      uint64                     `json:"epoch"`
-		Members    []cm.HashiCorpTargetMember `json:"members"`
-	}
-	raw, err := json.Marshal(targetIdentity{target.ClusterID, target.GroupID, target.Generation, target.Epoch, target.Members})
+	target, err := cm.NewHashiCorpTargetManifest(authorityManifest, first.ClusterID, first.Consensus.GroupID, first.Consensus.Generation, first.AuthEpoch, members, now)
 	if err != nil {
-		return cm.HashiCorpTargetManifest{}, cm.HashiCorpTargetStopIntent{}, err
+		t.Fatalf("build Meta HashiCorp target manifest: %v", err)
 	}
-	sum := sha256.Sum256(raw)
-	target.TargetDigest = hex.EncodeToString(sum[:])
-	if err := cm.ValidateHashiCorpTargetManifest(target); err != nil {
-		return cm.HashiCorpTargetManifest{}, cm.HashiCorpTargetStopIntent{}, err
+	if err := cm.PrepareHashiCorpAuthorityRootSet(sourceDirectory, target, destinations, filepath.Join(root, "authority-quarantine")); err != nil {
+		t.Fatalf("prepare Meta HashiCorp Authority roots: %v", err)
 	}
-	intent, err := cm.BuildHashiCorpTargetStopIntent(target, strings.Repeat("f", 32), strings.Repeat("a", 64), cfg.ReplicaID, time.Date(2026, 12, 6, 12, 1, 0, 0, time.UTC))
+}
+
+func metaHashiCorpNetNSTargetStopFixture(configs []cluster.Config, authorityDirectories map[string]string, targetIndex int) (cm.HashiCorpTargetManifest, cm.HashiCorpTargetStopIntent, error) {
+	if targetIndex < 0 || targetIndex >= len(configs) {
+		return cm.HashiCorpTargetManifest{}, cm.HashiCorpTargetStopIntent{}, fmt.Errorf("Meta target index %d is out of range", targetIndex)
+	}
+	directory := authorityDirectories[configs[targetIndex].ReplicaID]
+	if strings.TrimSpace(directory) == "" {
+		return cm.HashiCorpTargetManifest{}, cm.HashiCorpTargetStopIntent{}, fmt.Errorf("missing Meta Authority directory for %s", configs[targetIndex].ReplicaID)
+	}
+	target, err := cm.LoadHashiCorpTargetManifest(cm.HashiCorpTargetManifestPath(directory))
+	if err != nil {
+		return cm.HashiCorpTargetManifest{}, cm.HashiCorpTargetStopIntent{}, fmt.Errorf("load staged Meta target manifest: %w", err)
+	}
+	intent, err := cm.BuildHashiCorpTargetStopIntent(target, strings.Repeat("f", 32), strings.Repeat("a", 64), configs[targetIndex].ReplicaID, time.Date(2026, 12, 6, 12, 1, 0, 0, time.UTC))
 	return target, intent, err
+}
+
+func runMetaHashiCorpNetNSBatchInventory(t *testing.T, root string, target cm.HashiCorpTargetManifest, authorityDirectories map[string]string, configs []cluster.Config, processes []*metaRestartProcess, addresses []string, admin cluster.Config, ctx context.Context, existingRequest cm.HashiCorpTargetStopRequest) error {
+	t.Helper()
+	byID := make(map[string]int, len(configs))
+	for i, cfg := range configs {
+		byID[cfg.ReplicaID] = i
+	}
+	supervisors := make(map[string]clusterruntime.HashiCorpTargetStopSupervisor, len(target.Members))
+	stateDirectories := make(map[string]string, len(target.Members))
+	completionRoot := filepath.Join(root, "target-stop-batch-completions")
+	for _, member := range target.Members {
+		index, ok := byID[member.NodeID]
+		if !ok {
+			return fmt.Errorf("target member %s has no Meta process", member.NodeID)
+		}
+		directory := authorityDirectories[member.NodeID]
+		if strings.TrimSpace(directory) == "" {
+			return fmt.Errorf("target member %s has no Authority directory", member.NodeID)
+		}
+		request := existingRequest
+		if member.NodeID != existingRequest.MemberID {
+			intent, err := cm.BuildHashiCorpTargetStopIntent(target, strings.Repeat("f", 32), strings.Repeat("a", 64), member.NodeID, time.Date(2026, 12, 6, 12, 6, 0, 0, time.UTC))
+			if err != nil {
+				return err
+			}
+			if err := cm.PublishHashiCorpTargetStopIntent(directory, intent); err != nil {
+				return fmt.Errorf("publish Meta intent for %s: %w", member.NodeID, err)
+			}
+			intentSHA, err := cm.HashiCorpTargetStopIntentSHA256(intent)
+			if err != nil {
+				return err
+			}
+			request, err = cm.NewHashiCorpTargetStopRequest(cm.HashiCorpTargetStopIntentPath(directory), intentSHA, member.NodeID, existingRequest.CallerID)
+			if err != nil {
+				return err
+			}
+		}
+		rpc := clusterruntime.HashiCorpTargetStopRPC{Endpoint: "http://" + addresses[index] + "/v1/control", RPC: cluster.RPCClientConfig{
+			ClusterID: configs[index].ClusterID, NodeID: configs[index].NodeID,
+			AccessKeyID: admin.AccessKeyID, SecretAccessKey: admin.SecretAccessKey, MaxMessageBytes: 64 << 20,
+		}}
+		supervisors[member.NodeID] = clusterruntime.HashiCorpTargetStopSupervisor{
+			Client: rpc, Request: request, CompletionDirectory: filepath.Join(completionRoot, member.NodeID), RequireInventory: true,
+			CancelTarget: func(context.Context) error { return clusterruntime.ErrHashiCorpTargetStopAlreadyStopping },
+			WaitTarget: func(waitCtx context.Context) (int, error) {
+				select {
+				case <-processes[index].done:
+					if err := processes[index].exitError(); err != nil {
+						return -1, err
+					}
+					return 0, nil
+				case <-waitCtx.Done():
+					return -1, waitCtx.Err()
+				}
+			},
+			Now: func() time.Time { return time.Date(2026, 12, 6, 12, 7, 0, 0, time.UTC) },
+		}
+		stateDirectories[member.NodeID] = filepath.Join(directory, "hashicorp")
+	}
+	set, err := clusterruntime.NewHashiCorpTargetStopInventorySetWithStateDirectories(target, supervisors, stateDirectories, func() time.Time {
+		return time.Date(2026, 12, 6, 12, 8, 0, 0, time.UTC)
+	})
+	if err != nil {
+		return err
+	}
+	completions, err := set.RunAllStoppedThenInventory(ctx)
+	if err != nil {
+		return err
+	}
+	if len(completions) != len(target.Members) {
+		return fmt.Errorf("got %d Meta target completions, want %d", len(completions), len(target.Members))
+	}
+	digest := completions[0].Completion.TargetStateInventorySHA256
+	if digest == "" {
+		return fmt.Errorf("Meta batch completion has empty inventory digest")
+	}
+	for _, completion := range completions[1:] {
+		if completion.Completion.TargetStateInventorySHA256 != digest {
+			return fmt.Errorf("Meta batch inventory digest differs for %s", completion.MemberID)
+		}
+	}
+	t.Logf("Meta product target-stop batch inventory completed for %d members: digest=%s", len(completions), digest)
+	return nil
 }
 
 type productNetNS struct {
