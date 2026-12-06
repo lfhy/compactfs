@@ -100,6 +100,24 @@ func HashiCorpTargetStopHandler(intentPath, memberID string) cluster.RPCHandler 
 	return HashiCorpTargetStopHandlerWithCallback(intentPath, memberID, nil)
 }
 
+// NewHashiCorpTargetStopHandler constructs a target-stop route after eagerly
+// validating its immutable marker path and member binding. The callback is
+// caller-owned and must only enqueue a bounded lifecycle signal; it must not
+// cancel or wait for the serving process from inside the RPC handler.
+func NewHashiCorpTargetStopHandler(intentPath, memberID string, onAccepted func(HashiCorpTargetStopRequest) error) (cluster.RPCHandler, error) {
+	expectedPath, err := normalizeHashiCorpTargetStopPath(intentPath)
+	if err != nil {
+		return nil, err
+	}
+	if expectedPath != intentPath {
+		return nil, fmt.Errorf("%w: target stop intent path is not canonical", ErrMigrationMismatch)
+	}
+	if err := validateHashiCorpStopIdentity(memberID, "member"); err != nil {
+		return nil, err
+	}
+	return HashiCorpTargetStopHandlerWithCallback(expectedPath, memberID, onAccepted), nil
+}
+
 // HashiCorpTargetStopHandlerWithCallback is the runtime composition hook for
 // a caller-owned supervisor. The callback runs only after the marker and
 // authenticated request have been accepted; it must enqueue a bounded stop

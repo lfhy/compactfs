@@ -33,6 +33,11 @@ type MetaServer struct {
 	command           *Command
 	Identity          cluster.Config
 	TargetStopHandler cluster.RPCHandler
+	// TargetStopAccepted is an optional bounded enqueue hook. When no direct
+	// TargetStopHandler is supplied, Run binds this callback to the exact local
+	// target-stop marker and replica identity. The hook must not cancel or wait
+	// for Run from inside the RPC request.
+	TargetStopAccepted func(cm.HashiCorpTargetStopRequest) error
 }
 
 func (s *MetaServer) migrationAdminHandler(authority *cm.Authority, files func() *clusterfs.Server) cluster.RPCHandler {
@@ -292,12 +297,16 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	snapshotAdmin := cm.AdminSnapshotHandler(authority)
 	initializationAdmin := newMetaProductInitializationHandler(authority, &active)
 	var memberAdmin cluster.RPCHandler
-	migrationAdmin := s.migrationAdminHandler(authority, func() *clusterfs.Server {
+	targetStop, err := clusterruntime.BuildHashiCorpTargetStopHandler(paths.Authority, cfg.ReplicaID, s.TargetStopHandler, s.TargetStopAccepted)
+	if err != nil {
+		return fmt.Errorf("prepare Meta target stop handler: %w", err)
+	}
+	migrationAdmin := newMetaMigrationAdminHandler(authority, func() *clusterfs.Server {
 		if published := active.Load(); published != nil {
 			return published.files
 		}
 		return nil
-	})
+	}, targetStop)
 	raftCompactionAdmin := cm.AdminRaftWALCompactionHandler(authority, c.allowRaftWALCompaction)
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if method == cm.MethodMigrationCaptureMember || method == cm.MethodMigrationCaptureMemberInitTransition {

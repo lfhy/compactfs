@@ -32,6 +32,11 @@ type AuthServer struct {
 	Gateway            string
 	MeshKey            string
 	TargetStopHandler  cluster.RPCHandler
+	// TargetStopAccepted is an optional bounded enqueue hook. When no direct
+	// TargetStopHandler is supplied, Run binds this callback to the exact local
+	// target-stop marker and replica identity. The hook must not cancel or wait
+	// for Run from inside the RPC request.
+	TargetStopAccepted func(cm.HashiCorpTargetStopRequest) error
 }
 
 func (s *AuthServer) migrationAdminHandler(authority *cm.Authority, server func() *clusterauth.Server) cluster.RPCHandler {
@@ -101,7 +106,11 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 	var initialization *authInitializationOwner
 	var captureInit cluster.RPCHandler
 	var captureMember cluster.RPCHandler
-	migrationAdmin := s.migrationAdminHandler(authority, func() *clusterauth.Server { return authServer })
+	targetStop, err := clusterruntime.BuildHashiCorpTargetStopHandler(directory, cfg.ReplicaID, s.TargetStopHandler, s.TargetStopAccepted)
+	if err != nil {
+		return errors.Join(fmt.Errorf("prepare Auth target stop handler: %w", err), authority.Close())
+	}
+	migrationAdmin := authMigrationAdmin(authority, func() *clusterauth.Server { return authServer }, targetStop)
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		switch method {
 		case cm.MethodMigrationCaptureMember, cm.MethodMigrationCaptureMemberInitTransition:

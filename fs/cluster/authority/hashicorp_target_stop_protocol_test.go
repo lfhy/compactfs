@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -121,6 +122,28 @@ func TestHashiCorpTargetStopHandlerCallbackRunsAfterAcceptanceAndCanRejectQueue(
 		if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeUnavailable {
 			t.Fatalf("callback rejection err=%v", err)
 		}
+	}
+}
+
+func TestNewHashiCorpTargetStopHandlerValidatesBindingBeforeAssembly(t *testing.T) {
+	dir := newHashiCorpTargetStopIntentTestDir(t)
+	path := HashiCorpTargetStopIntentPath(dir)
+	called := false
+	handler, err := NewHashiCorpTargetStopHandler(path, "node-a", func(HashiCorpTargetStopRequest) error {
+		called = true
+		return nil
+	})
+	if err != nil || handler == nil {
+		t.Fatalf("construct target stop handler: handler=%v err=%v", handler, err)
+	}
+	if _, err := NewHashiCorpTargetStopHandler(path+"/../"+filepath.Base(dir)+"/intent.json", "node-a", nil); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("noncanonical intent path err=%v", err)
+	}
+	if _, err := NewHashiCorpTargetStopHandler(path, " node-a", nil); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("invalid member binding err=%v", err)
+	}
+	if called {
+		t.Fatal("constructor invoked callback")
 	}
 }
 
