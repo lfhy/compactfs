@@ -350,7 +350,7 @@ func TestAuthHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	// return through its bounded lifecycle bridge; it is not a stop-completion
 	// or inventory proof.
 	targetIndex := leader
-	_, intent, err := authHashiCorpNetNSTargetStopFixture(specs, targetIndex)
+	target, intent, err := authHashiCorpNetNSTargetStopFixture(specs, targetIndex)
 	if err != nil {
 		t.Fatalf("build Auth target-stop fixture: %v", err)
 	}
@@ -418,6 +418,11 @@ func TestAuthHashiCorpNetworkIsolationNetNS(t *testing.T) {
 			t.Fatalf("Auth target %s exited with error after accepted target-stop: %v", specs[targetIndex].Config.ReplicaID, err)
 		}
 	}
+	if strings.TrimSpace(os.Getenv(authHashiCorpNetNSBinaryEnv)) != "" {
+		if err := runAuthHashiCorpNetNSBatchInventory(t, root, target, specs, active, admin, ctx, request); err != nil {
+			t.Fatalf("Auth target stop batch inventory: %v", err)
+		}
+	}
 }
 
 // TestAuthHashiCorpNetworkIsolationProductNetNS reuses the same quorum and
@@ -452,6 +457,90 @@ func authHashiCorpNetNSTargetStopFixture(specs []authHashiCorpNetNSSpec, targetI
 	}
 	intent, err := cm.BuildHashiCorpTargetStopIntent(target, strings.Repeat("f", 32), strings.Repeat("a", 64), memberID, time.Date(2026, 12, 6, 12, 1, 0, 0, time.UTC))
 	return target, intent, err
+}
+
+func runAuthHashiCorpNetNSBatchInventory(t *testing.T, root string, target cm.HashiCorpTargetManifest, specs []authHashiCorpNetNSSpec, active []*authHashiCorpNetNSProcess, admin cluster.Config, ctx context.Context, existingRequest cm.HashiCorpTargetStopRequest) error {
+	t.Helper()
+	byID := make(map[string]int, len(specs))
+	for i, spec := range specs {
+		byID[spec.Config.ReplicaID] = i
+	}
+	supervisors := make(map[string]clusterruntime.HashiCorpTargetStopSupervisor, len(target.Members))
+	stateDirectories := make(map[string]string, len(target.Members))
+	completionRoot := filepath.Join(root, "target-stop-batch-completions")
+	for _, member := range target.Members {
+		index, ok := byID[member.NodeID]
+		if !ok {
+			return fmt.Errorf("target member %s has no process spec", member.NodeID)
+		}
+		spec := specs[index]
+		var request cm.HashiCorpTargetStopRequest
+		if member.NodeID == existingRequest.MemberID {
+			request = existingRequest
+		} else {
+			intent, err := cm.BuildHashiCorpTargetStopIntent(target, strings.Repeat("f", 32), strings.Repeat("a", 64), member.NodeID, time.Date(2026, 12, 6, 12, 6, 0, 0, time.UTC))
+			if err != nil {
+				return err
+			}
+			if err := cm.PublishHashiCorpTargetStopIntent(spec.AuthorityDirectory, intent); err != nil {
+				return fmt.Errorf("publish intent for %s: %w", member.NodeID, err)
+			}
+			intentSHA, err := cm.HashiCorpTargetStopIntentSHA256(intent)
+			if err != nil {
+				return err
+			}
+			request, err = cm.NewHashiCorpTargetStopRequest(cm.HashiCorpTargetStopIntentPath(spec.AuthorityDirectory), intentSHA, member.NodeID, existingRequest.CallerID)
+			if err != nil {
+				return err
+			}
+		}
+		completionDirectory := filepath.Join(completionRoot, member.NodeID)
+		rpc := clusterruntime.HashiCorpTargetStopRPC{Endpoint: spec.Advertise + clusterauth.ControlPath, RPC: cluster.RPCClientConfig{
+			ClusterID: spec.Config.ClusterID, NodeID: clusterauth.NodeID,
+			AccessKeyID: admin.AccessKeyID, SecretAccessKey: admin.SecretAccessKey, MaxMessageBytes: 64 << 20,
+		}}
+		supervisors[member.NodeID] = clusterruntime.HashiCorpTargetStopSupervisor{
+			Client: rpc, Request: request, CompletionDirectory: completionDirectory, RequireInventory: true,
+			CancelTarget: func(context.Context) error { return clusterruntime.ErrHashiCorpTargetStopAlreadyStopping },
+			WaitTarget: func(waitCtx context.Context) (int, error) {
+				select {
+				case <-active[index].done:
+					if err := active[index].exitError(); err != nil && !errors.Is(err, context.Canceled) {
+						return -1, err
+					}
+					return 0, nil
+				case <-waitCtx.Done():
+					return -1, waitCtx.Err()
+				}
+			},
+			Now: func() time.Time { return time.Date(2026, 12, 6, 12, 7, 0, 0, time.UTC) },
+		}
+		stateDirectories[member.NodeID] = filepath.Join(spec.AuthorityDirectory, "hashicorp")
+	}
+	set, err := clusterruntime.NewHashiCorpTargetStopInventorySetWithStateDirectories(target, supervisors, stateDirectories, func() time.Time {
+		return time.Date(2026, 12, 6, 12, 8, 0, 0, time.UTC)
+	})
+	if err != nil {
+		return err
+	}
+	completions, err := set.RunAllStoppedThenInventory(ctx)
+	if err != nil {
+		return err
+	}
+	if len(completions) != len(target.Members) {
+		return fmt.Errorf("got %d target completions, want %d", len(completions), len(target.Members))
+	}
+	wantInventory := completions[0].Completion.TargetStateInventorySHA256
+	if wantInventory == "" {
+		return errors.New("batch completion has empty inventory digest")
+	}
+	for _, completion := range completions[1:] {
+		if completion.Completion.TargetStateInventorySHA256 != wantInventory {
+			return fmt.Errorf("batch inventory digest differs for %s", completion.MemberID)
+		}
+	}
+	t.Logf("Auth product target-stop batch inventory completed for %d members: digest=%s", len(completions), wantInventory)
+	return nil
 }
 
 // prepareAuthHashiCorpNetNSAuthorityRoots exercises the same offline
