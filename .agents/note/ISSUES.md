@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: `MigrationAuthorityOperationRPC.OwnerDrainCallback` validates exact operation identity and scopes the callback whose authenticated remote Begin/End retain Meta/Auth mutation barriers; normal/race ordering tests pass. OPEN: production command assembly, target lifecycle/readback/quarantine, cross-directory atomicity, cross-host, power-loss and formal performance.
+
 2026-12-07 CLOSED scoped: current HEAD `cee6700d` has fresh normal and race same-host Authority, Auth product and Meta product netns/iptables isolation passes. OPEN: cross-host, power-loss, weighted conversion, owner drain/Authority End/quarantine and formal performance qualification.
 
 2026-12-07 CLOSED scoped: `ParallelComplete` can overlap independent target completion publication behind four workers with deterministic join/error ordering and path-overlap refusal. OPEN: production CLI assembly, owner drain/quarantine/End, cross-host, power-loss and formal performance.

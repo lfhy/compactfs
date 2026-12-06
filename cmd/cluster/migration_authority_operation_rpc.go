@@ -23,6 +23,34 @@ type MigrationAuthorityOperationRPC struct {
 	RPC      cluster.RPCClientConfig
 }
 
+// OwnerDrainCallback adapts the remote Authority operation hold to the
+// StartedRollbackExecutor OwnerDrain boundary. The callback validates the
+// immutable operation tuple before invoking run; the executor's Begin and End
+// callbacks then enter and leave the authenticated Meta/Auth owner session.
+// Meta's generation registry and Auth's life-scoped session retain their local
+// mutation barriers between those two RPCs. This adapter owns no local lock,
+// does not synthesize a lease, and never hides a failed End for a retry.
+func (c MigrationAuthorityOperationRPC) OwnerDrainCallback(operation cm.MigrationOperation) func(context.Context, cm.MigrationOperation, func(context.Context) error) error {
+	return func(ctx context.Context, got cm.MigrationOperation, run func(context.Context) error) error {
+		if ctx == nil {
+			return fmt.Errorf("%w: remote owner drain context is nil", ErrMigrationRolloutState)
+		}
+		if err := validateMigrationOwnerDrainOperation(operation); err != nil {
+			return err
+		}
+		if got != operation {
+			return fmt.Errorf("%w: remote owner drain operation differs from bound operation", ErrMigrationRolloutProof)
+		}
+		if run == nil {
+			return fmt.Errorf("%w: remote owner drain run callback is required", ErrMigrationRolloutState)
+		}
+		if strings.TrimSpace(c.Endpoint) == "" {
+			return fmt.Errorf("%w: remote owner drain Authority endpoint is empty", ErrMigrationRolloutState)
+		}
+		return run(ctx)
+	}
+}
+
 func (c MigrationAuthorityOperationRPC) call(ctx context.Context, method string, args any) (cm.MigrationAdminResult, error) {
 	var result cm.MigrationAdminResult
 	if ctx == nil {

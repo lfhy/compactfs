@@ -1,3 +1,5 @@
+2026-12-07 Next: use `OwnerDrainCallback` with explicit authenticated Meta/Auth Authority endpoints when assembling the started-rollback command, then bind a caller-supplied per-member target supervisor set and quarantine callbacks. Keep Begin→target proof→quarantine→End in the remote owner barrier; do not add local no-op lease semantics or claim cross-host/power-loss.
+
 2026-12-07 Normal and race current-HEAD netns evidence is recorded. Do not promote same-host results to cross-host or power-loss qualification; keep priority on the missing long-lived Meta/Auth owner-drain + Authority hold + quarantine/End coordinator.
 
 2026-12-07 Re-run affected/full gates for the `ParallelComplete` opt-in and keep it disabled in production until callers prove independent completion directories and lifecycle ownership. Continue the open Meta/Auth long-lived owner-drain + Authority hold + quarantine/End coordinator work.

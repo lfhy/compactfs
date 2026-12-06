@@ -3,7 +3,10 @@ package clusterruntime
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -93,5 +96,129 @@ func TestMigrationAuthorityOperationRPCBindsBeginEndAndStatus(t *testing.T) {
 	status, err = client.Status(ctx)
 	if err != nil || status.Operation != nil || status.Fence == nil || status.Fence.OperationToken != "" {
 		t.Fatalf("ended status=%+v err=%v", status, err)
+	}
+}
+
+func TestMigrationAuthorityOperationRPCOwnerDrainCallbackOrdersRemoteOwnerHold(t *testing.T) {
+	baseFence := cm.MigrationFence{
+		Format: "compactfs-authority-migration-fence", FormatVersion: 1,
+		MigrationID: strings.Repeat("1", 32), AuthorityMigrationID: strings.Repeat("2", 32), NativeMigrationID: strings.Repeat("3", 32),
+		Destination: cm.MigrationEngine{Engine: cm.EngineHashiCorpRaft, Version: cm.EngineVersionV1},
+		Source:      cm.MigrationCut{Engine: cm.EngineHashiCorpRaft, EngineVersion: cm.EngineVersionV1, ClusterID: "owner-drain-rpc", NodeID: "authority-1", Incarnation: "inc-1", Epoch: 7},
+	}
+	fenceSHA, err := cm.MigrationFenceSHA256(baseFence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	operation := cm.MigrationOperation{MigrationID: baseFence.MigrationID, Token: strings.Repeat("a", 64), FenceSHA256: fenceSHA}
+	var mu sync.Mutex
+	active := false
+	events := make([]string, 0, 3)
+	handler := func(_ context.Context, _ cluster.Principal, method string, raw json.RawMessage) (any, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		fence := baseFence
+		switch method {
+		case cm.MethodMigrationOperationBegin:
+			var request cm.MigrationOperationBeginRequest
+			if err := json.Unmarshal(raw, &request); err != nil {
+				return nil, err
+			}
+			if request.MigrationID != operation.MigrationID || request.Token != operation.Token || active {
+				return nil, fmt.Errorf("invalid owner-drain begin request")
+			}
+			active = true
+			events = append(events, "begin")
+			fence.OperationToken = operation.Token
+			resultOperation := operation
+			return cm.MigrationAdminResult{Fence: &fence, Operation: &resultOperation}, nil
+		case cm.MethodMigrationOperationEnd:
+			var request cm.MigrationOperationEndRequest
+			if err := json.Unmarshal(raw, &request); err != nil {
+				return nil, err
+			}
+			if request.Operation != operation || !active {
+				return nil, fmt.Errorf("invalid owner-drain end request")
+			}
+			events = append(events, "end")
+			active = false
+			return cm.MigrationAdminResult{Fence: &fence}, nil
+		default:
+			return nil, fmt.Errorf("unexpected RPC method %q", method)
+		}
+	}
+	server, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID: "owner-drain-rpc", NodeID: "authority-1", PingInterval: time.Hour,
+		Keys: map[string]cluster.Identity{"admin": {Principal: "admin", SecretAccessKey: strings.Repeat("s", 32), Roles: []string{"admin"}}}, Handler: handler,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpServer := httptest.NewServer(server)
+	t.Cleanup(func() {
+		httpServer.Close()
+		_ = server.Close(context.Background())
+	})
+	client := MigrationAuthorityOperationRPC{Endpoint: httpServer.URL, RPC: cluster.RPCClientConfig{ClusterID: "owner-drain-rpc", NodeID: "authority-1", AccessKeyID: "admin", SecretAccessKey: strings.Repeat("s", 32), PingInterval: time.Hour}}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	ownerDrain := client.OwnerDrainCallback(operation)
+	err = ownerDrain(ctx, operation, func(runCtx context.Context) error {
+		if _, err := client.Begin(runCtx, operation); err != nil {
+			return err
+		}
+		mu.Lock()
+		inside := active
+		events = append(events, "target")
+		mu.Unlock()
+		if !inside {
+			return fmt.Errorf("remote owner barrier was not active during target callback")
+		}
+		_, err := client.End(runCtx, operation)
+		return err
+	})
+	if err != nil {
+		t.Fatalf("owner-drain callback: %v", err)
+	}
+	mu.Lock()
+	gotEvents := append([]string(nil), events...)
+	stillActive := active
+	mu.Unlock()
+	if stillActive {
+		t.Fatal("remote owner operation remained active after End")
+	}
+	if want := []string{"begin", "target", "end"}; !reflect.DeepEqual(gotEvents, want) {
+		t.Fatalf("owner-drain events=%v want=%v", gotEvents, want)
+	}
+}
+
+func TestMigrationAuthorityOperationRPCOwnerDrainCallbackRejectsInvalidInputs(t *testing.T) {
+	valid := cm.MigrationOperation{MigrationID: strings.Repeat("1", 32), Token: strings.Repeat("a", 64), FenceSHA256: strings.Repeat("b", 64)}
+	validClient := MigrationAuthorityOperationRPC{Endpoint: "https://authority.example"}
+	tests := []struct {
+		name   string
+		client MigrationAuthorityOperationRPC
+		bound  cm.MigrationOperation
+		got    cm.MigrationOperation
+		ctx    context.Context
+		run    func(context.Context) error
+		want   error
+	}{
+		{name: "nil context", client: validClient, bound: valid, got: valid, run: func(context.Context) error { t.Fatal("run called"); return nil }, want: ErrMigrationRolloutState},
+		{name: "nil run", client: validClient, bound: valid, got: valid, ctx: context.Background(), want: ErrMigrationRolloutState},
+		{name: "operation mismatch", client: validClient, bound: valid, got: cm.MigrationOperation{MigrationID: valid.MigrationID, Token: strings.Repeat("c", 64), FenceSHA256: valid.FenceSHA256}, ctx: context.Background(), run: func(context.Context) error { t.Fatal("run called"); return nil }, want: ErrMigrationRolloutProof},
+		{name: "invalid operation", client: validClient, bound: cm.MigrationOperation{}, got: cm.MigrationOperation{}, ctx: context.Background(), run: func(context.Context) error { t.Fatal("run called"); return nil }, want: ErrMigrationRolloutState},
+		{name: "missing endpoint", client: MigrationAuthorityOperationRPC{}, bound: valid, got: valid, ctx: context.Background(), run: func(context.Context) error { t.Fatal("run called"); return nil }, want: ErrMigrationRolloutState},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.ctx == nil {
+				tc.ctx = nil
+			}
+			err := tc.client.OwnerDrainCallback(tc.bound)(tc.ctx, tc.got, tc.run)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("error=%v want=%v", err, tc.want)
+			}
+		})
 	}
 }
