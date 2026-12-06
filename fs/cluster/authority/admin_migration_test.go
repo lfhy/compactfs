@@ -134,6 +134,54 @@ func TestAdminMigrationHandlerRoutesOperationHold(t *testing.T) {
 	}
 }
 
+func TestAdminMigrationHandlerWithQuiesceAndOperationsUsesStrictRoute(t *testing.T) {
+	admin := cluster.Principal{ID: "operator", Roles: []string{"admin"}}
+	token := "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	operation := MigrationOperation{MigrationID: "11111111111111111111111111111111", Token: token, FenceSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+	var beginCalls, endCalls int
+	var gotOperation MigrationOperation
+	handler := AdminMigrationHandlerWithQuiesceAndOperations(nil, nil, MigrationOperationHandlers{
+		Begin: func(_ context.Context, migrationID, gotToken string) (MigrationAdminResult, error) {
+			beginCalls++
+			if migrationID != operation.MigrationID || gotToken != operation.Token {
+				t.Fatalf("begin request migration=%q token=%q", migrationID, gotToken)
+			}
+			return MigrationAdminResult{Operation: &operation}, nil
+		},
+		End: func(_ context.Context, got MigrationOperation) (MigrationAdminResult, error) {
+			endCalls++
+			gotOperation = got
+			return MigrationAdminResult{}, nil
+		},
+	})
+	beginRaw, err := json.Marshal(MigrationOperationBeginRequest{MigrationID: operation.MigrationID, Token: operation.Token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := handler(context.Background(), admin, MethodMigrationOperationBegin, beginRaw); err != nil {
+		t.Fatal(err)
+	}
+	endRaw, err := json.Marshal(MigrationOperationEndRequest{Operation: operation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := handler(context.Background(), admin, MethodMigrationOperationEnd, endRaw); err != nil {
+		t.Fatal(err)
+	}
+	if beginCalls != 1 || endCalls != 1 || gotOperation != operation {
+		t.Fatalf("custom callbacks begin=%d end=%d operation=%+v", beginCalls, endCalls, gotOperation)
+	}
+	if _, err := handler(context.Background(), admin, MethodMigrationOperationBegin, []byte(`{"migration_id":"11111111111111111111111111111111","migration_id":"11111111111111111111111111111111","token":"`+token+`"}`)); err == nil {
+		t.Fatal("duplicate operation begin field was accepted")
+	}
+	if beginCalls != 1 {
+		t.Fatalf("strict decode invoked Begin on invalid request: %d", beginCalls)
+	}
+	if _, err := handler(context.Background(), cluster.Principal{ID: "writer", Roles: []string{"client"}}, MethodMigrationOperationEnd, endRaw); err == nil {
+		t.Fatal("non-admin operation end was accepted")
+	}
+}
+
 func TestValidateMigrationOperationResultsBindLiveFence(t *testing.T) {
 	fence := testMigrationFence()
 	fence.OperationToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"

@@ -49,6 +49,16 @@ type migrationOperationHandlers struct {
 	end   func(context.Context, MigrationOperation) (MigrationAdminResult, error)
 }
 
+// MigrationOperationHandlers optionally replaces the durable operation
+// callbacks used by AdminMigrationHandlerWithQuiesceAndOperations. The
+// handler still owns admin-role checks and strict request decoding; callers
+// use this hook only to keep a local owner barrier around the existing
+// Begin/End RPC pair. A nil field retains Authority's direct callback.
+type MigrationOperationHandlers struct {
+	Begin func(context.Context, string, string) (MigrationAdminResult, error)
+	End   func(context.Context, MigrationOperation) (MigrationAdminResult, error)
+}
+
 // MigrationAdminResult is a diagnostic acknowledgement. Status is sampled
 // after the durable operation; callers needing a linearized cut must use the
 // fence operation's source cut, not this response as a quorum proof.
@@ -132,24 +142,7 @@ func AdminMigrationHandler(a *Authority) cluster.RPCHandler {
 			}
 			return migrationAdminResult(a)
 		},
-		migrationOperationHandlers{
-			begin: func(ctx context.Context, migrationID, token string) (MigrationAdminResult, error) {
-				if a == nil {
-					return MigrationAdminResult{}, errors.New("authority migration service is unavailable")
-				}
-				operation, err := a.BeginMigrationOperation(ctx, migrationID, token)
-				result := migrationAdminResult(a)
-				result.Operation = &operation
-				return result, err
-			},
-			end: func(ctx context.Context, operation MigrationOperation) (MigrationAdminResult, error) {
-				if a == nil {
-					return MigrationAdminResult{}, errors.New("authority migration service is unavailable")
-				}
-				err := a.EndMigrationOperation(ctx, operation)
-				return migrationAdminResult(a), err
-			},
-		},
+		migrationOperationHandlersFor(a),
 	)
 }
 
@@ -161,8 +154,19 @@ func AdminMigrationHandler(a *Authority) cluster.RPCHandler {
 // callback succeeds. A nil quiesce callback fails closed for fence while
 // leaving authenticated clear/status available for post-fence lifecycle work.
 func AdminMigrationHandlerWithQuiesce(a *Authority, quiesce MigrationQuiesceFunc) cluster.RPCHandler {
+	return AdminMigrationHandlerWithQuiesceAndOperations(a, quiesce, MigrationOperationHandlers{})
+}
+
+// AdminMigrationHandlerWithQuiesceAndOperations is the owner-barrier form of
+// the authenticated migration handler with optional durable operation
+// callbacks. Fence/clear/status behavior and all operation request parsing
+// remain identical to AdminMigrationHandlerWithQuiesce. Custom callbacks are
+// called only after the existing admin-role and strict JSON checks, and a
+// missing callback field falls back to the direct Authority operation.
+func AdminMigrationHandlerWithQuiesceAndOperations(a *Authority, quiesce MigrationQuiesceFunc, custom MigrationOperationHandlers) cluster.RPCHandler {
+	operations := mergeMigrationOperationHandlers(a, custom)
 	if a == nil {
-		return adminMigrationHandler(nil, nil, nil)
+		return adminMigrationHandler(nil, nil, nil, operations)
 	}
 	if quiesce == nil {
 		return adminMigrationHandler(
@@ -174,18 +178,7 @@ func AdminMigrationHandlerWithQuiesce(a *Authority, quiesce MigrationQuiesceFunc
 				return migrationAdminResult(a), err
 			},
 			func() MigrationAdminResult { return migrationAdminResult(a) },
-			migrationOperationHandlers{
-				begin: func(ctx context.Context, migrationID, token string) (MigrationAdminResult, error) {
-					operation, err := a.BeginMigrationOperation(ctx, migrationID, token)
-					result := migrationAdminResult(a)
-					result.Operation = &operation
-					return result, err
-				},
-				end: func(ctx context.Context, operation MigrationOperation) (MigrationAdminResult, error) {
-					err := a.EndMigrationOperation(ctx, operation)
-					return migrationAdminResult(a), err
-				},
-			},
+			operations,
 		)
 	}
 	return adminMigrationHandler(
@@ -249,19 +242,37 @@ func AdminMigrationHandlerWithQuiesce(a *Authority, quiesce MigrationQuiesceFunc
 			return migrationAdminResult(a), err
 		},
 		func() MigrationAdminResult { return migrationAdminResult(a) },
-		migrationOperationHandlers{
-			begin: func(ctx context.Context, migrationID, token string) (MigrationAdminResult, error) {
-				operation, err := a.BeginMigrationOperation(ctx, migrationID, token)
-				result := migrationAdminResult(a)
-				result.Operation = &operation
-				return result, err
-			},
-			end: func(ctx context.Context, operation MigrationOperation) (MigrationAdminResult, error) {
-				err := a.EndMigrationOperation(ctx, operation)
-				return migrationAdminResult(a), err
-			},
-		},
+		operations,
 	)
+}
+
+func migrationOperationHandlersFor(a *Authority) migrationOperationHandlers {
+	return mergeMigrationOperationHandlers(a, MigrationOperationHandlers{})
+}
+
+func mergeMigrationOperationHandlers(a *Authority, custom MigrationOperationHandlers) migrationOperationHandlers {
+	operations := migrationOperationHandlers{begin: custom.Begin, end: custom.End}
+	if operations.begin == nil {
+		operations.begin = func(ctx context.Context, migrationID, token string) (MigrationAdminResult, error) {
+			if a == nil {
+				return MigrationAdminResult{}, errors.New("authority migration service is unavailable")
+			}
+			operation, err := a.BeginMigrationOperation(ctx, migrationID, token)
+			result := migrationAdminResult(a)
+			result.Operation = &operation
+			return result, err
+		}
+	}
+	if operations.end == nil {
+		operations.end = func(ctx context.Context, operation MigrationOperation) (MigrationAdminResult, error) {
+			if a == nil {
+				return MigrationAdminResult{}, errors.New("authority migration service is unavailable")
+			}
+			err := a.EndMigrationOperation(ctx, operation)
+			return migrationAdminResult(a), err
+		}
+	}
+	return operations
 }
 
 func migrationAdminResult(a *Authority) MigrationAdminResult {
