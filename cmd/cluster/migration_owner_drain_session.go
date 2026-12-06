@@ -156,7 +156,11 @@ func (s *MigrationOwnerDrainSession) run(ctx context.Context, cfg MigrationOwner
 				}
 			case migrationOwnerDrainDetach:
 				if active == nil {
-					command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionClosed}
+					// A generation may retire after its operation has already
+					// completed. Detach is idempotent for that terminally inactive
+					// session; parent cancellation still takes the closed-session
+					// branch above and remains an error.
+					command.reply <- migrationOwnerDrainReply{}
 					continue
 				}
 				select {
@@ -409,6 +413,9 @@ func (s *MigrationOwnerDrainSession) Detach(ctx context.Context) error {
 	created := <-reply
 	if created.err != nil {
 		return created.err
+	}
+	if created.session == nil {
+		return nil
 	}
 	select {
 	case <-created.session.detachedReady:
