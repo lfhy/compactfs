@@ -1,3 +1,4 @@
+2026-12-06 Next: connect the two-phase per-member boundary to authenticated production supervisors while retaining the Authority operation hold through inventory, quarantine and End; do not infer cross-host or power-loss semantics.
 2026-12-06 Next: exercise the no-live-target stopped recovery through authenticated product inventory and retain the Authority hold through quarantine/End.
 2026-12-06 Next: bind stopped-marker recovery to real authenticated per-member inventory and retain the Authority operation hold through quarantine/End; the marker alone remains a local owner-return proof.
 2026-12-06 Next: add a target-owner lifecycle join that publishes durable stopped evidence after the same process confirms Run exit; coordinator-only receipts and accepted markers remain insufficient for recovery.

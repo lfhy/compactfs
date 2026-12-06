@@ -1,3 +1,5 @@
+2026-12-06 Recorded the additive stop-all-then-inventory supervisor boundary and its accepted-only fail-closed retry semantics. It remains same-host owner-return evidence; Authority End/quarantine, serving, cross-host and power-loss are open. See [record](hashicorp-target-stop-two-phase-20261206.md).
+
 2026-12-06 Recorded the stopped-marker recovery ordering: valid target-owned stopped state is read before requiring live Cancel/Wait callbacks, while accepted-only and mismatched state remain fail-closed. See [record](hashicorp-target-stop-stopped-recovery-20261206.md).
 
 2026-12-06 Recorded the target-owned stopped-marker lifecycle boundary and accepted-only fail-closed recovery. The evidence remains same-host target Run return only; inventory, End/quarantine, serving, cross-host and power-loss are open. See [record](hashicorp-target-stop-stopped-marker-20261206.md).

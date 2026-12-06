@@ -102,6 +102,56 @@ func TestHashiCorpTargetStopSupervisorRecoversFromTargetOwnedStoppedMarker(t *te
 	}
 }
 
+func TestHashiCorpTargetStopSupervisorStopRecoversWithoutLifecycleCallbacks(t *testing.T) {
+	targetDir, request := newHashiCorpTargetStopSupervisorOwnedTarget(t)
+	if err := cm.PublishHashiCorpTargetStopStoppedMarker(targetDir, request, time.Date(2026, 12, 6, 12, 1, 0, 0, time.UTC), nil); err != nil {
+		t.Fatal(err)
+	}
+	supervisor := HashiCorpTargetStopSupervisor{Request: request, CompletionDirectory: newHashiCorpTargetStopSupervisorCompletionDir(t)}
+	accepted, exitStatus, err := supervisor.Stop(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if accepted.IntentPath != request.IntentPath || accepted.MemberID != request.MemberID || exitStatus != 0 {
+		t.Fatalf("recovered accepted=%+v exit=%d", accepted, exitStatus)
+	}
+}
+
+func TestHashiCorpTargetStopSupervisorStopRequiresTargetOwnedStoppedMarker(t *testing.T) {
+	request := newHashiCorpTargetStopSupervisorRequest(t)
+	client, cleanup := newHashiCorpTargetStopSupervisorFixture(t, request)
+	t.Cleanup(cleanup)
+	waited := false
+	supervisor := HashiCorpTargetStopSupervisor{
+		Client: client, Request: request, CompletionDirectory: newHashiCorpTargetStopSupervisorCompletionDir(t),
+		CancelTarget: func(context.Context) error { return nil },
+		WaitTarget:   func(context.Context) (int, error) { waited = true; return 0, nil },
+	}
+	if _, _, err := supervisor.Stop(context.Background()); !errors.Is(err, ErrMigrationRolloutProof) || !waited {
+		t.Fatalf("missing target-owned stopped marker err=%v waited=%t", err, waited)
+	}
+}
+
+func TestHashiCorpTargetStopSupervisorCompleteRejectsLegacyCompletionWithoutStoppedMarker(t *testing.T) {
+	targetDir, request := newHashiCorpTargetStopSupervisorOwnedTarget(t)
+	acceptedMarker, err := cm.LoadHashiCorpTargetStopAcceptedMarker(cm.HashiCorpTargetStopAcceptedMarkerPath(targetDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	completionDir := newHashiCorpTargetStopSupervisorCompletionDir(t)
+	completion, err := cm.BuildHashiCorpTargetStopCompletionFromAccepted(request, acceptedMarker.Accepted(), 0, time.Date(2026, 12, 6, 12, 2, 0, 0, time.UTC), strings.Repeat("b", 64))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cm.PublishHashiCorpTargetStopCompletion(completionDir, completion); err != nil {
+		t.Fatal(err)
+	}
+	supervisor := HashiCorpTargetStopSupervisor{Request: request, CompletionDirectory: completionDir, RequireInventory: true}
+	if _, err := supervisor.Complete(context.Background(), acceptedMarker.Accepted(), 0); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("legacy completion without stopped marker err=%v", err)
+	}
+}
+
 func TestHashiCorpTargetStopSupervisorRejectsAcceptedOnlyAndMalformedStoppedMarker(t *testing.T) {
 	targetDir, request := newHashiCorpTargetStopSupervisorOwnedTarget(t)
 	completionDir := newHashiCorpTargetStopSupervisorCompletionDir(t)

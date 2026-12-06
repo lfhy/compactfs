@@ -1,3 +1,5 @@
+2026-12-06 Target-stop assembly has additive `Stop`/`Complete` phases and a manifest-ordered `RunAllStoppedThenInventory`; target-owned stopped markers prevent redial after clean owner return, while accepted-only recovery fails closed. End/quarantine, serving and physical-failure qualification remain external. See [two-phase record](../docs/hashicorp-target-stop-two-phase-20261206.md).
+
 2026-12-06 Supervisor recovery reads a valid target-owned stopped marker before requiring live target callbacks, allowing post-crash inventory without redial; initial stop still requires Cancel/Wait. See [recovery record](../docs/hashicorp-target-stop-stopped-recovery-20261206.md).
 
 2026-12-06 Target-stop lifecycle now has a target-owned clean-Run-return marker and a supervisor recovery path that refuses accepted-only redial; inventory/completion and Authority End remain external. See [stopped marker](../docs/hashicorp-target-stop-stopped-marker-20261206.md).

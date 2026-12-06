@@ -150,3 +150,104 @@ func TestHashiCorpTargetStopInventorySetRejectsLooseBindings(t *testing.T) {
 		t.Fatalf("member mismatch error=%v", err)
 	}
 }
+
+func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStoppedMembers(t *testing.T) {
+	t.Setenv("TMPDIR", "/srv/compactfs-xfs/disk4")
+	cfg := newMigrationRolloutFixture(t)
+	manifest, err := cm.LoadHashiCorpTargetManifest(cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp("/srv/compactfs-xfs/disk4", "compactfs-target-stop-two-phase-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(root) })
+	client, cleanup := newHashiCorpTargetStopSupervisorFixture(t, cm.HashiCorpTargetStopRequest{CallerID: "operator-a", MemberID: "node-a", IntentPath: "/srv/compactfs-xfs/disk4/unused/intent.json", IntentSHA256: strings.Repeat("a", 64)})
+	t.Cleanup(cleanup)
+	stopped := make(map[string]bool, len(manifest.Members))
+	stopAttempts := make(map[string]int, len(manifest.Members))
+	inventoryCalls := 0
+	supervisors := make(map[string]HashiCorpTargetStopSupervisor, len(manifest.Members))
+	for i, member := range manifest.Members {
+		intent, intentDir := publishTwoPhaseIntent(t, root, manifest, member.NodeID, time.Date(2026, 12, 6, 18, i, 0, 0, time.UTC))
+		intentSHA, err := cm.HashiCorpTargetStopIntentSHA256(intent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request, err := cm.NewHashiCorpTargetStopRequest(cm.HashiCorpTargetStopIntentPath(intentDir), intentSHA, member.NodeID, "operator-a")
+		if err != nil {
+			t.Fatal(err)
+		}
+		completionDir := filepath.Join(root, "completion", member.NodeID)
+		if err := os.MkdirAll(completionDir, 0700); err != nil {
+			t.Fatal(err)
+		}
+		memberID := member.NodeID
+		supervisors[memberID] = HashiCorpTargetStopSupervisor{
+			Client: client, Request: request, CompletionDirectory: completionDir, RequireInventory: true,
+			CancelTarget: func(context.Context) error {
+				accepted := cm.HashiCorpTargetStopAcceptedMarker{Format: "compactfs-hashicorp-target-stop-accepted-marker", FormatVersion: 1, Phase: "accepted", IntentPath: request.IntentPath, IntentSHA256: request.IntentSHA256, MemberID: request.MemberID, CallerID: request.CallerID, AcceptedAt: time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC).Format(time.RFC3339)}
+				return cm.PublishHashiCorpTargetStopAcceptedMarker(intentDir, accepted)
+			},
+			WaitTarget: func(context.Context) (int, error) {
+				stopAttempts[memberID]++
+				if err := cm.PublishHashiCorpTargetStopStoppedMarker(intentDir, request, time.Date(2026, 12, 6, 18, i, 30, 0, time.UTC), nil); err != nil {
+					return 0, err
+				}
+				stopped[memberID] = true
+				if memberID == manifest.Members[1].NodeID && stopAttempts[memberID] == 1 {
+					return 0, errors.New("simulated second target stop failure after owner marker")
+				}
+				return 0, nil
+			},
+			InventorySHA256: func(context.Context) (string, error) {
+				inventoryCalls++
+				for _, candidate := range manifest.Members {
+					if !stopped[candidate.NodeID] {
+						t.Fatalf("inventory started before member %s stopped", candidate.NodeID)
+					}
+				}
+				return strings.Repeat("b", 64), nil
+			},
+		}
+	}
+	set, err := NewHashiCorpTargetStopInventorySet(manifest, supervisors)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := set.RunAllStoppedThenInventory(context.Background()); err == nil {
+		t.Fatal("first two-phase run unexpectedly succeeded")
+	} else {
+		t.Logf("first two-phase expected error: %v", err)
+	}
+	if inventoryCalls != 0 {
+		t.Fatalf("inventory calls after partial stop=%d want=0", inventoryCalls)
+	}
+	if !stopped[manifest.Members[0].NodeID] || !stopped[manifest.Members[1].NodeID] {
+		t.Fatalf("partial stop state=%v", stopped)
+	}
+	completions, err := set.RunAllStoppedThenInventory(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(completions) != len(manifest.Members) || inventoryCalls != len(manifest.Members) {
+		t.Fatalf("completions=%d inventory=%d", len(completions), inventoryCalls)
+	}
+}
+
+func publishTwoPhaseIntent(t *testing.T, root string, manifest cm.HashiCorpTargetManifest, memberID string, requestedAt time.Time) (cm.HashiCorpTargetStopIntent, string) {
+	t.Helper()
+	intentDir := filepath.Join(root, "intent", memberID)
+	if err := os.MkdirAll(intentDir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	intent, err := cm.BuildHashiCorpTargetStopIntent(manifest, strings.Repeat("e", 32), strings.Repeat("f", 64), memberID, requestedAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cm.PublishHashiCorpTargetStopIntent(intentDir, intent); err != nil {
+		t.Fatal(err)
+	}
+	return intent, intentDir
+}

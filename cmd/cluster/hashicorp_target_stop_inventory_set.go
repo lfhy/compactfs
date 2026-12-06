@@ -115,6 +115,84 @@ func (s HashiCorpTargetStopInventorySet) Run(ctx context.Context) ([]MigrationSt
 	return completions, nil
 }
 
+// RunAllStoppedThenInventory first completes the target-owned stop boundary
+// for every manifest member in canonical order, then collects every inventory
+// and publishes completion markers in a second canonical pass. A stopped
+// marker makes the first pass retryable without redialing an exited target;
+// this remains caller-owned same-host lifecycle evidence and does not perform
+// Authority End, quarantine, serving release, cross-directory atomicity,
+// cross-host or power-loss recovery.
+func (s HashiCorpTargetStopInventorySet) RunAllStoppedThenInventory(ctx context.Context) ([]MigrationStartedRollbackTargetCompletion, error) {
+	if ctx == nil {
+		return nil, fmt.Errorf("%w: target stop inventory set context is nil", ErrMigrationRolloutState)
+	}
+	if err := cm.ValidateHashiCorpTargetManifest(s.Manifest); err != nil {
+		return nil, fmt.Errorf("%w: validate target manifest for two-phase stop inventory run: %v", ErrMigrationRolloutProof, err)
+	}
+	if len(s.Supervisors) != len(s.Manifest.Members) {
+		return nil, fmt.Errorf("%w: target supervisor set changed after construction", ErrMigrationRolloutProof)
+	}
+	type stoppedMember struct {
+		member     cm.HashiCorpTargetMember
+		supervisor HashiCorpTargetStopSupervisor
+		request    cm.HashiCorpTargetStopRequest
+		intentSHA  string
+		accepted   cm.HashiCorpTargetStopAccepted
+		exitStatus int
+	}
+	stopped := make([]stoppedMember, 0, len(s.Manifest.Members))
+	for _, member := range s.Manifest.Members {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		supervisor, ok := s.Supervisors[member.NodeID]
+		if !ok {
+			return nil, fmt.Errorf("%w: target supervisor is missing for member %q", ErrMigrationRolloutProof, member.NodeID)
+		}
+		request := supervisor.Request
+		intent, err := cm.LoadHashiCorpTargetStopIntent(request.IntentPath)
+		if err != nil {
+			return nil, fmt.Errorf("%w: load target stop intent for member %q: %v", ErrMigrationRolloutProof, member.NodeID, err)
+		}
+		intentSHA, err := cm.HashiCorpTargetStopIntentSHA256(intent)
+		if err != nil {
+			return nil, fmt.Errorf("%w: hash target stop intent for member %q: %v", ErrMigrationRolloutProof, member.NodeID, err)
+		}
+		if request.IntentSHA256 != intentSHA {
+			return nil, fmt.Errorf("%w: target stop request digest differs for member %q", ErrMigrationRolloutProof, member.NodeID)
+		}
+		if err := validateHashiCorpTargetStopIntentMember(intent, s.Manifest, member); err != nil {
+			return nil, err
+		}
+		accepted, exitStatus, err := supervisor.Stop(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("%w: stop target member %q: %v", ErrMigrationRolloutProof, member.NodeID, err)
+		}
+		stopped = append(stopped, stoppedMember{member: member, supervisor: supervisor, request: request, intentSHA: intentSHA, accepted: accepted, exitStatus: exitStatus})
+	}
+	completions := make([]MigrationStartedRollbackTargetCompletion, 0, len(stopped))
+	for _, item := range stopped {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		completion, err := item.supervisor.Complete(ctx, item.accepted, item.exitStatus)
+		if err != nil {
+			return nil, fmt.Errorf("%w: complete target member %q: %v", ErrMigrationRolloutProof, item.member.NodeID, err)
+		}
+		if completion.MemberID != item.member.NodeID || completion.IntentPath != item.request.IntentPath || completion.StopIntentSHA256 != item.intentSHA || completion.SupervisorID != item.request.CallerID {
+			return nil, fmt.Errorf("%w: target stop completion differs for member %q", ErrMigrationRolloutProof, item.member.NodeID)
+		}
+		if completion.AcceptedAt == "" || completion.TargetStateInventorySHA256 == "" {
+			return nil, fmt.Errorf("%w: target stop completion lacks accepted or inventory evidence for member %q", ErrMigrationRolloutProof, item.member.NodeID)
+		}
+		if _, err := cm.MarshalHashiCorpTargetStopCompletion(completion); err != nil {
+			return nil, fmt.Errorf("%w: validate target stop completion for member %q: %v", ErrMigrationRolloutProof, item.member.NodeID, err)
+		}
+		completions = append(completions, MigrationStartedRollbackTargetCompletion{MemberID: item.member.NodeID, Identity: item.member.Incarnation, StopIntentSHA256: item.intentSHA, Completion: completion})
+	}
+	return completions, nil
+}
+
 func validateHashiCorpTargetStopIntentMember(intent cm.HashiCorpTargetStopIntent, manifest cm.HashiCorpTargetManifest, member cm.HashiCorpTargetMember) error {
 	if intent.NodeID != member.NodeID || intent.PeerNodeID != member.PeerNodeID || intent.Incarnation != member.Incarnation || intent.TargetMigrationID != manifest.MigrationID || intent.TargetDigest != manifest.TargetDigest || intent.ClusterID != manifest.ClusterID || intent.GroupID != manifest.GroupID || intent.Generation != manifest.Generation || intent.Epoch != manifest.Epoch {
 		return fmt.Errorf("%w: target stop intent differs from manifest member %q", ErrMigrationRolloutProof, member.NodeID)

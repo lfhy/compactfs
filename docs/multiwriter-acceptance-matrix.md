@@ -1,3 +1,5 @@
+2026-12-06 当前 HEAD two-phase target-stop boundary：`Stop`/`Complete` 与 manifest-ordered `RunAllStoppedThenInventory` 已通过 normal/race focused；target-owned stopped marker 使重试不重拨，accepted-only/mismatch fail-closed。该证据仅限同宿主 stop-before-inventory，不包含 Authority End/quarantine、serving、跨机或掉电。详见[记录](hashicorp-target-stop-two-phase-20261206.md)。
+
 2026-12-06 当前 HEAD target-owned stopped-marker 边界已接入 Meta/Auth lifecycle wrapper：accepted request 后同一 target Run clean return 才发布 canonical marker；supervisor 只读验证 accepted digest/stopped binding，accepted-only、损坏和 mismatch 均拒绝重拨。normal/race focused 通过；仅同宿主 owner-return 证据，不包含 inventory/End/跨机/掉电。详见[记录](hashicorp-target-stop-stopped-marker-20261206.md)。
 
 2026-12-06 当前 HEAD `ed4396a3`：Authority target-stop 在 callback/ACK 前持久化 versioned target-owned accepted marker；exact retry 复用同一 `AcceptedAt`/digest，concurrent exact、fork、损坏/非 canonical/symlink marker normal/race 通过（focused 0.029s/1.092s）。该 marker 只证明 target-owned acceptance identity，不证明 callback 入队、Stop/Wait、inventory、End、跨机或掉电；完整 CLI lifecycle 仍 OPEN。

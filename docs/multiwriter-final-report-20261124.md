@@ -1,3 +1,5 @@
+2026-12-06 新增 additive two-phase target-stop：`Stop`/`Complete` 分离，manifest set 先全员停止再收集 inventory，target-owned stopped marker 支持 crash/retry 时不重拨；normal/race focused 通过。该步未闭合 Authority End/quarantine、跨目录、跨机、掉电或正式性能。见[记录](hashicorp-target-stop-two-phase-20261206.md)。
+
 2026-12-06 target-owned stopped marker 已接入 Meta/Auth owner wrapper，并在 supervisor 侧实现 accepted-digest 绑定恢复；只有 accepted request + clean same-target Run return 才生成，accepted-only/malformed/mismatch fail-closed。focused normal/race 通过；该证据不等同 inventory、Authority End、serving、跨机或掉电。见[记录](hashicorp-target-stop-stopped-marker-20261206.md)。
 
 2026-12-06 当前 HEAD `ed4396a3` 新增 target-owned accepted marker：handler 在 callback/ACK 前以 canonical no-replace+fsync 发布，exact retry 复用同一 ACK identity；normal/race focused authority 0.029s/1.092s，全量 test/vet/build 通过。该证据不包含 queue delivery、Stop/Wait、全员 inventory、Authority End、跨机或掉电，production lifecycle 接线仍 OPEN。

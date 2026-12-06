@@ -38,6 +38,110 @@ type HashiCorpTargetStopSupervisor struct {
 	Now              func() time.Time
 }
 
+// Stop performs only the target-owned stop boundary. It accepts a request,
+// cancels and waits for the target, then requires the target-owned stopped
+// marker. If that marker already exists, it is recovered without dialing or
+// invoking CancelTarget/WaitTarget. Inventory and completion are deliberately
+// left to Complete so a caller can stop every manifest member first.
+func (s HashiCorpTargetStopSupervisor) Stop(ctx context.Context) (cm.HashiCorpTargetStopAccepted, int, error) {
+	var zero cm.HashiCorpTargetStopAccepted
+	if ctx == nil {
+		return zero, 0, fmt.Errorf("%w: target stop supervisor context is nil", ErrMigrationRolloutState)
+	}
+	if err := cm.ValidateHashiCorpTargetStopRequest(s.Request); err != nil {
+		return zero, 0, fmt.Errorf("%w: validate target stop request: %v", ErrMigrationRolloutProof, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return zero, 0, err
+	}
+	if accepted, stopped, recovered, err := loadHashiCorpTargetStopStoppedRecovery(s.Request); err != nil {
+		return zero, 0, err
+	} else if recovered {
+		return accepted, stopped.ExitStatus, nil
+	}
+	if s.CancelTarget == nil || s.WaitTarget == nil {
+		return zero, 0, fmt.Errorf("%w: target stop supervisor requires cancel and wait callbacks", ErrMigrationRolloutState)
+	}
+	accepted, err := s.Client.Request(ctx, s.Request)
+	if err != nil {
+		return zero, 0, err
+	}
+	if err := cm.ValidateHashiCorpTargetStopAccepted(accepted, s.Request); err != nil {
+		return zero, 0, fmt.Errorf("%w: validate target stop acceptance: %v", ErrMigrationRolloutProof, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return zero, 0, err
+	}
+	if err := s.CancelTarget(ctx); err != nil && !errors.Is(err, ErrHashiCorpTargetStopAlreadyStopping) {
+		return zero, 0, fmt.Errorf("target cancel: %w", errors.Join(ErrMigrationRollout, err))
+	}
+	if err := ctx.Err(); err != nil {
+		return zero, 0, err
+	}
+	exitStatus, err := s.WaitTarget(ctx)
+	if err != nil {
+		return zero, 0, fmt.Errorf("target wait: %w", errors.Join(ErrMigrationRollout, err))
+	}
+	if err := ctx.Err(); err != nil {
+		return zero, 0, err
+	}
+	observed, stopped, recovered, err := loadHashiCorpTargetStopStoppedRecovery(s.Request)
+	if err != nil {
+		return zero, 0, err
+	}
+	if !recovered || observed != accepted || stopped.ExitStatus != exitStatus {
+		return zero, 0, fmt.Errorf("%w: target-owned stopped marker does not match the completed stop", ErrMigrationRolloutProof)
+	}
+	return accepted, exitStatus, nil
+}
+
+// Complete consumes a previously verified target stop and performs only the
+// caller-owned post-stop inventory and completion publication. It requires the
+// target-owned stopped marker again, so a retry never turns an accepted-only
+// marker into completion evidence.
+func (s HashiCorpTargetStopSupervisor) Complete(ctx context.Context, accepted cm.HashiCorpTargetStopAccepted, exitStatus int) (cm.HashiCorpTargetStopCompletion, error) {
+	var zero cm.HashiCorpTargetStopCompletion
+	if ctx == nil {
+		return zero, fmt.Errorf("%w: target stop supervisor context is nil", ErrMigrationRolloutState)
+	}
+	if s.CompletionDirectory == "" {
+		return zero, fmt.Errorf("%w: target stop supervisor completion directory is empty", ErrMigrationRolloutState)
+	}
+	if err := cm.ValidateHashiCorpTargetStopRequest(s.Request); err != nil {
+		return zero, fmt.Errorf("%w: validate target stop request: %v", ErrMigrationRolloutProof, err)
+	}
+	if err := cm.ValidateHashiCorpTargetStopAccepted(accepted, s.Request); err != nil {
+		return zero, fmt.Errorf("%w: validate target stop acceptance: %v", ErrMigrationRolloutProof, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return zero, err
+	}
+	observed, stopped, recovered, err := loadHashiCorpTargetStopStoppedRecovery(s.Request)
+	if err != nil {
+		return zero, err
+	}
+	if !recovered || observed != accepted || stopped.ExitStatus != exitStatus {
+		return zero, fmt.Errorf("%w: target-owned stopped marker does not match completion input", ErrMigrationRolloutProof)
+	}
+	if existing, loadErr := cm.LoadHashiCorpTargetStopCompletion(cm.HashiCorpTargetStopCompletionPath(s.CompletionDirectory)); loadErr == nil {
+		if !hashiCorpTargetStopCompletionMatchesRequest(existing, s.Request) {
+			return zero, fmt.Errorf("%w: target stop completion already has another binding", cm.ErrMigrationFork)
+		}
+		if s.RequireInventory {
+			if err := validateSHA256Digest("target post-stop inventory", existing.TargetStateInventorySHA256); err != nil {
+				return zero, fmt.Errorf("%w: persisted target completion lacks required inventory: %v", ErrMigrationRolloutProof, err)
+			}
+		}
+		return existing, nil
+	} else if !errors.Is(loadErr, os.ErrNotExist) {
+		return zero, loadErr
+	}
+	if s.RequireInventory && s.InventorySHA256 == nil {
+		return zero, fmt.Errorf("%w: target stop supervisor requires an inventory callback", ErrMigrationRolloutProof)
+	}
+	return s.finishHashiCorpTargetStop(ctx, s.Request, accepted, exitStatus)
+}
+
 // Run executes the strict accepted -> cancel -> wait -> optional inventory ->
 // durable completion sequence. A previously persisted completion with the
 // same request binding is returned idempotently before invoking lifecycle

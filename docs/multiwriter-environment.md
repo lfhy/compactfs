@@ -1,3 +1,5 @@
+2026-12-06 two-phase target-stop focused normal/race 使用 disk2/disk4 临时目录，先全员 Stop 再全员 inventory；失败后重试复用 stopped marker，不重拨已停止目标。未写 `/data1`、未触碰 engine2；仍不代表跨机、掉电、End/quarantine 或 serving。见[记录](hashicorp-target-stop-two-phase-20261206.md)。
+
 2026-12-06 target-owned stopped-marker 回归使用 disk2/disk4 临时目录，纯 Go normal/race focused 通过；Meta/Auth wrapper 在 clean Run return 后发布，supervisor recovery 不重拨 accepted-only target。未写 `/data1`、未停服务、未触碰 engine2；范围不含 inventory/End、跨机或掉电。见[记录](hashicorp-target-stop-stopped-marker-20261206.md)。
 
 2026-12-06 当前 HEAD `ed4396a3` 的 target-stop accepted-marker focused authority 回归在纯 Go normal/race（0.029s/1.092s）通过；测试使用临时目录，不写 `/data1`，marker 仅是 target-owned acceptance identity，不代表 callback、Stop/Wait、inventory、End、跨机或掉电。全量 normal `go test ./...`、vet、纯 Go build 也通过；首次全量中的既有 cmd/server 偶发三节点健康不足随后单包与全量重跑通过。
