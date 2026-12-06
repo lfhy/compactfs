@@ -10,6 +10,12 @@ import (
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
 
+// ErrHashiCorpTargetStopAlreadyStopping is returned by an idempotent
+// CancelTarget callback when the target has already received the accepted stop
+// callback and is entering Run cleanup. It is the only cancellation error the
+// supervisor treats as success; unrelated cancellation failures remain fatal.
+var ErrHashiCorpTargetStopAlreadyStopping = errors.New("HashiCorp target is already stopping")
+
 // HashiCorpTargetStopSupervisor owns the lifecycle after the target accepted
 // a durable stop intent. CancelTarget and WaitTarget are caller-owned hooks and
 // run outside the RPC handler; the optional inventory hook runs only after
@@ -62,7 +68,7 @@ func (s HashiCorpTargetStopSupervisor) Run(ctx context.Context) (cm.HashiCorpTar
 	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
-	if err := s.CancelTarget(ctx); err != nil {
+	if err := s.CancelTarget(ctx); err != nil && !errors.Is(err, ErrHashiCorpTargetStopAlreadyStopping) {
 		return zero, fmt.Errorf("target cancel: %w", errors.Join(ErrMigrationRollout, err))
 	}
 	if err := ctx.Err(); err != nil {

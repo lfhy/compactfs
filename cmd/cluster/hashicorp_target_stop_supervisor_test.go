@@ -102,6 +102,23 @@ func TestHashiCorpTargetStopSupervisorOrdersCallbacksAndPersistsCompletion(t *te
 	}
 }
 
+func TestHashiCorpTargetStopSupervisorAcceptsAlreadyStoppingCancel(t *testing.T) {
+	request := newHashiCorpTargetStopSupervisorRequest(t)
+	client, cleanup := newHashiCorpTargetStopSupervisorFixture(t, request)
+	t.Cleanup(cleanup)
+	dir := newHashiCorpTargetStopSupervisorCompletionDir(t)
+	waited := false
+	supervisor := HashiCorpTargetStopSupervisor{Client: client, Request: request, CompletionDirectory: dir,
+		CancelTarget: func(context.Context) error { return ErrHashiCorpTargetStopAlreadyStopping },
+		WaitTarget:   func(context.Context) (int, error) { waited = true; return 0, nil },
+		Now:          func() time.Time { return time.Date(2026, 12, 6, 12, 3, 4, 0, time.UTC) },
+	}
+	completion, err := supervisor.Run(context.Background())
+	if err != nil || !waited || completion.ExitStatus != 0 {
+		t.Fatalf("already-stopping cancellation completion=%+v waited=%t err=%v", completion, waited, err)
+	}
+}
+
 func TestHashiCorpTargetStopSupervisorCancellationAndForkFailClosed(t *testing.T) {
 	request := newHashiCorpTargetStopSupervisorRequest(t)
 	client, cleanup := newHashiCorpTargetStopSupervisorFixture(t, request)
