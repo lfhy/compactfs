@@ -1,3 +1,4 @@
+2026-12-06 CLOSED scoped: accepted-marker publication rejects canonical intent paths from another target directory. OPEN: target-owned stopped marker/owner recovery, callback delivery, Stop/Wait, inventory, Authority End, cross-host and power-loss qualification.
 2026-12-06 OPEN gate: accepted-only target-stop recovery must fail closed unless the target owns durable stopped evidence or the supervisor has a real `RecoverAccepted` query for the same target. Writing a coordinator receipt after `Wait` cannot remove the Wait→publish crash window; no receipt API or two-phase set was added.
 
 2026-12-06 OPEN: a full-member stop-all-then-inventory path lacks a versioned durable accepted/stopped receipt. The discarded in-memory two-phase attempt could redial an already stopped target after a crash between wait and final completion publication; current `HashiCorpTargetStopInventorySet.Run` remains per-member stop→wait→inventory only.

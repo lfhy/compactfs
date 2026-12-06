@@ -69,6 +69,10 @@ func TestHashiCorpTargetStopAcceptedMarkerRoundTripAndFork(t *testing.T) {
 	if got := loaded.Accepted(); got.IntentPath != marker.IntentPath || got.AcceptedAt != marker.AcceptedAt {
 		t.Fatalf("wire acceptance lost binding: %+v", got)
 	}
+	otherDir := newHashiCorpTargetStopIntentTestDir(t)
+	if err := PublishHashiCorpTargetStopAcceptedMarker(otherDir, marker); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("directory drift publish err=%v", err)
+	}
 }
 
 func TestHashiCorpTargetStopAcceptedMarkerConcurrentExactPublish(t *testing.T) {

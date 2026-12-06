@@ -104,7 +104,18 @@ func PublishHashiCorpTargetStopAcceptedMarker(directory string, marker HashiCorp
 	if err != nil {
 		return err
 	}
-	path, err := normalizeHashiCorpInventoryPath(HashiCorpTargetStopAcceptedMarkerPath(directory))
+	normalizedDirectory, err := normalizeHashiCorpInventoryPath(directory)
+	if err != nil {
+		return err
+	}
+	expectedIntentPath, err := normalizeHashiCorpInventoryPath(HashiCorpTargetStopIntentPath(normalizedDirectory))
+	if err != nil {
+		return err
+	}
+	if marker.IntentPath != expectedIntentPath {
+		return fmt.Errorf("%w: accepted marker intent path is not bound to target directory", ErrMigrationMismatch)
+	}
+	path, err := normalizeHashiCorpInventoryPath(HashiCorpTargetStopAcceptedMarkerPath(normalizedDirectory))
 	if err != nil {
 		return err
 	}

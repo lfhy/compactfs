@@ -1,3 +1,5 @@
+2026-12-06 `PublishHashiCorpTargetStopAcceptedMarker` now binds `marker.IntentPath` to the canonical target directory before no-replace publication; a marker from another member root fails closed. This hardens the caller-owned path boundary only and does not prove callback delivery, Stop/Wait, inventory, End, cross-host or power-loss behavior. See [record](../../../docs/hashicorp-target-stop-accepted-marker-binding-20261206.md).
+
 2026-12-06 Authority Linux netns/veth MajorityIsolation now asserts every isolated follower and minority/old leader process remains alive before interpreting stale/rejected writes or catch-up; this prevents child crashes from masquerading as network partition. It remains same-host kernel evidence only, not cross-host or power-loss qualification.
 
 2026-12-05 `ResumeHashiCorpFirstStartServingReleaseWithMemberCheck` 在每个 grant 前执行 caller-owned source-fence 检查，失败时保留前序 durable grant、拒绝后续成员和 complete marker；旧入口兼容。它缩短 stale-fence 窗口但不提供分布式原子 fencing，operation token/started rollback 仍 OPEN。见 [记录](../../../docs/hashicorp-serving-release-fence-recheck-20261205.md)。

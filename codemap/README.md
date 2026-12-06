@@ -1,3 +1,5 @@
+2026-12-06 Accepted-marker publication now rejects a marker whose canonical intent path belongs to a different target directory; this is a path-binding guard only. See [binding record](../docs/hashicorp-target-stop-accepted-marker-binding-20261206.md).
+
 2026-12-06 `cmd/cluster.HashiCorpTargetStopInventorySet` binds caller-owned `HashiCorpTargetStopSupervisor` values to every validated HashiCorp manifest member, invokes them in manifest order, and returns strict completion records only after intent/member/caller/inventory checks. It is an assembly adapter; it does not own target processes or change CLI behavior. See [record](../docs/hashicorp-target-stop-inventory-set-20261206.md).
 
 2026-12-06 `HashiCorpTargetStopInventorySet` validates and copies a complete HashiCorp target manifest/supervisor set, runs supervisors in manifest order, reloads canonical stop intents and requires strict post-stop completion/inventory bindings before returning proof-adapter records. It is caller-owned lifecycle assembly, not CLI or cross-host evidence. See [record](../docs/hashicorp-target-stop-inventory-set-20261206.md).
