@@ -1,3 +1,5 @@
+2026-12-06 当前 HEAD `ed4396a3` 新增 target-owned accepted marker：handler 在 callback/ACK 前以 canonical no-replace+fsync 发布，exact retry 复用同一 ACK identity；normal/race focused authority 0.029s/1.092s，全量 test/vet/build 通过。该证据不包含 queue delivery、Stop/Wait、全员 inventory、Authority End、跨机或掉电，production lifecycle 接线仍 OPEN。
+
 2026-12-06 当前 HEAD `6d8bb620`：Authority HashiCorp netns/veth 多数派/fence/read-admission 全套 normal 25.953s、race 18.297s，通过新增进程存活断言避免 child crash 冒充分区；范围仍限同宿主网络。`7939c4e5` 将 manifest-bound per-member stop/inventory set 接入严格 rollback factory，但生产 CLI、owner drain、quarantine/End、跨机和掉电仍未闭合。
 
 2026-12-05 局部闭合：`MigrationRollout` 新增 nested started rollback intent，真实 weighted durable source fence + Authority operation hold prepare/bind、canonical state round-trip 和缺失 hold fail-closed 通过；`Step`/旧 `Rollback` 不会误用 pre-start rollback。目标 drain、成员 stop/readback、逐目录 quarantine、operation release、跨机/掉电与正式性能仍 OPEN。见[记录](migration-rollout-started-rollback-intent-20261205.md)。

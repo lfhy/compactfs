@@ -1,3 +1,5 @@
+2026-12-06 当前 HEAD `ed4396a3`：Authority target-stop 在 callback/ACK 前持久化 versioned target-owned accepted marker；exact retry 复用同一 `AcceptedAt`/digest，concurrent exact、fork、损坏/非 canonical/symlink marker normal/race 通过（focused 0.029s/1.092s）。该 marker 只证明 target-owned acceptance identity，不证明 callback 入队、Stop/Wait、inventory、End、跨机或掉电；完整 CLI lifecycle 仍 OPEN。
+
 2026-12-06 当前 HEAD `6d8bb620` 的 Authority HashiCorp netns/veth 三项多数派/fence/read-admission回归 normal 25.953s、race 18.297s；新增存活断言覆盖 fence 复制、少数派拒绝、clear/reactivation、旧 leader 隔离、替代选主和重连。证据仍限同宿主 Linux 网络，不代表跨物理机、掉电或完整 production rollout。另有 `7939c4e5` typed target stop/inventory set 接入 rollback factory，但 CLI 生命周期接线仍 OPEN。
 
 2026-12-06 范围纠偏：当前 `cmd/auth/hashicorp_network_netns_linux_test.go` 的 Auth HashiCorp netns 子进程通过 `os.Args[0] -test.run=...Helper` 启动测试 ELF，再调用真实 `AuthServer.Run`；它不是 `compactfs auth` CLI/product ELF。历史条目中把该 helper 简写为 “product ELF/product netns” 的表述不再作为产品 CLI 证据，当前 Auth 结论仅限 AuthServer.Run helper 的同宿主网络/多数派行为；Meta product ELF 证据保持独立记录。详见[纠偏记录](auth-netns-scope-correction-20261206.md)。

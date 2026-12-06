@@ -1,3 +1,5 @@
+2026-12-06 验收矩阵、环境账本和最终报告已绑定 `ed4396a3` 的 target-owned accepted marker 与 normal/race/full checks；明确该 marker 只固定 ACK 身份，不证明 callback/Stop/Wait/inventory/End、跨机或掉电，生产 lifecycle 仍 OPEN。
+
 2026-12-06 Added the manifest-bound per-member HashiCorp target stop/inventory adapter. It requires strict inventory supervisors, runs canonical member order, and verifies returned completion markers against immutable intents; retries consume persisted markers idempotently. This remains caller-owned same-host assembly evidence, not cross-host or power-loss qualification. See [record](hashicorp-target-stop-inventory-set-20261206.md).
 
 2026-12-06 Added the explicit `NewHashiCorpStartedRollbackExecutor` factory. It validates all caller-owned lifecycle callbacks and exact HashiCorp manifest member maps, then invokes the supplied target stop/inventory callback before loading canonical markers. The factory does not alter the legacy CLI or fabricate lifecycle evidence. See [record](migration-rollout-hashicorp-executor-factory-20261206.md).
