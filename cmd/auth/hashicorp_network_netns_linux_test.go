@@ -34,6 +34,7 @@ import (
 const (
 	authHashiCorpNetNSHelperEnv = "COMPACTFS_AUTH_HASHICORP_NETNS_HELPER"
 	authHashiCorpNetNSSpecEnv   = "COMPACTFS_AUTH_HASHICORP_NETNS_SPEC"
+	authHashiCorpNetNSBinaryEnv = "CPFS_AUTH_HASHICORP_NETNS_BINARY"
 )
 
 type authHashiCorpNetNSSpec struct {
@@ -373,6 +374,21 @@ func TestAuthHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	}
 }
 
+// TestAuthHashiCorpNetworkIsolationProductNetNS reuses the same quorum and
+// target-stop assertions with the actual compactfs auth CLI. The helper gate
+// above remains useful for focused AuthServer.Run diagnostics; this opt-in
+// variant is the product-ELF evidence boundary.
+func TestAuthHashiCorpNetworkIsolationProductNetNS(t *testing.T) {
+	if os.Getenv("COMPACTFS_AUTH_HASHICORP_PRODUCT_NETNS") != "1" {
+		t.Skip("set COMPACTFS_AUTH_HASHICORP_PRODUCT_NETNS=1 for the Auth CLI product netns gate")
+	}
+	if strings.TrimSpace(os.Getenv(authHashiCorpNetNSBinaryEnv)) == "" {
+		t.Skipf("set %s to a built compactfs binary for the Auth CLI product netns gate", authHashiCorpNetNSBinaryEnv)
+	}
+	t.Setenv("COMPACTFS_AUTH_HASHICORP_NETNS", "1")
+	TestAuthHashiCorpNetworkIsolationNetNS(t)
+}
+
 func authHashiCorpNetNSTargetStopFixture(specs []authHashiCorpNetNSSpec, pins map[string]string, targetIndex int) (cm.HashiCorpTargetManifest, cm.HashiCorpTargetStopIntent, error) {
 	members := make([]cm.HashiCorpTargetMember, 0, len(specs))
 	for _, spec := range specs {
@@ -549,9 +565,49 @@ func startAuthHashiCorpNetNSProcess(t *testing.T, root string, spec authHashiCor
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := []string{"netns", "exec", spec.NetworkNamespace, os.Args[0], "-test.run=^TestAuthHashiCorpNetworkProcessHelper$", "-test.count=1", "-test.timeout=180s"}
+	binary := strings.TrimSpace(os.Getenv(authHashiCorpNetNSBinaryEnv))
+	var args []string
+	env := append(os.Environ(), "GOMAXPROCS=2")
+	if binary == "" {
+		args = []string{"netns", "exec", spec.NetworkNamespace, os.Args[0], "-test.run=^TestAuthHashiCorpNetworkProcessHelper$", "-test.count=1", "-test.timeout=180s"}
+		env = append(env, authHashiCorpNetNSHelperEnv+"=1", authHashiCorpNetNSSpecEnv+"="+specFile)
+	} else {
+		binary, err = filepath.Abs(binary)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info, statErr := os.Stat(binary); statErr != nil || !info.Mode().IsRegular() || info.Mode()&0o111 == 0 {
+			if statErr == nil {
+				statErr = errors.New("binary is not an executable regular file")
+			}
+			t.Fatalf("Auth product binary %q: %v", binary, statErr)
+		}
+		emptyConfig := filepath.Join(root, "auth-product-empty.toml")
+		if _, statErr := os.Stat(emptyConfig); errors.Is(statErr, os.ErrNotExist) {
+			if writeErr := os.WriteFile(emptyConfig, nil, 0o600); writeErr != nil {
+				t.Fatal(writeErr)
+			}
+		} else if statErr != nil {
+			t.Fatal(statErr)
+		}
+		configPath := filepath.Join(root, spec.Config.ReplicaID+"-product-cluster.json")
+		configRaw, marshalErr := json.Marshal(spec.Config)
+		if marshalErr != nil {
+			t.Fatal(marshalErr)
+		}
+		if writeErr := os.WriteFile(configPath, configRaw, 0o600); writeErr != nil {
+			t.Fatal(writeErr)
+		}
+		args = []string{"netns", "exec", spec.NetworkNamespace, binary, "auth", "-c", emptyConfig,
+			"--cluster-config", configPath, "--state", spec.StatePath, "--host", spec.Host,
+			"--port", strconv.Itoa(spec.Port), "--advertise", spec.Advertise}
+		if spec.AuthorityDirectory != "" {
+			args = append(args, "--authority-directory", spec.AuthorityDirectory)
+		}
+		env = append(env, "CGO_ENABLED=0", "GOWORK=off")
+	}
 	cmd := exec.Command(ipPath, args...)
-	cmd.Env = append(os.Environ(), authHashiCorpNetNSHelperEnv+"=1", authHashiCorpNetNSSpecEnv+"="+specFile, "GOMAXPROCS=2")
+	cmd.Env = env
 	cmd.Stdout, cmd.Stderr = logFile, logFile
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	stdin, err := cmd.StdinPipe()
