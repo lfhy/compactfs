@@ -152,6 +152,93 @@ func TestNewHashiCorpStartedRollbackExecutorBindsStrictAssembly(t *testing.T) {
 	}
 }
 
+func TestNewHashiCorpStartedRollbackExecutorBindsOwnerDrainSource(t *testing.T) {
+	t.Setenv("TMPDIR", "/srv/compactfs-xfs/disk4")
+	cfg, completionDirectories, intentDirectories := newHashiCorpExecutorFactoryFixture(t)
+	fence := testOwnerDrainFence()
+	digest, err := cm.MigrationFenceSHA256(fence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	op := cm.MigrationOperation{MigrationID: fence.MigrationID, Token: strings.Repeat("a", 64), FenceSHA256: digest}
+	fence.OperationToken = op.Token
+	source := &factoryOwnerDrainSource{
+		begin: cm.MigrationAdminResult{Fence: &fence, Operation: &op},
+		end: func() cm.MigrationAdminResult {
+			ended := fence
+			ended.OperationToken = ""
+			return cm.MigrationAdminResult{Fence: &ended}
+		},
+	}
+	assembly := HashiCorpStartedRollbackExecutorConfig{
+		Rollout: cfg.rollout, CheckpointPath: cfg.checkpoint, OwnerDrainSource: source,
+		Begin:      func(context.Context) (cm.MigrationAdminResult, error) { return cm.MigrationAdminResult{}, nil },
+		LiveStatus: func(context.Context) (cm.MigrationAdminResult, error) { return cm.MigrationAdminResult{}, nil },
+		OwnerProof: func(context.Context) (MigrationStartedRollbackProof, error) {
+			return MigrationStartedRollbackProof{}, nil
+		},
+		TargetStopAndInventory:      func(context.Context) error { return nil },
+		QuarantineMember:            func(context.Context, MigrationStartedRollbackMemberProof) error { return nil },
+		EndStatus:                   func(context.Context) (cm.MigrationAdminResult, error) { return cm.MigrationAdminResult{}, nil },
+		TargetCompletionDirectories: completionDirectories,
+		TargetIntentDirectories:     intentDirectories,
+		TargetIdentity:              "target-source", PreStopFrontierSHA256: strings.Repeat("4", 64),
+	}
+	executor, err := NewHashiCorpStartedRollbackExecutor(assembly)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if executor.OwnerDrain == nil || executor.End == nil {
+		t.Fatal("owner-drain source did not bind callbacks")
+	}
+	called := false
+	if err := executor.OwnerDrain(context.Background(), op, func(context.Context) error {
+		called = true
+		return nil
+	}); err != nil {
+		t.Fatalf("owner drain: %v", err)
+	}
+	if !called || source.beginCalls != 1 {
+		t.Fatalf("owner drain called=%t begin calls=%d", called, source.beginCalls)
+	}
+	if _, err := executor.End(context.Background(), op); err != nil {
+		t.Fatalf("owner End: %v", err)
+	}
+	if source.endCalls != 1 {
+		t.Fatalf("owner End calls=%d", source.endCalls)
+	}
+
+	mixed := assembly
+	mixed.OwnerDrain = func(context.Context, cm.MigrationOperation, func(context.Context) error) error { return nil }
+	if _, err := NewHashiCorpStartedRollbackExecutor(mixed); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("mixed OwnerDrain/source error=%v", err)
+	}
+	mixed = assembly
+	mixed.End = func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+		return cm.MigrationAdminResult{}, nil
+	}
+	if _, err := NewHashiCorpStartedRollbackExecutor(mixed); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("mixed End/source error=%v", err)
+	}
+}
+
+type factoryOwnerDrainSource struct {
+	begin      cm.MigrationAdminResult
+	end        func() cm.MigrationAdminResult
+	beginCalls int
+	endCalls   int
+}
+
+func (s *factoryOwnerDrainSource) Begin(context.Context, string, string) (cm.MigrationAdminResult, error) {
+	s.beginCalls++
+	return s.begin, nil
+}
+
+func (s *factoryOwnerDrainSource) End(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+	s.endCalls++
+	return s.end(), nil
+}
+
 func TestNewHashiCorpStartedRollbackExecutorRejectsIncompleteAssembly(t *testing.T) {
 	t.Setenv("TMPDIR", "/srv/compactfs-xfs/disk4")
 	cfg, completionDirectories, intentDirectories := newHashiCorpExecutorFactoryFixture(t)

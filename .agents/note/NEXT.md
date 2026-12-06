@@ -1,3 +1,5 @@
+2026-12-07 Next: use `OwnerDrainSource` with an explicit Begin callback when assembling started rollback, then bind caller-owned target stop/inventory/quarantine callbacks. Preserve one authenticated source for OwnerDrain/End and keep target lifecycle and cross-host/power-loss gaps explicit.
+
 2026-12-07 Next: use `OwnerDrainCallback` with explicit authenticated Meta/Auth Authority endpoints when assembling the started-rollback command, then bind a caller-supplied per-member target supervisor set and quarantine callbacks. Keep Begin→target proof→quarantine→End in the remote owner barrier; do not add local no-op lease semantics or claim cross-host/power-loss.
 
 2026-12-07 Normal and race current-HEAD netns evidence is recorded. Do not promote same-host results to cross-host or power-loss qualification; keep priority on the missing long-lived Meta/Auth owner-drain + Authority hold + quarantine/End coordinator.

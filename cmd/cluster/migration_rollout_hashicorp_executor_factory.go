@@ -18,9 +18,15 @@ type HashiCorpStartedRollbackExecutorConfig struct {
 	CheckpointPath string
 
 	OwnerDrain func(context.Context, cm.MigrationOperation, func(context.Context) error) error
-	Begin      func(context.Context) (cm.MigrationAdminResult, error)
-	LiveStatus func(context.Context) (cm.MigrationAdminResult, error)
-	OwnerProof func(context.Context) (MigrationStartedRollbackProof, error)
+	// OwnerDrainSource binds the owner-drain and Authority End callbacks to one
+	// Begin/End source. Begin remains an explicit callback because the executor
+	// API supplies it without the durable operation argument; callers must bind
+	// that callback to the same authenticated Authority operation. The source
+	// cannot be mixed with explicit OwnerDrain or End callbacks.
+	OwnerDrainSource MigrationOwnerDrainOperationSource
+	Begin            func(context.Context) (cm.MigrationAdminResult, error)
+	LiveStatus       func(context.Context) (cm.MigrationAdminResult, error)
+	OwnerProof       func(context.Context) (MigrationStartedRollbackProof, error)
 	// TargetStopAndInventory must invoke the authenticated per-member target
 	// stop supervisor and post-stop inventory producer. It is caller-owned; the
 	// factory only invokes it immediately before loading the published markers.
@@ -58,6 +64,16 @@ func NewHashiCorpStartedRollbackExecutor(cfg HashiCorpStartedRollbackExecutorCon
 	}
 	if err := validateMigrationRolloutPath("started rollback checkpoint", cfg.CheckpointPath); err != nil {
 		return nil, err
+	}
+	if cfg.OwnerDrainSource != nil {
+		if cfg.OwnerDrain != nil || cfg.End != nil {
+			return nil, fmt.Errorf("%w: HashiCorp started rollback owner-drain source cannot be mixed with explicit owner drain or End callbacks", ErrMigrationRolloutState)
+		}
+		adapter := MigrationOwnerDrainOperationAdapter{Source: cfg.OwnerDrainSource}
+		cfg.OwnerDrain = adapter.Bind()
+		cfg.End = func(ctx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+			return adapter.End(ctx, operation)
+		}
 	}
 	if (cfg.TargetStopAndInventory == nil) == (cfg.TargetStopInventorySet == nil) {
 		return nil, fmt.Errorf("%w: exactly one target stop and inventory assembly is required", ErrMigrationRolloutState)
