@@ -1037,6 +1037,47 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 	}
 }
 
+// RunStartedRollback validates the durable rollback hand-off under the state
+// lock, then releases that lock before invoking the caller-owned executor.
+// StartedRollbackExecutor snapshots and advances the same state file, so
+// invoking it from inside Step's lock would deadlock. The executor rechecks
+// the state after this short admission check; a changed intent or phase fails
+// closed there.
+func (r *MigrationRollout) RunStartedRollback(ctx context.Context, executor *StartedRollbackExecutor) error {
+	if err := r.validateManagedPaths(); err != nil {
+		return err
+	}
+	if executor == nil {
+		return fmt.Errorf("%w: started rollback executor is nil", ErrMigrationRolloutState)
+	}
+	if executor.Rollout != r {
+		return fmt.Errorf("%w: started rollback executor is bound to another rollout", ErrMigrationRolloutState)
+	}
+	release, err := utils.LockState(r.cfg.StatePath)
+	if err != nil {
+		return err
+	}
+	state, exists, err := readMigrationRolloutState(r.cfg.StatePath)
+	if err != nil {
+		release()
+		return err
+	}
+	if !exists {
+		release()
+		return fmt.Errorf("%w: rollout state is missing", ErrMigrationRolloutState)
+	}
+	if err := r.validateStateConfig(state); err != nil {
+		release()
+		return err
+	}
+	if state.Phase != migrationRolloutPhaseRoll || state.StartedRollbackIntent == nil {
+		release()
+		return fmt.Errorf("%w: durable started rollback is not pending", ErrMigrationRolloutState)
+	}
+	release()
+	return executor.Run(ctx)
+}
+
 // validateExistingReceiptRolloutID is deliberately a Step-only gate. An old
 // state may still be inspected or rolled back, but no external lifecycle
 // command may run under a rollout ID different from the durable source fence

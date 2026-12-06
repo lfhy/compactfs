@@ -69,7 +69,7 @@ func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T)
 
 	targetProof := startedRollbackExecutorTargetProof(intent)
 	checkpointPath := filepath.Join(filepath.Dir(cfg.StatePath), "started-rollback.checkpoint.json")
-	if err := (&StartedRollbackExecutor{Rollout: r, CheckpointPath: checkpointPath}).Run(t.Context()); !errors.Is(err, ErrMigrationRolloutState) {
+	if err := r.RunStartedRollback(t.Context(), &StartedRollbackExecutor{Rollout: r, CheckpointPath: checkpointPath}); !errors.Is(err, ErrMigrationRolloutState) {
 		t.Fatalf("missing owner drain callback err=%v", err)
 	}
 	var quarantined []string

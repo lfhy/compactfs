@@ -63,6 +63,9 @@ func (e *StartedRollbackExecutor) Run(ctx context.Context) error {
 	if state.StartedRollbackIntent == nil {
 		return fmt.Errorf("%w: started rollback intent is missing", ErrMigrationRolloutState)
 	}
+	if state.Phase != migrationRolloutPhaseRoll {
+		return fmt.Errorf("%w: started rollback requires rollback_in_progress phase", ErrMigrationRolloutState)
+	}
 	if checkpointExists && checkpoint.Stage == startedRollbackStageClosed {
 		return nil
 	}
@@ -95,6 +98,9 @@ func (e *StartedRollbackExecutor) run(ctx context.Context, expected cm.Migration
 	}
 	if state.StartedRollbackIntent == nil {
 		return fmt.Errorf("%w: started rollback intent is missing", ErrMigrationRolloutState)
+	}
+	if state.Phase != migrationRolloutPhaseRoll {
+		return fmt.Errorf("%w: started rollback requires rollback_in_progress phase", ErrMigrationRolloutState)
 	}
 	if checkpointExists && checkpoint.Stage == startedRollbackStageClosed {
 		return nil
