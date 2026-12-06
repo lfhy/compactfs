@@ -5,8 +5,6 @@ package auth
 import (
 	"bufio"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -69,15 +66,15 @@ func TestAuthHashiCorpNetworkProcessHelper(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- clusterruntime.RunWithHashiCorpTargetStop(ctx, func(life context.Context, enqueue func(cm.HashiCorpTargetStopRequest) error) error {
+		done <- clusterruntime.RunWithHashiCorpTargetStopResponse(ctx, func(life context.Context, enqueue func(context.Context, cm.HashiCorpTargetStopRequest) error) error {
 			return (&AuthServer{
-				Identity:           spec.Config,
-				StatePath:          spec.StatePath,
-				AuthorityDirectory: spec.AuthorityDirectory,
-				Host:               spec.Host,
-				Port:               spec.Port,
-				Advertise:          spec.Advertise,
-				TargetStopAccepted: enqueue,
+				Identity:                      spec.Config,
+				StatePath:                     spec.StatePath,
+				AuthorityDirectory:            spec.AuthorityDirectory,
+				Host:                          spec.Host,
+				Port:                          spec.Port,
+				Advertise:                     spec.Advertise,
+				TargetStopAcceptedWithContext: enqueue,
 			}).Run(life)
 		})
 	}()
@@ -198,6 +195,13 @@ func TestAuthHashiCorpNetworkIsolationNetNS(t *testing.T) {
 			Config: cfg, StatePath: filepath.Join(root, fmt.Sprintf("state-%d.db", i+1)),
 			Host: netns.ipAddress(i), Port: httpPort, Advertise: "http://" + addresses[i], NetworkNamespace: netns.namespaces[i],
 		}
+	}
+	authorityManifest, target, authorityDirectories := prepareAuthHashiCorpNetNSAuthorityRoots(t, root, specs, pins)
+	if authorityManifest.MigrationID == "" || target.TargetDigest == "" {
+		t.Fatal("Auth HashiCorp migration fixture returned incomplete manifests")
+	}
+	for i := range specs {
+		specs[i].AuthorityDirectory = authorityDirectories[specs[i].Config.ReplicaID]
 	}
 	admin, err := cluster.LoadConfig(filepath.Join(roles, "admin.json"))
 	if err != nil {
@@ -346,11 +350,11 @@ func TestAuthHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	// return through its bounded lifecycle bridge; it is not a stop-completion
 	// or inventory proof.
 	targetIndex := leader
-	_, intent, err := authHashiCorpNetNSTargetStopFixture(specs, pins, targetIndex)
+	_, intent, err := authHashiCorpNetNSTargetStopFixture(specs, targetIndex)
 	if err != nil {
 		t.Fatalf("build Auth target-stop fixture: %v", err)
 	}
-	intentDirectory := specs[targetIndex].StatePath + ".authority"
+	intentDirectory := specs[targetIndex].AuthorityDirectory
 	if err := cm.PublishHashiCorpTargetStopIntent(intentDirectory, intent); err != nil {
 		t.Fatalf("publish Auth target-stop intent: %v", err)
 	}
@@ -431,45 +435,16 @@ func TestAuthHashiCorpNetworkIsolationProductNetNS(t *testing.T) {
 	TestAuthHashiCorpNetworkIsolationNetNS(t)
 }
 
-func authHashiCorpNetNSTargetStopFixture(specs []authHashiCorpNetNSSpec, pins map[string]string, targetIndex int) (cm.HashiCorpTargetManifest, cm.HashiCorpTargetStopIntent, error) {
-	members := make([]cm.HashiCorpTargetMember, 0, len(specs))
-	for _, spec := range specs {
-		if spec.Config.Consensus == nil || spec.Config.Consensus.Hashicorp == nil {
-			return cm.HashiCorpTargetManifest{}, cm.HashiCorpTargetStopIntent{}, fmt.Errorf("missing HashiCorp config for %s", spec.Config.ReplicaID)
-		}
-		h := spec.Config.Consensus.Hashicorp
-		members = append(members, cm.HashiCorpTargetMember{
-			NodeID: spec.Config.ReplicaID, Address: h.Advertise,
-			PeerNodeID: "raft:" + spec.Config.ReplicaID, Incarnation: spec.Config.Incarnation,
-			Epoch: spec.Config.AuthEpoch, CertificateFingerprint: pins[spec.Config.ReplicaID],
-		})
+func authHashiCorpNetNSTargetStopFixture(specs []authHashiCorpNetNSSpec, targetIndex int) (cm.HashiCorpTargetManifest, cm.HashiCorpTargetStopIntent, error) {
+	if targetIndex < 0 || targetIndex >= len(specs) || specs[targetIndex].AuthorityDirectory == "" {
+		return cm.HashiCorpTargetManifest{}, cm.HashiCorpTargetStopIntent{}, fmt.Errorf("missing Authority directory for target index %d", targetIndex)
 	}
-	sort.Slice(members, func(i, j int) bool { return members[i].NodeID < members[j].NodeID })
-	base := specs[targetIndex].Config.Consensus.Hashicorp
-	target := cm.HashiCorpTargetManifest{
-		Format: "compactfs-hashicorp-target", FormatVersion: 1,
-		MigrationID: strings.Repeat("e", 32), ClusterID: specs[targetIndex].Config.ClusterID,
-		GroupID: base.GroupID, Generation: base.Generation, Epoch: specs[targetIndex].Config.AuthEpoch,
-		Members: members, CreatedAt: time.Date(2026, 12, 6, 12, 0, 0, 0, time.UTC).Format(time.RFC3339),
-	}
-	type targetIdentity struct {
-		ClusterID  string                     `json:"cluster_id"`
-		GroupID    string                     `json:"group_id"`
-		Generation uint64                     `json:"generation"`
-		Epoch      uint64                     `json:"epoch"`
-		Members    []cm.HashiCorpTargetMember `json:"members"`
-	}
-	raw, err := json.Marshal(targetIdentity{target.ClusterID, target.GroupID, target.Generation, target.Epoch, target.Members})
+	target, err := cm.LoadHashiCorpTargetManifest(cm.HashiCorpTargetManifestPath(specs[targetIndex].AuthorityDirectory))
 	if err != nil {
-		return cm.HashiCorpTargetManifest{}, cm.HashiCorpTargetStopIntent{}, err
+		return cm.HashiCorpTargetManifest{}, cm.HashiCorpTargetStopIntent{}, fmt.Errorf("load staged HashiCorp target manifest: %w", err)
 	}
-	sum := sha256.Sum256(raw)
-	target.TargetDigest = hex.EncodeToString(sum[:])
-	if err := cm.ValidateHashiCorpTargetManifest(target); err != nil {
-		return cm.HashiCorpTargetManifest{}, cm.HashiCorpTargetStopIntent{}, err
-	}
-	memberID := members[0].NodeID
-	for _, member := range members {
+	memberID := target.Members[0].NodeID
+	for _, member := range target.Members {
 		if member.NodeID == specs[targetIndex].Config.ReplicaID {
 			memberID = member.NodeID
 			break
@@ -477,6 +452,67 @@ func authHashiCorpNetNSTargetStopFixture(specs []authHashiCorpNetNSSpec, pins ma
 	}
 	intent, err := cm.BuildHashiCorpTargetStopIntent(target, strings.Repeat("f", 32), strings.Repeat("a", 64), memberID, time.Date(2026, 12, 6, 12, 1, 0, 0, time.UTC))
 	return target, intent, err
+}
+
+// prepareAuthHashiCorpNetNSAuthorityRoots exercises the same offline
+// migration publication boundary as a production first-start rollout. The
+// source is an empty, stable weighted Authority cut; the target roots carry
+// only the canonical migration and per-member target manifests. HashiCorp
+// creates its own fresh local state after opening each root. Publishing the
+// target manifest alone would be rejected before election and would not prove
+// a valid engine-open assembly.
+func prepareAuthHashiCorpNetNSAuthorityRoots(t *testing.T, root string, specs []authHashiCorpNetNSSpec, pins map[string]string) (cm.AuthorityMigrationManifest, cm.HashiCorpTargetManifest, map[string]string) {
+	t.Helper()
+	if len(specs) == 0 {
+		t.Fatal("Auth HashiCorp migration fixture requires members")
+	}
+	first := specs[0].Config
+	if first.Consensus == nil || first.Consensus.Hashicorp == nil {
+		t.Fatal("Auth HashiCorp migration fixture requires HashiCorp membership")
+	}
+	const nowString = "2026-12-06T12:00:00Z"
+	now, err := time.Parse(time.RFC3339, nowString)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceDirectory := filepath.Join(root, "authority-source")
+	source, err := cm.Open(cm.Config{
+		Directory: sourceDirectory, ClusterID: first.ClusterID, NodeID: first.ReplicaID,
+		PeerNodeID: "raft:weighted-source", Incarnation: first.Incarnation, Epoch: first.AuthEpoch,
+		Role: cm.Follower, Engine: cm.EngineWeightedRaft, EngineVersion: cm.EngineVersionV1,
+		Weighted: true,
+	})
+	if err != nil {
+		t.Fatalf("open weighted migration source: %v", err)
+	}
+	if err := source.Close(); err != nil {
+		t.Fatalf("close weighted migration source: %v", err)
+	}
+	authorityManifest, err := cm.PlanAuthorityMigrationTo(sourceDirectory, cm.EngineHashiCorpRaft, now)
+	if err != nil {
+		t.Fatalf("plan HashiCorp migration source: %v", err)
+	}
+	members := make([]cm.HashiCorpTargetMember, 0, len(specs))
+	for _, spec := range specs {
+		h := spec.Config.Consensus.Hashicorp
+		members = append(members, cm.HashiCorpTargetMember{
+			NodeID: spec.Config.ReplicaID, Address: h.Advertise, PeerNodeID: "raft:" + spec.Config.ReplicaID,
+			Incarnation: spec.Config.Incarnation, Epoch: spec.Config.AuthEpoch,
+			CertificateFingerprint: pins[spec.Config.ReplicaID],
+		})
+	}
+	target, err := cm.NewHashiCorpTargetManifest(authorityManifest, first.ClusterID, first.Consensus.Hashicorp.GroupID, first.Consensus.Hashicorp.Generation, first.AuthEpoch, members, now)
+	if err != nil {
+		t.Fatalf("build HashiCorp target manifest: %v", err)
+	}
+	authorityDirectories := make(map[string]string, len(specs))
+	for _, spec := range specs {
+		authorityDirectories[spec.Config.ReplicaID] = filepath.Join(root, "authority", spec.Config.ReplicaID)
+	}
+	if err := cm.PrepareHashiCorpAuthorityRootSet(sourceDirectory, target, authorityDirectories, filepath.Join(root, "authority-quarantine")); err != nil {
+		t.Fatalf("prepare HashiCorp Authority root set: %v", err)
+	}
+	return authorityManifest, target, authorityDirectories
 }
 
 type authHashiCorpNetNS struct {

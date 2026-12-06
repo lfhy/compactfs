@@ -1,3 +1,5 @@
+2026-12-06 Auth HashiCorp product netns startup now goes through the existing empty-cut migration assembly (`PlanAuthorityMigrationTo` plus `PrepareHashiCorpAuthorityRootSet`) and passes the real product-ELF election/isolation/stale-writer/restart/target-stop gate. This closes the target-only manifest startup blocker for the fixture only; Stop→batch inventory, weighted conversion, owner hold/quarantine/End, cross-host and power-loss remain open. See [record](../../docs/hashicorp-auth-netns-manifest-assembly-20261206.md).
+
 2026-12-06 Auth command assembly now publishes a target-owned stopped marker after the accepted target Run returns cleanly. It remains a same-target lifecycle boundary; inventory, Authority End/quarantine, serving, cross-host and power-loss remain open. See [record](../../docs/hashicorp-target-stop-stopped-marker-20261206.md).
 
 2026-12-05 当前 HEAD `d54fde02` 的 Auth HashiCorp 与 weighted 三进程 netns/veth 多数派回归重新通过，normal 分别 5.820s/3.266s；覆盖少数派拒写、水位不变、替代选主、恢复追赶及 stale writer 拒绝。证据限同宿主 Linux，不外推跨机、掉电、operator drain/fence 或正式性能。见[记录](../../docs/auth-netns-minority-cut-d54fde02-20261205.md)。
