@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped quarantine-adapter gap: started rollback can now bind exact HashiCorp target/Authority identity, durable rollback inventory and explicit root maps before validating each stopped zero-write non-serving member proof; the strict Authority helper performs complete preflight and idempotent partial retry. Remaining issue is production CLI lifecycle/End wiring; this same-host callback fixture is not cross-directory atomic, cross-host or power-loss evidence. See [record](../../docs/migration-rollout-hashicorp-quarantine-adapter-20261207.md).
+
 2026-12-07 CLOSED scoped: explicit runtime builder target ordering is exercised through authenticated HTTP for three members with marker reloads and shared inventory. OPEN: product target process lifecycle, CLI assembly, quarantine/End integration, cross-directory, cross-host, power-loss and formal performance.
 
 2026-12-07 CLOSED scoped: runtime builder refuses inferred or incomplete Authority/target lifecycle inputs before any dial. OPEN: server CLI assembly, owner proof/quarantine effects, cross-directory atomicity, cross-host, power-loss and formal performance.
