@@ -1,3 +1,5 @@
+2026-12-07 局部 PASS（source `d33472b3`）：真实加权 `AuthServer.Run` 在隔离临时状态上完成 authenticated Fence→operation Begin→Status→End，确认 token 只在 Begin/End 窗口存在；normal 1.03s、race 五次 7.42s。该证据限同宿主单进程 Auth owner-barrier lifecycle，不覆盖 Meta generation 退休、target Stop/Wait/inventory、quarantine、跨机、掉电或完整 production rollback。见[记录](auth-owner-drain-operation-session-20261207.md)。
+
 2026-12-06 Follow-up Auth product manifest-start attempt is FAIL/CLOSED-BLOCKED: target manifest alone was rejected before election because the Authority migration manifest was absent. No leader or completion PASS; production manifest publication/engine-open chain remains required. See [record](hashicorp-target-inventory-auth-peer-identity-20261206.md).
 
 2026-12-06 Auth product netns Stop→batch inventory attempt is recorded as FAIL/CLOSED-BLOCKED: strict reader reached actual HashiCorp state but shared ordinary runtime peer identity conflicted with unique target-manifest identity. No completion PASS; versioned identity binding required before rerun. Same-host only; cross-host/power-loss remain OPEN. See [record](hashicorp-target-inventory-auth-peer-identity-20261206.md).
