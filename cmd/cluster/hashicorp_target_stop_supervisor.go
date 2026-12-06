@@ -47,9 +47,6 @@ func (s HashiCorpTargetStopSupervisor) Run(ctx context.Context) (cm.HashiCorpTar
 	if ctx == nil {
 		return zero, fmt.Errorf("%w: target stop supervisor context is nil", ErrMigrationRolloutState)
 	}
-	if s.CancelTarget == nil || s.WaitTarget == nil {
-		return zero, fmt.Errorf("%w: target stop supervisor requires cancel and wait callbacks", ErrMigrationRolloutState)
-	}
 	if s.CompletionDirectory == "" {
 		return zero, fmt.Errorf("%w: target stop supervisor completion directory is empty", ErrMigrationRolloutState)
 	}
@@ -80,6 +77,9 @@ func (s HashiCorpTargetStopSupervisor) Run(ctx context.Context) (cm.HashiCorpTar
 		return zero, err
 	} else if recovered {
 		return s.finishHashiCorpTargetStop(ctx, s.Request, accepted, stopped.ExitStatus)
+	}
+	if s.CancelTarget == nil || s.WaitTarget == nil {
+		return zero, fmt.Errorf("%w: target stop supervisor requires cancel and wait callbacks", ErrMigrationRolloutState)
 	}
 	accepted, err := s.Client.Request(ctx, s.Request)
 	if err != nil {

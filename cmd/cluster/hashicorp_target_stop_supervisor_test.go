@@ -91,11 +91,6 @@ func TestHashiCorpTargetStopSupervisorRecoversFromTargetOwnedStoppedMarker(t *te
 	inventoried := false
 	supervisor := HashiCorpTargetStopSupervisor{
 		Request: request, CompletionDirectory: completionDir, RequireInventory: true,
-		CancelTarget: func(context.Context) error { t.Fatal("cancel redialed after target-owned stopped marker"); return nil },
-		WaitTarget: func(context.Context) (int, error) {
-			t.Fatal("wait redialed after target-owned stopped marker")
-			return 0, nil
-		},
 		InventorySHA256: func(context.Context) (string, error) {
 			inventoried = true
 			return strings.Repeat("b", 64), nil

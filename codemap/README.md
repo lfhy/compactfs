@@ -1,3 +1,5 @@
+2026-12-06 Supervisor recovery reads a valid target-owned stopped marker before requiring live target callbacks, allowing post-crash inventory without redial; initial stop still requires Cancel/Wait. See [recovery record](../docs/hashicorp-target-stop-stopped-recovery-20261206.md).
+
 2026-12-06 Target-stop lifecycle now has a target-owned clean-Run-return marker and a supervisor recovery path that refuses accepted-only redial; inventory/completion and Authority End remain external. See [stopped marker](../docs/hashicorp-target-stop-stopped-marker-20261206.md).
 
 2026-12-06 Accepted-marker publication now rejects a marker whose canonical intent path belongs to a different target directory; this is a path-binding guard only. See [binding record](../docs/hashicorp-target-stop-accepted-marker-binding-20261206.md).
