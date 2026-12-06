@@ -1,3 +1,5 @@
+2026-12-06 追加真实阻塞：仅预发布 `hashicorp-target.json` 的 Auth product netns 尝试在选主前被严格拒绝，日志为 Authority migration manifest 缺失；未形成 leader 或 completion PASS。必须先完成 migration-manifest/target-manifest/engine-open 生产链，再重跑 inventory。详见[记录](hashicorp-target-inventory-auth-peer-identity-20261206.md)。
+
 2026-12-06 真实 Auth product netns Stop→batch inventory 尝试记录为 FAIL/CLOSED-BLOCKED：全员 stop 后严格 Inspect 到达实际 HashiCorp state，但普通运行时共享 `raft:<GroupID>` 与唯一 target-manifest `PeerNodeID`/严格 state matching 冲突；未发布 completion PASS。需先做版本化 identity binding 或 manifest-selected startup，再重跑三成员证据。详见[记录](hashicorp-target-inventory-auth-peer-identity-20261206.md)。
 
 2026-12-06 新增显式 generic builder：`NewHashiCorpTargetStopInventorySetWithStateDirectories` 要求 caller 传入完整 manifest、supervisor 和 state-dir map，再绑定 deferred batch reader；不从 intent/process 路径推导、不接管 RPC/Cancel/Wait/owner drain/quarantine/End。该步为后续 Meta/Auth 三成员真实接线准备，尚未宣称 CLI/跨机/掉电/正式性能完成。详见[记录](hashicorp-target-stop-batch-inventory-20261206.md)。

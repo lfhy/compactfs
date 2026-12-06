@@ -10,6 +10,14 @@ requires every member's `PeerNodeID` to be unique. The first fixture variant
 therefore failed manifest validation; the unique-peer variant failed strict
 state identity matching.
 
+A follow-up attempted to publish the target manifest before the three product
+processes opened their Authority directories. The real product rejected that
+directory before election because the required Authority migration manifest
+was absent (`HashiCorp target manifest rejected: Authority migration manifest
+is missing`), so no leader formed. This confirms that target identity cannot be
+bolted onto the ordinary netns fixture; the production migration-manifest
+publication and engine-open path must be assembled first.
+
 This is a real compatibility blocker, not a passing result. The run did not
 publish completion evidence and is not counted as production inventory
 qualification. The next fix must define a versioned, compatible target/runtime

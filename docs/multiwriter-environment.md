@@ -1,3 +1,5 @@
+2026-12-06 Follow-up Auth product netns run prepublished only a target manifest under the owned disk4 root and failed before election with the real Authority-migration-manifest-missing log. Artifacts were retained for diagnosis; no `/data1` or service was touched and no PASS was counted. See [record](hashicorp-target-inventory-auth-peer-identity-20261206.md).
+
 2026-12-06 Auth product netns Stop→batch inventory was run with `COMPACTFS_AUTH_HASHICORP_PRODUCT_NETNS=1`, the built pure-Go product ELF, and an owned `/srv/compactfs-xfs/disk4` root. It failed closed on the real peer-identity mismatch described in the record; artifacts were retained for diagnosis, no `/data1` or service was touched, and no PASS was counted. See [record](hashicorp-target-inventory-auth-peer-identity-20261206.md).
 
 2026-12-06 Generic builder test uses caller-owned synthetic manifest, supervisor and state-directory maps under `/srv/compactfs-xfs/disk4`; no state path is inferred from an intent or process path. No `/data1`, services, or engine2 worktree was touched. See [record](hashicorp-target-stop-batch-inventory-20261206.md).

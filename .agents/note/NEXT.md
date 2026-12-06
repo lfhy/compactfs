@@ -1,3 +1,5 @@
+2026-12-06 Next: assemble a valid Authority migration manifest and target-manifest/engine-open chain before retrying product inventory; do not publish a target manifest alone or treat no-leader startup as a pass. Preserve strict identity checks and same-host-only scope.
+
 2026-12-06 Next: resolve the observed Auth target/runtime `PeerNodeID` binding conflict with a versioned compatible identity contract, then rerun the real three-member Stop→batch inventory gate. Do not weaken unique manifest or strict state checks; cross-host/power-loss remain OPEN.
 
 2026-12-06 Next: use `NewHashiCorpTargetStopInventorySetWithStateDirectories` in an opt-in authenticated Meta/Auth three-member assembly test, with real per-member stop/wait and local post-stop Inspect+SHA. Keep Authority hold through quarantine/End and label AuthServer helper versus Meta product ELF; cross-host/power-loss remain OPEN.

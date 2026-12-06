@@ -1,3 +1,5 @@
+2026-12-06 Follow-up Auth product manifest-start attempt is FAIL/CLOSED-BLOCKED: target manifest alone was rejected before election because the Authority migration manifest was absent. No leader or completion PASS; production manifest publication/engine-open chain remains required. See [record](hashicorp-target-inventory-auth-peer-identity-20261206.md).
+
 2026-12-06 Auth product netns Stop→batch inventory attempt is recorded as FAIL/CLOSED-BLOCKED: strict reader reached actual HashiCorp state but shared ordinary runtime peer identity conflicted with unique target-manifest identity. No completion PASS; versioned identity binding required before rerun. Same-host only; cross-host/power-loss remain OPEN. See [record](hashicorp-target-inventory-auth-peer-identity-20261206.md).
 
 2026-12-06 Added explicit generic builder for future authenticated Meta/Auth assembly; it accepts exact manifest/supervisor/state maps and defers local Inspect+SHA until after stopped markers. No CLI or cross-host qualification is claimed. See [record](hashicorp-target-stop-batch-inventory-20261206.md).
