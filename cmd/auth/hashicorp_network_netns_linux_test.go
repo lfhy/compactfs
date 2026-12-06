@@ -20,10 +20,12 @@ import (
 	"testing"
 	"time"
 
+	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	servercli "github.com/lfhy/compactfs/cmd/server"
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
 
 const (
@@ -62,14 +64,17 @@ func TestAuthHashiCorpNetworkProcessHelper(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- (&AuthServer{
-			Identity:           spec.Config,
-			StatePath:          spec.StatePath,
-			AuthorityDirectory: spec.AuthorityDirectory,
-			Host:               spec.Host,
-			Port:               spec.Port,
-			Advertise:          spec.Advertise,
-		}).Run(ctx)
+		done <- clusterruntime.RunWithHashiCorpTargetStop(ctx, func(life context.Context, enqueue func(cm.HashiCorpTargetStopRequest) error) error {
+			return (&AuthServer{
+				Identity:           spec.Config,
+				StatePath:          spec.StatePath,
+				AuthorityDirectory: spec.AuthorityDirectory,
+				Host:               spec.Host,
+				Port:               spec.Port,
+				Advertise:          spec.Advertise,
+				TargetStopAccepted: enqueue,
+			}).Run(life)
+		})
 	}()
 	// Keep the helper alive until the parent closes its control pipe. A named
 	// ready file is deliberately unnecessary: the parent observes /healthz and
