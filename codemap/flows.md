@@ -1,3 +1,5 @@
+2026-12-07 Owner re-entry flow: started rollback calls authenticated `/v1/control` or `/v1/auth/control` Status; an exact active operation is validated and Begin is replayed to rebuild the service-local owner barrier, while an absent operation proceeds to executor-owned Begin or ended recovery.
+
 2026-12-07 Started-rollback owner flow: explicit Authority endpoint/credentials + operation → authenticated `operation.proof` → exact fence-source identity check → callback evidence no-replace retention → canonical owner envelope no-replace retention → owner executor. No status/exit inference or serving/fence grant occurs; complete lifecycle remains open.
 
 2026-12-07 Started-rollback helper flow: load explicit argv → resolve canonical executable → hash at descriptor load → re-hash before each Cancel/Wait exec → fail closed on replacement. This narrows a same-host TOCTOU window; it does not imply exec-FD pinning or distributed fencing.

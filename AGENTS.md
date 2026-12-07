@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback owner-drain RPC re-entry now restores the service-local Meta/Auth barrier after coordinator restart by validating live status and replaying the exact durable Begin token; absent/ended and malformed status paths fail or defer conservatively. See [record](docs/migration-authority-owner-reentry-20261207.md).
+
 2026-12-07 Test-only network evidence hardening adds Meta/Auth leader census over reachable `/replicaz` members; multiple active-ready leaders or Term/LeaderID disagreement fail closed, excluded/unreachable members are retained. Focused normal/race tests pass with real netns gates disabled; no production protocol, cross-host, power-loss or performance qualification. See docs/netns-leader-census-20261207.md.
 
 2026-12-04 Auth离线checkpoint须从原完整Authority image保留四表原字节/原payload hash及精确签票身份；Auth signing generation与Authority共识代数分开。新0600同父文件Sync/Close后no-replace Link，发布后错误保留final，不授fence/serving。数据仅disk2/disk4；每独立性能矩阵≤100万，历史账本保留。 见[实现与实测](docs/auth-authority-source-checkpoint-20261204.md)。

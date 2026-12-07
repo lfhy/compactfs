@@ -124,14 +124,25 @@ func TestMigrationAuthorityOperationRPCOwnerDrainCallbackOrdersRemoteOwnerHold(t
 			if err := json.Unmarshal(raw, &request); err != nil {
 				return nil, err
 			}
-			if request.MigrationID != operation.MigrationID || request.Token != operation.Token || active {
+			if request.MigrationID != operation.MigrationID || request.Token != operation.Token {
 				return nil, fmt.Errorf("invalid owner-drain begin request")
 			}
-			active = true
-			events = append(events, "begin")
+			if !active {
+				active = true
+				events = append(events, "begin")
+			} else {
+				events = append(events, "begin-reenter")
+			}
 			fence.OperationToken = operation.Token
 			resultOperation := operation
 			return cm.MigrationAdminResult{Fence: &fence, Operation: &resultOperation}, nil
+		case cm.MethodMigrationStatus:
+			if active {
+				fence.OperationToken = operation.Token
+				resultOperation := operation
+				return cm.MigrationAdminResult{Fence: &fence, Operation: &resultOperation}, nil
+			}
+			return cm.MigrationAdminResult{Fence: &fence}, nil
 		case cm.MethodMigrationOperationEnd:
 			var request cm.MigrationOperationEndRequest
 			if err := json.Unmarshal(raw, &request); err != nil {
@@ -189,6 +200,98 @@ func TestMigrationAuthorityOperationRPCOwnerDrainCallbackOrdersRemoteOwnerHold(t
 	}
 	if want := []string{"begin", "target", "end"}; !reflect.DeepEqual(gotEvents, want) {
 		t.Fatalf("owner-drain events=%v want=%v", gotEvents, want)
+	}
+
+	// A retry in a new coordinator process must re-enter the owner barrier
+	// while the durable Authority operation is still active. The callback does
+	// not call Begin itself; OwnerDrainCallback must do so before run.
+	mu.Lock()
+	active = true
+	events = events[:0]
+	mu.Unlock()
+	if err := ownerDrain(ctx, operation, func(context.Context) error {
+		mu.Lock()
+		defer mu.Unlock()
+		if !active {
+			return fmt.Errorf("remote owner operation was not active during retry")
+		}
+		events = append(events, "retry-target")
+		return nil
+	}); err != nil {
+		t.Fatalf("owner-drain active retry: %v", err)
+	}
+	mu.Lock()
+	gotEvents = append([]string(nil), events...)
+	mu.Unlock()
+	if want := []string{"begin-reenter", "retry-target"}; !reflect.DeepEqual(gotEvents, want) {
+		t.Fatalf("active retry events=%v want=%v", gotEvents, want)
+	}
+	if _, err := client.End(ctx, operation); err != nil {
+		t.Fatalf("end active retry: %v", err)
+	}
+}
+
+func TestMigrationAuthorityOperationRPCOwnerDrainCallbackLeavesInitialOrEndedBeginToExecutor(t *testing.T) {
+	baseFence := cm.MigrationFence{
+		Format: "compactfs-authority-migration-fence", FormatVersion: 1,
+		MigrationID: strings.Repeat("4", 32), AuthorityMigrationID: strings.Repeat("5", 32), NativeMigrationID: strings.Repeat("6", 32),
+		Destination: cm.MigrationEngine{Engine: cm.EngineHashiCorpRaft, Version: cm.EngineVersionV1},
+		Source:      cm.MigrationCut{Engine: cm.EngineHashiCorpRaft, EngineVersion: cm.EngineVersionV1, ClusterID: "owner-drain-ended", NodeID: "authority-1", Incarnation: "inc-1", Epoch: 7},
+	}
+	fenceSHA, err := cm.MigrationFenceSHA256(baseFence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	operation := cm.MigrationOperation{MigrationID: baseFence.MigrationID, Token: strings.Repeat("b", 64), FenceSHA256: fenceSHA}
+	var calls sync.Mutex
+	beginCalls := 0
+	var statusOperation *cm.MigrationOperation
+	handler := func(_ context.Context, _ cluster.Principal, method string, _ json.RawMessage) (any, error) {
+		calls.Lock()
+		defer calls.Unlock()
+		if method == cm.MethodMigrationStatus {
+			if statusOperation != nil {
+				fence := baseFence
+				fence.OperationToken = statusOperation.Token
+				operationCopy := *statusOperation
+				return cm.MigrationAdminResult{Fence: &fence, Operation: &operationCopy}, nil
+			}
+			return cm.MigrationAdminResult{Fence: &baseFence}, nil
+		}
+		if method == cm.MethodMigrationOperationBegin {
+			beginCalls++
+		}
+		return nil, fmt.Errorf("unexpected method %q", method)
+	}
+	server, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID: "owner-drain-ended", NodeID: "authority-1", PingInterval: time.Hour,
+		Keys: map[string]cluster.Identity{"admin": {Principal: "admin", SecretAccessKey: strings.Repeat("s", 32), Roles: []string{"admin"}}}, Handler: handler,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpServer := httptest.NewServer(server)
+	t.Cleanup(func() { httpServer.Close(); _ = server.Close(context.Background()) })
+	client := MigrationAuthorityOperationRPC{Endpoint: httpServer.URL, RPC: cluster.RPCClientConfig{ClusterID: "owner-drain-ended", NodeID: "authority-1", AccessKeyID: "admin", SecretAccessKey: strings.Repeat("s", 32), PingInterval: time.Hour}}
+	if err := client.OwnerDrainCallback(operation)(t.Context(), operation, func(context.Context) error { return nil }); err != nil {
+		t.Fatalf("ended owner-drain callback: %v", err)
+	}
+	calls.Lock()
+	gotBeginCalls := beginCalls
+	calls.Unlock()
+	if gotBeginCalls != 0 {
+		t.Fatalf("adapter called Begin for an absent operation: %d", gotBeginCalls)
+	}
+	wrong := operation
+	wrong.Token = strings.Repeat("c", 64)
+	calls.Lock()
+	statusOperation = &wrong
+	calls.Unlock()
+	if err := client.OwnerDrainCallback(operation)(t.Context(), operation, func(context.Context) error {
+		t.Fatal("run called for mismatched active operation")
+		return nil
+	}); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("mismatched active operation error=%v", err)
 	}
 }
 

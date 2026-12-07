@@ -1,3 +1,5 @@
+2026-12-07 Next: wire the owner re-entry seam into a real product-owned started-rollback process rehearsal with durable operation, owner proof, target helpers, quarantine and Authority End; do not synthesize artifacts or broaden same-host evidence to cross-host/power-loss.
+
 2026-12-07 Completed: source commit `ce2a05ca` was rerun on disk4 with rebuilt ELF `98f69dfd...`; Meta veth/iptables and Auth product netns normal/race gates all passed and are recorded in `docs/current-head-netns-census-ce2a05ca-20261207.md`. Next: produce the real product-owned owner/target artifacts and Authority End/quarantine rehearsal. Keep cross-host, power-loss and formal performance open.
 
 2026-12-07 Next: add product-owned owner-drain proof and real target helper producers on top of the durable operation/intent generator; keep Begin response loss retryable and never synthesize proof or full CLI PASS.

@@ -24,12 +24,12 @@ type MigrationAuthorityOperationRPC struct {
 }
 
 // OwnerDrainCallback adapts the remote Authority operation hold to the
-// StartedRollbackExecutor OwnerDrain boundary. The callback validates the
-// immutable operation tuple before invoking run; the executor's Begin and End
-// callbacks then enter and leave the authenticated Meta/Auth owner session.
-// Meta's generation registry and Auth's life-scoped session retain their local
-// mutation barriers between those two RPCs. This adapter owns no local lock,
-// does not synthesize a lease, and never hides a failed End for a retry.
+// StartedRollbackExecutor OwnerDrain boundary. It first reads live status. If
+// the exact operation is still active, it replays Begin so a restarted
+// Meta/Auth process can re-enter its local owner barrier before proof or target
+// work runs. An absent operation is left to the executor's first Begin (or its
+// ended-operation recovery path). This adapter owns no local lock, does not
+// synthesize a lease, and never hides a failed End for a retry.
 func (c MigrationAuthorityOperationRPC) OwnerDrainCallback(operation cm.MigrationOperation) func(context.Context, cm.MigrationOperation, func(context.Context) error) error {
 	return func(ctx context.Context, got cm.MigrationOperation, run func(context.Context) error) error {
 		if ctx == nil {
@@ -46,6 +46,20 @@ func (c MigrationAuthorityOperationRPC) OwnerDrainCallback(operation cm.Migratio
 		}
 		if strings.TrimSpace(c.Endpoint) == "" {
 			return fmt.Errorf("%w: remote owner drain Authority endpoint is empty", ErrMigrationRolloutState)
+		}
+		status, err := c.Status(ctx)
+		if err != nil {
+			return fmt.Errorf("%w: read remote owner drain status: %v", ErrMigrationRollout, err)
+		}
+		if status.Operation != nil {
+			if err := cm.ValidateMigrationOperationBeginResult(status, operation); err != nil {
+				return fmt.Errorf("%w: remote owner drain status differs from operation: %v", ErrMigrationRolloutProof, err)
+			}
+			if _, err := c.Begin(ctx, operation); err != nil {
+				return fmt.Errorf("%w: re-enter remote owner drain: %v", ErrMigrationRollout, err)
+			}
+		} else if status.Fence != nil && status.Fence.OperationToken != "" {
+			return fmt.Errorf("%w: remote owner drain status has a token without an operation", ErrMigrationRolloutProof)
 		}
 		return run(ctx)
 	}
