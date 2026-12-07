@@ -1,3 +1,5 @@
+2026-12-07 Current HEAD `2ee1c541` network evidence refreshed with rebuilt product ELF SHA `d96a9c83...`; Meta veth/iptables and Auth product netns normal/race passed. This does not claim cross-host, power-loss, complete rollback or formal performance.
+
 2026-12-07 Product-owned started-rollback preparation now has an explicit live Authority/fence/Begin action and inventory-bound durable HoldStarted state. This is a preparation seam only; it does not qualify full rollback lifecycle, cross-host, power-loss or formal performance.
 
 2026-12-07 Incremental owner-drain recovery: the authenticated started-rollback adapter now re-reads Authority status and replays an exact durable Begin token when an active operation survives coordinator restart, rebuilding the Meta/Auth local owner barrier. Focused normal/race tests pass; this remains a scoped seam and does not claim full rollback, cross-host, power-loss or formal performance qualification. See [`migration-authority-owner-reentry-20261207.md`](migration-authority-owner-reentry-20261207.md).

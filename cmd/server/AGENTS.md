@@ -1,3 +1,5 @@
+2026-12-07 Current HEAD `2ee1c541` Meta HashiCorp veth/iptables product netns normal/race passed (15.811/20.580s and 8.652/12.847s) with rebuilt ELF SHA `d96a9c83...`; majority loss, stale fencing, restart and target-stop inventory remain same-host evidence only. See [record](../../docs/current-head-netns-2ee1c541-20261207.md).
+
 2026-12-07 `server migration-rollout started-rollback-prepare` validates live Authority/target identity, computes the manifest-bound rollback inventory digest and calls authenticated Begin before durable HoldStarted binding. It does not claim owner proof, target stop, quarantine or End. See [record](../../docs/migration-rollout-started-rollback-prepare-20261207.md).
 
 2026-12-07 Test-only Meta netns leader census now scans all reachable `/replicaz` members, retains excluded/unreachable reasons, rejects multiple active-ready leaders, and requires matching non-zero Term/LeaderID before `waitMetaRuntimeLeader*` returns. Focused normal/race census tests pass with opt-in product netns disabled; no production protocol or cross-host/power-loss claim. See [record](../../docs/netns-leader-census-20261207.md).

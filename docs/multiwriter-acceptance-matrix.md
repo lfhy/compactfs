@@ -1,3 +1,5 @@
+2026-12-07 Current HEAD network row refreshed: Meta veth/iptables and Auth product netns real-process normal/race gates passed with binary-bound disk4 evidence. Scope remains same-host; cross-host, power-loss, complete rollback and formal performance are open.
+
 2026-12-07 Scoped preparation row is implemented: explicit product action binds authenticated Authority Begin and rollback inventory digest to durable HoldStarted. Full started-rollback owner/target/quarantine/End lifecycle remains open.
 
 2026-12-07 Scoped started-rollback owner-session recovery is covered: authenticated status detects an active durable operation and exact-token Begin replay rebuilds the Meta/Auth local owner barrier after coordinator restart. This does not close the full product-owned rollback lifecycle, cross-host, power-loss or formal performance rows. See [`migration-authority-owner-reentry-20261207.md`](migration-authority-owner-reentry-20261207.md).

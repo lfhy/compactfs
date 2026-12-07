@@ -1,3 +1,5 @@
+2026-12-07 Current HEAD `2ee1c541` product Meta HashiCorp veth/iptables and Auth product netns normal/race gates passed with binary SHA `d96a9c83...`; evidence is same-host only and leaves full started rollback, cross-host, power-loss and formal performance open. See [record](docs/current-head-netns-2ee1c541-20261207.md).
+
 2026-12-07 `server migration-rollout started-rollback-prepare` now performs product-owned live preparation: authenticated fence read, manifest-bound rollback inventory digest, canonical operation token publication/reload and Begin→durable HoldStarted binding. Target stop/proof/quarantine/End remain explicit later stages. See [record](docs/migration-rollout-started-rollback-prepare-20261207.md).
 
 2026-12-07 Started-rollback owner-drain RPC re-entry now restores the service-local Meta/Auth barrier after coordinator restart by validating live status and replaying the exact durable Begin token; absent/ended and malformed status paths fail or defer conservatively. See [record](docs/migration-authority-owner-reentry-20261207.md).

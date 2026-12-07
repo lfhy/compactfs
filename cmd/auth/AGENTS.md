@@ -1,3 +1,5 @@
+2026-12-07 Current HEAD `2ee1c541` Auth HashiCorp product netns normal/race passed (6.485/6.536s) with rebuilt ELF SHA `d96a9c83...`; evidence covers same-host quorum/recovery and target-stop inventory only. See [record](../../docs/current-head-netns-2ee1c541-20261207.md).
+
 2026-12-07 Current HEAD `bcd210be` Auth HashiCorp product-ELF netns gate passed normal 4.798s and race 7.015s with majority loss, stale-writer rejection and three-member target-stop batch inventory. Same-host Linux evidence only; cross-host, power-loss and complete rollback lifecycle remain open. See [record](../../docs/current-head-network-isolation-bcd210be-20261207.md).
 
 2026-12-07 Current HEAD `cee6700d` re-ran `TestAuthHashiCorpNetworkIsolationProductNetNS` with the built product ELF in three owned namespaces/veths under normal and race settings; both passed stale-writer rejection, restart/recovery and target-stop batch inventory. This remains same-host evidence; cross-host, power-loss and owner hold/End are not claimed. See [record](../../docs/current-head-netns-multiwriter-20261207.md).

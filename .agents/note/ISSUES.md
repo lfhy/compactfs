@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: current HEAD `2ee1c541` Meta/Auth product netns normal/race reruns passed with binary-bound evidence. OPEN: full owner/target/quarantine/End lifecycle, cross-host networking, physical power loss and formal performance.
+
 2026-12-07 CLOSED scoped: product-owned preparation now binds live Authority fence/Begin and the rollback inventory digest into durable HoldStarted through an explicit action. OPEN: real owner proof, target stop helper, quarantine/End rehearsal, cross-host, power-loss and formal performance.
 
 2026-12-07 CLOSED scoped: authenticated OwnerDrain status now detects an active durable operation and replays exact-token Begin, restoring the Meta/Auth owner barrier after coordinator restart; malformed token-without-operation status rejects. OPEN: product-owned full started-rollback lifecycle, cross-host networking, power-loss and formal performance.

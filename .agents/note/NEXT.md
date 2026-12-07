@@ -1,3 +1,5 @@
+2026-12-07 Next: use the new live preparation action with a real product Authority process, then add authenticated owner-proof and target-helper producers; do not broaden the refreshed netns evidence.
+
 2026-12-07 Next: run the new preparation action against a real product Meta/Auth process and then add real owner-proof/target helper producers; preserve response-loss retry and do not synthesize full rollback evidence.
 
 2026-12-07 Next: wire the owner re-entry seam into a real product-owned started-rollback process rehearsal with durable operation, owner proof, target helpers, quarantine and Authority End; do not synthesize artifacts or broaden same-host evidence to cross-host/power-loss.
