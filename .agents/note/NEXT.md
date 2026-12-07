@@ -1,3 +1,5 @@
+2026-12-07 Next: complete the real staged started-rollback lifecycle with product-owned Authority and target artifacts; keep operation and checkpoint preflight fail closed and do not promote same-host fixtures to cross-host or power-loss evidence.
+
 2026-12-07 Next: exercise the complete staged started-rollback action against real product Authority and target processes with real durable intent, owner proof, conversion receipt, end/status support and quarantine roots. Do not synthesize artifacts or promote same-host fixtures to cross-host/power-loss qualification.
 
 2026-12-07 Next: run full normal/race/vet/pure-build gates for retained target-proof recovery, then exercise the staged lifecycle with real target processes. Do not synthesize completion evidence or claim cross-host/power-loss.

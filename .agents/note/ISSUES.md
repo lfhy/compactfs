@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: started-rollback operation artifacts now require exact lower-case hex migration ID/token/fence identity before any remote call, with focused malformed-input negatives. OPEN: real product target-process CLI lifecycle, cross-host networking, physical power loss, cross-directory atomicity and formal performance.
+
 2026-12-07 CLOSED scoped: `started-rollback-owner-proof` CLI preflight now requires `started-rollback-checkpoint` before any Authority RPC, with a focused missing-input negative test. OPEN: real product target-process CLI lifecycle, cross-host networking, physical power loss, cross-directory atomicity and formal performance.
 
 2026-12-07 CLOSED scoped same-host network row: source `372a263f` rebuilt ELF passed Meta veth/iptables and Auth product netns normal/race on disk4. OPEN: cross-host networking, physical power loss, remote peer receipt, complete target-process started-rollback CLI and formal performance.

@@ -276,12 +276,27 @@ func TestBindStartedRollbackHookRequiresExistingExecutable(t *testing.T) {
 func TestStartedRollbackOperationCanonicalRoundTrip(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "operation.json")
-	raw := []byte(`{"migration_id":"migration-1","token":"` + strings.Repeat("a", 64) + `","fence_sha256":"` + strings.Repeat("b", 64) + `"}`)
+	raw := []byte(`{"migration_id":"` + strings.Repeat("c", 32) + `","token":"` + strings.Repeat("a", 64) + `","fence_sha256":"` + strings.Repeat("b", 64) + `"}`)
 	if err := os.WriteFile(path, raw, 0600); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := loadStartedRollbackOperation(path); err != nil {
 		t.Fatalf("canonical operation rejected: %v", err)
+	}
+	for name, replace := range map[string][2]string{
+		"short migration ID": {strings.Repeat("c", 32), strings.Repeat("c", 31)},
+		"uppercase token":    {strings.Repeat("a", 64), strings.Repeat("A", 64)},
+		"non-hex fence":      {strings.Repeat("b", 64), strings.Repeat("z", 64)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			malformed := strings.Replace(string(raw), replace[0], replace[1], 1)
+			if err := os.WriteFile(path, []byte(malformed), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := loadStartedRollbackOperation(path); err == nil || !strings.Contains(err.Error(), "invalid identity") {
+				t.Fatalf("malformed operation was accepted: %v", err)
+			}
+		})
 	}
 }
 

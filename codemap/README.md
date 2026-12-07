@@ -1,5 +1,7 @@
 2026-12-07 Source `372a263f` same-host product network evidence refreshed: Meta HashiCorp veth/iptables and Auth product netns normal/race passed on disk4 with binary SHA `3e6cec5e...`. Cross-host, power-loss and complete target-process rollback remain open. See [record](../docs/current-head-netns-372a263f-20261207.md).
 
+2026-12-07 Started-rollback operation artifacts now reject non-hex or wrong-shape migration IDs, hold tokens and fence digests before any Authority/target RPC. See [record](../docs/migration-rollout-operation-identity-preflight-20261207.md).
+
 2026-12-07 Started-rollback owner-proof preflight now requires the durable checkpoint path before any Authority RPC, turning a late failure into local fail-closed input validation. See [record](../docs/migration-rollout-owner-checkpoint-preflight-20261207.md).
 
 2026-12-07 Started-rollback retained target-proof resume: existing proof → reload manifest-bound completions → check per-member inventory and rebuilt canonical digest → advance `target_stopped` without target Stop/Wait. See [record](../docs/migration-rollout-target-proof-retained-resume-20261207.md).

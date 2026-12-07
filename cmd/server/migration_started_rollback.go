@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -856,10 +857,17 @@ func loadStartedRollbackOperation(path string) (cm.MigrationOperation, error) {
 	if err != nil || !bytes.Equal(raw, canonical) {
 		return operation, errors.New("started rollback operation is not canonical JSON")
 	}
-	if operation.MigrationID == "" || len(operation.Token) != 64 || len(operation.FenceSHA256) != 64 || strings.ToLower(operation.Token) != operation.Token || strings.ToLower(operation.FenceSHA256) != operation.FenceSHA256 {
+	if len(operation.MigrationID) != 32 || !isLowerStartedRollbackHex(operation.MigrationID) ||
+		len(operation.Token) != 64 || !isLowerStartedRollbackHex(operation.Token) ||
+		len(operation.FenceSHA256) != 64 || !isLowerStartedRollbackHex(operation.FenceSHA256) {
 		return operation, errors.New("started rollback operation has invalid identity, token or fence digest")
 	}
 	return operation, nil
+}
+
+func isLowerStartedRollbackHex(value string) bool {
+	_, err := hex.DecodeString(value)
+	return err == nil && value == strings.ToLower(value)
 }
 
 func loadStartedRollbackAdminRPC(path string) (cluster.RPCClientConfig, error) {
