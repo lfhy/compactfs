@@ -2,6 +2,8 @@
 
 2026-12-07 Started-rollback quarantine now has a product assembly batch boundary: pending members are validated together and the durable whole-root helper runs once per attempt, while retries reload all identities and the legacy per-member callback remains. This reduces repeated local I/O without changing Authority hold, proof or End semantics; full lifecycle, cross-directory, cross-host, power-loss and formal performance remain open. See [record](migration-rollout-quarantine-batch-20261207.md).
 
+2026-12-07 Live started-rollback preparation now consumes authenticated Authority Begin responses and writes the exact durable intent under the rollout state lock, checking token/fence/identity binding without reopening bbolt. This prepares a product-owned artifact generator but does not provide owner/target proof, helper lifecycle, quarantine/End, cross-host, power-loss or formal performance qualification. See [record](migration-rollout-live-intent-prepare-20261207.md).
+
 2026-12-07 当前 HEAD `bcd210be` 重跑真实网络隔离：Meta HashiCorp netns/veth normal/race 15.769s/17.340s，Auth product ELF netns normal/race 4.798s/7.015s，均覆盖多数派丢失、替代选主、旧 writer fencing、追赶和 target-stop batch inventory。证据限同宿主 Linux，不闭合跨机、掉电、完整 started-rollback 或正式性能。详见[current-head-network-isolation-bcd210be](current-head-network-isolation-bcd210be-20261207.md)。
 
 2026-12-07 真实阻塞：现有 Auth/Meta target-stop fixture 只有进程、manifest、stopped marker 和 inventory，缺少 started-rollback durable intent/operation hold、owner proof、conversion receipt、Authority End/EndStatus、target helper/admin 与 quarantine roots；不能拼接 no-op 或手写 proof 冒充完整 CLI PASS。详见[started-rollback-cli-live-blocker-20261207](started-rollback-cli-live-blocker-20261207.md)。

@@ -386,8 +386,8 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 	if err := r.validateStateConfig(state); err != nil {
 		t.Fatalf("fixture state config: %v", err)
 	}
-	if err := r.PrepareStartedRollbackIntent(t.Context(), intent); err != nil {
-		t.Fatalf("prepare started rollback intent: %v", err)
+	if err := r.PrepareStartedRollbackIntentResult(t.Context(), intent, liveBegin); err != nil {
+		t.Fatalf("prepare started rollback intent from live begin: %v", err)
 	}
 	checkpointPath := filepath.Join(filepath.Dir(cfg.StatePath), "started-rollback.checkpoint.json")
 	preparedCheckpoint := startedRollbackCheckpoint(intent, startedRollbackStagePrepared, "", "")

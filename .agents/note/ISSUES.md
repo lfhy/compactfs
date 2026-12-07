@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: live Authority Begin responses can now bind exact operation/fence identity into durable started-rollback intent without offline bbolt reopening. OPEN: product-owned token/operation artifact generator, owner/target proof producers, full CLI lifecycle, cross-host, power-loss and formal performance.
+
 2026-12-07 CLOSED scoped: started-rollback batch quarantine removes repeated per-member manifest/inventory scans within one attempt and retains fresh validation on every retry; per-member fallback remains. OPEN: product-owned artifact generation, cross-directory atomicity, complete CLI lifecycle, cross-host, power-loss and formal performance.
 
 2026-12-07 CLOSED scoped: runtime-descriptor Cancel/Wait helpers are canonicalized and SHA-256 checked at load and before each invocation; missing or replaced files fail closed. OPEN: exec-FD pinning, product-owned owner/target artifact generation, complete CLI lifecycle, cross-host, power-loss and formal performance.

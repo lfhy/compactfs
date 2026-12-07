@@ -1,5 +1,7 @@
 2026-12-07 `cmd/server` started-rollback runtime descriptors canonicalize and SHA-256-bind Cancel/Wait helper executables; each retry rechecks the file before `exec`. This is local replacement hardening and does not create owner/target artifacts or cross-host/power-loss semantics. See [`docs/migration-rollout-helper-executable-binding-20261207.md`](../docs/migration-rollout-helper-executable-binding-20261207.md).
 
+2026-12-07 `MigrationRollout.PrepareStartedRollbackIntentResult` consumes an authenticated live Begin result and publishes the exact durable started-rollback intent while the Authority writer remains live; source fence identity is checked from the response. This is a binding seam, not owner/target artifact production. See [`docs/migration-rollout-live-intent-prepare-20261207.md`](../docs/migration-rollout-live-intent-prepare-20261207.md).
+
 2026-12-07 Started-rollback HashiCorp quarantine accepts a pending member batch and performs one manifest/Authority/inventory reload and whole-root preflight per executor attempt; the server CLI binds this callback. Retry rechecks durable inputs and per-member fallback remains available. See [`docs/migration-rollout-quarantine-batch-20261207.md`](../docs/migration-rollout-quarantine-batch-20261207.md).
 
 2026-12-07 Current product network evidence is bound to `bcd210be`: Meta HashiCorp netns/veth 15.769s/17.340s and Auth product netns 4.798s/7.015s normal/race. Scope remains same-host Linux; see [record](../docs/current-head-network-isolation-bcd210be-20261207.md).

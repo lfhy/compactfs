@@ -164,6 +164,81 @@ func (r *MigrationRollout) PrepareStartedRollbackIntent(ctx context.Context, int
 	return writeMigrationRolloutState(r.cfg.StatePath, state)
 }
 
+// PrepareStartedRollbackIntentResult publishes a started-rollback intent from
+// an authenticated live Authority Begin response. It performs the same
+// durable state transition as PrepareStartedRollbackIntent, but validates the
+// response's fence and operation instead of reopening the source bbolt store.
+// This lets a live Authority remain open while the coordinator binds the
+// exact token and fence digest; it does not create owner drain or target proof.
+func (r *MigrationRollout) PrepareStartedRollbackIntentResult(ctx context.Context, intent MigrationStartedRollbackIntent, result cm.MigrationAdminResult) error {
+	_ = ctx
+	if err := r.validateManagedPaths(); err != nil {
+		return err
+	}
+	if result.Operation == nil || result.Fence == nil {
+		return fmt.Errorf("%w: live operation begin response lacks fence or operation", ErrMigrationRolloutProof)
+	}
+	operation := *result.Operation
+	if err := cm.ValidateMigrationOperationBeginResult(result, operation); err != nil {
+		return fmt.Errorf("%w: validate live operation begin response: %v", ErrMigrationRolloutProof, err)
+	}
+	release, err := utils.LockState(r.cfg.StatePath)
+	if err != nil {
+		return err
+	}
+	defer release()
+	state, exists, err := readMigrationRolloutState(r.cfg.StatePath)
+	if err != nil || !exists {
+		if err == nil {
+			err = ErrMigrationRolloutState
+		}
+		return err
+	}
+	if err := r.validateStateConfig(state); err != nil {
+		return err
+	}
+	if intent.Format == "" {
+		intent.Format, intent.ProtocolVersion = startedRollbackIntentFormat, startedRollbackIntentVersion
+	}
+	if intent.OriginPhase == "" {
+		if state.StartedRollbackIntent != nil {
+			intent.OriginPhase = state.StartedRollbackIntent.OriginPhase
+		} else {
+			intent.OriginPhase = state.Phase
+		}
+	}
+	if state.StartedRollbackIntent != nil {
+		if *state.StartedRollbackIntent != intent {
+			return fmt.Errorf("%w: started rollback intent differs", ErrMigrationRolloutState)
+		}
+		return nil
+	}
+	if intent.HoldStarted || intent.HoldEnded {
+		return fmt.Errorf("%w: prepare cannot claim an Authority operation hold", ErrMigrationRolloutState)
+	}
+	if !state.StartAttempted || (state.Phase != migrationRolloutPhaseTarget && state.Phase != migrationRolloutPhaseReleasePending && state.Phase != migrationRolloutPhaseServe) {
+		return fmt.Errorf("%w: started rollback requires target, release_pending or serving state", ErrMigrationRolloutState)
+	}
+	fence := *result.Fence
+	if fence.MigrationID != state.MigrationID || fence.AuthorityMigrationID != state.AuthorityMigrationID || fence.NativeMigrationID != state.NativeMigrationID || fence.Destination != state.Destination {
+		return fmt.Errorf("%w: live operation begin fence identity differs from rollout state", ErrMigrationRolloutProof)
+	}
+	fenceDigest, err := cm.MigrationFenceSHA256(fence)
+	if err != nil {
+		return fmt.Errorf("%w: digest live operation begin fence: %v", ErrMigrationRolloutProof, err)
+	}
+	if operation.MigrationID != intent.MigrationID || operation.Token != intent.OperationToken || operation.FenceSHA256 != intent.OperationFenceSHA256 || fence.OperationToken != intent.OperationToken || intent.SourceFenceSHA256 != fenceDigest || intent.OperationFenceSHA256 != fenceDigest {
+		return fmt.Errorf("%w: live operation begin differs from started rollback intent", ErrMigrationRolloutProof)
+	}
+	state.RollbackOriginPhase = state.Phase
+	state.Phase = migrationRolloutPhaseRoll
+	state.StartedRollbackIntent = &intent
+	if err := intent.validate(state); err != nil {
+		return fmt.Errorf("%w: validate started rollback intent: %v", ErrMigrationRolloutState, err)
+	}
+	return writeMigrationRolloutState(r.cfg.StatePath, state)
+}
+
 // BindStartedRollbackOperation records the exact Authority response after a
 // caller-owned BeginMigrationOperation. This step is intentionally separate
 // from PrepareStartedRollbackIntent so a response-loss retry can compare the

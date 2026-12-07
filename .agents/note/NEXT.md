@@ -1,3 +1,5 @@
+2026-12-07 Next: build the product-owned operation/intent artifact generator on top of the live Begin→intent binding, then add real owner-drain and target helper producers. Do not synthesize proof or claim full CLI/cross-host/power-loss qualification.
+
 2026-12-07 Next: connect the batch quarantine boundary to product-owned durable operation/owner/target artifact generation and real helper processes. Keep per-attempt reloads and do not claim cross-directory atomicity, cross-host, power-loss or formal throughput.
 
 2026-12-07 Next: produce the durable operation/owner/target artifacts and real helper processes from product-owned Authority/target state. The new local executable binding is only a replacement guard; do not claim a full started-rollback CLI PASS or cross-host/power-loss evidence.

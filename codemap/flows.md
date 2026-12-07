@@ -1,5 +1,7 @@
 2026-12-07 Started-rollback helper flow: load explicit argv → resolve canonical executable → hash at descriptor load → re-hash before each Cancel/Wait exec → fail closed on replacement. This narrows a same-host TOCTOU window; it does not imply exec-FD pinning or distributed fencing.
 
+2026-12-07 Started-rollback intent flow: authenticated Authority Begin result → validate exact operation/fence identity → durable target/release_pending/serving state lock → publish rollback intent → later owner/target executor. No offline bbolt reopen is needed for the live binding step.
+
 2026-12-07 Started-rollback quarantine flow: collect pending stopped proofs → reload target/Authority manifests and rollback inventory once → preflight and move all roots → persist all pending IDs; failed attempts repeat the full validation and idempotent helper. Per-member fallback remains for partial-progress callers.
 
 2026-12-07 Current network flow evidence: owned netns/veth partitions Meta/Auth Raft peers, verifies majority-loss rejection, replacement election, stale fencing, restart/catch-up and target-stop inventory; current HEAD normal/race results are recorded separately and remain same-host only.
