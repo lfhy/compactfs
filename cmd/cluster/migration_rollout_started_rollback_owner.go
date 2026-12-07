@@ -1,0 +1,149 @@
+package clusterruntime
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	"github.com/lfhy/compactfs/utils"
+)
+
+// StartedRollbackOwnerProofConfig supplies the explicit inputs needed to turn
+// an authenticated operation-proof response into the owner proof envelope.
+// EvidencePath is independent durable evidence; the helper never hashes a
+// status response or a process exit code as owner proof.
+type StartedRollbackOwnerProofConfig struct {
+	Rollout          *MigrationRollout
+	EvidencePath     string
+	AuthorityService string
+	OwnerIdentity    string
+	OwnerIncarnation string
+	Result           cm.MigrationAdminResult
+}
+
+// PrepareStartedRollbackOwnerProof validates one live operation-proof result,
+// retains its callback-scoped evidence with no-replace semantics, and returns
+// the strict owner envelope consumed by the started-rollback executor. A
+// retry must provide byte-identical evidence for the same path; drift fails
+// closed. This function does not publish rollout state, stop targets, or End.
+func PrepareStartedRollbackOwnerProof(ctx context.Context, cfg StartedRollbackOwnerProofConfig) (MigrationStartedRollbackProof, error) {
+	var zero MigrationStartedRollbackProof
+	if ctx == nil {
+		return zero, fmt.Errorf("%w: owner proof context is nil", ErrMigrationRolloutState)
+	}
+	if cfg.Rollout == nil {
+		return zero, fmt.Errorf("%w: owner proof rollout is nil", ErrMigrationRolloutState)
+	}
+	if err := cfg.Rollout.validateManagedPaths(); err != nil {
+		return zero, err
+	}
+	if err := validateMigrationRolloutPath("owner quiesce evidence", cfg.EvidencePath); err != nil {
+		return zero, err
+	}
+	if cfg.AuthorityService != "meta" && cfg.AuthorityService != "auth" {
+		return zero, fmt.Errorf("%w: owner proof Authority service must be meta or auth", ErrMigrationRolloutProof)
+	}
+	if strings.TrimSpace(cfg.OwnerIdentity) == "" || strings.TrimSpace(cfg.OwnerIncarnation) == "" {
+		return zero, fmt.Errorf("%w: owner proof identity and incarnation are required", ErrMigrationRolloutProof)
+	}
+	trimmed := bytes.TrimSpace(cfg.Result.QuiesceEvidence)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) || int64(len(trimmed)) > migrationRolloutMaxBytes || !isValidMigrationEvidence(trimmed) {
+		return zero, fmt.Errorf("%w: owner proof response lacks bounded canonical evidence", ErrMigrationRolloutProof)
+	}
+
+	release, err := utils.LockState(cfg.Rollout.cfg.StatePath)
+	if err != nil {
+		return zero, err
+	}
+	defer release()
+	state, exists, err := readMigrationRolloutState(cfg.Rollout.cfg.StatePath)
+	if err != nil || !exists {
+		if err == nil {
+			err = ErrMigrationRolloutState
+		}
+		return zero, err
+	}
+	if err := cfg.Rollout.validateStateConfig(state); err != nil {
+		return zero, err
+	}
+	if state.StartedRollbackIntent == nil || !state.StartedRollbackIntent.HoldStarted || state.StartedRollbackIntent.HoldEnded {
+		return zero, fmt.Errorf("%w: owner proof requires an active started rollback operation", ErrMigrationRolloutState)
+	}
+	intent := *state.StartedRollbackIntent
+	operation := cm.MigrationOperation{MigrationID: intent.MigrationID, Token: intent.OperationToken, FenceSHA256: intent.OperationFenceSHA256}
+	if err := cm.ValidateMigrationOperationProofResult(cfg.Result, operation); err != nil {
+		return zero, fmt.Errorf("%w: validate live owner proof response: %v", ErrMigrationRolloutProof, err)
+	}
+
+	if err := retainStartedRollbackOwnerEvidence(ctx, cfg.EvidencePath, trimmed); err != nil {
+		return zero, err
+	}
+	sum := sha256.Sum256(trimmed)
+	proof := MigrationStartedRollbackProof{
+		Format: startedRollbackProofFormat, FormatVersion: startedRollbackProofVersion, Kind: startedRollbackProofOwner,
+		MigrationID: intent.MigrationID, AuthorityMigrationID: intent.AuthorityMigrationID, NativeMigrationID: intent.NativeMigrationID,
+		Destination: intent.Destination, OperationToken: intent.OperationToken,
+		SourceFenceSHA256: intent.SourceFenceSHA256, OperationFenceSHA256: intent.OperationFenceSHA256,
+		Owner: &MigrationStartedRollbackOwner{
+			AuthorityService: cfg.AuthorityService, OwnerIdentity: cfg.OwnerIdentity, OwnerIncarnation: cfg.OwnerIncarnation,
+			Drained: true, AcceptedWrites: 0, Serving: false, QuiesceEvidenceSHA256: hex.EncodeToString(sum[:]),
+		},
+	}
+	if err := validateMigrationStartedRollbackProofShape(proof); err != nil {
+		return zero, err
+	}
+	return proof, nil
+}
+
+func isValidMigrationEvidence(raw []byte) bool {
+	if len(raw) < 2 || raw[0] != '{' || raw[len(raw)-1] != '}' {
+		return false
+	}
+	if err := rejectDuplicateNativeJSONKeys(raw); err != nil {
+		return false
+	}
+	var value any
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	if err := decoder.Decode(&value); err != nil {
+		return false
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return false
+	}
+	canonical, err := json.Marshal(value)
+	return err == nil && bytes.Equal(raw, canonical)
+}
+
+func retainStartedRollbackOwnerEvidence(ctx context.Context, path string, raw []byte) error {
+	if _, err := os.Lstat(path); err == nil {
+		existing, readErr := readMigrationEvidenceFile(path)
+		if readErr != nil {
+			return fmt.Errorf("%w: read retained owner evidence: %v", ErrMigrationRolloutProof, readErr)
+		}
+		if !bytes.Equal(existing, raw) {
+			return fmt.Errorf("%w: retained owner evidence changed", ErrMigrationRolloutProof)
+		}
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%w: inspect owner evidence: %v", ErrMigrationRolloutProof, err)
+	}
+	if err := publishMigrationInitializationTransitionFile(ctx, path, raw, migrationRolloutMaxBytes); err != nil {
+		return fmt.Errorf("%w: publish owner evidence: %v", ErrMigrationRolloutProof, err)
+	}
+	existing, err := readMigrationEvidenceFile(path)
+	if err != nil || !bytes.Equal(existing, raw) {
+		if err == nil {
+			err = errors.New("published owner evidence differs")
+		}
+		return fmt.Errorf("%w: verify owner evidence: %v", ErrMigrationRolloutProof, err)
+	}
+	return nil
+}

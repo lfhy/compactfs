@@ -351,3 +351,8 @@ executes its callback only while Files/Auth Quiesce is held; after Detach or
 End it fails closed. RPC validation requires the exact token/fence digest and
 non-null versioned evidence. This does not produce the final started-rollback
 envelope or imply target/quarantine/cross-host/power-loss qualification.
+2026-12-07 `PrepareStartedRollbackOwnerProof` materializes authenticated
+evidence into a strict owner envelope only with explicit service, identity and
+incarnation inputs. It retains canonical evidence no-replace with
+byte-identical retries and hashes the retained bytes; target stop, quarantine,
+End and physical qualification remain open. See [record](../../docs/migration-rollout-owner-proof-materializer-20261207.md).

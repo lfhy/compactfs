@@ -1820,3 +1820,6 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 2026-12-07 Added the owner-proof RPC record. It documents exact operation
 binding and callback-scoped Meta/Auth evidence; it must not be summarized as a
 complete started-rollback or physical qualification.
+2026-12-07 Added the owner-proof materializer record. It documents no-replace
+evidence retention and strict envelope construction; target lifecycle and
+physical qualification remain open.

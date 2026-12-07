@@ -1458,3 +1458,4 @@ qualification is claimed.
 
 2026-12-07 已修复并待提交：Auth 产品三进程 target-stop
 2026-12-07 OPEN: `authority.migration.operation.proof` now transports exact callback-scoped owner evidence, but no production CLI currently builds the final `MigrationStartedRollbackProof` from that response. Existing full started-rollback rehearsal still lacks real target helpers/quarantine roots and must not be promoted to PASS.
+2026-12-07 CLOSED scoped: `PrepareStartedRollbackOwnerProof` now builds the owner envelope from exact authenticated evidence and retains its bytes durably. OPEN: real process producer wiring, target stop/inventory, quarantine, End, cross-host and power-loss qualification.

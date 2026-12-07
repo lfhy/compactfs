@@ -783,3 +783,6 @@ Authenticated admin `authority.migration.operation.proof` -> Meta/Auth
 owner-drain registry/session -> local Files/Auth `QuiesceProof` callback while
 the exact Begin operation remains held -> response with exact Fence/Operation
 and versioned evidence. Proof requests after detach/end fail closed.
+The materializer verifies that tuple, retains canonical evidence no-replace,
+and emits the owner envelope with its evidence digest; target stop, quarantine
+and End remain separate stages.

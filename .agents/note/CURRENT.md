@@ -1785,3 +1785,4 @@ passed on disk4; evidence remains same-host local operator-gate only.
 
 2026-12-07 修复 Auth 产品 target-stop race 的真实 EOF
 2026-12-07 Added authenticated `authority.migration.operation.proof`: Meta/Auth owner-drain session/registry samples existing local QuiesceProof only while the exact durable operation barrier is held; exact Fence/Operation/token/digest and non-null evidence are validated. This is only the owner-evidence transport seam; final started rollback envelope, target lifecycle, quarantine, cross-host and power-loss remain open. See `docs/migration-rollout-owner-proof-rpc-20261207.md`.
+2026-12-07 Added `PrepareStartedRollbackOwnerProof`: authenticated callback-scoped owner evidence is retained at a symlink-safe no-replace path, retried byte-identically, and materialized into the strict owner envelope. It does not infer drain from status/exit or close target/quarantine/End stages. See `docs/migration-rollout-owner-proof-materializer-20261207.md`.

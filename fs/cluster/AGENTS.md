@@ -258,3 +258,7 @@ channel-owned Meta/Auth owner-drain session and samples local QuiesceProof
 only while that barrier is held. Exact operation/fence/evidence validation is
 required; this is not target/quarantine or cross-host qualification. See
 `../../docs/migration-rollout-owner-proof-rpc-20261207.md`.
+2026-12-07 Rollout owner-proof materialization retains callback-scoped evidence
+bytes no-replace and binds them to the exact operation/fence digest; it adds no
+filesystem or Authority lifecycle side effect. See
+`../../docs/migration-rollout-owner-proof-materializer-20261207.md`.

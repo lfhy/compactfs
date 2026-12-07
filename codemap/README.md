@@ -1281,6 +1281,11 @@ Final response-aware Auth product netns evidence is bound to `656f63fc`, includi
 2026-12-07 Started-rollback Authority/target runtimes now require explicit full HTTP control endpoints (`/v1/control` or `/v1/auth/control`); origin-only and unknown-path descriptors fail before credentials/dial, and no path is inferred from service labels or state paths. The live fixture mounts target RPC only at `/v1/auth/control`. See [`docs/migration-rollout-runtime-control-endpoint-20261207.md`](../docs/migration-rollout-runtime-control-endpoint-20261207.md).
 
 2026-12-07 RPC target-stop lifecycle now waits for `RPCResponseWritten`
+2026-12-07 Started rollback owner proof has a product-owned materializer:
+`PrepareStartedRollbackOwnerProof` binds authenticated evidence to durable
+intent and explicit owner identity, retains exact bytes no-replace, and emits
+the owner envelope. Target and Authority lifecycle remain separate. See
+[record](../docs/migration-rollout-owner-proof-materializer-20261207.md).
 # Owner-proof transport (2026-12-07)
 
 `authority.migration.operation.proof` is routed through the channel-owned
