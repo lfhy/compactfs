@@ -149,6 +149,10 @@ func InspectHashiCorpTargetState(target HashiCorpTargetManifest, directories map
 	}
 	records := make([]HashiCorpTargetStateRecord, len(target.Members))
 	errs := make([]error, len(target.Members))
+	configurationDigest, err := hashicorpTargetStateConfigurationDigest(target)
+	if err != nil {
+		return HashiCorpTargetStateInventory{}, err
+	}
 	jobs := make(chan int)
 	workerCount := len(target.Members)
 	if workerCount > maxHashiCorpStateInventoryWorkers {
@@ -161,7 +165,7 @@ func InspectHashiCorpTargetState(target HashiCorpTargetManifest, directories map
 			defer workers.Done()
 			for index := range jobs {
 				member := target.Members[index]
-				records[index], errs[index] = inspectHashiCorpTargetStateMember(target, member, normalized[member.NodeID])
+				records[index], errs[index] = inspectHashiCorpTargetStateMemberWithBootstrapAndConfigurationDigest(target, member, normalized[member.NodeID], false, configurationDigest)
 			}
 		}()
 	}
@@ -256,10 +260,30 @@ func inspectHashiCorpTargetStateMember(target HashiCorpTargetManifest, member Ha
 	return inspectHashiCorpTargetStateMemberWithBootstrap(target, member, directory, false)
 }
 
+func hashicorpTargetStateConfigurationDigest(target HashiCorpTargetManifest) (string, error) {
+	staticMembers := make([]hashicorpraft.Member, 0, len(target.Members))
+	for _, targetMember := range target.Members {
+		staticMembers = append(staticMembers, hashicorpraft.Member{ID: targetMember.NodeID, Address: targetMember.Address})
+	}
+	configurationDigest, err := hashicorpraft.StaticConfigurationSHA256(staticMembers)
+	if err != nil {
+		return "", fmt.Errorf("%w: target static configuration: %v", ErrMigrationMismatch, err)
+	}
+	return configurationDigest, nil
+}
+
 // validateHashiCorpTargetStateMemberIdentity checks static member identity and
 // bootstrap completion without scanning a live Raft store or snapshot tree.
 // Inventory collection adds the bounded file digests separately.
 func validateHashiCorpTargetStateMemberIdentity(target HashiCorpTargetManifest, member HashiCorpTargetMember, directory string, allowInitializing bool) error {
+	configurationDigest, err := hashicorpTargetStateConfigurationDigest(target)
+	if err != nil {
+		return err
+	}
+	return validateHashiCorpTargetStateMemberIdentityWithConfigurationDigest(target, member, directory, allowInitializing, configurationDigest)
+}
+
+func validateHashiCorpTargetStateMemberIdentityWithConfigurationDigest(target HashiCorpTargetManifest, member HashiCorpTargetMember, directory string, allowInitializing bool, configurationDigest string) error {
 	info, err := os.Lstat(directory)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("%w: state directory for %q is not a regular directory: %v", ErrMigrationMismatch, member.NodeID, err)
@@ -287,14 +311,6 @@ func validateHashiCorpTargetStateMemberIdentity(target HashiCorpTargetManifest, 
 		identity.Incarnation != member.Incarnation || identity.Epoch != target.Epoch || identity.GroupID != target.GroupID || identity.Generation != target.Generation {
 		return fmt.Errorf("%w: identity for %q does not match target", ErrMigrationMismatch, member.NodeID)
 	}
-	staticMembers := make([]hashicorpraft.Member, 0, len(target.Members))
-	for _, targetMember := range target.Members {
-		staticMembers = append(staticMembers, hashicorpraft.Member{ID: targetMember.NodeID, Address: targetMember.Address})
-	}
-	configurationDigest, err := hashicorpraft.StaticConfigurationSHA256(staticMembers)
-	if err != nil {
-		return fmt.Errorf("%w: target static configuration: %v", ErrMigrationMismatch, err)
-	}
 	if identity.ConfigurationSHA256 != configurationDigest {
 		return fmt.Errorf("%w: identity for %q has a different static configuration", ErrMigrationMismatch, member.NodeID)
 	}
@@ -309,7 +325,15 @@ func validateHashiCorpTargetStateMemberIdentity(target HashiCorpTargetManifest, 
 }
 
 func inspectHashiCorpTargetStateMemberWithBootstrap(target HashiCorpTargetManifest, member HashiCorpTargetMember, directory string, allowInitializing bool) (HashiCorpTargetStateRecord, error) {
-	if err := validateHashiCorpTargetStateMemberIdentity(target, member, directory, allowInitializing); err != nil {
+	configurationDigest, err := hashicorpTargetStateConfigurationDigest(target)
+	if err != nil {
+		return HashiCorpTargetStateRecord{}, err
+	}
+	return inspectHashiCorpTargetStateMemberWithBootstrapAndConfigurationDigest(target, member, directory, allowInitializing, configurationDigest)
+}
+
+func inspectHashiCorpTargetStateMemberWithBootstrapAndConfigurationDigest(target HashiCorpTargetManifest, member HashiCorpTargetMember, directory string, allowInitializing bool, configurationDigest string) (HashiCorpTargetStateRecord, error) {
+	if err := validateHashiCorpTargetStateMemberIdentityWithConfigurationDigest(target, member, directory, allowInitializing, configurationDigest); err != nil {
 		return HashiCorpTargetStateRecord{}, err
 	}
 	identityPath := filepath.Join(directory, "engine-identity.json")

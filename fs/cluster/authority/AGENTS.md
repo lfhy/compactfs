@@ -593,3 +593,4 @@ authenticated admin request for the exact held operation and validates
 callback-scoped JSON evidence plus the immutable fence digest. Authority
 status is never treated as owner proof; callers must inject a local barrier
 callback. Started rollback lifecycle and physical qualification remain open.
+2026-12-07 `InspectHashiCorpTargetState` now computes the immutable target static member configuration digest once and reuses it across bounded member workers. Identity/bootstrap/file hashes, manifest order, error semantics and read-only boundaries remain unchanged; wrappers retain their old behavior. This is a local O(M² log M)→O(M log M) inventory optimization, not formal throughput or WAL/physical qualification. See [record](../../../docs/hashicorp-state-inventory-static-digest-20261207.md).
