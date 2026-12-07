@@ -28,6 +28,19 @@ Authority 端没有可重放的 End，本地 checkpoint 又仍停在 `quarantine
   **完全相等**：未知成员、重复成员、额外成员和缺失成员都在 Authority 状态分支前
   fail closed，而不是仅检查“已删除集合为空”。
 
+### 终态重试的本地预检
+
+`started-rollback-end` 现在先加载 checkpoint 与 target proof，并校验两者的
+canonical digest 绑定和 stage，然后才加载 operation、runtime、target manifest、
+admin credentials 或建立 Authority RPC。对于已验证的 `closed` checkpoint，
+命令直接调用 `PersistStartedRollbackEndCheckpoint` 复核 durable rollout state
+与 checkpoint 绑定；因此服务已经从迁移操作中退出、runtime/credential 文件也被
+回收后，合法的终态重试仍可幂等成功，且不会访问任何网络端点。
+
+该早返回不信任 checkpoint 自己声明的 `closed`：target proof 必须仍存在、digest
+必须匹配，durable intent 的 operation token/fence 也必须仍与 checkpoint 一致。
+任意一项漂移都 fail closed。
+
 ## 回归
 
 `cmd/server` 的分类回归覆盖：
@@ -41,7 +54,8 @@ Authority 端没有可重放的 End，本地 checkpoint 又仍停在 `quarantine
 
 `cmd/cluster` 的 owner-proof 集成回归从 `quarantine_partial` 直接消费
 token-absent End result，验证 checkpoint 一次推进到 `closed`、durable intent
-记录 `HoldEnded`，并验证 closed 重试幂等。
+记录 `HoldEnded`，并验证 closed 重试幂等。该回归随后改写 durable intent 的
+operation token，确认 closed checkpoint 在本地绑定漂移时仍被拒绝。
 
 ```text
 CGO_ENABLED=0 GOWORK=off go test ./cmd/cluster -run 'TestPrepareStartedRollbackOwnerProofRetainsExactEvidence' -count=1
@@ -49,6 +63,13 @@ ok  github.com/lfhy/compactfs/cmd/cluster
 
 CGO_ENABLED=0 GOWORK=off go test ./cmd/server -run 'TestClassifyStartedRollbackEndStatusRecoversExactEndedOperation|TestValidateStartedRollbackEndQuarantineMembersRequiresExactSet' -count=1
 ok  github.com/lfhy/compactfs/cmd/server
+
+CGO_ENABLED=1 GOWORK=off go test -race ./cmd/server -run 'TestClassifyStartedRollbackEndStatusRecoversExactEndedOperation|TestValidateStartedRollbackEndQuarantineMembersRequiresExactSet' -count=1
+CGO_ENABLED=1 GOWORK=off go test -race ./cmd/cluster -run 'TestPrepareStartedRollbackOwnerProofRetainsExactEvidence' -count=1
+CGO_ENABLED=0 GOWORK=off go test ./cmd/server ./cmd/cluster -count=1
+CGO_ENABLED=0 GOWORK=off go test ./...
+CGO_ENABLED=0 GOWORK=off go vet ./...
+CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .
 ```
 
 ## 边界

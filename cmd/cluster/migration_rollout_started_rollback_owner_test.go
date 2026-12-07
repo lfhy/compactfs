@@ -201,4 +201,17 @@ func TestPrepareStartedRollbackOwnerProofRetainsExactEvidence(t *testing.T) {
 	if err := r.PersistStartedRollbackEndCheckpoint(context.Background(), checkpointPath, cm.MigrationOperation{}, cm.MigrationAdminResult{}); err != nil {
 		t.Fatalf("closed checkpoint must be idempotent without a live End result: %v", err)
 	}
+	driftedState, exists, err := readMigrationRolloutState(statePath)
+	if err != nil || !exists || driftedState.StartedRollbackIntent == nil {
+		t.Fatalf("reload closed rollout state: exists=%t err=%v", exists, err)
+	}
+	driftedIntent := *driftedState.StartedRollbackIntent
+	driftedIntent.OperationToken = strings.Repeat("9", 64)
+	driftedState.StartedRollbackIntent = &driftedIntent
+	if err := writeMigrationRolloutState(statePath, driftedState); err != nil {
+		t.Fatalf("write drifted rollout state: %v", err)
+	}
+	if err := r.PersistStartedRollbackEndCheckpoint(context.Background(), checkpointPath, cm.MigrationOperation{}, cm.MigrationAdminResult{}); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("closed checkpoint accepted mismatched rollout state: %v", err)
+	}
 }
