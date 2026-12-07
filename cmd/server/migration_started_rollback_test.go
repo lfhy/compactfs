@@ -1,6 +1,7 @@
 package server
 
 import (
+	"encoding/json"
 	"github.com/lfhy/compactfs/fs/cluster"
 	"os"
 	"path/filepath"
@@ -30,6 +31,39 @@ func TestLoadStartedRollbackRuntimeRejectsNonCanonicalAndUnknownFields(t *testin
 		if _, err := loadStartedRollbackRuntime(path); err == nil {
 			t.Fatalf("runtime descriptor accepted invalid input %q", raw)
 		}
+	}
+}
+
+func TestLoadStartedRollbackRuntimeRequiresExplicitControlPaths(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "runtime.json")
+	descriptor := startedRollbackRuntimeDescriptor{
+		Authority: startedRollbackAuthorityDescriptor{Endpoint: "http://authority", AdminConfig: "admin.json"},
+		Members: map[string]startedRollbackMemberDescriptor{
+			"node-a": {Endpoint: "http://target", AdminConfig: "admin.json"},
+		},
+	}
+	raw, err := json.Marshal(descriptor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadStartedRollbackRuntime(path); err == nil {
+		t.Fatal("runtime descriptor accepted root-only Authority endpoint")
+	}
+	descriptor.Authority.Endpoint = "http://authority/v1/control"
+	descriptor.Members["node-a"] = startedRollbackMemberDescriptor{Endpoint: "http://target/v1/auth/control", AdminConfig: "admin.json"}
+	raw, err = json.Marshal(descriptor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadStartedRollbackRuntime(path); err != nil {
+		t.Fatalf("runtime descriptor rejected explicit control paths: %v", err)
 	}
 }
 

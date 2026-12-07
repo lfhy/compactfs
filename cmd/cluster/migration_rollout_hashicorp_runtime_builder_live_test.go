@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -83,10 +84,12 @@ func TestHashiCorpStartedRollbackRuntimeExecutorRunsAuthenticatedTargetStopBound
 		if err != nil {
 			t.Fatal(err)
 		}
-		servers[member.NodeID] = httptest.NewServer(server)
+		mux := http.NewServeMux()
+		mux.Handle("/v1/auth/control", server)
+		servers[member.NodeID] = httptest.NewServer(mux)
 		t.Cleanup(func() { servers[member.NodeID].Close(); _ = server.Close(context.Background()) })
 		targets[member.NodeID] = HashiCorpStartedRollbackTargetRuntime{
-			Endpoint: servers[member.NodeID].URL,
+			Endpoint: servers[member.NodeID].URL + "/v1/auth/control",
 			RPC:      cluster.RPCClientConfig{ClusterID: manifest.ClusterID, NodeID: member.NodeID, AccessKeyID: "operator", SecretAccessKey: strings.Repeat("s", 32), PingInterval: time.Hour},
 			Request:  request, CompletionDirectory: completionDirectories[member.NodeID],
 			CancelTarget: func(context.Context) error {
@@ -108,7 +111,7 @@ func TestHashiCorpStartedRollbackRuntimeExecutorRunsAuthenticatedTargetStopBound
 	}
 	executor, err := NewHashiCorpStartedRollbackRuntimeExecutor(HashiCorpStartedRollbackRuntimeConfig{
 		Rollout: fixture.rollout, CheckpointPath: fixture.checkpoint,
-		Authority: HashiCorpStartedRollbackAuthorityRuntime{Endpoint: "http://127.0.0.1:1", RPC: cluster.RPCClientConfig{ClusterID: manifest.ClusterID, AccessKeyID: "admin", SecretAccessKey: strings.Repeat("a", 32)}, Operation: op},
+		Authority: HashiCorpStartedRollbackAuthorityRuntime{Endpoint: "http://127.0.0.1:1/v1/control", RPC: cluster.RPCClientConfig{ClusterID: manifest.ClusterID, AccessKeyID: "admin", SecretAccessKey: strings.Repeat("a", 32)}, Operation: op},
 		OwnerProof: func(context.Context) (MigrationStartedRollbackProof, error) {
 			return MigrationStartedRollbackProof{}, nil
 		},

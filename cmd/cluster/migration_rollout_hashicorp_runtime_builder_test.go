@@ -34,14 +34,14 @@ func TestNewHashiCorpStartedRollbackRuntimeExecutorBindsExplicitMembers(t *testi
 			t.Fatal(err)
 		}
 		targets[member.NodeID] = HashiCorpStartedRollbackTargetRuntime{
-			Endpoint: "http://127.0.0.1:1", RPC: cluster.RPCClientConfig{ClusterID: manifest.ClusterID, AccessKeyID: "operator", SecretAccessKey: strings.Repeat("s", 32)},
+			Endpoint: "http://127.0.0.1:1/v1/control", RPC: cluster.RPCClientConfig{ClusterID: manifest.ClusterID, AccessKeyID: "operator", SecretAccessKey: strings.Repeat("s", 32)},
 			Request: request, CompletionDirectory: completionDirectories[member.NodeID],
 			CancelTarget: func(context.Context) error { return nil }, WaitTarget: func(context.Context) (int, error) { return 0, nil },
 		}
 	}
 	executor, err := NewHashiCorpStartedRollbackRuntimeExecutor(HashiCorpStartedRollbackRuntimeConfig{
 		Rollout: fixture.rollout, CheckpointPath: fixture.checkpoint,
-		Authority: HashiCorpStartedRollbackAuthorityRuntime{Endpoint: "http://127.0.0.1:1", RPC: cluster.RPCClientConfig{ClusterID: manifest.ClusterID, AccessKeyID: "admin", SecretAccessKey: strings.Repeat("s", 32)}, Operation: op},
+		Authority: HashiCorpStartedRollbackAuthorityRuntime{Endpoint: "http://127.0.0.1:1/v1/control", RPC: cluster.RPCClientConfig{ClusterID: manifest.ClusterID, AccessKeyID: "admin", SecretAccessKey: strings.Repeat("s", 32)}, Operation: op},
 		OwnerProof: func(context.Context) (MigrationStartedRollbackProof, error) {
 			return MigrationStartedRollbackProof{}, nil
 		},
@@ -73,7 +73,7 @@ func TestNewHashiCorpStartedRollbackRuntimeExecutorRejectsImplicitLifecycle(t *t
 	op := cm.MigrationOperation{MigrationID: fence.MigrationID, Token: strings.Repeat("c", 64), FenceSHA256: fenceSHA}
 	base := HashiCorpStartedRollbackRuntimeConfig{
 		Rollout: fixture.rollout, CheckpointPath: fixture.checkpoint,
-		Authority: HashiCorpStartedRollbackAuthorityRuntime{Endpoint: "http://127.0.0.1:1", RPC: cluster.RPCClientConfig{ClusterID: manifest.ClusterID, AccessKeyID: "admin", SecretAccessKey: strings.Repeat("s", 32)}, Operation: op},
+		Authority: HashiCorpStartedRollbackAuthorityRuntime{Endpoint: "http://127.0.0.1:1/v1/control", RPC: cluster.RPCClientConfig{ClusterID: manifest.ClusterID, AccessKeyID: "admin", SecretAccessKey: strings.Repeat("s", 32)}, Operation: op},
 		OwnerProof: func(context.Context) (MigrationStartedRollbackProof, error) {
 			return MigrationStartedRollbackProof{}, nil
 		},
@@ -89,10 +89,17 @@ func TestNewHashiCorpStartedRollbackRuntimeExecutorRejectsImplicitLifecycle(t *t
 		mutate func(*HashiCorpStartedRollbackRuntimeConfig)
 	}{
 		{"authority endpoint", func(c *HashiCorpStartedRollbackRuntimeConfig) { c.Authority.Endpoint = "" }},
+		{"authority endpoint missing control path", func(c *HashiCorpStartedRollbackRuntimeConfig) { c.Authority.Endpoint = "http://127.0.0.1:1" }},
 		{"target endpoint", func(c *HashiCorpStartedRollbackRuntimeConfig) {
 			first := manifest.Members[0].NodeID
 			runtime := c.TargetMembers[first]
 			runtime.Endpoint = "not-an-origin"
+			c.TargetMembers[first] = runtime
+		}},
+		{"target endpoint missing control path", func(c *HashiCorpStartedRollbackRuntimeConfig) {
+			first := manifest.Members[0].NodeID
+			runtime := c.TargetMembers[first]
+			runtime.Endpoint = "http://127.0.0.1:1"
 			c.TargetMembers[first] = runtime
 		}},
 		{"missing cancel", func(c *HashiCorpStartedRollbackRuntimeConfig) {

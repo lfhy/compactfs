@@ -12,19 +12,22 @@ import (
 )
 
 // HashiCorpStartedRollbackAuthorityRuntime is the explicit authenticated
-// Authority endpoint and operation used by a started rollback. The operation
-// tuple is supplied by the durable rollback owner; this builder never derives
-// it from a path or invents a token.
+// Authority control endpoint and operation used by a started rollback. The
+// endpoint must include the service's exact control path (for example
+// /v1/control or /v1/auth/control); this builder never derives it from a
+// state path or service guess. The operation tuple is supplied by the durable
+// rollback owner; this builder never invents a token.
 type HashiCorpStartedRollbackAuthorityRuntime struct {
 	Endpoint  string
 	RPC       cluster.RPCClientConfig
 	Operation cm.MigrationOperation
 }
 
-// HashiCorpStartedRollbackTargetRuntime describes one target member. All
-// endpoint, marker, state and process lifecycle inputs are caller-owned and
-// must be supplied explicitly; the builder never derives an endpoint or hook
-// from a state directory.
+// HashiCorpStartedRollbackTargetRuntime describes one target member. Endpoint
+// must include the target service's exact control path. All endpoint, marker,
+// state and process lifecycle inputs are caller-owned and must be supplied
+// explicitly; the builder never derives an endpoint or hook from a state
+// directory.
 type HashiCorpStartedRollbackTargetRuntime struct {
 	Endpoint            string
 	RPC                 cluster.RPCClientConfig
@@ -153,10 +156,19 @@ func NewHashiCorpStartedRollbackRuntimeExecutor(cfg HashiCorpStartedRollbackRunt
 func validateRuntimeEndpoint(endpoint, role string) error {
 	trimmed := strings.TrimSpace(endpoint)
 	u, err := url.Parse(trimmed)
-	if err != nil || trimmed != endpoint || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawFragment != "" || u.Opaque != "" || u.RawPath != "" || (u.Path != "" && u.Path != "/") {
-		return fmt.Errorf("%w: started rollback runtime %s endpoint must be an http(s) origin", ErrMigrationRolloutState, role)
+	if err != nil || trimmed != endpoint || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawFragment != "" || u.Opaque != "" || u.RawPath != "" || u.Path == "" || u.Path == "/" {
+		return fmt.Errorf("%w: started rollback runtime %s endpoint must include an explicit HTTP(S) control path", ErrMigrationRolloutState, role)
 	}
 	return nil
+}
+
+// ValidateHashiCorpStartedRollbackEndpoint validates one explicit control
+// endpoint before the server CLI loads credentials or constructs an RPC
+// client. The path is intentionally caller-supplied: Meta and Auth expose
+// different control paths, so this helper rejects only an omitted/root path
+// instead of guessing a service from an endpoint or state directory.
+func ValidateHashiCorpStartedRollbackEndpoint(endpoint, role string) error {
+	return validateRuntimeEndpoint(endpoint, role)
 }
 
 func validateRuntimeRPCConfig(cfg cluster.RPCClientConfig, role string) error {

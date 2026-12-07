@@ -169,6 +169,14 @@ func loadStartedRollbackRuntime(path string) (startedRollbackRuntimeDescriptor, 
 	if strings.TrimSpace(descriptor.Authority.Endpoint) == "" || strings.TrimSpace(descriptor.Authority.AdminConfig) == "" || len(descriptor.Members) == 0 {
 		return descriptor, errors.New("started rollback runtime requires Authority and target member descriptors")
 	}
+	if err := clusterruntime.ValidateHashiCorpStartedRollbackEndpoint(descriptor.Authority.Endpoint, "Authority"); err != nil {
+		return descriptor, err
+	}
+	for memberID, member := range descriptor.Members {
+		if err := clusterruntime.ValidateHashiCorpStartedRollbackEndpoint(member.Endpoint, "target "+memberID); err != nil {
+			return descriptor, err
+		}
+	}
 	return descriptor, nil
 }
 
