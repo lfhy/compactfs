@@ -1,3 +1,5 @@
+2026-12-07 Network isolation is refreshed at current HEAD. Continue building the real durable started-rollback owner/target artifact chain; do not broaden the netns results to cross-host or power-loss.
+
 2026-12-07 Next live step requires a product-owned generator for the durable operation/owner/target artifacts and real helper processes on isolated disk4. Do not run or report a full CLI PASS from the existing target-stop fixture.
 
 2026-12-07 Re-run the full repository gates for the started-rollback parallel runtime change, then continue the missing real product owner-drain/Authority hold/quarantine/End rehearsal. Keep the four-worker overlap bounded and do not call this a formal throughput or cross-host/power-loss result.

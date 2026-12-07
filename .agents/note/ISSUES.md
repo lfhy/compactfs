@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: current HEAD Meta/Auth HashiCorp netns/veth product gates pass normal/race with majority/fencing/recovery and target-stop inventory. OPEN: cross-host, power-loss, complete started-rollback lifecycle and formal performance.
+
 2026-12-07 OPEN BLOCKER: complete started-rollback CLI rehearsal cannot start until real durable intent/hold, owner proof, conversion receipt, Authority End/EndStatus, target admin/helper and quarantine artifacts exist. Existing fixtures are insufficient; synthetic no-op evidence is forbidden.
 
 2026-12-07 OPEN: started-rollback CLI now overlaps independent target Stop/completion callbacks behind four workers, but complete product lifecycle evidence (real owner proof, Authority End, quarantine, cross-directory retry), cross-host, power-loss and formal performance remain open.

@@ -1,3 +1,5 @@
+2026-12-07 Current product network evidence is bound to `bcd210be`: Meta HashiCorp netns/veth 15.769s/17.340s and Auth product netns 4.798s/7.015s normal/race. Scope remains same-host Linux; see [record](../docs/current-head-network-isolation-bcd210be-20261207.md).
+
 2026-12-07 Started-rollback live CLI qualification is blocked by missing real durable owner/Authority/target artifact assembly; the existing target-stop fixture is evidence only for the typed same-host boundary. See [blocker](../docs/started-rollback-cli-live-blocker-20261207.md).
 
 2026-12-07 Started-rollback runtime assembly: the server CLI enables bounded parallel target Stop and completion publication through the typed HashiCorp set; one shared inventory remains after all stopped markers. Library callers remain serial unless opted in. See [flow](flows.md) and [record](../docs/migration-rollout-target-parallel-runtime-20261207.md).

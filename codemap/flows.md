@@ -1,3 +1,5 @@
+2026-12-07 Current network flow evidence: owned netns/veth partitions Meta/Auth Raft peers, verifies majority-loss rejection, replacement election, stale fencing, restart/catch-up and target-stop inventory; current HEAD normal/race results are recorded separately and remain same-host only.
+
 2026-12-07 Full started-rollback flow remains pending real artifact production: durable intent/operation hold → owner proof → target authenticated stop/helper readback → quarantine → Authority End/EndStatus. Existing fixtures stop at target markers/inventory and cannot be promoted.
 
 2026-12-07 Started rollback target flow: explicit per-member Stop callbacks may overlap (max four), all stopped markers are joined, one aggregate inventory is read, then completion markers may overlap (max four) with deterministic manifest-order errors. The server CLI opts in; default library behavior is serial.
