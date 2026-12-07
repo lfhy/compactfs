@@ -228,6 +228,31 @@ func TestRPCResponseQueuedContextClosesAfterResponseIsQueued(t *testing.T) {
 	}
 }
 
+func TestRPCResponseWrittenContextClosesAfterWriterAttempt(t *testing.T) {
+	captured := make(chan (<-chan struct{}), 1)
+	_, _, client := rpcFixture(t, func(ctx context.Context, _ Principal, _ string, _ json.RawMessage) (any, error) {
+		written := RPCResponseWritten(ctx)
+		if written == nil {
+			t.Error("RPC response-written channel missing from handler context")
+		} else {
+			captured <- written
+		}
+		return "accepted", nil
+	}, nil)
+	var result string
+	if err := client.Call(context.Background(), "response-written", nil, &result); err != nil {
+		t.Fatal(err)
+	}
+	if result != "accepted" {
+		t.Fatalf("response=%q", result)
+	}
+	select {
+	case <-<-captured:
+	case <-time.After(time.Second):
+		t.Fatal("response-written channel did not close after writer attempt")
+	}
+}
+
 func TestRPCFastFrameSizeMatchesJSON(t *testing.T) {
 	frames := []rpcFrame{
 		{Version: ProtocolVersion, Type: "request", ClusterID: "cluster", NodeID: "meta", ConnID: "conn", Sequence: 17, RequestID: "42", Method: "authority.exchange", Deadline: 123456789, Payload: json.RawMessage(`{"operation":"status"}`), Signature: strings.Repeat("0", 64)},

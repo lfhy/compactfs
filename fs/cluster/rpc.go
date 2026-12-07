@@ -44,6 +44,7 @@ type RPCHandler func(context.Context, Principal, string, json.RawMessage) (any, 
 type Authenticator func(accessKeyID, securityToken string) (Identity, error)
 
 type rpcResponseQueuedContextKey struct{}
+type rpcResponseWrittenContextKey struct{}
 
 // RPCResponseQueued returns a channel that closes after the response for the
 // current RPC handler has been queued to the connection writer. Lifecycle
@@ -60,6 +61,24 @@ func RPCResponseQueued(ctx context.Context) <-chan struct{} {
 
 func withRPCResponseQueued(ctx context.Context, queued <-chan struct{}) context.Context {
 	return context.WithValue(ctx, rpcResponseQueuedContextKey{}, queued)
+}
+
+// RPCResponseWritten returns a channel that closes after the current RPC
+// response has reached the connection writer and the write attempt has
+// returned. Lifecycle callbacks that terminate their serving process after an
+// accepted request must wait for this boundary; waiting only for
+// RPCResponseQueued can close the listener before the writer sends the frame.
+// The channel is nil for handlers invoked outside an RPC server.
+func RPCResponseWritten(ctx context.Context) <-chan struct{} {
+	if ctx == nil {
+		return nil
+	}
+	written, _ := ctx.Value(rpcResponseWrittenContextKey{}).(<-chan struct{})
+	return written
+}
+
+func withRPCResponseWritten(ctx context.Context, written <-chan struct{}) context.Context {
+	return context.WithValue(ctx, rpcResponseWrittenContextKey{}, written)
 }
 
 type RPCServerConfig struct {
@@ -224,6 +243,10 @@ type rpcOutbound struct {
 	// Server responses transfer the active-call slot to the writer. Retire it
 	// before exposing the response, after acquiring bounded queue capacity.
 	beforeWrite func()
+	// afterWrite runs after the writer's write attempt returns. It is used by
+	// lifecycle bridges that must keep the serving process alive until the
+	// response has reached the socket writer.
+	afterWrite func()
 }
 
 type RPCServer struct {
@@ -649,6 +672,8 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 		callCtx, stop := context.WithDeadline(ctx, deadline)
 		responseQueued := make(chan struct{})
 		callCtx = withRPCResponseQueued(callCtx, (<-chan struct{})(responseQueued))
+		responseWritten := make(chan struct{})
+		callCtx = withRPCResponseWritten(callCtx, (<-chan struct{})(responseWritten))
 		active[f.RequestID] = stop
 		activeMu.Unlock()
 		handlers.Add(1)
@@ -697,8 +722,11 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 				response.Payload = nil
 				response.Error = Error(CodeResourceExhausted, "RPC response exceeds size limit")
 			}
-			queued = respond(rpcOutbound{frame: response, payloadValidated: err == nil, sizeValidated: fits, beforeWrite: retire})
+			queued = respond(rpcOutbound{frame: response, payloadValidated: err == nil, sizeValidated: fits, beforeWrite: retire, afterWrite: func() { close(responseWritten) }})
 			close(responseQueued)
+			if !queued {
+				close(responseWritten)
+			}
 			if queued && s.afterResponseQueued != nil {
 				s.afterResponseQueued(f.RequestID)
 			}
@@ -742,6 +770,9 @@ func runWriter(ctx context.Context, cancel context.CancelFunc, conn *websocket.C
 			writeCtx, stop := context.WithTimeout(ctx, timeout)
 			if !item.sizeValidated && !fitsFrameForPayload(max, f, cluster, node, connID, item.payloadValidated) {
 				stop()
+				if item.afterWrite != nil {
+					item.afterWrite()
+				}
 				_ = conn.CloseNow()
 				return
 			}
@@ -750,6 +781,9 @@ func runWriter(ctx context.Context, cancel context.CancelFunc, conn *websocket.C
 			}
 			err := writeFrameBuffered(writeCtx, conn, max, f, frameWriter)
 			stop()
+			if item.afterWrite != nil {
+				item.afterWrite()
+			}
 			if err != nil {
 				_ = conn.CloseNow()
 				return

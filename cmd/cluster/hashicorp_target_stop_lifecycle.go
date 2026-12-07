@@ -66,8 +66,9 @@ func runHashiCorpTargetStop(ctx context.Context, run func(context.Context, func(
 	life, cancel := context.WithCancel(ctx)
 	defer cancel()
 	type acceptedSignal struct {
-		request        cm.HashiCorpTargetStopRequest
-		responseQueued <-chan struct{}
+		request         cm.HashiCorpTargetStopRequest
+		responseQueued  <-chan struct{}
+		responseWritten <-chan struct{}
 	}
 	accepted := make(chan acceptedSignal, 1)
 	stopWatcherDone := make(chan struct{})
@@ -76,9 +77,13 @@ func runHashiCorpTargetStop(ctx context.Context, run func(context.Context, func(
 	go func() {
 		defer close(stopWatcherDone)
 		consume := func(signal acceptedSignal) {
-			if signal.responseQueued != nil {
+			responseDone := signal.responseWritten
+			if responseDone == nil {
+				responseDone = signal.responseQueued
+			}
+			if responseDone != nil {
 				select {
-				case <-signal.responseQueued:
+				case <-responseDone:
 				case <-life.Done():
 				}
 			}
@@ -108,7 +113,7 @@ func runHashiCorpTargetStop(ctx context.Context, run func(context.Context, func(
 		default:
 		}
 		select {
-		case accepted <- acceptedSignal{request: request, responseQueued: cluster.RPCResponseQueued(callCtx)}:
+		case accepted <- acceptedSignal{request: request, responseQueued: cluster.RPCResponseQueued(callCtx), responseWritten: cluster.RPCResponseWritten(callCtx)}:
 			acceptedMu.Lock()
 			if acceptedRequest == nil {
 				copy := request

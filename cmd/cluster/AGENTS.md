@@ -1,3 +1,5 @@
+2026-12-07 HashiCorp target-stop lifecycle callbacks prefer the authenticated RPC's local response-written boundary before cancelling `Run`; this closes the listener-after-queued-response EOF race while retaining the non-RPC queued fallback. See [record](../../docs/rpc-response-written-20261207.md).
+
 2026-12-07 Runtime CLI identity hardening now checks Authority and target credential cluster IDs against the target manifest before constructing authenticated clients; endpoint and hook validation remains explicit.
 
 2026-12-07 The runtime builder is now consumable by the explicit server `started-rollback` action: caller-provided Authority/member origins, admin RPC configs, operation, target identity/frontier and lifecycle hooks are passed through without path inference. The command reloads owner proof and uses the manifest-bound quarantine set; no legacy step/rollback path is changed. CLI product execution and physical/cross-host qualification remain open. See [record](../../docs/migration-rollout-started-rollback-cli-20261207.md).

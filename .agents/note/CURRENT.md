@@ -1,3 +1,5 @@
+2026-12-07 修复 Auth 产品 target-stop race 的真实 EOF：RPC 原先只等待响应入 writer queue，进程随即关 listener，writer 尚未完成本地 WebSocket Write；新增 `cluster.RPCResponseWritten`，Auth/Meta 生命周期优先等待 writer 的写入尝试返回，非 RPC 调用仍回退 queued 边界。Auth 三进程产品 netns target-stop + batch inventory 在 disk4 normal 5.266s、race 5.964s 均 PASS；fs/cluster/cmd/cluster 定向 normal/race PASS。该边界只证明本机 writer 返回，不证明对端收到、跨机或掉电安全。见 `docs/rpc-response-written-20261207.md`。
+
 2026-12-07 Current HEAD `a397184c` reran Meta HashiCorp product veth and iptables network isolation with real processes under normal/race; all four runs passed on disk4 (19.77s/15.80s and 8.22s/7.99s). This refreshes same-host majority/fencing/recovery evidence only; started-rollback CLI lifecycle, cross-host and power-loss remain OPEN. See [record](../../docs/current-head-netns-multiwriter-20261207.md).
 
 2026-12-07 Follow-up path hardening rejects symlinked admin configs embedded in the started-rollback runtime descriptor before credential parsing; affected/full gates pass.

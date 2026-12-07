@@ -1,3 +1,5 @@
+2026-12-07 Auth 产品 target-stop race 的 EOF 已通过 `RPCResponseWritten` 修复并完成 disk4 normal/race；提交前需完成全量 test/vet/pure build 并记录该提交。不要把本机 writer 写入返回外推为 peer receipt、跨机或掉电证据。随后继续实际三成员 started-rollback CLI 生命周期、Authority End/quarantine 演练；跨物理机与掉电仍外部阻塞。
+
 2026-12-07 Fresh current-HEAD Meta network evidence is recorded. Continue with durable started-rollback product artifacts and target supervisors; do not broaden same-host results to cross-host or power-loss.
 
 2026-12-07 Nested admin-config symlink escape is closed. The next live step still requires prepared durable operation/proof artifacts and real target supervisors.

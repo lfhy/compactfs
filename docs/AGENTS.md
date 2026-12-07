@@ -1,3 +1,5 @@
+2026-12-07 The Auth product target-stop race gate exposed an EOF window between RPC response queueing and WebSocket write completion. `RPCResponseWritten` now keeps the target process alive through the local write attempt; normal/race product netns reruns pass. This is same-host transport lifecycle evidence only; peer receipt, cross-host and power-loss remain open. See [record](rpc-response-written-20261207.md).
+
 2026-12-07 Current HEAD `a397184c` reran the real Meta HashiCorp veth and iptables product network gates under normal/race settings; both passed on disk4. This refreshes same-host network evidence only and does not qualify started-rollback lifecycle, cross-host, power-loss or formal performance. See [record](current-head-netns-multiwriter-20261207.md).
 
 2026-12-07 Started-rollback runtime descriptor admin-config paths now reject symlink escape before credential loading.
