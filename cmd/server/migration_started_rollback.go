@@ -40,20 +40,25 @@ type startedRollbackMemberDescriptor struct {
 }
 
 func (c *migrationRolloutCommand) validateStartedRollbackCLI() error {
-	for name, value := range map[string]string{
-		"state": c.statePath, "authority-source": c.authoritySource, "native-manifest": c.nativeManifest,
-		"native-destination": c.nativeDestination, "native-quarantine": c.nativeQuarantine,
-		"native-drain-evidence": c.nativeDrainEvidence, "hashicorp-target-manifest": c.hashicorpTargetManifest,
-		"hashicorp-target-inventory": c.hashicorpTargetInventory, "hashicorp-target-state-dirs": c.hashicorpTargetStateDirs,
-		"hashicorp-target-quarantine": c.hashicorpTargetQuarantine, "hashicorp-authority-destination-dirs": c.hashicorpAuthorityDestinationDirs,
-		"hashicorp-authority-quarantine-dirs": c.hashicorpAuthorityQuarantineDirs,
-		"started-rollback-checkpoint":         c.startedRollbackCheckpoint, "started-rollback-owner-proof": c.startedRollbackOwnerProof,
-		"started-rollback-owner-evidence": c.startedRollbackOwnerEvidence, "started-rollback-owner-identity": c.startedRollbackOwnerIdentity,
-		"started-rollback-owner-incarnation": c.startedRollbackOwnerIncarnation,
-		"started-rollback-runtime":           c.startedRollbackRuntime, "started-rollback-operation": c.startedRollbackOperation,
-		"started-rollback-completion-dirs": c.startedRollbackCompletionDirs, "started-rollback-intent-dirs": c.startedRollbackIntentDirs,
-		"started-rollback-target-identity": c.startedRollbackTargetIdentity, "started-rollback-pre-stop-frontier": c.startedRollbackPreStopFrontier,
-	} {
+	required := []struct {
+		name  string
+		value string
+	}{
+		{"state", c.statePath}, {"authority-source", c.authoritySource}, {"native-manifest", c.nativeManifest},
+		{"native-destination", c.nativeDestination}, {"native-quarantine", c.nativeQuarantine},
+		{"native-drain-evidence", c.nativeDrainEvidence}, {"hashicorp-target-manifest", c.hashicorpTargetManifest},
+		{"hashicorp-target-inventory", c.hashicorpTargetInventory}, {"hashicorp-target-state-dirs", c.hashicorpTargetStateDirs},
+		{"hashicorp-target-quarantine", c.hashicorpTargetQuarantine}, {"hashicorp-authority-destination-dirs", c.hashicorpAuthorityDestinationDirs},
+		{"hashicorp-authority-quarantine-dirs", c.hashicorpAuthorityQuarantineDirs},
+		{"started-rollback-checkpoint", c.startedRollbackCheckpoint}, {"started-rollback-owner-proof", c.startedRollbackOwnerProof},
+		{"started-rollback-owner-evidence", c.startedRollbackOwnerEvidence}, {"started-rollback-owner-identity", c.startedRollbackOwnerIdentity},
+		{"started-rollback-owner-incarnation", c.startedRollbackOwnerIncarnation},
+		{"started-rollback-runtime", c.startedRollbackRuntime}, {"started-rollback-operation", c.startedRollbackOperation},
+		{"started-rollback-completion-dirs", c.startedRollbackCompletionDirs}, {"started-rollback-intent-dirs", c.startedRollbackIntentDirs},
+		{"started-rollback-target-identity", c.startedRollbackTargetIdentity}, {"started-rollback-pre-stop-frontier", c.startedRollbackPreStopFrontier},
+	}
+	for _, item := range required {
+		name, value := item.name, item.value
 		if strings.TrimSpace(value) == "" {
 			return fmt.Errorf("started-rollback requires %s", name)
 		}

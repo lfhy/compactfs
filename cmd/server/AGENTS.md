@@ -462,3 +462,4 @@ operation-proof route through the retained Files QuiesceProof callback. The
 operation/fence/evidence tuple is validated before returning; status and
 helper exit codes remain insufficient for rollback proof.
 2026-12-07 Source commit `ce2a05ca` Meta HashiCorp veth/iptables product gates passed with rebuilt ELF SHA-256 `98f69dfd...` (normal 20.239s/26.930s, race 26.963s/9.179s) on disk4. This remains same-host network evidence; cross-host, power-loss, complete rollback and formal performance remain open. See [evidence](../../docs/current-head-netns-census-ce2a05ca-20261207.md).
+2026-12-07 `started-rollback` required-input diagnostics now use an explicit stable order rather than Go map iteration; repeated empty validation reports `state` first. This is CLI input hardening only and does not qualify the product lifecycle, cross-host, power-loss or formal performance. See [record](../../docs/migration-rollout-cli-validation-order-20261207.md).

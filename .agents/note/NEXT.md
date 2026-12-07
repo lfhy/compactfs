@@ -1460,3 +1460,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-07 Owner envelope materialization is now bounded to explicit evidence and identity; next is a real Auth/Meta process producer and target lifecycle. Keep target stop, quarantine, End, cross-host and power-loss separate.
 2026-12-07 Next: review and commit the explicit started-rollback owner-proof CLI wiring after full normal/race/vet/pure-build gates; then continue real product owner/target artifact production and Authority End/quarantine rehearsal. Do not synthesize proof or claim a complete lifecycle.
 2026-12-07 Next: continue HashiCorp Authority engine production wiring and real three-member migration/rollback artifacts. Keep current network evidence same-host only; cross-host and power-loss remain external blockers.
+2026-12-07 Next: build the real product-owned owner/target artifact harness for started rollback; retain the stable CLI validation and do not synthesize lifecycle evidence.

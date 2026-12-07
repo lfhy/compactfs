@@ -43,6 +43,16 @@ func TestValidateStartedRollbackCLIRequiresExplicitOwnerProofInputs(t *testing.T
 	}
 }
 
+func TestValidateStartedRollbackCLIReportsRequiredInputsInOrder(t *testing.T) {
+	for i := 0; i < 20; i++ {
+		command := migrationRolloutCommand{}
+		err := command.validateStartedRollbackCLI()
+		if err == nil || !strings.Contains(err.Error(), "started-rollback requires state") {
+			t.Fatalf("attempt %d returned unstable first missing input: %v", i, err)
+		}
+	}
+}
+
 func TestLoadStartedRollbackRuntimeRejectsNonCanonicalAndUnknownFields(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "runtime.json")
