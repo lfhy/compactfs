@@ -1,3 +1,5 @@
+2026-12-07 Follow-up path hardening rejects symlinked admin configs embedded in the started-rollback runtime descriptor before credential parsing; affected/full gates pass.
+
 2026-12-07 Follow-up hardening binds Authority and every target admin credential cluster ID to the target manifest before any started-rollback RPC dial; normal/race focused tests and full gates pass.
 
 2026-12-07 Added the separate `server migration-rollout started-rollback` action. It requires canonical operation/owner-proof files, explicit checkpoint/identity/frontier and completion+intent maps, plus a strict runtime descriptor for Authority and every target member's endpoint/admin config/request/Cancel/Wait argv. It composes the existing authenticated runtime builder and quarantine adapter; hook executable identity is rechecked per invocation. Focused CLI normal tests pass; real product three-member CLI, cross-host, power-loss and formal performance remain OPEN. See [record](../../docs/migration-rollout-started-rollback-cli-20261207.md).

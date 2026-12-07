@@ -200,7 +200,11 @@ func loadStartedRollbackOperation(path string) (cm.MigrationOperation, error) {
 }
 
 func loadStartedRollbackAdminRPC(path string) (cluster.RPCClientConfig, error) {
-	config, err := cluster.LoadConfig(conf.ExpandUser(path))
+	path = conf.ExpandUser(path)
+	if err := rejectServerPathSymlinks(path); err != nil {
+		return cluster.RPCClientConfig{}, err
+	}
+	config, err := cluster.LoadConfig(path)
 	if err != nil {
 		return cluster.RPCClientConfig{}, err
 	}

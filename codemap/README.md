@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback nested admin credential paths are checked for symlink escape before loading.
+
 2026-12-07 The started-rollback CLI checks Authority and per-member admin credential `ClusterID` against the loaded target manifest before building any RPC client.
 
 2026-12-07 `cmd/server` exposes a separate `migration-rollout started-rollback` action. It reads canonical operation and owner-proof files, exact completion/intent maps, and an explicit runtime descriptor for Authority/target endpoints, admin configs, stop requests and executable Cancel/Wait hooks; it then composes the existing `cmd/cluster` runtime builder and quarantine adapter. `step`/`rollback` remain unchanged, and no endpoint/credential/hook is inferred from state paths. See [`docs/migration-rollout-started-rollback-cli-20261207.md`](../docs/migration-rollout-started-rollback-cli-20261207.md).

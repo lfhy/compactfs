@@ -1,3 +1,5 @@
+2026-12-07 Nested admin-config symlink escape is closed. The next live step still requires prepared durable operation/proof artifacts and real target supervisors.
+
 2026-12-07 Credential cluster identity binding is closed before dial. The remaining live CLI work still needs prepared durable operation/proof artifacts and real target supervisors; existing product stop/inventory fixtures do not prove full started rollback.
 
 2026-12-07 The started-rollback CLI assembly seam is implemented with explicit endpoint/credential/request/hook descriptor and fail-closed canonical file loading. Next is a real same-host product CLI run using prepared credentials and target supervisors, then a separate audit of cross-directory retry and End recovery. Do not infer lifecycle inputs or claim cross-host/power-loss evidence.

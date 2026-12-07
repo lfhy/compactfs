@@ -1,3 +1,5 @@
+2026-12-07 CLOSED nested credential path gap: started-rollback admin config files reject symlink escape before loading. Full product lifecycle, cross-host and power-loss remain open.
+
 2026-12-07 CLOSED credential identity gap: started-rollback CLI rejects Authority/target admin configs whose cluster ID differs from the target manifest before dialing. Full product lifecycle and cross-host/power-loss issues remain open.
 
 2026-12-07 CLOSED scoped CLI assembly gap: `migration-rollout started-rollback` now composes the explicit runtime builder and quarantine adapter from canonical operation/proof files and complete per-member endpoint/admin/request/Cancel/Wait descriptors. Remaining issue is real product three-member CLI qualification and physical/cross-host evidence; old step/rollback behavior remains unchanged. See [record](../../docs/migration-rollout-started-rollback-cli-20261207.md).

@@ -67,3 +67,18 @@ func TestValidateStartedRollbackRPCClusterBindsTargetIdentity(t *testing.T) {
 		t.Fatal("mismatched target cluster accepted")
 	}
 }
+
+func TestLoadStartedRollbackAdminRPCRejectsSymlinkPath(t *testing.T) {
+	root := t.TempDir()
+	target := filepath.Join(root, "admin.json")
+	link := filepath.Join(root, "admin-link.json")
+	if err := os.WriteFile(target, []byte(`{}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, link); err != nil {
+		t.Skipf("symlink unavailable: %v", err)
+	}
+	if _, err := loadStartedRollbackAdminRPC(link); err == nil {
+		t.Fatal("symlinked admin config accepted")
+	}
+}
