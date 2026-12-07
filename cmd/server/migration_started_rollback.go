@@ -101,6 +101,7 @@ func (c *migrationRolloutCommand) validateStartedRollbackOwnerProofCLI() error {
 		{"hashicorp-target-quarantine", c.hashicorpTargetQuarantine}, {"hashicorp-authority-destination-dirs", c.hashicorpAuthorityDestinationDirs},
 		{"hashicorp-authority-quarantine-dirs", c.hashicorpAuthorityQuarantineDirs}, {"hashicorp-conversion-receipt", c.hashicorpConversionReceipt},
 		{"started-rollback-runtime", c.startedRollbackRuntime}, {"started-rollback-operation", c.startedRollbackOperation},
+		{"started-rollback-checkpoint", c.startedRollbackCheckpoint},
 		{"started-rollback-owner-proof", c.startedRollbackOwnerProof}, {"started-rollback-owner-evidence", c.startedRollbackOwnerEvidence},
 		{"started-rollback-owner-identity", c.startedRollbackOwnerIdentity}, {"started-rollback-owner-incarnation", c.startedRollbackOwnerIncarnation},
 	}

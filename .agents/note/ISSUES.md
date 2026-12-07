@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: `started-rollback-owner-proof` CLI preflight now requires `started-rollback-checkpoint` before any Authority RPC, with a focused missing-input negative test. OPEN: real product target-process CLI lifecycle, cross-host networking, physical power loss, cross-directory atomicity and formal performance.
+
 2026-12-07 CLOSED scoped same-host network row: source `372a263f` rebuilt ELF passed Meta veth/iptables and Auth product netns normal/race on disk4. OPEN: cross-host networking, physical power loss, remote peer receipt, complete target-process started-rollback CLI and formal performance.
 
 2026-12-07 CLOSED scoped: a target proof retained before its checkpoint write can be retried without target Stop/Wait only when current completion evidence and every inventory digest reproduce the exact retained proof. OPEN: real target-process CLI lifecycle, cross-host networking, physical power loss, cross-directory atomicity and formal performance.

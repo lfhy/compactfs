@@ -88,6 +88,11 @@ func TestValidateStartedRollbackOwnerProofCLIUsesOwnerProofInputs(t *testing.T) 
 	if err := command.validateStartedRollbackCLI(); err == nil || !strings.Contains(err.Error(), "started-rollback-owner-proof requires started-rollback-owner-proof") {
 		t.Fatalf("missing owner proof was accepted: %v", err)
 	}
+	command.startedRollbackOwnerProof = "owner-proof"
+	command.startedRollbackCheckpoint = ""
+	if err := command.validateStartedRollbackCLI(); err == nil || !strings.Contains(err.Error(), "started-rollback-owner-proof requires started-rollback-checkpoint") {
+		t.Fatalf("missing owner checkpoint was accepted: %v", err)
+	}
 }
 
 func TestValidateStartedRollbackTargetProofCLIUsesTargetInputs(t *testing.T) {
