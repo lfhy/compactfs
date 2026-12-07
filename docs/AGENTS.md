@@ -1,3 +1,5 @@
+2026-12-07 Added `migration-rollout-started-rollback-prepare-20261207.md` documenting the explicit product-owned live fence/Begin and rollback-inventory digest hand-off. Full owner/target lifecycle and cross-host/power-loss evidence remain open.
+
 2026-12-07 Added `migration-authority-owner-reentry-20261207.md`: authenticated OwnerDrain status detects an active durable operation and replays exact-token Begin to rebuild a service-local owner barrier after coordinator restart. Evidence remains same-host/product-lifecycle scoped; cross-host, power-loss and formal performance are open.
 
 2026-12-07 Test-only netns leader census now reads every reachable Meta/Auth `/replicaz` member before leader waiters return, records excluded/unreachable members, rejects multiple active-ready leaders, and requires consistent non-zero Term/LeaderID. Focused normal/race census tests pass with opt-in real netns gates unconfigured; no production API/protocol change and no cross-host/power-loss/performance qualification. See [record](netns-leader-census-20261207.md).

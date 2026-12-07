@@ -28,6 +28,84 @@ type StartedRollbackArtifactPreparationConfig struct {
 	Begin                      func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
 }
 
+// PrepareStartedRollbackArtifactsFromAuthority derives the immutable
+// started-rollback digests from the current durable rollout and binds them to
+// one authenticated Authority fence. It is the product-owned preparation
+// entrypoint used before the executor: it loads the manifest-bound rollback
+// inventory, reads the live fence without reopening the Authority store, and
+// then delegates canonical operation publication and Begin response-loss
+// retry to PrepareStartedRollbackArtifacts.
+func (r *MigrationRollout) PrepareStartedRollbackArtifactsFromAuthority(ctx context.Context, operationPath string, authority MigrationAuthorityOperationRPC) (cm.MigrationOperation, error) {
+	var zero cm.MigrationOperation
+	if ctx == nil {
+		return zero, fmt.Errorf("%w: started rollback Authority preparation context is nil", ErrMigrationRolloutState)
+	}
+	if r == nil {
+		return zero, fmt.Errorf("%w: started rollback Authority preparation rollout is nil", ErrMigrationRolloutState)
+	}
+	if r.cfg.Destination.Engine != cm.EngineHashiCorpRaft {
+		return zero, fmt.Errorf("%w: started rollback Authority preparation requires HashiCorp destination", ErrMigrationRolloutState)
+	}
+	if err := r.validateManagedPaths(); err != nil {
+		return zero, err
+	}
+	state, exists, err := readMigrationRolloutState(r.cfg.StatePath)
+	if err != nil || !exists {
+		if err == nil {
+			err = ErrMigrationRolloutState
+		}
+		return zero, err
+	}
+	if err := r.validateStateConfig(state); err != nil {
+		return zero, err
+	}
+	if !state.StartAttempted || (state.Phase != migrationRolloutPhaseTarget && state.Phase != migrationRolloutPhaseReleasePending && state.Phase != migrationRolloutPhaseServe) {
+		return zero, fmt.Errorf("%w: started rollback Authority preparation requires target, release_pending or serving state", ErrMigrationRolloutState)
+	}
+	target, err := cm.LoadHashiCorpTargetManifest(r.cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		return zero, fmt.Errorf("%w: load HashiCorp target manifest for started rollback preparation: %v", ErrMigrationRolloutState, err)
+	}
+	if target.MigrationID != state.HashiCorpTargetID || target.TargetDigest != state.HashiCorpTargetDigest {
+		return zero, fmt.Errorf("%w: HashiCorp target manifest differs from rollout state", ErrMigrationRolloutState)
+	}
+	inventory, err := cm.LoadHashiCorpTargetStateInventory(r.cfg.HashiCorpTargetRollbackInventoryPath, target)
+	if err != nil {
+		return zero, fmt.Errorf("%w: load HashiCorp rollback inventory for started rollback preparation: %v", ErrMigrationRolloutState, err)
+	}
+	targetStateDigest, err := cm.HashiCorpTargetStateInventorySHA256(target, inventory)
+	if err != nil {
+		return zero, fmt.Errorf("%w: hash HashiCorp rollback inventory for started rollback preparation: %v", ErrMigrationRolloutState, err)
+	}
+	status, err := authority.Status(ctx)
+	if err != nil {
+		return zero, fmt.Errorf("%w: read live Authority fence for started rollback preparation: %v", ErrMigrationRollout, err)
+	}
+	if status.Fence == nil {
+		return zero, fmt.Errorf("%w: live Authority status lacks migration fence", ErrMigrationRolloutProof)
+	}
+	fence := *status.Fence
+	if fence.MigrationID != state.MigrationID || fence.AuthorityMigrationID != state.AuthorityMigrationID || fence.NativeMigrationID != state.NativeMigrationID || fence.Destination != state.Destination {
+		return zero, fmt.Errorf("%w: live Authority fence identity differs from rollout state", ErrMigrationRolloutProof)
+	}
+	fenceSHA256, err := cm.MigrationFenceSHA256(fence)
+	if err != nil {
+		return zero, fmt.Errorf("%w: digest live Authority fence for started rollback preparation: %v", ErrMigrationRolloutProof, err)
+	}
+	if state.HashiCorpAuthorityDestinationSHA256 == "" || state.HashiCorpAuthorityQuarantineSHA256 == "" {
+		return zero, fmt.Errorf("%w: rollout state lacks Authority destination or quarantine digest", ErrMigrationRolloutState)
+	}
+	return PrepareStartedRollbackArtifacts(ctx, StartedRollbackArtifactPreparationConfig{
+		Rollout: r, OperationPath: operationPath, FenceSHA256: fenceSHA256,
+		TargetStateDigest:          targetStateDigest,
+		AuthorityDestinationSHA256: state.HashiCorpAuthorityDestinationSHA256,
+		AuthorityQuarantineSHA256:  state.HashiCorpAuthorityQuarantineSHA256,
+		Begin: func(beginCtx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+			return authority.Begin(beginCtx, operation)
+		},
+	})
+}
+
 // PrepareStartedRollbackArtifacts publishes one canonical operation artifact,
 // begins the exact durable Authority hold, and binds the authenticated result
 // into rollout state. If Begin loses its response, the operation artifact is

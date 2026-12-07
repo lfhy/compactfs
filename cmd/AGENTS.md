@@ -1,3 +1,5 @@
+2026-12-07 Added explicit `started-rollback-prepare` assembly for the product-owned operation/intent hand-off; it authenticates Authority status/Begin and binds the inventory digest into durable HoldStarted state without starting target rollback work. See [record](../docs/migration-rollout-started-rollback-prepare-20261207.md).
+
 2026-12-07 Started-rollback Authority owner-drain re-entry now performs authenticated status plus exact-token Begin replay for an active durable hold, so Meta/Auth can rebuild a local owner barrier after coordinator restart. See [record](../docs/migration-authority-owner-reentry-20261207.md).
 
 2026-12-07 Test-only Meta/Auth network leader census scans reachable `/replicaz` members, rejects multiple active-ready leaders or Term/LeaderID mismatch, and retains excluded/unreachable reasons. Focused normal/race census tests pass with opt-in netns disabled; no production protocol or cross-host/power-loss/performance qualification. See [record](../docs/netns-leader-census-20261207.md).

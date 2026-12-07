@@ -53,6 +53,24 @@ func TestValidateStartedRollbackCLIReportsRequiredInputsInOrder(t *testing.T) {
 	}
 }
 
+func TestValidateStartedRollbackPrepareCLIUsesPreparationInputs(t *testing.T) {
+	command := migrationRolloutCommand{
+		action: "started-rollback-prepare", authorityService: "meta", statePath: "state", authoritySource: "source",
+		nativeManifest: "manifest", nativeDestination: "native-destination", nativeQuarantine: "native-quarantine", nativeDrainEvidence: "native-evidence",
+		hashicorpTargetManifest: "target-manifest", hashicorpTargetInventory: "target-inventory", hashicorpTargetStateDirs: "target-state",
+		hashicorpTargetQuarantine: "target-quarantine", hashicorpAuthorityDestinationDirs: "authority-destination", hashicorpAuthorityQuarantineDirs: "authority-quarantine",
+		hashicorpConversionReceipt: "receipt", startedRollbackRuntime: "runtime", startedRollbackOperation: "operation",
+		destinationEngine: "hashicorp-raft", destinationVersion: 1, timeout: time.Second,
+	}
+	if err := command.validateStartedRollbackCLI(); err != nil {
+		t.Fatalf("preparation inputs rejected: %v", err)
+	}
+	command.startedRollbackRuntime = ""
+	if err := command.validateStartedRollbackCLI(); err == nil || !strings.Contains(err.Error(), "started-rollback-prepare requires started-rollback-runtime") {
+		t.Fatalf("missing preparation runtime was accepted: %v", err)
+	}
+}
+
 func TestLoadStartedRollbackRuntimeRejectsNonCanonicalAndUnknownFields(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "runtime.json")

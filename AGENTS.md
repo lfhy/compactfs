@@ -1,3 +1,5 @@
+2026-12-07 `server migration-rollout started-rollback-prepare` now performs product-owned live preparation: authenticated fence read, manifest-bound rollback inventory digest, canonical operation token publication/reload and Begin→durable HoldStarted binding. Target stop/proof/quarantine/End remain explicit later stages. See [record](docs/migration-rollout-started-rollback-prepare-20261207.md).
+
 2026-12-07 Started-rollback owner-drain RPC re-entry now restores the service-local Meta/Auth barrier after coordinator restart by validating live status and replaying the exact durable Begin token; absent/ended and malformed status paths fail or defer conservatively. See [record](docs/migration-authority-owner-reentry-20261207.md).
 
 2026-12-07 Test-only network evidence hardening adds Meta/Auth leader census over reachable `/replicaz` members; multiple active-ready leaders or Term/LeaderID disagreement fail closed, excluded/unreachable members are retained. Focused normal/race tests pass with real netns gates disabled; no production protocol, cross-host, power-loss or performance qualification. See docs/netns-leader-census-20261207.md.

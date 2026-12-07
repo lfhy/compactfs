@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: product-owned preparation now binds live Authority fence/Begin and the rollback inventory digest into durable HoldStarted through an explicit action. OPEN: real owner proof, target stop helper, quarantine/End rehearsal, cross-host, power-loss and formal performance.
+
 2026-12-07 CLOSED scoped: authenticated OwnerDrain status now detects an active durable operation and replays exact-token Begin, restoring the Meta/Auth owner barrier after coordinator restart; malformed token-without-operation status rejects. OPEN: product-owned full started-rollback lifecycle, cross-host networking, power-loss and formal performance.
 
 2026-12-07 CLOSED scoped: Meta/Auth test waiters now reject multiple reachable active-ready leaders and Term/LeaderID disagreement while retaining excluded/unreachable census members; focused normal/race negatives pass. CLOSED scoped: source commit `ce2a05ca` real disk4 Meta veth/iptables and Auth product netns normal/race reruns passed. OPEN: complete owner/target rollback lifecycle, cross-host networking, physical power loss and formal performance.

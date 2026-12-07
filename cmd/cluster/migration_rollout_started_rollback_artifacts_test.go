@@ -2,12 +2,17 @@ package clusterruntime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
 
@@ -104,4 +109,83 @@ func TestPrepareStartedRollbackArtifactsBindsLiveAuthorityAndReusesToken(t *test
 
 func cfgRolloutForTest(cfg MigrationRolloutConfig) *MigrationRollout {
 	return &MigrationRollout{cfg: cfg}
+}
+
+func TestPrepareStartedRollbackArtifactsFromAuthorityBindsRollbackInventoryDigest(t *testing.T) {
+	f, rollout, inventory := syntheticOpenedWholeRootRollbackFixture(t)
+	if err := cm.PublishHashiCorpTargetStateInventory(f.cfg.HashiCorpTargetRollbackInventoryPath, f.target, inventory); err != nil {
+		t.Fatal(err)
+	}
+	state, exists, err := readMigrationRolloutState(f.cfg.StatePath)
+	if err != nil || !exists {
+		t.Fatalf("read rollout state exists=%t err=%v", exists, err)
+	}
+	fence := cm.MigrationFence{
+		Format: "compactfs-authority-migration-fence", FormatVersion: 1,
+		MigrationID: state.MigrationID, AuthorityMigrationID: state.AuthorityMigrationID, NativeMigrationID: state.NativeMigrationID,
+		Destination: state.Destination,
+		Source:      cm.MigrationCut{Engine: cm.EngineWeightedRaft, EngineVersion: 1, ClusterID: "prepare-authority", NodeID: "meta-a", Incarnation: "inc-1", Epoch: 1, Last: 7, Committed: 7, Applied: 7, HeadHash: strings.Repeat("a", 64)},
+	}
+	fenceSHA, err := cm.MigrationFenceSHA256(fence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clusterID := fence.Source.ClusterID
+	var active cm.MigrationOperation
+	server, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID: clusterID, NodeID: "authority", PingInterval: time.Hour,
+		Keys: map[string]cluster.Identity{"admin": {Principal: "admin", SecretAccessKey: strings.Repeat("s", 32), Roles: []string{"admin"}}},
+		Handler: func(_ context.Context, _ cluster.Principal, method string, raw json.RawMessage) (any, error) {
+			switch method {
+			case cm.MethodMigrationStatus:
+				current := fence
+				if active.Token != "" {
+					current.OperationToken = active.Token
+				}
+				result := cm.MigrationAdminResult{Fence: &current}
+				if active.Token != "" {
+					copy := active
+					result.Operation = &copy
+				}
+				return result, nil
+			case cm.MethodMigrationOperationBegin:
+				var request cm.MigrationOperationBeginRequest
+				if err := json.Unmarshal(raw, &request); err != nil {
+					return nil, err
+				}
+				active = cm.MigrationOperation{MigrationID: request.MigrationID, Token: request.Token, FenceSHA256: fenceSHA}
+				current := fence
+				current.OperationToken = active.Token
+				copy := active
+				return cm.MigrationAdminResult{Fence: &current, Operation: &copy}, nil
+			default:
+				return nil, fmt.Errorf("unexpected Authority method %q", method)
+			}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpServer := httptest.NewServer(server)
+	t.Cleanup(func() { httpServer.Close(); _ = server.Close(context.Background()) })
+	authority := MigrationAuthorityOperationRPC{Endpoint: httpServer.URL, RPC: cluster.RPCClientConfig{ClusterID: clusterID, NodeID: "authority", AccessKeyID: "admin", SecretAccessKey: strings.Repeat("s", 32), PingInterval: time.Hour}}
+	operationPath := filepath.Join(filepath.Dir(f.cfg.StatePath), "started-rollback-operation.json")
+	operation, err := rollout.PrepareStartedRollbackArtifactsFromAuthority(t.Context(), operationPath, authority)
+	if err != nil {
+		t.Fatalf("prepare from live Authority: %v", err)
+	}
+	wantDigest, err := cm.HashiCorpTargetStateInventorySHA256(f.target, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	state, exists, err = readMigrationRolloutState(f.cfg.StatePath)
+	if err != nil || !exists || state.StartedRollbackIntent == nil {
+		t.Fatalf("prepared state exists=%t err=%v state=%+v", exists, err, state)
+	}
+	if state.StartedRollbackIntent.TargetStateDigest != wantDigest || state.StartedRollbackIntent.TargetStateDigest == f.target.TargetDigest {
+		t.Fatalf("target state digest=%q want inventory digest=%q target manifest digest=%q", state.StartedRollbackIntent.TargetStateDigest, wantDigest, f.target.TargetDigest)
+	}
+	if operation.FenceSHA256 != fenceSHA || active != operation {
+		t.Fatalf("operation=%+v active=%+v fence_sha=%q want=%q", operation, active, operation.FenceSHA256, fenceSHA)
+	}
 }
