@@ -1,3 +1,7 @@
+2026-12-07 Added `migration-rollout-started-rollback-end-20261207.md`, documenting complete quarantine coverage, authenticated End, token-absent response-loss recovery and hold_ended/closed checkpointing. Cross-host, power-loss, cross-directory atomicity and formal performance remain open.
+
+2026-12-07 Added `migration-rollout-started-rollback-quarantine-20261207.md`, documenting pending-member whole-root quarantine under the active operation and `quarantine_partial` checkpoint. Authority End, cross-host, power-loss and formal performance remain open.
+
 2026-12-07 Added `migration-rollout-started-rollback-target-proof-20261207.md`, documenting the explicit active-hold target Stop/Wait/inventory boundary and target_stopped checkpoint. Quarantine, End, cross-host, power-loss and formal performance remain open.
 
 2026-12-07 Added `migration-rollout-started-rollback-owner-proof-20261207.md`, documenting authenticated Status/Begin re-entry and no-replace owner evidence/envelope retention. Target stop, quarantine, End, cross-host, power-loss and formal performance remain open.

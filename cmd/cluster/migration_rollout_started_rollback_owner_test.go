@@ -131,4 +131,27 @@ func TestPrepareStartedRollbackOwnerProofRetainsExactEvidence(t *testing.T) {
 	if err := r.PersistStartedRollbackOwnerProofCheckpoint(context.Background(), checkpointPath, proof, result); err != nil {
 		t.Fatalf("owner retry after target checkpoint: %v", err)
 	}
+	if err := r.PersistStartedRollbackQuarantineCheckpoint(context.Background(), checkpointPath, targetProof, result, []string{"member-a"}); err != nil {
+		t.Fatalf("persist quarantine checkpoint: %v", err)
+	}
+	quarantineCheckpoint, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
+	if err != nil || quarantineCheckpoint.Stage != startedRollbackStageQuarantine || len(quarantineCheckpoint.CompletedMemberIDs) != 1 || quarantineCheckpoint.CompletedMemberIDs[0] != "member-a" {
+		t.Fatalf("quarantine checkpoint=%+v err=%v", quarantineCheckpoint, err)
+	}
+	if err := r.PersistStartedRollbackQuarantineCheckpoint(context.Background(), checkpointPath, targetProof, result, []string{"member-a"}); err != nil {
+		t.Fatalf("idempotent quarantine checkpoint retry: %v", err)
+	}
+	endFence := fence
+	endFence.OperationToken = ""
+	endResult := cm.MigrationAdminResult{Fence: &endFence}
+	if err := r.PersistStartedRollbackEndCheckpoint(context.Background(), checkpointPath, operation, endResult); err != nil {
+		t.Fatalf("persist end checkpoint: %v", err)
+	}
+	closedCheckpoint, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
+	if err != nil || closedCheckpoint.Stage != startedRollbackStageClosed {
+		t.Fatalf("closed checkpoint=%+v err=%v", closedCheckpoint, err)
+	}
+	if err := r.PersistStartedRollbackEndCheckpoint(context.Background(), checkpointPath, operation, endResult); err != nil {
+		t.Fatalf("idempotent end checkpoint retry: %v", err)
+	}
 }

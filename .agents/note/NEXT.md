@@ -1,3 +1,7 @@
+2026-12-07 Next: run the staged End action with a real complete quarantine set and authenticate both normal and lost-response paths; do not claim physical or cross-host completion from same-host fixtures.
+
+2026-12-07 Next: run quarantine only with real target/Authority roots and retain the active operation until a separate End/EndStatus finalizer is implemented. Existing same-host fixtures cannot be promoted to complete CLI PASS; cross-host, power-loss and formal performance remain open.
+
 2026-12-07 Next: run target-proof action only against real prepared operation/runtime and target supervisors, then separately wire quarantine and Authority End. Existing same-host target-stop fixtures cannot be promoted to full CLI PASS; keep cross-host, power-loss and formal performance open.
 
 2026-12-07 Next: run full normal/race/vet/pure-build gates for the staged owner-proof action, then use it only with a real prepared operation/runtime and authenticated Authority. Do not synthesize evidence or call this a complete started-rollback, cross-host, power-loss, or performance qualification. After that, wire real target proof/quarantine/End inputs as a separate step; owner_drained checkpoint persistence is now durable.

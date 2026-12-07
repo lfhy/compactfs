@@ -1,3 +1,7 @@
+2026-12-07 Added explicit `started-rollback-end` finalization: it requires every target member in `quarantine_partial`, calls authenticated End inside the owner barrier, recovers token-absent response loss, and persists hold_ended/closed. See [record](../docs/migration-rollout-started-rollback-end-20261207.md).
+
+2026-12-07 Added explicit `started-rollback-quarantine` assembly: it requires active target proof/operation, submits only pending members to the manifest/inventory-bound quarantine adapter, and persists `quarantine_partial` without Authority End. See [record](../docs/migration-rollout-started-rollback-quarantine-20261207.md).
+
 2026-12-07 Added explicit `started-rollback-target-proof` assembly: it requires an active owner-drained checkpoint, runs the manifest-bound target Stop/Wait/inventory boundary, checks each completion against the durable inventory digest, and retains target proof plus target_stopped without quarantine or End. See [record](../docs/migration-rollout-started-rollback-target-proof-20261207.md).
 
 2026-12-07 Added explicit `started-rollback-owner-proof` assembly: it re-enters the authenticated owner barrier with the durable operation token, requests live Proof, retains callback evidence plus a canonical owner envelope, and persists the owner_drained checkpoint without calling End. Full target/quarantine lifecycle and physical qualifications remain open. See [record](../docs/migration-rollout-started-rollback-owner-proof-20261207.md).

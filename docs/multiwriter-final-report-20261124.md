@@ -1,3 +1,7 @@
+2026-12-07 Added staged `started-rollback-end`: complete quarantine coverage, exact owner-barrier End, token-absent response-loss recovery and hold_ended/closed checkpointing. Real product CLI, cross-host, power-loss, cross-directory atomicity and formal performance remain unqualified.
+
+2026-12-07 Added staged `started-rollback-quarantine`: active target proof/operation, manifest/inventory/root-map reload, pending-member whole-root quarantine, and `quarantine_partial` checkpoint. Authority End, complete rollback, cross-host, power-loss and formal performance remain unqualified.
+
 2026-12-07 Added staged `started-rollback-target-proof`: active exact-token owner hold, explicit target Stop/Wait/stopped-marker/inventory, durable intent inventory binding, no-replace target proof and `target_stopped` checkpoint. Quarantine, Authority End, complete rollback, cross-host, power-loss and formal performance remain unqualified.
 
 2026-12-07 Added the staged `started-rollback-owner-proof` action. It re-enters an active authenticated Authority hold with the exact durable Begin token, requests Proof, retains callback evidence plus a canonical owner envelope byte-identically, and persists the owner_drained checkpoint. Target stop, quarantine, Authority End, complete rollback, cross-host, power-loss and formal performance remain unqualified.

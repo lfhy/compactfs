@@ -1,3 +1,7 @@
+2026-12-07 Started-rollback End flow: require complete quarantine_partial → re-enter exact-token owner barrier → authenticated End → token-absent status recovery on lost response → persist hold_ended then closed. A different or active token fails closed.
+
+2026-12-07 Started-rollback quarantine flow: verify active exact-token hold and target_stopped proof → reload manifests/inventory/maps → quarantine pending members idempotently → persist sorted quarantine_partial. Authority End remains a separate finalization stage.
+
 2026-12-07 Started-rollback target-proof flow: verify active operation and owner_drained proof/checkpoint → re-enter exact-token owner barrier → run all target Stop/Wait boundaries → require stopped markers → read one manifest-bound inventory → retain target proof → persist target_stopped. Quarantine and End remain explicit later stages.
 
 2026-12-07 Started-rollback owner-proof flow: load canonical operation/runtime and target identity → authenticated Status → exact-token Begin replay for an active hold → authenticated Proof → retain callback evidence and owner envelope byte-identically → persist prepared→owner_drained checkpoint. No target stop, quarantine, or End is performed by this action.

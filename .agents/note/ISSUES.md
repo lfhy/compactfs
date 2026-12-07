@@ -1,3 +1,7 @@
+2026-12-07 CLOSED scoped: `started-rollback-end` now requires complete quarantine coverage, executes authenticated End under the exact owner barrier, recovers only token-absent response loss, and persists hold_ended/closed. OPEN: real product CLI rehearsal, cross-host networking, physical power loss, cross-directory atomicity and formal performance.
+
+2026-12-07 CLOSED scoped: `started-rollback-quarantine` now reloads exact target/Authority/inventory roots, quarantines pending target proof members under the active hold, and persists `quarantine_partial` without End. OPEN: End/EndStatus finalization, complete CLI rehearsal, cross-host networking, physical power loss and formal performance.
+
 2026-12-07 CLOSED scoped: `started-rollback-target-proof` now requires active exact operation plus owner_drained proof, runs explicit target Stop/Wait/stopped-marker/inventory, checks completion inventory against durable intent, and persists target_stopped with no-replace proof. OPEN: quarantine, Authority End/EndStatus, complete CLI rehearsal, cross-host networking, physical power loss and formal performance.
 
 2026-12-07 CLOSED scoped: `started-rollback-owner-proof` now re-enters an active Authority hold with the exact durable token, validates authenticated owner evidence and identity, retains no-replace proof/evidence artifacts, and persists the owner_drained checkpoint. OPEN: target stop, quarantine, Authority End/EndStatus, full CLI rehearsal, cross-host networking, physical power loss and formal performance.

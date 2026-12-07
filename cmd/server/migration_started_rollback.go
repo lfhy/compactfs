@@ -49,6 +49,12 @@ func (c *migrationRolloutCommand) validateStartedRollbackCLI() error {
 	if c.action == "started-rollback-target-proof" {
 		return c.validateStartedRollbackTargetProofCLI()
 	}
+	if c.action == "started-rollback-quarantine" {
+		return c.validateStartedRollbackQuarantineCLI()
+	}
+	if c.action == "started-rollback-end" {
+		return c.validateStartedRollbackEndCLI()
+	}
 	required := []struct {
 		name  string
 		value string
@@ -163,6 +169,60 @@ func (c *migrationRolloutCommand) validateStartedRollbackTargetProofCLI() error 
 	}
 	if c.authorityService != "meta" && c.authorityService != "auth" {
 		return errors.New("started-rollback-target-proof requires explicit Authority service meta or auth")
+	}
+	return nil
+}
+
+func (c *migrationRolloutCommand) validateStartedRollbackQuarantineCLI() error {
+	required := []struct {
+		name  string
+		value string
+	}{
+		{"state", c.statePath}, {"authority-source", c.authoritySource}, {"native-manifest", c.nativeManifest},
+		{"native-destination", c.nativeDestination}, {"native-quarantine", c.nativeQuarantine}, {"native-drain-evidence", c.nativeDrainEvidence},
+		{"hashicorp-target-manifest", c.hashicorpTargetManifest}, {"hashicorp-target-inventory", c.hashicorpTargetInventory}, {"hashicorp-target-state-dirs", c.hashicorpTargetStateDirs},
+		{"hashicorp-target-quarantine", c.hashicorpTargetQuarantine}, {"hashicorp-authority-destination-dirs", c.hashicorpAuthorityDestinationDirs},
+		{"hashicorp-authority-quarantine-dirs", c.hashicorpAuthorityQuarantineDirs}, {"hashicorp-conversion-receipt", c.hashicorpConversionReceipt},
+		{"started-rollback-runtime", c.startedRollbackRuntime}, {"started-rollback-operation", c.startedRollbackOperation}, {"started-rollback-checkpoint", c.startedRollbackCheckpoint},
+		{"started-rollback-target-proof", c.startedRollbackTargetProof},
+	}
+	for _, item := range required {
+		if strings.TrimSpace(item.value) == "" {
+			return fmt.Errorf("started-rollback-quarantine requires %s", item.name)
+		}
+	}
+	if c.destinationEngine != string(cm.EngineHashiCorpRaft) || c.destinationVersion == 0 || c.timeout <= 0 {
+		return errors.New("started-rollback-quarantine requires HashiCorp destination and positive version/timeout")
+	}
+	if c.authorityService != "meta" && c.authorityService != "auth" {
+		return errors.New("started-rollback-quarantine requires explicit Authority service meta or auth")
+	}
+	return nil
+}
+
+func (c *migrationRolloutCommand) validateStartedRollbackEndCLI() error {
+	required := []struct {
+		name  string
+		value string
+	}{
+		{"state", c.statePath}, {"authority-source", c.authoritySource}, {"native-manifest", c.nativeManifest},
+		{"native-destination", c.nativeDestination}, {"native-quarantine", c.nativeQuarantine}, {"native-drain-evidence", c.nativeDrainEvidence},
+		{"hashicorp-target-manifest", c.hashicorpTargetManifest}, {"hashicorp-target-inventory", c.hashicorpTargetInventory}, {"hashicorp-target-state-dirs", c.hashicorpTargetStateDirs},
+		{"hashicorp-target-quarantine", c.hashicorpTargetQuarantine}, {"hashicorp-authority-destination-dirs", c.hashicorpAuthorityDestinationDirs},
+		{"hashicorp-authority-quarantine-dirs", c.hashicorpAuthorityQuarantineDirs}, {"hashicorp-conversion-receipt", c.hashicorpConversionReceipt},
+		{"started-rollback-runtime", c.startedRollbackRuntime}, {"started-rollback-operation", c.startedRollbackOperation}, {"started-rollback-checkpoint", c.startedRollbackCheckpoint},
+		{"started-rollback-target-proof", c.startedRollbackTargetProof},
+	}
+	for _, item := range required {
+		if strings.TrimSpace(item.value) == "" {
+			return fmt.Errorf("started-rollback-end requires %s", item.name)
+		}
+	}
+	if c.destinationEngine != string(cm.EngineHashiCorpRaft) || c.destinationVersion == 0 || c.timeout <= 0 {
+		return errors.New("started-rollback-end requires HashiCorp destination and positive version/timeout")
+	}
+	if c.authorityService != "meta" && c.authorityService != "auth" {
+		return errors.New("started-rollback-end requires explicit Authority service meta or auth")
 	}
 	return nil
 }
@@ -394,6 +454,206 @@ func (c *migrationRolloutCommand) prepareStartedRollbackTargetProof(ctx context.
 		}
 		if err := rollout.PersistStartedRollbackTargetProofCheckpoint(runCtx, conf.ExpandUser(c.startedRollbackCheckpoint), targetProof, live); err != nil {
 			return fmt.Errorf("persist started-rollback target checkpoint: %w", err)
+		}
+		return nil
+	})
+}
+
+func (c *migrationRolloutCommand) prepareStartedRollbackQuarantine(ctx context.Context, rollout *clusterruntime.MigrationRollout) error {
+	operation, err := loadStartedRollbackOperation(conf.ExpandUser(c.startedRollbackOperation))
+	if err != nil {
+		return fmt.Errorf("started-rollback-operation: %w", err)
+	}
+	runtime, err := loadStartedRollbackRuntime(conf.ExpandUser(c.startedRollbackRuntime))
+	if err != nil {
+		return fmt.Errorf("started-rollback-runtime: %w", err)
+	}
+	targetManifest, err := cm.LoadHashiCorpTargetManifest(conf.ExpandUser(c.hashicorpTargetManifest))
+	if err != nil {
+		return fmt.Errorf("started-rollback target manifest: %w", err)
+	}
+	authorityRPC, err := loadStartedRollbackAdminRPC(runtime.Authority.AdminConfig)
+	if err != nil {
+		return fmt.Errorf("started-rollback Authority admin config: %w", err)
+	}
+	if err := validateStartedRollbackRPCCluster(authorityRPC, targetManifest.ClusterID, "Authority"); err != nil {
+		return err
+	}
+	if err := validateStartedRollbackAuthorityServiceEndpoint(runtime.Authority.Endpoint, c.authorityService); err != nil {
+		return err
+	}
+	checkpoint, err := clusterruntime.LoadMigrationStartedRollbackCheckpoint(conf.ExpandUser(c.startedRollbackCheckpoint))
+	if err != nil {
+		return fmt.Errorf("started-rollback-checkpoint: %w", err)
+	}
+	if checkpoint.Stage != "target_stopped" && checkpoint.Stage != "quarantine_partial" {
+		return fmt.Errorf("started-rollback-quarantine requires target_stopped or quarantine_partial checkpoint, got %q", checkpoint.Stage)
+	}
+	targetProof, err := clusterruntime.LoadMigrationStartedRollbackProof(conf.ExpandUser(c.startedRollbackTargetProof))
+	if err != nil {
+		return fmt.Errorf("started-rollback-target-proof: %w", err)
+	}
+	targetDigest, err := clusterruntime.MigrationStartedRollbackProofSHA256(targetProof)
+	if err != nil {
+		return err
+	}
+	if checkpoint.ProofKind != "target_stop" || checkpoint.ProofSHA256 != targetDigest {
+		return errors.New("started-rollback target proof does not match quarantine checkpoint")
+	}
+	authority := clusterruntime.MigrationAuthorityOperationRPC{Endpoint: runtime.Authority.Endpoint, RPC: authorityRPC}
+	status, err := authority.Status(ctx)
+	if err != nil {
+		return fmt.Errorf("started-rollback Authority status: %w", err)
+	}
+	if status.Operation == nil {
+		return errors.New("started-rollback-quarantine requires an active Authority operation")
+	}
+	if err := cm.ValidateMigrationOperationBeginResult(status, operation); err != nil {
+		return fmt.Errorf("started-rollback active Authority operation: %w", err)
+	}
+	if _, err := rollout.ValidateStartedRollbackProofResult(ctx, targetProof, status); err != nil {
+		return fmt.Errorf("validate retained target proof: %w", err)
+	}
+	quarantine, err := clusterruntime.NewHashiCorpStartedRollbackQuarantineSet(rollout)
+	if err != nil {
+		return fmt.Errorf("build started-rollback quarantine set: %w", err)
+	}
+	return authority.OwnerDrainCallback(operation)(ctx, operation, func(runCtx context.Context) error {
+		live, err := authority.Status(runCtx)
+		if err != nil {
+			return fmt.Errorf("started-rollback live Authority status: %w", err)
+		}
+		if live.Operation == nil {
+			return errors.New("started-rollback Authority operation ended before quarantine")
+		}
+		if err := cm.ValidateMigrationOperationBeginResult(live, operation); err != nil {
+			return fmt.Errorf("started-rollback quarantine Authority operation: %w", err)
+		}
+		status, exists, err := rollout.Status()
+		if err != nil || !exists || status.StartedRollbackIntent == nil {
+			if err == nil {
+				err = errors.New("durable started rollback intent is missing")
+			}
+			return err
+		}
+		completed := append([]string(nil), checkpoint.CompletedMemberIDs...)
+		known := make(map[string]struct{}, len(completed))
+		for _, id := range completed {
+			known[id] = struct{}{}
+		}
+		pending := make([]clusterruntime.MigrationStartedRollbackMemberProof, 0, len(targetProof.Target.Members))
+		for _, member := range targetProof.Target.Members {
+			if _, ok := known[member.MemberID]; !ok {
+				pending = append(pending, member)
+			}
+		}
+		if len(pending) != 0 {
+			if err := quarantine.Members(runCtx, pending); err != nil {
+				return fmt.Errorf("started-rollback quarantine: %w", err)
+			}
+			for _, member := range pending {
+				completed = append(completed, member.MemberID)
+			}
+		}
+		if err := rollout.PersistStartedRollbackQuarantineCheckpoint(runCtx, conf.ExpandUser(c.startedRollbackCheckpoint), targetProof, live, completed); err != nil {
+			return fmt.Errorf("persist started-rollback quarantine checkpoint: %w", err)
+		}
+		return nil
+	})
+}
+
+func (c *migrationRolloutCommand) prepareStartedRollbackEnd(ctx context.Context, rollout *clusterruntime.MigrationRollout) error {
+	operation, err := loadStartedRollbackOperation(conf.ExpandUser(c.startedRollbackOperation))
+	if err != nil {
+		return fmt.Errorf("started-rollback-operation: %w", err)
+	}
+	runtime, err := loadStartedRollbackRuntime(conf.ExpandUser(c.startedRollbackRuntime))
+	if err != nil {
+		return fmt.Errorf("started-rollback-runtime: %w", err)
+	}
+	targetManifest, err := cm.LoadHashiCorpTargetManifest(conf.ExpandUser(c.hashicorpTargetManifest))
+	if err != nil {
+		return fmt.Errorf("started-rollback target manifest: %w", err)
+	}
+	authorityRPC, err := loadStartedRollbackAdminRPC(runtime.Authority.AdminConfig)
+	if err != nil {
+		return fmt.Errorf("started-rollback Authority admin config: %w", err)
+	}
+	if err := validateStartedRollbackRPCCluster(authorityRPC, targetManifest.ClusterID, "Authority"); err != nil {
+		return err
+	}
+	if err := validateStartedRollbackAuthorityServiceEndpoint(runtime.Authority.Endpoint, c.authorityService); err != nil {
+		return err
+	}
+	checkpoint, err := clusterruntime.LoadMigrationStartedRollbackCheckpoint(conf.ExpandUser(c.startedRollbackCheckpoint))
+	if err != nil {
+		return fmt.Errorf("started-rollback-checkpoint: %w", err)
+	}
+	if checkpoint.Stage != "quarantine_partial" && checkpoint.Stage != "hold_ended" && checkpoint.Stage != "closed" {
+		return fmt.Errorf("started-rollback-end requires quarantine_partial checkpoint, got %q", checkpoint.Stage)
+	}
+	targetProof, err := clusterruntime.LoadMigrationStartedRollbackProof(conf.ExpandUser(c.startedRollbackTargetProof))
+	if err != nil {
+		return fmt.Errorf("started-rollback-target-proof: %w", err)
+	}
+	targetDigest, err := clusterruntime.MigrationStartedRollbackProofSHA256(targetProof)
+	if err != nil {
+		return err
+	}
+	if checkpoint.ProofKind != "target_stop" || checkpoint.ProofSHA256 != targetDigest {
+		return errors.New("started-rollback target proof does not match end checkpoint")
+	}
+	if checkpoint.Stage == "closed" {
+		return nil
+	}
+	authority := clusterruntime.MigrationAuthorityOperationRPC{Endpoint: runtime.Authority.Endpoint, RPC: authorityRPC}
+	status, err := authority.Status(ctx)
+	if err != nil {
+		return fmt.Errorf("started-rollback Authority status: %w", err)
+	}
+	if checkpoint.Stage == "hold_ended" {
+		if status.Operation != nil || status.Fence == nil || status.Fence.OperationToken != "" {
+			return errors.New("started-rollback-end found hold_ended checkpoint with an active Authority operation")
+		}
+		if err := rollout.PersistStartedRollbackEndCheckpoint(ctx, conf.ExpandUser(c.startedRollbackCheckpoint), operation, status); err != nil {
+			return fmt.Errorf("persist started-rollback closed checkpoint: %w", err)
+		}
+		return nil
+	}
+	if checkpoint.Stage == "quarantine_partial" {
+		members := make(map[string]struct{}, len(targetProof.Target.Members))
+		for _, member := range targetProof.Target.Members {
+			members[member.MemberID] = struct{}{}
+		}
+		for _, memberID := range checkpoint.CompletedMemberIDs {
+			delete(members, memberID)
+		}
+		if len(members) != 0 {
+			return fmt.Errorf("started-rollback-end requires complete quarantine set; missing %d members", len(members))
+		}
+	}
+	if checkpoint.Stage == "quarantine_partial" {
+		if status.Operation == nil {
+			return errors.New("started-rollback-end requires an active Authority operation")
+		}
+		if err := cm.ValidateMigrationOperationBeginResult(status, operation); err != nil {
+			return fmt.Errorf("started-rollback active Authority operation: %w", err)
+		}
+	}
+	return authority.OwnerDrainCallback(operation)(ctx, operation, func(runCtx context.Context) error {
+		endResult, endErr := authority.End(runCtx, operation)
+		if endErr != nil {
+			recovered, statusErr := authority.Status(runCtx)
+			if statusErr != nil {
+				return fmt.Errorf("started-rollback End response and status recovery failed: %v; original End: %w", statusErr, endErr)
+			}
+			if recovered.Operation != nil || recovered.Fence == nil || recovered.Fence.OperationToken != "" {
+				return endErr
+			}
+			endResult = recovered
+		}
+		if err := rollout.PersistStartedRollbackEndCheckpoint(runCtx, conf.ExpandUser(c.startedRollbackCheckpoint), operation, endResult); err != nil {
+			return fmt.Errorf("persist started-rollback end checkpoint: %w", err)
 		}
 		return nil
 	})

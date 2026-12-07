@@ -60,8 +60,8 @@ type migrationRolloutCommand struct {
 }
 
 func (c *migrationRolloutCommand) Init(args ...string) error {
-	if len(args) == 0 || (args[0] != "step" && args[0] != "rollback" && args[0] != "started-rollback" && args[0] != "started-rollback-prepare" && args[0] != "started-rollback-owner-proof" && args[0] != "started-rollback-target-proof") {
-		return errors.New("server migration-rollout requires step, rollback, started-rollback, started-rollback-prepare, started-rollback-owner-proof or started-rollback-target-proof")
+	if len(args) == 0 || (args[0] != "step" && args[0] != "rollback" && args[0] != "started-rollback" && args[0] != "started-rollback-prepare" && args[0] != "started-rollback-owner-proof" && args[0] != "started-rollback-target-proof" && args[0] != "started-rollback-quarantine" && args[0] != "started-rollback-end") {
+		return errors.New("server migration-rollout requires step, rollback, started-rollback, started-rollback-prepare, started-rollback-owner-proof, started-rollback-target-proof, started-rollback-quarantine or started-rollback-end")
 	}
 	c.action, args = args[0], args[1:]
 	configPath, err := conf.DefaultPath()
@@ -130,7 +130,7 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	if len(f.Args()) != 0 {
 		return errors.New("server migration-rollout does not accept positional arguments")
 	}
-	if c.action == "started-rollback" || c.action == "started-rollback-prepare" || c.action == "started-rollback-owner-proof" || c.action == "started-rollback-target-proof" {
+	if c.action == "started-rollback" || c.action == "started-rollback-prepare" || c.action == "started-rollback-owner-proof" || c.action == "started-rollback-target-proof" || c.action == "started-rollback-quarantine" || c.action == "started-rollback-end" {
 		return c.validateStartedRollbackCLI()
 	}
 	freshFirstStart := c.destinationEngine == string(clusterauthority.EngineHashiCorpRaft) &&
@@ -230,6 +230,16 @@ func (c *migrationRolloutCommand) run(ctx context.Context, out io.Writer) error 
 			return err
 		}
 		done = true
+	} else if c.action == "started-rollback-quarantine" {
+		if err := c.prepareStartedRollbackQuarantine(ctx, rollout); err != nil {
+			return err
+		}
+		done = true
+	} else if c.action == "started-rollback-end" {
+		if err := c.prepareStartedRollbackEnd(ctx, rollout); err != nil {
+			return err
+		}
+		done = true
 	} else if c.action == "started-rollback" {
 		executor, err := c.newStartedRollbackExecutor(rollout)
 		if err != nil {
@@ -265,7 +275,7 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		return nil, err
 	}
 	var stop, fence, start, confirm, rollback []string
-	if c.action != "started-rollback" && c.action != "started-rollback-prepare" && c.action != "started-rollback-owner-proof" && c.action != "started-rollback-target-proof" {
+	if c.action != "started-rollback" && c.action != "started-rollback-prepare" && c.action != "started-rollback-owner-proof" && c.action != "started-rollback-target-proof" && c.action != "started-rollback-quarantine" && c.action != "started-rollback-end" {
 		stop, err = clusterruntime.ParseProcessCommand(c.stopCommand)
 		if err != nil {
 			return nil, fmt.Errorf("stop-command: %w", err)
@@ -339,7 +349,7 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		HashiCorpTargetQuarantineDirectory:    conf.ExpandUser(c.hashicorpTargetQuarantine),
 		Destination:                           clusterauthority.MigrationEngine{Engine: clusterauthority.EngineID(c.destinationEngine), Version: uint32(c.destinationVersion)},
 		StopCommand:                           stop, FenceCommand: fence, StartCommand: start, ConfirmCommand: confirm,
-		RollbackCommand: rollback, OperationTimeout: c.timeout, StartedRollbackRuntime: c.action == "started-rollback" || c.action == "started-rollback-prepare" || c.action == "started-rollback-owner-proof" || c.action == "started-rollback-target-proof",
+		RollbackCommand: rollback, OperationTimeout: c.timeout, StartedRollbackRuntime: c.action == "started-rollback" || c.action == "started-rollback-prepare" || c.action == "started-rollback-owner-proof" || c.action == "started-rollback-target-proof" || c.action == "started-rollback-quarantine" || c.action == "started-rollback-end",
 	})
 }
 

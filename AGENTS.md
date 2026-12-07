@@ -1,3 +1,7 @@
+2026-12-07 `server migration-rollout started-rollback-end` now finalizes only a complete quarantine_partial checkpoint inside the exact owner barrier, recovers a lost End response from token-absent status, and advances hold_ended→closed without reopening a token. See [record](docs/migration-rollout-started-rollback-end-20261207.md).
+
+2026-12-07 `server migration-rollout started-rollback-quarantine` now consumes target_stop proof under the active exact-token hold, retries the manifest/inventory-bound whole-root quarantine for pending members, and persists sorted `quarantine_partial` without calling End. See [record](docs/migration-rollout-started-rollback-quarantine-20261207.md).
+
 2026-12-07 `server migration-rollout started-rollback-target-proof` now runs the explicit manifest-bound target Stop/Wait/stopped-marker/inventory boundary after owner_drained, binds completion inventory digests to durable intent, retains a no-replace target proof and persists target_stopped without quarantine or End. See [record](docs/migration-rollout-started-rollback-target-proof-20261207.md).
 
 2026-12-07 `server migration-rollout started-rollback-owner-proof` now provides a staged authenticated owner-proof action: Status→exact-token Begin re-entry, Proof, no-replace evidence/envelope retention, and durable prepared→owner_drained checkpointing. It does not End, stop targets, quarantine roots, or qualify full rollback/cross-host/power-loss/performance. See [record](docs/migration-rollout-started-rollback-owner-proof-20261207.md).
