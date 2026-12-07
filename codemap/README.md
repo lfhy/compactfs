@@ -1,3 +1,7 @@
+2026-12-07 `cmd/server` 备份恢复 E2E 在首次 mutation 前验证三 Data `/healthz`、Meta `/replicaz` 的 leader/readiness/voting 状态和 50ms 稳定窗口，再复核 Meta health；不重试未知写结果。该屏障只修复测试启动竞态。见 [`docs/raft-backup-readiness-20261207.md`](../docs/raft-backup-readiness-20261207.md)。
+
+
+
 2026-12-07 `cmd/server.registerNode` keeps its immediate failover/retry behavior but rate-limits continuous failure diagnostics to one window per second and reports suppressed attempts. This is a logging-only hot-path optimization; lease and RPC confirmation semantics are unchanged. See [`docs/node-registration-retry-log-throttle-20261207.md`](../docs/node-registration-retry-log-throttle-20261207.md).
 
 2026-12-07 RPC target-stop lifecycle now waits for `RPCResponseWritten` (the local WebSocket writer's returned write attempt) before cancelling the Auth/Meta serving process. The queued channel remains a fallback for non-RPC callers; response bytes, authentication, limits and confirmation boundaries are unchanged. See [`docs/rpc-response-written-20261207.md`](../docs/rpc-response-written-20261207.md).

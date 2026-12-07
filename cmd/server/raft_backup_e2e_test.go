@@ -64,6 +64,7 @@ func testMetaRaftBackupRestoreGenesisAndFreshReplica(t *testing.T, namespace boo
 	paths := make([]string, 3)
 	directories := make([]string, 3)
 	nodes := make([]*backupService, 3)
+	dataAddresses := make([]string, 0, 3)
 	start := func(i int) {
 		t.Helper()
 		cfg := load(paths[i])
@@ -79,6 +80,7 @@ func testMetaRaftBackupRestoreGenesisAndFreshReplica(t *testing.T, namespace boo
 		start(i)
 	}
 	members := make([]clusterstore.Member, 0, 3)
+	const leaderStabilityWindow = 50 * time.Millisecond
 	for i := 1; i <= 3; i++ {
 		path := filepath.Join(roles, fmt.Sprintf("data-%d.json", i))
 		cfg := load(path)
@@ -98,22 +100,69 @@ func testMetaRaftBackupRestoreGenesisAndFreshReplica(t *testing.T, namespace boo
 			time.Sleep(5 * time.Millisecond)
 		}
 		members = append(members, clusterstore.Member{NodeID: cfg.NodeID, StorageIncarnation: identity.Incarnation, Endpoints: []string{"http://" + address}, Healthy: true})
+		dataAddresses = append(dataAddresses, address)
 	}
 	findLeader := func() int {
 		t.Helper()
 		httpClient := &http.Client{Timeout: 300 * time.Millisecond}
 		defer httpClient.CloseIdleConnections()
 		deadline := time.Now().Add(12 * time.Second)
+		stableTerm := make(map[int]uint64, len(nodes))
+		stableSince := make(map[int]time.Time, len(nodes))
 		for time.Now().Before(deadline) {
+			// Meta healthz only proves the selected local registry has three
+			// members. Confirm each Data lease is live as well, so the first
+			// mutation cannot race a registration/lease renewal window.
+			dataReady := true
+			for _, address := range dataAddresses {
+				response, err := httpClient.Get("http://" + address + "/healthz")
+				if err != nil {
+					dataReady = false
+					continue
+				}
+				status := response.StatusCode
+				_ = response.Body.Close()
+				if status != http.StatusOK {
+					dataReady = false
+				}
+			}
+			if !dataReady {
+				for i := range stableTerm {
+					stableTerm[i] = 0
+					stableSince[i] = time.Time{}
+				}
+				time.Sleep(30 * time.Millisecond)
+				continue
+			}
 			for i, node := range nodes {
 				if node == nil || node.cancel == nil {
 					continue
 				}
-				response, err := httpClient.Get("http://" + addresses[i] + "/healthz")
+				response, err := httpClient.Get("http://" + addresses[i] + "/replicaz")
 				if err == nil {
-					response.Body.Close()
-					if response.StatusCode == 200 {
-						return i
+					var status cm.Status
+					err = json.NewDecoder(response.Body).Decode(&status)
+					_ = response.Body.Close()
+					if err == nil && status.Role == cm.Leader && status.Ready && status.Active && status.VotingReady && status.Term > 0 && status.LeaderID == status.NodeID {
+						if stableTerm[i] != status.Term {
+							stableTerm[i] = status.Term
+							stableSince[i] = time.Now()
+							continue
+						}
+						if time.Since(stableSince[i]) < leaderStabilityWindow {
+							continue
+						}
+						response, err = httpClient.Get("http://" + addresses[i] + "/healthz")
+						if err == nil {
+							ready := response.StatusCode == http.StatusOK
+							_ = response.Body.Close()
+							if ready {
+								return i
+							}
+						}
+					} else {
+						stableTerm[i] = 0
+						stableSince[i] = time.Time{}
 					}
 				}
 			}

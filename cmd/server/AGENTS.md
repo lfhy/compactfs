@@ -1,3 +1,5 @@
+2026-12-07 `raft_backup_e2e` 首次 mutation 前要求三 Data `/healthz` 租约存活，再以 `/replicaz` 验证 Meta Leader/Ready/Active/VotingReady、LeaderID/Term，并保持 50ms 稳定窗口；mutation 不重试。该屏障只修复测试启动竞态，不改变生产门禁或确认边界。见 [记录](../../docs/raft-backup-readiness-20261207.md)。
+
 2026-12-07 `registerNode` 的连续失败诊断改为每个注册 goroutine 一个 1 秒窗口并汇总 suppressed 次数；首次失败和恢复后的新失败仍立即记录。RPC seed 顺序、重试等待、lease/Authority gate 和确认边界不变。见 [记录](../../docs/node-registration-retry-log-throttle-20261207.md)。
 
 2026-12-07 Current HEAD product Meta HashiCorp netns and iptables gates were rerun normal/race after CLI assembly changes; real processes, DROP counters, stale writer fencing, restart and convergence passed. Scope remains same-host network evidence.

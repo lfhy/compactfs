@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: backup restore E2E waits for live Data health, self-consistent Meta leader/voting status and a 50ms stable term before its first mutation. This removes a local registry/lease startup race; it does not qualify cross-host, power-loss or formal performance.
+
 2026-12-07 CLOSED scoped: continuous Data registration failures no longer flood stderr; one-second per-goroutine windows retain first/final diagnostics and report suppressed count. This is a diagnostic overhead fix only; formal performance and cross-host evidence remain open.
 
 2026-12-07 Current-HEAD Meta product veth/iptables normal and race reruns pass, closing no new scope beyond same-host network isolation. Started-rollback product lifecycle, cross-host and power-loss remain open.

@@ -1,3 +1,5 @@
+2026-12-07 `raft_backup_e2e` 首次 mutation 前 now verifies every Data `/healthz`, Meta `/replicaz` Leader/Ready/Active/VotingReady/Term/LeaderID, holds the same term for 50ms, then rechecks Meta `/healthz`. This fixes a real local registry/lease startup race without replaying Create/Write; same-host test boundary only. Focused normal/race and full gates pass. See `docs/raft-backup-readiness-20261207.md`.
+
 2026-12-07 `registerNode` continuous failure diagnostics are now rate-limited per registration goroutine to a one-second window with suppressed-count reporting; successful lease ACK resets the window. This removes startup stderr I/O amplification only; RPC retry, lease expiry and Authority gate semantics are unchanged. Focused normal/race and full gates remain required before commit. See `docs/node-registration-retry-log-throttle-20261207.md`.
 
 2026-12-07 当前 HEAD `62dcc73d` 已用最新纯 Go 构建重跑 Auth product netns：normal 6.62s、race 6.35s，三成员 target-stop/batch inventory、stale writer rejection 和恢复通过。证据只覆盖同宿主产品网络；完整 started-rollback owner hold/quarantine/End、跨机、掉电和正式性能仍未闭合。见 `docs/current-head-netns-multiwriter-20261207.md`。
