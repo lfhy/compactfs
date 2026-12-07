@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
@@ -114,5 +115,20 @@ func TestPrepareStartedRollbackOwnerProofRetainsExactEvidence(t *testing.T) {
 	}
 	if err := r.PersistStartedRollbackOwnerProofCheckpoint(context.Background(), checkpointPath, proof, result); err != nil {
 		t.Fatalf("idempotent owner checkpoint retry: %v", err)
+	}
+	targetCompletion := startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), strings.Repeat("f", 64), time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC))
+	targetProof, err := BuildMigrationStartedRollbackTargetProofFromCompletions(intent, "target-a", strings.Repeat("3", 64), []MigrationStartedRollbackTargetCompletion{targetCompletion})
+	if err != nil {
+		t.Fatalf("build target proof: %v", err)
+	}
+	if err := r.PersistStartedRollbackTargetProofCheckpoint(context.Background(), checkpointPath, targetProof, result); err != nil {
+		t.Fatalf("persist target checkpoint: %v", err)
+	}
+	targetCheckpoint, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
+	if err != nil || targetCheckpoint.Stage != startedRollbackStageTargetStopped {
+		t.Fatalf("target checkpoint=%+v err=%v", targetCheckpoint, err)
+	}
+	if err := r.PersistStartedRollbackOwnerProofCheckpoint(context.Background(), checkpointPath, proof, result); err != nil {
+		t.Fatalf("owner retry after target checkpoint: %v", err)
 	}
 }

@@ -1,3 +1,5 @@
+2026-12-07 Added staged `started-rollback-target-proof`: active exact-token owner hold, explicit target Stop/Wait/stopped-marker/inventory, durable intent inventory binding, no-replace target proof and `target_stopped` checkpoint. Quarantine, Authority End, complete rollback, cross-host, power-loss and formal performance remain unqualified.
+
 2026-12-07 Added the staged `started-rollback-owner-proof` action. It re-enters an active authenticated Authority hold with the exact durable Begin token, requests Proof, retains callback evidence plus a canonical owner envelope byte-identically, and persists the owner_drained checkpoint. Target stop, quarantine, Authority End, complete rollback, cross-host, power-loss and formal performance remain unqualified.
 
 2026-12-07 Current HEAD `2ee1c541` network evidence refreshed with rebuilt product ELF SHA `d96a9c83...`; Meta veth/iptables and Auth product netns normal/race passed. This does not claim cross-host, power-loss, complete rollback or formal performance.

@@ -66,32 +66,35 @@ type HashiCorpStartedRollbackRuntimeConfig struct {
 	Now              func() time.Time
 }
 
-// NewHashiCorpStartedRollbackRuntimeExecutor builds a StartedRollbackExecutor
-// from explicit authenticated Authority and per-member target runtimes. It
-// rejects missing credentials, hooks, members or maps before dialing anything.
-// Begin/End callbacks are bound to the same immutable operation; the target
-// stop set enforces accepted→stopped→all-member inventory ordering.
-func NewHashiCorpStartedRollbackRuntimeExecutor(cfg HashiCorpStartedRollbackRuntimeConfig) (*StartedRollbackExecutor, error) {
+// HashiCorpStartedRollbackTargetStopInventoryConfig contains only the
+// manifest-bound target lifecycle inputs. It is used by staged target-proof
+// preparation so that target Stop/inventory can be materialized without
+// constructing owner-proof, quarantine, or Authority End callbacks.
+type HashiCorpStartedRollbackTargetStopInventoryConfig struct {
+	Rollout                     *MigrationRollout
+	TargetMembers               map[string]HashiCorpStartedRollbackTargetRuntime
+	TargetCompletionDirectories map[string]string
+	TargetIntentDirectories     map[string]string
+	TargetStateDirectories      map[string]string
+	ParallelStop                bool
+	ParallelComplete            bool
+	Now                         func() time.Time
+}
+
+// NewHashiCorpStartedRollbackTargetStopInventorySet validates explicit
+// per-member target endpoints, credentials, requests, hooks and directory
+// maps, then builds the retryable all-stopped inventory boundary. It performs
+// no Authority operation or target RPC until RunAllStoppedThenInventory is
+// called by the staged action.
+func NewHashiCorpStartedRollbackTargetStopInventorySet(cfg HashiCorpStartedRollbackTargetStopInventoryConfig) (*HashiCorpTargetStopInventorySet, error) {
 	if cfg.Rollout == nil {
-		return nil, fmt.Errorf("%w: started rollback runtime rollout is nil", ErrMigrationRolloutState)
-	}
-	if err := validateRuntimeEndpoint(cfg.Authority.Endpoint, "Authority"); err != nil {
-		return nil, err
-	}
-	if err := validateRuntimeRPCConfig(cfg.Authority.RPC, "Authority"); err != nil {
-		return nil, err
-	}
-	if err := validateMigrationOwnerDrainOperation(cfg.Authority.Operation); err != nil {
-		return nil, fmt.Errorf("%w: runtime Authority operation: %v", ErrMigrationRolloutState, err)
-	}
-	if cfg.OwnerProof == nil || (cfg.QuarantineMember == nil && cfg.QuarantineMembers == nil) {
-		return nil, fmt.Errorf("%w: started rollback runtime owner proof and quarantine callbacks are required", ErrMigrationRolloutState)
+		return nil, fmt.Errorf("%w: started rollback target stop rollout is nil", ErrMigrationRolloutState)
 	}
 	if len(cfg.TargetMembers) == 0 {
-		return nil, fmt.Errorf("%w: started rollback runtime target members are required", ErrMigrationRolloutProof)
+		return nil, fmt.Errorf("%w: started rollback target members are required", ErrMigrationRolloutProof)
 	}
 	if len(cfg.TargetCompletionDirectories) == 0 || len(cfg.TargetIntentDirectories) == 0 || len(cfg.TargetStateDirectories) == 0 {
-		return nil, fmt.Errorf("%w: started rollback runtime target directory maps are required", ErrMigrationRolloutProof)
+		return nil, fmt.Errorf("%w: started rollback target directory maps are required", ErrMigrationRolloutProof)
 	}
 	manifest, err := cm.LoadHashiCorpTargetManifest(cfg.Rollout.cfg.HashiCorpTargetManifestPath)
 	if err != nil {
@@ -133,10 +136,10 @@ func NewHashiCorpStartedRollbackRuntimeExecutor(cfg HashiCorpStartedRollbackRunt
 		if err := validateMigrationRolloutPath("target "+member.NodeID+" completion", runtime.CompletionDirectory); err != nil {
 			return nil, err
 		}
-		client := HashiCorpTargetStopRPC{Endpoint: runtime.Endpoint, RPC: runtime.RPC}
 		supervisors[member.NodeID] = HashiCorpTargetStopSupervisor{
-			Client: client, Request: runtime.Request, CompletionDirectory: runtime.CompletionDirectory,
-			CancelTarget: runtime.CancelTarget, WaitTarget: runtime.WaitTarget, RequireInventory: true, Now: cfg.Now,
+			Client: HashiCorpTargetStopRPC{Endpoint: runtime.Endpoint, RPC: runtime.RPC}, Request: runtime.Request,
+			CompletionDirectory: runtime.CompletionDirectory, CancelTarget: runtime.CancelTarget, WaitTarget: runtime.WaitTarget,
+			RequireInventory: true, Now: cfg.Now,
 		}
 	}
 	for memberID := range cfg.TargetMembers {
@@ -148,14 +151,45 @@ func NewHashiCorpStartedRollbackRuntimeExecutor(cfg HashiCorpStartedRollbackRunt
 	if err != nil {
 		return nil, err
 	}
-	set.ParallelStop = cfg.ParallelStop
-	set.ParallelComplete = cfg.ParallelComplete
+	set.ParallelStop, set.ParallelComplete = cfg.ParallelStop, cfg.ParallelComplete
+	return &set, nil
+}
+
+// NewHashiCorpStartedRollbackRuntimeExecutor builds a StartedRollbackExecutor
+// from explicit authenticated Authority and per-member target runtimes. It
+// rejects missing credentials, hooks, members or maps before dialing anything.
+// Begin/End callbacks are bound to the same immutable operation; the target
+// stop set enforces accepted→stopped→all-member inventory ordering.
+func NewHashiCorpStartedRollbackRuntimeExecutor(cfg HashiCorpStartedRollbackRuntimeConfig) (*StartedRollbackExecutor, error) {
+	if cfg.Rollout == nil {
+		return nil, fmt.Errorf("%w: started rollback runtime rollout is nil", ErrMigrationRolloutState)
+	}
+	if err := validateRuntimeEndpoint(cfg.Authority.Endpoint, "Authority"); err != nil {
+		return nil, err
+	}
+	if err := validateRuntimeRPCConfig(cfg.Authority.RPC, "Authority"); err != nil {
+		return nil, err
+	}
+	if err := validateMigrationOwnerDrainOperation(cfg.Authority.Operation); err != nil {
+		return nil, fmt.Errorf("%w: runtime Authority operation: %v", ErrMigrationRolloutState, err)
+	}
+	if cfg.OwnerProof == nil || (cfg.QuarantineMember == nil && cfg.QuarantineMembers == nil) {
+		return nil, fmt.Errorf("%w: started rollback runtime owner proof and quarantine callbacks are required", ErrMigrationRolloutState)
+	}
+	set, err := NewHashiCorpStartedRollbackTargetStopInventorySet(HashiCorpStartedRollbackTargetStopInventoryConfig{
+		Rollout: cfg.Rollout, TargetMembers: cfg.TargetMembers, TargetCompletionDirectories: cfg.TargetCompletionDirectories,
+		TargetIntentDirectories: cfg.TargetIntentDirectories, TargetStateDirectories: cfg.TargetStateDirectories,
+		ParallelStop: cfg.ParallelStop, ParallelComplete: cfg.ParallelComplete, Now: cfg.Now,
+	})
+	if err != nil {
+		return nil, err
+	}
 	authority := MigrationAuthorityOperationRPC{Endpoint: cfg.Authority.Endpoint, RPC: cfg.Authority.RPC}
 	executorConfig := HashiCorpStartedRollbackExecutorConfig{
 		Rollout: cfg.Rollout, CheckpointPath: cfg.CheckpointPath,
 		OwnerDrain: authority.OwnerDrainCallback(cfg.Authority.Operation),
 		Begin:      authority.BeginCallback(cfg.Authority.Operation), LiveStatus: authority.LiveStatusCallback(),
-		OwnerProof: cfg.OwnerProof, TargetStopInventorySet: &set,
+		OwnerProof: cfg.OwnerProof, TargetStopInventorySet: set,
 		QuarantineMember: cfg.QuarantineMember, QuarantineMembers: cfg.QuarantineMembers,
 		End: authority.EndCallback(), EndStatus: authority.EndStatusCallback(),
 		TargetCompletionDirectories: cfg.TargetCompletionDirectories, TargetIntentDirectories: cfg.TargetIntentDirectories,

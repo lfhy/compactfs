@@ -90,6 +90,25 @@ func TestValidateStartedRollbackOwnerProofCLIUsesOwnerProofInputs(t *testing.T) 
 	}
 }
 
+func TestValidateStartedRollbackTargetProofCLIUsesTargetInputs(t *testing.T) {
+	command := migrationRolloutCommand{
+		action: "started-rollback-target-proof", authorityService: "meta", statePath: "state", authoritySource: "source",
+		nativeManifest: "manifest", nativeDestination: "native-destination", nativeQuarantine: "native-quarantine", nativeDrainEvidence: "native-evidence",
+		hashicorpTargetManifest: "target-manifest", hashicorpTargetInventory: "target-inventory", hashicorpTargetStateDirs: "target-state",
+		hashicorpTargetQuarantine: "target-quarantine", hashicorpAuthorityDestinationDirs: "authority-destination", hashicorpAuthorityQuarantineDirs: "authority-quarantine",
+		hashicorpConversionReceipt: "receipt", startedRollbackRuntime: "runtime", startedRollbackOperation: "operation", startedRollbackCheckpoint: "checkpoint",
+		startedRollbackOwnerProof: "owner-proof", startedRollbackTargetProof: "target-proof", startedRollbackCompletionDirs: "completion", startedRollbackIntentDirs: "intent",
+		startedRollbackTargetIdentity: "target-a", startedRollbackPreStopFrontier: strings.Repeat("a", 64), destinationEngine: "hashicorp-raft", destinationVersion: 1, timeout: time.Second,
+	}
+	if err := command.validateStartedRollbackCLI(); err != nil {
+		t.Fatalf("target-proof inputs rejected: %v", err)
+	}
+	command.startedRollbackTargetProof = ""
+	if err := command.validateStartedRollbackCLI(); err == nil || !strings.Contains(err.Error(), "started-rollback-target-proof requires started-rollback-target-proof") {
+		t.Fatalf("missing target proof was accepted: %v", err)
+	}
+}
+
 func TestLoadStartedRollbackRuntimeRejectsNonCanonicalAndUnknownFields(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "runtime.json")
