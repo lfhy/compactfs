@@ -165,4 +165,7 @@ func TestPrepareStartedRollbackOwnerProofRetainsExactEvidence(t *testing.T) {
 	if err := r.PersistStartedRollbackEndCheckpoint(context.Background(), checkpointPath, operation, endResult); err != nil {
 		t.Fatalf("idempotent end checkpoint retry: %v", err)
 	}
+	if err := r.PersistStartedRollbackEndCheckpoint(context.Background(), checkpointPath, cm.MigrationOperation{}, cm.MigrationAdminResult{}); err != nil {
+		t.Fatalf("closed checkpoint must be idempotent without a live End result: %v", err)
+	}
 }

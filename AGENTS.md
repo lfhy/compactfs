@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback End checkpoint loading now precedes Authority observation; a validated `closed` checkpoint is terminal and idempotent without a live End result, while missing or mismatched local evidence still fails closed. See [record](docs/migration-rollout-end-hold-retry-20261207.md).
+
 2026-12-07 Started-rollback End finalization now resumes a retained `hold_ended` checkpoint and advances it to `closed` after exact token-absent Authority validation; it does not repeat End, reopen a token, or rerun target/quarantine work. See [record](docs/migration-rollout-end-hold-retry-20261207.md).
 
 2026-12-07 `server migration-rollout started-rollback-end` now finalizes only a complete quarantine_partial checkpoint inside the exact owner barrier, recovers a lost End response from token-absent status, and advances hold_ended→closed without reopening a token. See [record](docs/migration-rollout-started-rollback-end-20261207.md).

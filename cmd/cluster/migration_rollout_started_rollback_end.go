@@ -18,36 +18,19 @@ func (r *MigrationRollout) PersistStartedRollbackEndCheckpoint(ctx context.Conte
 	if ctx == nil {
 		return fmt.Errorf("%w: end checkpoint context is nil", ErrMigrationRolloutState)
 	}
-	if err := r.ObserveStartedRollbackOperationResult(ctx, operation, result); err != nil {
-		return err
-	}
-	if err := r.validateManagedPaths(); err != nil {
-		return err
-	}
-	release, err := utils.LockState(r.cfg.StatePath)
+	state, checkpoint, err := r.loadStartedRollbackEndCheckpoint(path)
 	if err != nil {
-		return err
-	}
-	state, exists, readErr := readMigrationRolloutState(r.cfg.StatePath)
-	release()
-	if readErr != nil {
-		return readErr
-	}
-	if !exists || state.StartedRollbackIntent == nil {
-		return fmt.Errorf("%w: end checkpoint requires a durable started rollback intent", ErrMigrationRolloutState)
-	}
-	checkpoint, loadErr := LoadMigrationStartedRollbackCheckpoint(path)
-	if loadErr != nil {
-		if !errors.Is(loadErr, os.ErrNotExist) {
-			return loadErr
-		}
-		return fmt.Errorf("%w: end checkpoint is missing", ErrMigrationRolloutState)
-	}
-	if err := validateStartedRollbackCheckpointBinding(state, checkpoint); err != nil {
 		return err
 	}
 	if checkpoint.Stage == startedRollbackStageClosed {
 		return nil
+	}
+	if err := r.ObserveStartedRollbackOperationResult(ctx, operation, result); err != nil {
+		return err
+	}
+	state, checkpoint, err = r.loadStartedRollbackEndCheckpoint(path)
+	if err != nil {
+		return err
 	}
 	if checkpoint.Stage != startedRollbackStageQuarantine && checkpoint.Stage != startedRollbackStageHoldEnded {
 		return fmt.Errorf("%w: end checkpoint requires quarantine_partial or hold_ended stage", ErrMigrationRolloutState)
@@ -66,4 +49,38 @@ func (r *MigrationRollout) PersistStartedRollbackEndCheckpoint(ctx context.Conte
 	closed := checkpoint
 	closed.Stage = startedRollbackStageClosed
 	return r.AdvanceStartedRollbackCheckpointEndResult(ctx, path, closed, operation, result)
+}
+
+// loadStartedRollbackEndCheckpoint validates the local durable prerequisites
+// before any Authority observation. In particular, a closed checkpoint is
+// terminal and must remain idempotent after the service or credentials have
+// been retired.
+func (r *MigrationRollout) loadStartedRollbackEndCheckpoint(path string) (migrationRolloutState, MigrationStartedRollbackCheckpoint, error) {
+	var state migrationRolloutState
+	if err := r.validateManagedPaths(); err != nil {
+		return state, MigrationStartedRollbackCheckpoint{}, err
+	}
+	release, err := utils.LockState(r.cfg.StatePath)
+	if err != nil {
+		return state, MigrationStartedRollbackCheckpoint{}, err
+	}
+	state, exists, readErr := readMigrationRolloutState(r.cfg.StatePath)
+	release()
+	if readErr != nil {
+		return state, MigrationStartedRollbackCheckpoint{}, readErr
+	}
+	if !exists || state.StartedRollbackIntent == nil {
+		return state, MigrationStartedRollbackCheckpoint{}, fmt.Errorf("%w: end checkpoint requires a durable started rollback intent", ErrMigrationRolloutState)
+	}
+	checkpoint, loadErr := LoadMigrationStartedRollbackCheckpoint(path)
+	if loadErr != nil {
+		if !errors.Is(loadErr, os.ErrNotExist) {
+			return state, MigrationStartedRollbackCheckpoint{}, loadErr
+		}
+		return state, MigrationStartedRollbackCheckpoint{}, fmt.Errorf("%w: end checkpoint is missing", ErrMigrationRolloutState)
+	}
+	if err := validateStartedRollbackCheckpointBinding(state, checkpoint); err != nil {
+		return state, MigrationStartedRollbackCheckpoint{}, err
+	}
+	return state, checkpoint, nil
 }

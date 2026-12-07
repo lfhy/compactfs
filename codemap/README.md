@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback End validates durable state/checkpoint binding before Authority observation; a validated `closed` checkpoint is terminal and idempotent without a live End result.
+
 2026-12-07 Started-rollback End crash resume: a durable `hold_ended` checkpoint now advances to `closed` after exact token-absent Authority validation, without repeating End or target/quarantine actions. See [record](../docs/migration-rollout-end-hold-retry-20261207.md).
 
 2026-12-07 `server migration-rollout started-rollback-end` requires complete quarantine coverage, calls authenticated End inside the exact owner barrier, recovers only token-absent response loss, and advances `hold_ended`→`closed` without reopening a token. See [`docs/migration-rollout-started-rollback-end-20261207.md`](../docs/migration-rollout-started-rollback-end-20261207.md).

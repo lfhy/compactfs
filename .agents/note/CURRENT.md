@@ -1,3 +1,5 @@
+2026-12-07 Hardened started-rollback End terminal recovery: local state/checkpoint binding validates before Authority observation, and a validated `closed` checkpoint is idempotent with no live End result. Focused regression passes; full CLI, cross-host, power-loss and formal performance remain OPEN.
+
 2026-12-07 Fixed staged started-rollback End crash recovery: `PersistStartedRollbackEndCheckpoint` accepts a retained `hold_ended` checkpoint and advances it to `closed` after exact token-absent Authority validation. Focused regression passes; real product CLI, cross-host, power-loss and formal performance remain OPEN. See `docs/migration-rollout-end-hold-retry-20261207.md`.
 
 2026-12-07 新增独立 `server migration-rollout started-rollback-end`：仅接受 complete `quarantine_partial` member set，在 exact owner barrier 内 authenticated End；End response 丢失时只接受 token-absent status/fence，随后持久 `hold_ended→closed`，不会重开 token。见 `docs/migration-rollout-started-rollback-end-20261207.md`。

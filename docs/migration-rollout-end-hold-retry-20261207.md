@@ -16,3 +16,9 @@ verifies the subsequent checkpoint transition. It covers same-host state and
 filesystem recovery only; real product CLI rehearsal, cross-host networking,
 physical power loss, cross-directory atomicity and formal performance remain
 OPEN.
+
+The durable checkpoint is now loaded and bound before any Authority
+observation. A validated `closed` checkpoint returns success with no live End
+result, so finalization remains idempotent after the Authority service or its
+credentials have been retired. The test also covers this terminal path with
+zero operation/result values.
