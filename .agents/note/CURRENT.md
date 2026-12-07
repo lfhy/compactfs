@@ -1,3 +1,5 @@
+2026-12-07 Implemented bounded parallel target lifecycle in the started-rollback server CLI. Runtime builder exposes explicit ParallelStop/ParallelComplete switches; CLI sets both true. The typed set still waits for every stopped marker before one inventory read and rejects overlapping completion roots. Focused normal/race authenticated three-member test observes concurrent waits. This is same-host orchestration only; no formal performance, cross-host or power-loss claim. See docs/migration-rollout-target-parallel-runtime-20261207.md.
+
 2026-12-07 Race validation exposed the readiness fixture's 500ms lease as too short under full-suite scheduling; it is now 5s for the 30ms heartbeat. This only stabilizes the test window and does not cover lease-expiry failover.
 
 2026-12-07 `raft_backup_e2e` 首次 mutation 前 now verifies every Data `/healthz`, Meta `/replicaz` Leader/Ready/Active/VotingReady/Term/LeaderID, holds the same term for 50ms, then rechecks Meta `/healthz`. This fixes a real local registry/lease startup race without replaying Create/Write; same-host test boundary only. Focused normal/race and full gates pass. See `docs/raft-backup-readiness-20261207.md`.

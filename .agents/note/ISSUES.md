@@ -1,3 +1,5 @@
+2026-12-07 OPEN: started-rollback CLI now overlaps independent target Stop/completion callbacks behind four workers, but complete product lifecycle evidence (real owner proof, Authority End, quarantine, cross-directory retry), cross-host, power-loss and formal performance remain open.
+
 2026-12-07 CLOSED scoped: backup restore readiness test no longer lets race scheduling expire its 30ms-heartbeat fixture lease during the first mutation window; lease-expiry failover remains separately unqualified.
 
 2026-12-07 CLOSED scoped: backup restore E2E waits for live Data health, self-consistent Meta leader/voting status and a 50ms stable term before its first mutation. This removes a local registry/lease startup race; it does not qualify cross-host, power-loss or formal performance.

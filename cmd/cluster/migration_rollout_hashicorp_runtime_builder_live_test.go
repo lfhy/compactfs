@@ -8,9 +8,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,6 +33,8 @@ func TestHashiCorpStartedRollbackRuntimeExecutorRunsAuthenticatedTargetStopBound
 	op := cm.MigrationOperation{MigrationID: fence.MigrationID, Token: strings.Repeat("d", 64), FenceSHA256: fenceSHA}
 	var mu sync.Mutex
 	events := make([]string, 0, len(manifest.Members)*3)
+	var waitActive atomic.Int32
+	var maxWaitActive atomic.Int32
 	servers := make(map[string]*httptest.Server, len(manifest.Members))
 	targets := make(map[string]HashiCorpStartedRollbackTargetRuntime, len(manifest.Members))
 	for _, member := range manifest.Members {
@@ -99,9 +101,18 @@ func TestHashiCorpStartedRollbackRuntimeExecutorRunsAuthenticatedTargetStopBound
 				return nil
 			},
 			WaitTarget: func(context.Context) (int, error) {
+				active := waitActive.Add(1)
+				for {
+					max := maxWaitActive.Load()
+					if active <= max || maxWaitActive.CompareAndSwap(max, active) {
+						break
+					}
+				}
+				defer waitActive.Add(-1)
 				if err := cm.PublishHashiCorpTargetStopStoppedMarker(filepath.Dir(request.IntentPath), request, time.Date(2026, 12, 7, 9, 10, 12, 0, time.UTC), nil); err != nil {
 					return 0, err
 				}
+				time.Sleep(25 * time.Millisecond)
 				mu.Lock()
 				events = append(events, "wait:"+member.NodeID)
 				mu.Unlock()
@@ -119,6 +130,7 @@ func TestHashiCorpStartedRollbackRuntimeExecutorRunsAuthenticatedTargetStopBound
 		TargetMembers:    targets, TargetCompletionDirectories: completionDirectories, TargetIntentDirectories: intentDirectories,
 		TargetStateDirectories: fixture.rollout.cfg.HashiCorpTargetStateDirectories,
 		TargetIdentity:         "runtime-target", PreStopFrontierSHA256: strings.Repeat("e", 64),
+		ParallelStop: true, ParallelComplete: true,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -129,12 +141,22 @@ func TestHashiCorpStartedRollbackRuntimeExecutorRunsAuthenticatedTargetStopBound
 	mu.Lock()
 	gotEvents := append([]string(nil), events...)
 	mu.Unlock()
-	wantEvents := make([]string, 0, len(manifest.Members)*3)
-	for _, member := range manifest.Members {
-		wantEvents = append(wantEvents, "request:"+member.NodeID, "cancel:"+member.NodeID, "wait:"+member.NodeID)
+	if len(gotEvents) != len(manifest.Members)*3 {
+		t.Fatalf("target stop event count=%d want=%d events=%v", len(gotEvents), len(manifest.Members)*3, gotEvents)
 	}
-	if !reflect.DeepEqual(gotEvents, wantEvents) {
-		t.Fatalf("target stop events=%v want=%v", gotEvents, wantEvents)
+	for _, member := range manifest.Members {
+		positions := make([]int, 0, 3)
+		for index, event := range gotEvents {
+			if strings.HasSuffix(event, ":"+member.NodeID) {
+				positions = append(positions, index)
+			}
+		}
+		if len(positions) != 3 || !strings.HasPrefix(gotEvents[positions[0]], "request:") || !strings.HasPrefix(gotEvents[positions[1]], "cancel:") || !strings.HasPrefix(gotEvents[positions[2]], "wait:") {
+			t.Fatalf("member %s lifecycle order=%v events=%v", member.NodeID, positions, gotEvents)
+		}
+	}
+	if maxWaitActive.Load() < 2 {
+		t.Fatalf("target waits did not overlap: max concurrency=%d events=%v", maxWaitActive.Load(), gotEvents)
 	}
 	for _, member := range manifest.Members {
 		completion, err := cm.LoadHashiCorpTargetStopCompletion(cm.HashiCorpTargetStopCompletionPath(completionDirectories[member.NodeID]))

@@ -142,6 +142,10 @@ func (c *migrationRolloutCommand) newStartedRollbackExecutor(rollout *clusterrun
 		TargetCompletionDirectories: completionDirectories, TargetIntentDirectories: intentDirectories,
 		TargetStateDirectories: targetStateDirectories, TargetIdentity: c.startedRollbackTargetIdentity,
 		PreStopFrontierSHA256: c.startedRollbackPreStopFrontier,
+		// Each HashiCorp target member has an independent stop endpoint and
+		// completion directory. The typed set preserves the all-stopped
+		// inventory barrier while overlapping the network/process waits.
+		ParallelStop: true, ParallelComplete: true,
 	})
 }
 

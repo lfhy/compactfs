@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback runtime assembly: the server CLI enables bounded parallel target Stop and completion publication through the typed HashiCorp set; one shared inventory remains after all stopped markers. Library callers remain serial unless opted in. See [flow](flows.md) and [record](../docs/migration-rollout-target-parallel-runtime-20261207.md).
+
 2026-12-07 Backup restore E2E readiness fixture uses a 5s Data lease margin around its 30ms heartbeat; this is test scheduling protection, not a product lease policy change.
 
 2026-12-07 `cmd/server` 备份恢复 E2E 在首次 mutation 前验证三 Data `/healthz`、Meta `/replicaz` 的 leader/readiness/voting 状态和 50ms 稳定窗口，再复核 Meta health；不重试未知写结果。该屏障只修复测试启动竞态。见 [`docs/raft-backup-readiness-20261207.md`](../docs/raft-backup-readiness-20261207.md)。

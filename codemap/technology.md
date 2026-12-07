@@ -1,3 +1,5 @@
+2026-12-07 HashiCorp started-rollback runtime exposes explicit ParallelStop/ParallelComplete switches. Both are bounded at four workers and preserve the target-owned stopped-marker and shared-inventory durability boundaries; no global lock or TTL is used.
+
 2026-12-07 The weighted backup/restore fixture uses product HTTP health and Authority status as a startup barrier: all Data leases must be live, then one Meta leader term remains stable for 50ms before the first mutation. This is test orchestration, not a distributed lock or performance result. See [record](../docs/raft-backup-readiness-20261207.md).
 
 2026-12-07 `registerNode` continuous failures use one goroutine-local one-second diagnostic budget with suppressed-count reporting; successful lease ACK resets the window. The retry loop, seed order, heartbeat cadence, Authority gate and lease expiry remain unchanged. This is not an end-to-end throughput result. See [`docs/node-registration-retry-log-throttle-20261207.md`](../docs/node-registration-retry-log-throttle-20261207.md).

@@ -1,3 +1,5 @@
+2026-12-07 The started-rollback CLI enables bounded parallel target Stop and completion callbacks through the typed runtime builder. Inventory remains one shared read after every stopped marker; completion paths are checked for overlap. This is a local orchestration optimization, not a formal performance or cross-host/power-loss result. See [record](../../docs/migration-rollout-target-parallel-runtime-20261207.md).
+
 2026-12-07 The backup restore readiness fixture uses a 5s Data lease with a 30ms heartbeat so race/full-suite scheduling cannot expire the lease between the final readiness probe and the single first mutation; lease-expiry failover remains outside this test.
 
 2026-12-07 `raft_backup_e2e` 首次 mutation 前要求三 Data `/healthz` 租约存活，再以 `/replicaz` 验证 Meta Leader/Ready/Active/VotingReady、LeaderID/Term，并保持 50ms 稳定窗口；mutation 不重试。该屏障只修复测试启动竞态，不改变生产门禁或确认边界。见 [记录](../../docs/raft-backup-readiness-20261207.md)。

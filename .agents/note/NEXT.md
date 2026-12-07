@@ -1,3 +1,5 @@
+2026-12-07 Re-run the full repository gates for the started-rollback parallel runtime change, then continue the missing real product owner-drain/Authority hold/quarantine/End rehearsal. Keep the four-worker overlap bounded and do not call this a formal throughput or cross-host/power-loss result.
+
 2026-12-07 Re-run the backup restore normal/race tests and full gates after increasing the fixture lease margin; retain the no-mutation-retry rule.
 
 2026-12-07 readiness barrier 已通过 normal/race 与全量 go test/vet/pure build；下一步继续 started-rollback 真实三成员 CLI 工件与 owner-drain/End/quarantine 演练。

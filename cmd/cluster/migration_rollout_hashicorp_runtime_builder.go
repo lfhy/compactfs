@@ -55,7 +55,14 @@ type HashiCorpStartedRollbackRuntimeConfig struct {
 	TargetStateDirectories      map[string]string
 	TargetIdentity              string
 	PreStopFrontierSHA256       string
-	Now                         func() time.Time
+	// ParallelStop and ParallelComplete allow independent target members to
+	// overlap their authenticated lifecycle callbacks. The target set still
+	// waits for every Stop before inventory and caps completion workers; these
+	// switches are explicit so callers can retain serial ordering when their
+	// process supervisor or filesystem layout requires it.
+	ParallelStop     bool
+	ParallelComplete bool
+	Now              func() time.Time
 }
 
 // NewHashiCorpStartedRollbackRuntimeExecutor builds a StartedRollbackExecutor
@@ -140,6 +147,8 @@ func NewHashiCorpStartedRollbackRuntimeExecutor(cfg HashiCorpStartedRollbackRunt
 	if err != nil {
 		return nil, err
 	}
+	set.ParallelStop = cfg.ParallelStop
+	set.ParallelComplete = cfg.ParallelComplete
 	authority := MigrationAuthorityOperationRPC{Endpoint: cfg.Authority.Endpoint, RPC: cfg.Authority.RPC}
 	executorConfig := HashiCorpStartedRollbackExecutorConfig{
 		Rollout: cfg.Rollout, CheckpointPath: cfg.CheckpointPath,

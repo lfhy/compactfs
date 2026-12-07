@@ -1,3 +1,7 @@
+2026-12-07 The server started-rollback runtime now explicitly opts the typed HashiCorp target stop set into four-worker parallel Stop and completion callbacks; the all-stopped inventory barrier, manifest-order errors and path-overlap checks remain. Library callers default to serial. This is same-host orchestration evidence only; no formal performance, cross-host or power-loss qualification. See [record](../../docs/migration-rollout-target-parallel-runtime-20261207.md).
+
+2026-12-07 The server started-rollback runtime now explicitly opts the typed HashiCorp target stop set into four-worker parallel Stop and completion callbacks; the all-stopped inventory barrier, manifest-order errors and path-overlap checks remain. Library callers default to serial. This is same-host orchestration evidence only; no formal performance, cross-host or power-loss qualification. See [record](../../docs/migration-rollout-target-parallel-runtime-20261207.md).
+
 2026-12-07 HashiCorp target-stop lifecycle callbacks prefer the authenticated RPC's local response-written boundary before cancelling `Run`; this closes the listener-after-queued-response EOF race while retaining the non-RPC queued fallback. See [record](../../docs/rpc-response-written-20261207.md).
 
 2026-12-07 Runtime CLI identity hardening now checks Authority and target credential cluster IDs against the target manifest before constructing authenticated clients; endpoint and hook validation remains explicit.

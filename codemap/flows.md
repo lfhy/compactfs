@@ -1,3 +1,5 @@
+2026-12-07 Started rollback target flow: explicit per-member Stop callbacks may overlap (max four), all stopped markers are joined, one aggregate inventory is read, then completion markers may overlap (max four) with deterministic manifest-order errors. The server CLI opts in; default library behavior is serial.
+
 2026-12-07 Backup restore flow probes Data health and Meta leader stability, then uses a 5s fixture lease margin for 30ms heartbeats before the single first mutation; no mutation replay is added.
 
 2026-12-07 Backup/restore test flow: start three Meta + three Data → Data `/healthz` all live → Meta `/replicaz` Leader/Ready/Active/VotingReady with stable LeaderID/Term 50ms → Meta `/healthz` → one-shot CreateData/write/Sync/read. No mutation retry; same-host stability evidence only. See [record](../docs/raft-backup-readiness-20261207.md).

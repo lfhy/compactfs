@@ -1,3 +1,5 @@
+2026-12-07 增量：started-rollback server runtime 已启用四 worker 上限的独立 target Stop/completion 并行，仍保持全员 stopped 后单次 inventory、路径重叠拒绝和确定性错误顺序。三成员 authenticated normal/race 通过；这是同宿主编排优化，不是正式性能、完整 CLI 生命周期、跨机或掉电资格。详见[migration-rollout-target-parallel-runtime-20261207](migration-rollout-target-parallel-runtime-20261207.md)。
+
 2026-12-07 增量：备份恢复 readiness fixture 将 30ms Data heartbeat 的租约窗口从 500ms 调到 5s，避免 race/full-suite 调度在最终探针与首次单次 mutation 之间制造测试租约过期；不覆盖 lease-expiry failover。
 
 2026-12-07 增量：新增独立 `cpfs server migration-rollout started-rollback` CLI 组装路径，要求 canonical operation/owner proof/runtime descriptor、完整成员 endpoint/admin/request/completion/intent/Cancel/Wait 和 checkpoint/identity/frontier；旧 `step`/`rollback` 不变。该步只证明 fail-closed 组装和 hook 身份复核，真实三成员 product CLI、跨目录原子性、跨机、掉电和正式性能仍 OPEN。详见[migration-rollout-started-rollback-cli-20261207](migration-rollout-started-rollback-cli-20261207.md)。
