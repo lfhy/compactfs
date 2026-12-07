@@ -41,7 +41,8 @@ admin credentials 或建立 Authority RPC。对于已验证的 `closed` checkpoi
 
 该早返回不信任 checkpoint 自己声明的 `closed`：target proof 必须仍存在、digest
 必须匹配，durable intent 的 operation token/fence 也必须仍与 checkpoint 一致。
-任意一项漂移都 fail closed。
+任意一项漂移都 fail closed。durable helper 自身也拒绝 completed member set
+为空的 `closed` checkpoint，避免绕过 CLI 的完整成员校验。
 
 ## 回归
 
@@ -59,7 +60,9 @@ admin credentials 或建立 Authority RPC。对于已验证的 `closed` checkpoi
 `cmd/cluster` 的 owner-proof 集成回归从 `quarantine_partial` 直接消费
 token-absent End result，验证 checkpoint 一次推进到 `closed`、durable intent
 记录 `HoldEnded`，并验证 closed 重试幂等。该回归随后改写 durable intent 的
-operation token，确认 closed checkpoint 在本地绑定漂移时仍被拒绝。
+operation token，确认 closed checkpoint 在本地绑定漂移时仍被拒绝；回归还写入
+completed member set 为空的 closed checkpoint，验证 helper 不把结构合法但
+空成员集合的终态当作成功。
 
 ```text
 CGO_ENABLED=0 GOWORK=off go test ./cmd/cluster -run 'TestPrepareStartedRollbackOwnerProofRetainsExactEvidence' -count=1

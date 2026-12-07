@@ -201,6 +201,17 @@ func TestPrepareStartedRollbackOwnerProofRetainsExactEvidence(t *testing.T) {
 	if err := r.PersistStartedRollbackEndCheckpoint(context.Background(), checkpointPath, cm.MigrationOperation{}, cm.MigrationAdminResult{}); err != nil {
 		t.Fatalf("closed checkpoint must be idempotent without a live End result: %v", err)
 	}
+	emptyClosed := closedCheckpoint
+	emptyClosed.CompletedMemberIDs = nil
+	if err := writeMigrationStartedRollbackCheckpoint(checkpointPath, emptyClosed); err != nil {
+		t.Fatalf("write empty-member closed checkpoint: %v", err)
+	}
+	if err := r.PersistStartedRollbackEndCheckpoint(context.Background(), checkpointPath, cm.MigrationOperation{}, cm.MigrationAdminResult{}); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("closed checkpoint accepted an empty completed member set: %v", err)
+	}
+	if err := writeMigrationStartedRollbackCheckpoint(checkpointPath, closedCheckpoint); err != nil {
+		t.Fatalf("restore closed checkpoint: %v", err)
+	}
 	driftedState, exists, err := readMigrationRolloutState(statePath)
 	if err != nil || !exists || driftedState.StartedRollbackIntent == nil {
 		t.Fatalf("reload closed rollout state: exists=%t err=%v", exists, err)

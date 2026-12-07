@@ -23,6 +23,9 @@ func (r *MigrationRollout) PersistStartedRollbackEndCheckpoint(ctx context.Conte
 		return err
 	}
 	if checkpoint.Stage == startedRollbackStageClosed {
+		if len(checkpoint.CompletedMemberIDs) == 0 {
+			return fmt.Errorf("%w: closed end checkpoint has no completed quarantine members", ErrMigrationRolloutProof)
+		}
 		return nil
 	}
 	if err := r.ObserveStartedRollbackOperationResult(ctx, operation, result); err != nil {
