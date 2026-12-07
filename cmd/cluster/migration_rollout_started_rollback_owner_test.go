@@ -184,23 +184,16 @@ func TestPrepareStartedRollbackOwnerProofRetainsExactEvidence(t *testing.T) {
 	endFence := fence
 	endFence.OperationToken = ""
 	endResult := cm.MigrationAdminResult{Fence: &endFence}
-	if err := r.ObserveStartedRollbackOperationResult(context.Background(), operation, endResult); err != nil {
-		t.Fatalf("observe ended operation: %v", err)
-	}
-	holdEndedCheckpoint := startedRollbackCheckpoint(intent, startedRollbackStageHoldEnded, startedRollbackProofTarget, quarantineCheckpoint.ProofSHA256, quarantineCheckpoint.CompletedMemberIDs...)
-	if err := r.AdvanceStartedRollbackCheckpointEndResult(context.Background(), checkpointPath, holdEndedCheckpoint, operation, endResult); err != nil {
-		t.Fatalf("persist hold-ended checkpoint: %v", err)
-	}
-	retainedHoldEnded, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
-	if err != nil || retainedHoldEnded.Stage != startedRollbackStageHoldEnded {
-		t.Fatalf("hold-ended checkpoint=%+v err=%v", retainedHoldEnded, err)
-	}
 	if err := r.PersistStartedRollbackEndCheckpoint(context.Background(), checkpointPath, operation, endResult); err != nil {
-		t.Fatalf("resume end checkpoint after hold-ended: %v", err)
+		t.Fatalf("recover end checkpoint after token-absent Authority response: %v", err)
 	}
 	closedCheckpoint, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
 	if err != nil || closedCheckpoint.Stage != startedRollbackStageClosed {
 		t.Fatalf("closed checkpoint=%+v err=%v", closedCheckpoint, err)
+	}
+	endedState, exists, err := readMigrationRolloutState(statePath)
+	if err != nil || !exists || endedState.StartedRollbackIntent == nil || !endedState.StartedRollbackIntent.HoldEnded {
+		t.Fatalf("token-absent Authority response did not persist ended hold: exists=%t err=%v", exists, err)
 	}
 	if err := r.PersistStartedRollbackEndCheckpoint(context.Background(), checkpointPath, operation, endResult); err != nil {
 		t.Fatalf("idempotent end checkpoint retry: %v", err)

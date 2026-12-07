@@ -2,13 +2,16 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/fs/cluster"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
 
 func TestMigrationRolloutCLIStartedRollbackRequiresExplicitRuntimeInputs(t *testing.T) {
@@ -147,6 +150,67 @@ func TestValidateStartedRollbackEndCLIUsesFinalizationInputs(t *testing.T) {
 	command.startedRollbackCheckpoint = ""
 	if err := command.validateStartedRollbackCLI(); err == nil || !strings.Contains(err.Error(), "started-rollback-end requires started-rollback-checkpoint") {
 		t.Fatalf("missing end checkpoint was accepted: %v", err)
+	}
+}
+
+func TestClassifyStartedRollbackEndStatusRecoversExactEndedOperation(t *testing.T) {
+	fence := cm.MigrationFence{
+		Format: "compactfs-authority-migration-fence", FormatVersion: 1,
+		MigrationID: strings.Repeat("a", 32), AuthorityMigrationID: strings.Repeat("b", 32), NativeMigrationID: strings.Repeat("c", 32),
+		Destination: cm.MigrationEngine{Engine: cm.EngineWeightedRaft, Version: cm.EngineVersionV1},
+		Source:      cm.MigrationCut{Engine: cm.EngineWeightedRaft, EngineVersion: cm.EngineVersionV1, ClusterID: "end-crash", NodeID: "meta-a", Incarnation: "inc-1", Epoch: 1, Last: 1, Committed: 1, Applied: 1, HeadHash: strings.Repeat("d", 32)},
+	}
+	digest, err := cm.MigrationFenceSHA256(fence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := strings.Repeat("e", 64)
+	operation := cm.MigrationOperation{MigrationID: fence.MigrationID, Token: token, FenceSHA256: digest}
+	activeFence := fence
+	activeFence.OperationToken = token
+	active := cm.MigrationAdminResult{Fence: &activeFence, Operation: &operation}
+	if action, err := classifyStartedRollbackEndStatus("quarantine_partial", operation, active); err != nil || action != startedRollbackEndActive {
+		t.Fatalf("active operation: action=%d err=%v", action, err)
+	}
+	endedFence := fence
+	ended := cm.MigrationAdminResult{Fence: &endedFence}
+	if action, err := classifyStartedRollbackEndStatus("quarantine_partial", operation, ended); err != nil || action != startedRollbackEndRecovered {
+		t.Fatalf("ended operation recovery: action=%d err=%v", action, err)
+	}
+	if action, err := classifyStartedRollbackEndStatus("hold_ended", operation, ended); err != nil || action != startedRollbackEndRecovered {
+		t.Fatalf("retained hold-ended recovery: action=%d err=%v", action, err)
+	}
+	activeAgain := cm.MigrationAdminResult{Fence: &activeFence, Operation: &operation}
+	if _, err := classifyStartedRollbackEndStatus("hold_ended", operation, activeAgain); !errors.Is(err, cm.ErrMigrationMismatch) {
+		t.Fatalf("hold-ended active operation accepted: %v", err)
+	}
+	drifted := endedFence
+	drifted.Source.HeadHash = strings.Repeat("f", 32)
+	if _, err := classifyStartedRollbackEndStatus("quarantine_partial", operation, cm.MigrationAdminResult{Fence: &drifted}); !errors.Is(err, cm.ErrMigrationMismatch) {
+		t.Fatalf("drifted ended fence accepted: %v", err)
+	}
+	wrongOperation := operation
+	wrongOperation.FenceSHA256 = strings.Repeat("f", 64)
+	if _, err := classifyStartedRollbackEndStatus("quarantine_partial", wrongOperation, ended); !errors.Is(err, cm.ErrMigrationMismatch) {
+		t.Fatalf("ended status bound to a different operation: %v", err)
+	}
+}
+
+func TestValidateStartedRollbackEndQuarantineMembersRequiresExactSet(t *testing.T) {
+	proof := clusterruntime.MigrationStartedRollbackProof{Target: &clusterruntime.MigrationStartedRollbackTarget{Members: []clusterruntime.MigrationStartedRollbackMemberProof{{MemberID: "node-a"}, {MemberID: "node-b"}}}}
+	if err := validateStartedRollbackEndQuarantineMembers([]string{"node-a", "node-b"}, proof); err != nil {
+		t.Fatalf("complete quarantine member set rejected: %v", err)
+	}
+	for name, completed := range map[string][]string{
+		"missing":   {"node-a"},
+		"extra":     {"node-a", "node-b", "node-c"},
+		"duplicate": {"node-a", "node-a", "node-b"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := validateStartedRollbackEndQuarantineMembers(completed, proof); err == nil {
+				t.Fatalf("non-exact quarantine member set %q was accepted", completed)
+			}
+		})
 	}
 }
 

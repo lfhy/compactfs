@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback End crash recovery: a durable token-absent Authority result with the exact immutable fence digest advances a `quarantine_partial` or `hold_ended` checkpoint to `closed` without replaying End; completed quarantine members must exactly equal the target proof set. See [record](../docs/migration-rollout-end-crash-recovery-20261207.md).
+
 2026-12-07 Source `372a263f` same-host product network evidence refreshed: Meta HashiCorp veth/iptables and Auth product netns normal/race passed on disk4 with binary SHA `3e6cec5e...`. Cross-host, power-loss and complete target-process rollback remain open. See [record](../docs/current-head-netns-372a263f-20261207.md).
 
 2026-12-07 Current source `d06f8e03` completed the 2×(1,000/10,000) disk4 old/current matrix under the 1M-record ceiling; producer and independent 18-check/26-artifact verification pass, with 10k write 117.340 vs 1,195.404 ops/s. Same-host shared load only; no cross-host or formal performance-target claim. See [record](../docs/old-singlewriter-d06f8e03-2x2-qualification-20261207.md).

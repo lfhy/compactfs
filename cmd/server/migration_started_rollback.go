@@ -40,6 +40,60 @@ type startedRollbackMemberDescriptor struct {
 	WaitCommand         []string                      `json:"wait_command"`
 }
 
+type startedRollbackEndAction uint8
+
+const (
+	startedRollbackEndActive startedRollbackEndAction = iota + 1
+	startedRollbackEndRecovered
+)
+
+// classifyStartedRollbackEndStatus distinguishes the active End path from a
+// crash after Authority durably removed the exact token but before the local
+// checkpoint was written. A token-absent result is accepted only when it
+// still carries the exact immutable fence digest and migration identity.
+func classifyStartedRollbackEndStatus(stage string, operation cm.MigrationOperation, status cm.MigrationAdminResult) (startedRollbackEndAction, error) {
+	switch stage {
+	case "quarantine_partial":
+		if status.Operation != nil {
+			if err := cm.ValidateMigrationOperationBeginResult(status, operation); err != nil {
+				return 0, fmt.Errorf("started-rollback active Authority operation: %w", err)
+			}
+			return startedRollbackEndActive, nil
+		}
+	case "hold_ended":
+	default:
+		return 0, fmt.Errorf("unexpected started-rollback end stage %q", stage)
+	}
+	if err := cm.ValidateMigrationOperationEndResult(status, operation); err != nil {
+		return 0, fmt.Errorf("started-rollback ended Authority operation: %w", err)
+	}
+	return startedRollbackEndRecovered, nil
+}
+
+func validateStartedRollbackEndQuarantineMembers(completed []string, proof clusterruntime.MigrationStartedRollbackProof) error {
+	if proof.Target == nil {
+		return errors.New("started-rollback end target proof is missing")
+	}
+	members := make(map[string]struct{}, len(proof.Target.Members))
+	for _, member := range proof.Target.Members {
+		members[member.MemberID] = struct{}{}
+	}
+	seen := make(map[string]struct{}, len(completed))
+	for _, memberID := range completed {
+		if _, duplicate := seen[memberID]; duplicate {
+			return fmt.Errorf("started-rollback end checkpoint repeats member %q", memberID)
+		}
+		if _, ok := members[memberID]; !ok {
+			return fmt.Errorf("started-rollback end checkpoint contains unknown member %q", memberID)
+		}
+		seen[memberID] = struct{}{}
+	}
+	if len(seen) != len(members) {
+		return fmt.Errorf("started-rollback-end requires complete quarantine set; missing %d members", len(members)-len(seen))
+	}
+	return nil
+}
+
 func (c *migrationRolloutCommand) validateStartedRollbackCLI() error {
 	if c.action == "started-rollback-prepare" {
 		return c.validateStartedRollbackPrepareCLI()
@@ -638,34 +692,20 @@ func (c *migrationRolloutCommand) prepareStartedRollbackEnd(ctx context.Context,
 	if err != nil {
 		return fmt.Errorf("started-rollback Authority status: %w", err)
 	}
-	if checkpoint.Stage == "hold_ended" {
-		if status.Operation != nil || status.Fence == nil || status.Fence.OperationToken != "" {
-			return errors.New("started-rollback-end found hold_ended checkpoint with an active Authority operation")
+	if checkpoint.Stage == "quarantine_partial" {
+		if err := validateStartedRollbackEndQuarantineMembers(checkpoint.CompletedMemberIDs, targetProof); err != nil {
+			return err
 		}
+	}
+	action, err := classifyStartedRollbackEndStatus(checkpoint.Stage, operation, status)
+	if err != nil {
+		return err
+	}
+	if action == startedRollbackEndRecovered {
 		if err := rollout.PersistStartedRollbackEndCheckpoint(ctx, conf.ExpandUser(c.startedRollbackCheckpoint), operation, status); err != nil {
-			return fmt.Errorf("persist started-rollback closed checkpoint: %w", err)
+			return fmt.Errorf("recover started-rollback closed checkpoint: %w", err)
 		}
 		return nil
-	}
-	if checkpoint.Stage == "quarantine_partial" {
-		members := make(map[string]struct{}, len(targetProof.Target.Members))
-		for _, member := range targetProof.Target.Members {
-			members[member.MemberID] = struct{}{}
-		}
-		for _, memberID := range checkpoint.CompletedMemberIDs {
-			delete(members, memberID)
-		}
-		if len(members) != 0 {
-			return fmt.Errorf("started-rollback-end requires complete quarantine set; missing %d members", len(members))
-		}
-	}
-	if checkpoint.Stage == "quarantine_partial" {
-		if status.Operation == nil {
-			return errors.New("started-rollback-end requires an active Authority operation")
-		}
-		if err := cm.ValidateMigrationOperationBeginResult(status, operation); err != nil {
-			return fmt.Errorf("started-rollback active Authority operation: %w", err)
-		}
 	}
 	return authority.OwnerDrainCallback(operation)(ctx, operation, func(runCtx context.Context) error {
 		endResult, endErr := authority.End(runCtx, operation)

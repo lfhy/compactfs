@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback End crash recovery is documented: exact token-absent Authority status may advance a retained `quarantine_partial`/`hold_ended` checkpoint to `closed` without replaying End, and completed quarantine members must exactly match the target proof. Scope remains same-host state-machine evidence. See [record](migration-rollout-end-crash-recovery-20261207.md).
+
 2026-12-07 `PersistStartedRollbackTargetProofCheckpoint` now treats stages at or after `target_stopped` as local terminal retries: target IDs/token/fence/map digests are bound to durable intent and the retained proof digest is checked without a live Authority result. `owner_drained` retries still require live validation. See [record](migration-rollout-target-terminal-retry-20261207.md).
 
 2026-12-07 `PersistStartedRollbackOwnerProofCheckpoint` now makes `target_stopped` and later checkpoints terminal without a live Authority `Begin` result while still binding the supplied owner proof to durable intent/service. `owner_drained` retries still require live validation and exact proof digest. See [record](migration-rollout-owner-terminal-retry-20261207.md).
