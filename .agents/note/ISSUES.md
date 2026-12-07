@@ -1,3 +1,5 @@
+2026-12-07 OPEN BLOCKER: complete started-rollback CLI rehearsal cannot start until real durable intent/hold, owner proof, conversion receipt, Authority End/EndStatus, target admin/helper and quarantine artifacts exist. Existing fixtures are insufficient; synthetic no-op evidence is forbidden.
+
 2026-12-07 OPEN: started-rollback CLI now overlaps independent target Stop/completion callbacks behind four workers, but complete product lifecycle evidence (real owner proof, Authority End, quarantine, cross-directory retry), cross-host, power-loss and formal performance remain open.
 
 2026-12-07 CLOSED scoped: backup restore readiness test no longer lets race scheduling expire its 30ms-heartbeat fixture lease during the first mutation window; lease-expiry failover remains separately unqualified.

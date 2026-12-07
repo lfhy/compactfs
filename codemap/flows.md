@@ -1,3 +1,5 @@
+2026-12-07 Full started-rollback flow remains pending real artifact production: durable intent/operation hold → owner proof → target authenticated stop/helper readback → quarantine → Authority End/EndStatus. Existing fixtures stop at target markers/inventory and cannot be promoted.
+
 2026-12-07 Started rollback target flow: explicit per-member Stop callbacks may overlap (max four), all stopped markers are joined, one aggregate inventory is read, then completion markers may overlap (max four) with deterministic manifest-order errors. The server CLI opts in; default library behavior is serial.
 
 2026-12-07 Backup restore flow probes Data health and Meta leader stability, then uses a 5s fixture lease margin for 30ms heartbeats before the single first mutation; no mutation replay is added.

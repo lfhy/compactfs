@@ -1,3 +1,5 @@
+2026-12-07 Real CLI rehearsal audit: existing target-stop fixtures lack durable rollback intent/operation hold, owner proof, conversion receipt, Authority End/EndStatus, per-target admin helpers and quarantine roots. Recorded as a blocker; do not synthesize callbacks or proof JSON.
+
 2026-12-07 Implemented bounded parallel target lifecycle in the started-rollback server CLI. Runtime builder exposes explicit ParallelStop/ParallelComplete switches; CLI sets both true. The typed set still waits for every stopped marker before one inventory read and rejects overlapping completion roots. Focused normal/race authenticated three-member test observes concurrent waits. This is same-host orchestration only; no formal performance, cross-host or power-loss claim. See docs/migration-rollout-target-parallel-runtime-20261207.md.
 
 2026-12-07 Race validation exposed the readiness fixture's 500ms lease as too short under full-suite scheduling; it is now 5s for the 30ms heartbeat. This only stabilizes the test window and does not cover lease-expiry failover.

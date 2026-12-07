@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback live CLI qualification is blocked by missing real durable owner/Authority/target artifact assembly; the existing target-stop fixture is evidence only for the typed same-host boundary. See [blocker](../docs/started-rollback-cli-live-blocker-20261207.md).
+
 2026-12-07 Started-rollback runtime assembly: the server CLI enables bounded parallel target Stop and completion publication through the typed HashiCorp set; one shared inventory remains after all stopped markers. Library callers remain serial unless opted in. See [flow](flows.md) and [record](../docs/migration-rollout-target-parallel-runtime-20261207.md).
 
 2026-12-07 Backup restore E2E readiness fixture uses a 5s Data lease margin around its 30ms heartbeat; this is test scheduling protection, not a product lease policy change.

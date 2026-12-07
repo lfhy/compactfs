@@ -1,3 +1,5 @@
+2026-12-07 Next live step requires a product-owned generator for the durable operation/owner/target artifacts and real helper processes on isolated disk4. Do not run or report a full CLI PASS from the existing target-stop fixture.
+
 2026-12-07 Re-run the full repository gates for the started-rollback parallel runtime change, then continue the missing real product owner-drain/Authority hold/quarantine/End rehearsal. Keep the four-worker overlap bounded and do not call this a formal throughput or cross-host/power-loss result.
 
 2026-12-07 Re-run the backup restore normal/race tests and full gates after increasing the fixture lease margin; retain the no-mutation-retry rule.

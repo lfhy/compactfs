@@ -1,3 +1,5 @@
+2026-12-07 Recorded the concrete blocker for a real started-rollback CLI run: existing fixtures lack durable operation/intent, owner proof, conversion receipt, Authority End and target helper/quarantine artifacts. No-op or hand-written evidence is prohibited. See [record](started-rollback-cli-live-blocker-20261207.md).
+
 2026-12-07 Started-rollback production assembly now opts into bounded parallel target Stop and completion callbacks while retaining the all-stopped inventory barrier and path-overlap rejection. Same-host callback evidence only; no formal performance, cross-host or power-loss qualification. See [record](migration-rollout-target-parallel-runtime-20261207.md).
 
 2026-12-07 The backup restore readiness record now documents a 5s fixture lease margin for its 30ms Data heartbeat; this prevents race scheduling from invalidating the readiness test without retrying mutations.
