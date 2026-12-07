@@ -1,6 +1,7 @@
 package clusterruntime
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -66,7 +67,38 @@ func TestPrepareStartedRollbackOwnerProofRetainsExactEvidence(t *testing.T) {
 	if _, err := PrepareStartedRollbackOwnerProof(context.Background(), StartedRollbackOwnerProofConfig{Rollout: r, EvidencePath: filepath.Join(root, "owner-evidence.json"), AuthorityService: "meta", OwnerIdentity: "meta-a", OwnerIncarnation: "inc-1", Result: changed}); err == nil {
 		t.Fatal("changed owner evidence was accepted")
 	}
+	if _, err := PrepareStartedRollbackOwnerProof(context.Background(), StartedRollbackOwnerProofConfig{Rollout: r, EvidencePath: filepath.Join(root, "owner-evidence.json"), AuthorityService: "meta", OwnerIdentity: "meta-b", OwnerIncarnation: "inc-1", Result: result}); err == nil {
+		t.Fatal("mismatched owner identity was accepted")
+	}
 	if _, err := os.Stat(filepath.Join(root, "owner-evidence.json")); err != nil {
 		t.Fatal(err)
+	}
+	ownerProofPath := filepath.Join(root, "owner-proof.json")
+	if err := RetainStartedRollbackOwnerProof(context.Background(), ownerProofPath, proof); err != nil {
+		t.Fatalf("retain owner proof: %v", err)
+	}
+	if err := RetainStartedRollbackOwnerProof(context.Background(), ownerProofPath, proof); err != nil {
+		t.Fatalf("idempotent owner proof retention: %v", err)
+	}
+	retained, err := LoadMigrationStartedRollbackProof(ownerProofPath)
+	if err != nil {
+		t.Fatalf("load retained owner proof: %v", err)
+	}
+	retainedRaw, err := EncodeMigrationStartedRollbackProof(retained)
+	if err != nil {
+		t.Fatalf("encode retained owner proof: %v", err)
+	}
+	wantRaw, err := EncodeMigrationStartedRollbackProof(proof)
+	if err != nil {
+		t.Fatalf("encode expected owner proof: %v", err)
+	}
+	if !bytes.Equal(retainedRaw, wantRaw) {
+		t.Fatalf("retained owner proof differs: got=%s want=%s", retainedRaw, wantRaw)
+	}
+	if err := os.WriteFile(ownerProofPath, []byte("{}"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RetainStartedRollbackOwnerProof(context.Background(), ownerProofPath, proof); err == nil {
+		t.Fatal("drifted owner proof was replaced")
 	}
 }

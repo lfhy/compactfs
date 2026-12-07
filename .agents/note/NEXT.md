@@ -1456,3 +1456,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-07 Auth 产品 target-stop race 的 EOF
 2026-12-07 Next: bind operation-proof evidence to a product-owned started-rollback owner envelope and test it against real Auth/Meta processes. Do not treat the new RPC or local callback as target stop, quarantine, End, cross-host, power-loss or formal performance evidence.
 2026-12-07 Owner envelope materialization is now bounded to explicit evidence and identity; next is a real Auth/Meta process producer and target lifecycle. Keep target stop, quarantine, End, cross-host and power-loss separate.
+2026-12-07 Next: review and commit the explicit started-rollback owner-proof CLI wiring after full normal/race/vet/pure-build gates; then continue real product owner/target artifact production and Authority End/quarantine rehearsal. Do not synthesize proof or claim a complete lifecycle.

@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
 )
@@ -16,6 +17,29 @@ func TestMigrationRolloutCLIStartedRollbackRequiresExplicitRuntimeInputs(t *test
 	var command Command
 	if err := command.Init(args...); err == nil || !strings.Contains(err.Error(), "started-rollback requires") {
 		t.Fatalf("missing started rollback inputs were not rejected: %v", err)
+	}
+}
+
+func TestValidateStartedRollbackCLIRequiresExplicitOwnerProofInputs(t *testing.T) {
+	command := migrationRolloutCommand{
+		authorityService: "meta", statePath: "state", authoritySource: "source", nativeManifest: "manifest",
+		nativeDestination: "native-destination", nativeQuarantine: "native-quarantine", nativeDrainEvidence: "native-evidence",
+		hashicorpTargetManifest: "target-manifest", hashicorpTargetInventory: "target-inventory", hashicorpTargetStateDirs: "target-state",
+		hashicorpTargetQuarantine: "target-quarantine", hashicorpAuthorityDestinationDirs: "authority-destination",
+		hashicorpAuthorityQuarantineDirs: "authority-quarantine", startedRollbackCheckpoint: "checkpoint",
+		startedRollbackOwnerProof: "owner-proof", startedRollbackOwnerIdentity: "meta-a", startedRollbackOwnerIncarnation: "inc-1",
+		startedRollbackRuntime: "runtime", startedRollbackOperation: "operation",
+		startedRollbackCompletionDirs: "completion", startedRollbackIntentDirs: "intent", startedRollbackTargetIdentity: "target",
+		startedRollbackPreStopFrontier: strings.Repeat("a", 64), destinationEngine: "hashicorp-raft", destinationVersion: 1,
+		hashicorpConversionReceipt: "receipt", timeout: time.Second,
+	}
+	if err := command.validateStartedRollbackCLI(); err == nil || !strings.Contains(err.Error(), "started-rollback-owner-evidence") {
+		t.Fatalf("missing explicit owner evidence was accepted: %v", err)
+	}
+	command.startedRollbackOwnerEvidence = "owner-evidence"
+	command.authorityService = ""
+	if err := command.validateStartedRollbackCLI(); err == nil || !strings.Contains(err.Error(), "explicit Authority service") {
+		t.Fatalf("implicit Authority service was accepted: %v", err)
 	}
 }
 
@@ -161,6 +185,18 @@ func TestValidateStartedRollbackRPCClusterBindsTargetIdentity(t *testing.T) {
 	}
 	if err := validateStartedRollbackRPCCluster(rpc, "cluster-b", "target node-a"); err == nil {
 		t.Fatal("mismatched target cluster accepted")
+	}
+}
+
+func TestValidateStartedRollbackAuthorityServiceEndpoint(t *testing.T) {
+	if err := validateStartedRollbackAuthorityServiceEndpoint("https://authority/v1/control", "meta"); err != nil {
+		t.Fatalf("matching Meta endpoint rejected: %v", err)
+	}
+	if err := validateStartedRollbackAuthorityServiceEndpoint("https://authority/v1/auth/control", "auth"); err != nil {
+		t.Fatalf("matching Auth endpoint rejected: %v", err)
+	}
+	if err := validateStartedRollbackAuthorityServiceEndpoint("https://authority/v1/auth/control", "meta"); err == nil {
+		t.Fatal("Auth endpoint accepted for Meta owner proof")
 	}
 }
 

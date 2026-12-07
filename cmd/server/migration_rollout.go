@@ -50,6 +50,7 @@ type migrationRolloutCommand struct {
 	hashicorpTargetSourceInventory, hashicorpTargetSourceStateDirs, hashicorpSourceMembership, hashicorpTargetQuarantine    string
 	hashicorpSourceCapture                                                                                                  string
 	startedRollbackCheckpoint, startedRollbackOwnerProof, startedRollbackRuntime, startedRollbackOperation                  string
+	startedRollbackOwnerEvidence, startedRollbackOwnerIdentity, startedRollbackOwnerIncarnation                             string
 	startedRollbackCompletionDirs, startedRollbackIntentDirs, startedRollbackTargetIdentity, startedRollbackPreStopFrontier string
 	destinationEngine                                                                                                       string
 	destinationVersion                                                                                                      uint64
@@ -104,7 +105,10 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.hashicorpSourceCapture, "hashicorp-source-capture", group, "hashicorp_source_capture", "", "authenticated weighted source capture JSON bound to the rollout cut")
 	f.StringConfigVar(&c.hashicorpTargetQuarantine, "hashicorp-target-quarantine", group, "hashicorp_target_quarantine", "", "HashiCorp target-state rollback quarantine directory")
 	f.StringConfigVar(&c.startedRollbackCheckpoint, "started-rollback-checkpoint", group, "started_rollback_checkpoint", "", "durable started-rollback executor checkpoint JSON")
-	f.StringConfigVar(&c.startedRollbackOwnerProof, "started-rollback-owner-proof", group, "started_rollback_owner_proof", "", "durable owner-drain proof JSON reloaded on each attempt")
+	f.StringConfigVar(&c.startedRollbackOwnerProof, "started-rollback-owner-proof", group, "started_rollback_owner_proof", "", "durable canonical owner-drain proof JSON retained and reloaded on retry")
+	f.StringConfigVar(&c.startedRollbackOwnerEvidence, "started-rollback-owner-evidence", group, "started_rollback_owner_evidence", "", "explicit callback-scoped Authority owner evidence retained with no-replace semantics")
+	f.StringConfigVar(&c.startedRollbackOwnerIdentity, "started-rollback-owner-identity", group, "started_rollback_owner_identity", "", "explicit owner identity bound into the owner proof")
+	f.StringConfigVar(&c.startedRollbackOwnerIncarnation, "started-rollback-owner-incarnation", group, "started_rollback_owner_incarnation", "", "explicit owner incarnation bound into the owner proof")
 	f.StringConfigVar(&c.startedRollbackRuntime, "started-rollback-runtime", group, "started_rollback_runtime", "", "explicit Authority/target endpoint, credential and lifecycle-hook descriptor JSON")
 	f.StringConfigVar(&c.startedRollbackOperation, "started-rollback-operation", group, "started_rollback_operation", "", "durable operation tuple JSON bound to the started rollback intent")
 	f.StringConfigVar(&c.startedRollbackCompletionDirs, "started-rollback-completion-dirs", group, "started_rollback_completion_dirs", "", "JSON map of target member IDs to completion directories")

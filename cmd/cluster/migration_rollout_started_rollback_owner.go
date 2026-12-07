@@ -82,6 +82,9 @@ func PrepareStartedRollbackOwnerProof(ctx context.Context, cfg StartedRollbackOw
 	if err := cm.ValidateMigrationOperationProofResult(cfg.Result, operation); err != nil {
 		return zero, fmt.Errorf("%w: validate live owner proof response: %v", ErrMigrationRolloutProof, err)
 	}
+	if cfg.Result.Fence == nil || cfg.Result.Fence.Source.NodeID != cfg.OwnerIdentity || cfg.Result.Fence.Source.Incarnation != cfg.OwnerIncarnation {
+		return zero, fmt.Errorf("%w: owner proof identity does not match Authority fence source", ErrMigrationRolloutProof)
+	}
 
 	if err := retainStartedRollbackOwnerEvidence(ctx, cfg.EvidencePath, trimmed); err != nil {
 		return zero, err
@@ -101,6 +104,47 @@ func PrepareStartedRollbackOwnerProof(ctx context.Context, cfg StartedRollbackOw
 		return zero, err
 	}
 	return proof, nil
+}
+
+// RetainStartedRollbackOwnerProof publishes the canonical owner envelope at
+// the explicit CLI path with no-replace semantics. A retry may observe only
+// byte-identical proof bytes; replacing an existing envelope is rejected.
+// The envelope is retained separately from callback evidence so the executor
+// can reload the final owner proof after a process restart.
+func RetainStartedRollbackOwnerProof(ctx context.Context, path string, proof MigrationStartedRollbackProof) error {
+	if ctx == nil {
+		return fmt.Errorf("%w: owner proof context is nil", ErrMigrationRolloutState)
+	}
+	if err := validateMigrationRolloutPath("started rollback owner proof", path); err != nil {
+		return fmt.Errorf("%w: %v", ErrMigrationRolloutProof, err)
+	}
+	raw, err := EncodeMigrationStartedRollbackProof(proof)
+	if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		retained, readErr := readMigrationEvidenceFile(path)
+		if readErr != nil {
+			return fmt.Errorf("%w: read retained owner proof: %v", ErrMigrationRolloutProof, readErr)
+		}
+		if !bytes.Equal(retained, raw) {
+			return fmt.Errorf("%w: retained owner proof changed", ErrMigrationRolloutProof)
+		}
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%w: inspect owner proof: %v", ErrMigrationRolloutProof, err)
+	}
+	if err := publishMigrationInitializationTransitionFile(ctx, path, raw, migrationRolloutMaxBytes); err != nil {
+		return fmt.Errorf("%w: publish owner proof: %v", ErrMigrationRolloutProof, err)
+	}
+	retained, err := readMigrationEvidenceFile(path)
+	if err != nil {
+		return fmt.Errorf("%w: read retained owner proof: %v", ErrMigrationRolloutProof, err)
+	}
+	if !bytes.Equal(retained, raw) {
+		return fmt.Errorf("%w: retained owner proof differs", ErrMigrationRolloutProof)
+	}
+	return nil
 }
 
 func isValidMigrationEvidence(raw []byte) bool {

@@ -1823,3 +1823,4 @@ complete started-rollback or physical qualification.
 2026-12-07 Added the owner-proof materializer record. It documents no-replace
 evidence retention and strict envelope construction; target lifecycle and
 physical qualification remain open.
+2026-12-07 Started-rollback CLI owner wiring is now explicit: `operation.proof` is fetched from the configured Authority endpoint on every attempt, the returned fence source must match supplied owner identity/incarnation, callback evidence and the canonical owner envelope are retained at separate no-replace paths. No complete lifecycle or cross-host/power-loss qualification follows. See [record](migration-rollout-cli-owner-proof-live-20261207.md).

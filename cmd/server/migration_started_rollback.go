@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -47,7 +48,9 @@ func (c *migrationRolloutCommand) validateStartedRollbackCLI() error {
 		"hashicorp-target-quarantine": c.hashicorpTargetQuarantine, "hashicorp-authority-destination-dirs": c.hashicorpAuthorityDestinationDirs,
 		"hashicorp-authority-quarantine-dirs": c.hashicorpAuthorityQuarantineDirs,
 		"started-rollback-checkpoint":         c.startedRollbackCheckpoint, "started-rollback-owner-proof": c.startedRollbackOwnerProof,
-		"started-rollback-runtime": c.startedRollbackRuntime, "started-rollback-operation": c.startedRollbackOperation,
+		"started-rollback-owner-evidence": c.startedRollbackOwnerEvidence, "started-rollback-owner-identity": c.startedRollbackOwnerIdentity,
+		"started-rollback-owner-incarnation": c.startedRollbackOwnerIncarnation,
+		"started-rollback-runtime":           c.startedRollbackRuntime, "started-rollback-operation": c.startedRollbackOperation,
 		"started-rollback-completion-dirs": c.startedRollbackCompletionDirs, "started-rollback-intent-dirs": c.startedRollbackIntentDirs,
 		"started-rollback-target-identity": c.startedRollbackTargetIdentity, "started-rollback-pre-stop-frontier": c.startedRollbackPreStopFrontier,
 	} {
@@ -61,12 +64,8 @@ func (c *migrationRolloutCommand) validateStartedRollbackCLI() error {
 	if c.hashicorpConversionReceipt == "" {
 		return errors.New("started-rollback requires the bound HashiCorp conversion receipt")
 	}
-	if c.authorityService == "" {
-		if c.metaQuiesceEvidence == "" || c.authQuiesceEvidence == "" {
-			return errors.New("started-rollback legacy scope requires Meta and Auth evidence paths")
-		}
-	} else if c.authorityService != "meta" && c.authorityService != "auth" {
-		return errors.New("started-rollback Authority service must be empty, meta or auth")
+	if c.authorityService != "meta" && c.authorityService != "auth" {
+		return errors.New("started-rollback requires explicit Authority service meta or auth")
 	}
 	return nil
 }
@@ -107,6 +106,9 @@ func (c *migrationRolloutCommand) newStartedRollbackExecutor(rollout *clusterrun
 	if err := validateStartedRollbackRPCCluster(authorityRPC, targetManifest.ClusterID, "Authority"); err != nil {
 		return nil, err
 	}
+	if err := validateStartedRollbackAuthorityServiceEndpoint(runtime.Authority.Endpoint, c.authorityService); err != nil {
+		return nil, err
+	}
 	targets := make(map[string]clusterruntime.HashiCorpStartedRollbackTargetRuntime, len(runtime.Members))
 	for memberID, descriptor := range runtime.Members {
 		if err := cm.ValidateHashiCorpTargetStopRequest(descriptor.Request); err != nil {
@@ -135,8 +137,24 @@ func (c *migrationRolloutCommand) newStartedRollbackExecutor(rollout *clusterrun
 		}
 	}
 	ownerProofPath := conf.ExpandUser(c.startedRollbackOwnerProof)
-	ownerProof := func(context.Context) (clusterruntime.MigrationStartedRollbackProof, error) {
-		return clusterruntime.LoadMigrationStartedRollbackProof(ownerProofPath)
+	ownerEvidencePath := conf.ExpandUser(c.startedRollbackOwnerEvidence)
+	ownerIdentity, ownerIncarnation := c.startedRollbackOwnerIdentity, c.startedRollbackOwnerIncarnation
+	ownerProof := func(ctx context.Context) (clusterruntime.MigrationStartedRollbackProof, error) {
+		proofResult, err := (clusterruntime.MigrationAuthorityOperationRPC{Endpoint: runtime.Authority.Endpoint, RPC: authorityRPC}).Proof(ctx, operation)
+		if err != nil {
+			return clusterruntime.MigrationStartedRollbackProof{}, fmt.Errorf("started-rollback authenticated owner proof: %w", err)
+		}
+		proof, err := clusterruntime.PrepareStartedRollbackOwnerProof(ctx, clusterruntime.StartedRollbackOwnerProofConfig{
+			Rollout: rollout, EvidencePath: ownerEvidencePath, AuthorityService: c.authorityService,
+			OwnerIdentity: ownerIdentity, OwnerIncarnation: ownerIncarnation, Result: proofResult,
+		})
+		if err != nil {
+			return clusterruntime.MigrationStartedRollbackProof{}, err
+		}
+		if err := clusterruntime.RetainStartedRollbackOwnerProof(ctx, ownerProofPath, proof); err != nil {
+			return clusterruntime.MigrationStartedRollbackProof{}, err
+		}
+		return proof, nil
 	}
 	return clusterruntime.NewHashiCorpStartedRollbackRuntimeExecutor(clusterruntime.HashiCorpStartedRollbackRuntimeConfig{
 		Rollout: rollout, CheckpointPath: conf.ExpandUser(c.startedRollbackCheckpoint),
@@ -150,6 +168,21 @@ func (c *migrationRolloutCommand) newStartedRollbackExecutor(rollout *clusterrun
 		// inventory barrier while overlapping the network/process waits.
 		ParallelStop: true, ParallelComplete: true,
 	})
+}
+
+func validateStartedRollbackAuthorityServiceEndpoint(endpoint, service string) error {
+	u, err := url.Parse(endpoint)
+	if err != nil {
+		return fmt.Errorf("started-rollback Authority endpoint: %w", err)
+	}
+	expected := "/v1/control"
+	if service == "auth" {
+		expected = "/v1/auth/control"
+	}
+	if (service != "meta" && service != "auth") || u.Path != expected {
+		return fmt.Errorf("started-rollback Authority endpoint path %q does not match explicit service %q", u.Path, service)
+	}
+	return nil
 }
 
 func loadStartedRollbackRuntime(path string) (startedRollbackRuntimeDescriptor, error) {
