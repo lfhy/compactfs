@@ -1,3 +1,5 @@
+2026-12-07 修复 started-rollback owner checkpoint 的终态重试：`target_stopped` 及之后不再要求新的 live Authority Begin response，但 owner proof 仍必须绑定 durable intent/service；`owner_drained` 重试仍要求 live 验证和 exact proof digest。focused `cmd/cluster` normal 46.311s 通过；完整产品 lifecycle、跨机、掉电和正式性能仍 OPEN。见 `docs/migration-rollout-owner-terminal-retry-20261207.md`。
+
 2026-12-07 Current source `d06f8e03` completed the declared disk4 2×(1,000/10,000) old/current comparison: producer PASS, independent verifier PASS with 18 checks over 26 rehashed artifacts, 1,889.881s wall, zero stage failures, 10k write 117.340 vs 1,195.404 ops/s. The source matrix floor is 687,398/1,000,000; same-host shared load does not qualify cross-host, power-loss or a formal performance target. See `docs/old-singlewriter-d06f8e03-2x2-qualification-20261207.md`.
 
 2026-12-07 Started-rollback operation preflight now requires exact lower-case hex migration ID/token/fence shape before any Authority or target RPC; malformed identity regressions pass. Complete target-process lifecycle, cross-host, power-loss and formal performance remain OPEN. See `docs/migration-rollout-operation-identity-preflight-20261207.md`.

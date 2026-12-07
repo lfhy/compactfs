@@ -107,6 +107,9 @@ func TestPrepareStartedRollbackOwnerProofRetainsExactEvidence(t *testing.T) {
 	if err := r.PersistStartedRollbackOwnerProofCheckpoint(context.Background(), checkpointPath, proof, result); err != nil {
 		t.Fatalf("persist owner checkpoint: %v", err)
 	}
+	if err := r.PersistStartedRollbackOwnerProofCheckpoint(context.Background(), checkpointPath, proof, cm.MigrationAdminResult{}); err == nil {
+		t.Fatal("owner_drained retry without a live Begin response was accepted")
+	}
 	checkpoint, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
 	if err != nil {
 		t.Fatalf("load owner checkpoint: %v", err)
@@ -144,6 +147,16 @@ func TestPrepareStartedRollbackOwnerProofRetainsExactEvidence(t *testing.T) {
 	}
 	if err := r.PersistStartedRollbackOwnerProofCheckpoint(context.Background(), checkpointPath, proof, result); err != nil {
 		t.Fatalf("owner retry after target checkpoint: %v", err)
+	}
+	if err := r.PersistStartedRollbackOwnerProofCheckpoint(context.Background(), checkpointPath, proof, cm.MigrationAdminResult{}); err != nil {
+		t.Fatalf("owner retry after target checkpoint without live Begin response: %v", err)
+	}
+	wrongService := proof
+	wrongOwner := *proof.Owner
+	wrongOwner.AuthorityService = "auth"
+	wrongService.Owner = &wrongOwner
+	if err := r.PersistStartedRollbackOwnerProofCheckpoint(context.Background(), checkpointPath, wrongService, cm.MigrationAdminResult{}); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("owner retry after target checkpoint accepted a foreign service: %v", err)
 	}
 	if err := r.PersistStartedRollbackQuarantineCheckpoint(context.Background(), checkpointPath, targetProof, result, []string{"member-a"}); err != nil {
 		t.Fatalf("persist quarantine checkpoint: %v", err)

@@ -161,17 +161,17 @@ func RetainStartedRollbackProof(ctx context.Context, path string, proof Migratio
 // after an authenticated proof has been retained. If no checkpoint exists it
 // first publishes the prepared stage, then advances to owner_drained. Retries
 // at owner_drained are byte/digest idempotent; a later target or quarantine
-// stage is left untouched. The helper never ends the Authority operation.
+// stage is left untouched without requiring a live Authority Begin response.
+// The helper never ends the Authority operation.
 func (r *MigrationRollout) PersistStartedRollbackOwnerProofCheckpoint(ctx context.Context, path string, proof MigrationStartedRollbackProof, result cm.MigrationAdminResult) error {
 	if ctx == nil {
 		return fmt.Errorf("%w: owner checkpoint context is nil", ErrMigrationRolloutState)
 	}
-	digest, err := r.ValidateStartedRollbackProofResult(ctx, proof, result)
-	if err != nil {
-		return err
-	}
 	if proof.Kind != startedRollbackProofOwner || proof.Owner == nil {
 		return fmt.Errorf("%w: owner checkpoint requires an owner proof", ErrMigrationRolloutProof)
+	}
+	if err := validateMigrationStartedRollbackProofShape(proof); err != nil {
+		return err
 	}
 	if err := r.validateManagedPaths(); err != nil {
 		return err
@@ -189,6 +189,12 @@ func (r *MigrationRollout) PersistStartedRollbackOwnerProofCheckpoint(ctx contex
 		return fmt.Errorf("%w: owner checkpoint requires a durable started rollback intent", ErrMigrationRolloutState)
 	}
 	intent := *state.StartedRollbackIntent
+	if proof.MigrationID != intent.MigrationID || proof.AuthorityMigrationID != intent.AuthorityMigrationID || proof.NativeMigrationID != intent.NativeMigrationID || proof.Destination != intent.Destination || proof.OperationToken != intent.OperationToken || proof.SourceFenceSHA256 != intent.SourceFenceSHA256 || proof.OperationFenceSHA256 != intent.OperationFenceSHA256 {
+		return fmt.Errorf("%w: owner checkpoint proof differs from durable intent", ErrMigrationRolloutProof)
+	}
+	if state.AuthorityService != "" && proof.Owner.AuthorityService != state.AuthorityService {
+		return fmt.Errorf("%w: owner checkpoint service differs from durable state", ErrMigrationRolloutProof)
+	}
 	checkpoint, loadErr := LoadMigrationStartedRollbackCheckpoint(path)
 	if loadErr == nil {
 		stage := startedRollbackCheckpointStageIndex(checkpoint.Stage)
@@ -199,6 +205,10 @@ func (r *MigrationRollout) PersistStartedRollbackOwnerProofCheckpoint(ctx contex
 			return nil
 		}
 		if stage == startedRollbackCheckpointStageIndex(startedRollbackStageOwnerDrained) {
+			digest, err := r.ValidateStartedRollbackProofResult(ctx, proof, result)
+			if err != nil {
+				return err
+			}
 			if checkpoint.ProofKind != startedRollbackProofOwner || checkpoint.ProofSHA256 != digest {
 				return fmt.Errorf("%w: retained owner checkpoint proof differs", ErrMigrationRolloutProof)
 			}
@@ -209,7 +219,12 @@ func (r *MigrationRollout) PersistStartedRollbackOwnerProofCheckpoint(ctx contex
 		}
 	} else if !errors.Is(loadErr, os.ErrNotExist) {
 		return loadErr
-	} else {
+	}
+	digest, err := r.ValidateStartedRollbackProofResult(ctx, proof, result)
+	if err != nil {
+		return err
+	}
+	if errors.Is(loadErr, os.ErrNotExist) {
 		prepared := makeStartedRollbackExecutorCheckpoint(intent, startedRollbackStagePrepared, "", "")
 		if err := r.AdvanceStartedRollbackCheckpointResult(ctx, path, prepared, result); err != nil {
 			return err

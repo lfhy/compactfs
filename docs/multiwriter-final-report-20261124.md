@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback owner checkpoint retries at `target_stopped` or later no longer require a live Authority `Begin` result; the helper still binds the owner proof to durable intent and rejects foreign services. `owner_drained` retries continue to require live validation. See [record](migration-rollout-owner-terminal-retry-20261207.md).
+
 2026-12-07 Started-rollback operation artifacts now reject malformed lower-case hex identity, token and fence fields before any remote call; owner-proof CLI input also requires its durable checkpoint before Authority contact. These are scoped preflight fixes only.
 
 2026-12-07 Current source `d06f8e03` completed the disk4 2×(1,000/10,000) old/current matrix within the conservative 687,398/1,000,000 record floor. Producer and independent verifier passed 18 checks over 26 rehashed artifacts with zero stage failures; 10,000-file write median was 117.340 current vs 1,195.404 legacy ops/s. This is same-host, shared-load structural evidence, not cross-host, power-loss, multi-writer scaling or a formal performance-target claim. See [record](old-singlewriter-d06f8e03-2x2-qualification-20261207.md).
