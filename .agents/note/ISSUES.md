@@ -1,4 +1,4 @@
-2026-12-07 CLOSED scoped: Meta/Auth test waiters now reject multiple reachable active-ready leaders and Term/LeaderID disagreement while retaining excluded/unreachable census members; focused normal/race negatives pass. OPEN: real current-HEAD netns rerun after this test-only change, cross-host networking, physical power loss and formal performance.
+2026-12-07 CLOSED scoped: Meta/Auth test waiters now reject multiple reachable active-ready leaders and Term/LeaderID disagreement while retaining excluded/unreachable census members; focused normal/race negatives pass. CLOSED scoped: source commit `ce2a05ca` real disk4 Meta veth/iptables and Auth product netns normal/race reruns passed. OPEN: complete owner/target rollback lifecycle, cross-host networking, physical power loss and formal performance.
 
 2026-12-07 CLOSED scoped: operation/intent generator retains a canonical operation artifact across Begin response loss, retries the same token, and binds live Begin to durable HoldStarted. OPEN: owner-drain proof producer, real target helpers, complete CLI lifecycle, cross-directory atomicity, cross-host, power-loss and formal performance.
 
