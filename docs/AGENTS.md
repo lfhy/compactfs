@@ -1,3 +1,5 @@
+2026-12-07 Added current-head old/current 2×(1,000/10,000) evidence for source `d06f8e03`: producer PASS, 18 independent verifier checks over 26 artifacts, 1,889.881s wall, zero stage failures. Same-host shared load; no cross-host, power-loss or formal performance-target claim. A prior verifier FAIL caused only by an incompatible `--keep-current-work` flag is retained. See [record](old-singlewriter-d06f8e03-2x2-qualification-20261207.md).
+
 2026-12-07 Added `migration-rollout-operation-identity-preflight-20261207.md`, documenting strict lower-case hex admission for started-rollback operation artifacts before remote lifecycle calls. Full CLI lifecycle, cross-host, power-loss and formal performance remain open.
 
 2026-12-07 Added `migration-rollout-owner-checkpoint-preflight-20261207.md`, documenting local fail-closed CLI validation before owner-proof Authority RPCs. Full CLI lifecycle, cross-host, power-loss and formal performance remain open.
