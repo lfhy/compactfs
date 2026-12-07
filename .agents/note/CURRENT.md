@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback Cancel/Wait helpers now bind canonical executable SHA-256 identities at runtime-descriptor load and recheck before every invocation; replacement/missing-helper negatives pass normal/race. This only closes a same-host helper replacement window; owner/target artifact production, full CLI lifecycle, cross-host and power-loss remain open. See [record](../../docs/migration-rollout-helper-executable-binding-20261207.md).
+
 2026-12-07 Current HEAD `bcd210be` network evidence refreshed: Meta HashiCorp product netns normal/race 15.769s/17.340s; Auth HashiCorp product ELF netns 4.798s/7.015s. Both pass majority/fencing/recovery and target-stop batch inventory on disk4. Same-host only; cross-host, power-loss, full started rollback and formal performance remain open. See docs/current-head-network-isolation-bcd210be-20261207.md.
 
 2026-12-07 Real CLI rehearsal audit: existing target-stop fixtures lack durable rollback intent/operation hold, owner proof, conversion receipt, Authority End/EndStatus, per-target admin helpers and quarantine roots. Recorded as a blocker; do not synthesize callbacks or proof JSON.

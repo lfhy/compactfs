@@ -3,11 +3,14 @@ package server
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
@@ -116,19 +119,19 @@ func (c *migrationRolloutCommand) newStartedRollbackExecutor(rollout *clusterrun
 		if err := validateStartedRollbackRPCCluster(rpc, targetManifest.ClusterID, "target "+memberID); err != nil {
 			return nil, err
 		}
-		cancelCommand, err := validateStartedRollbackHook(descriptor.CancelCommand, memberID+" cancel")
+		cancelHook, err := bindStartedRollbackHook(descriptor.CancelCommand, memberID+" cancel")
 		if err != nil {
 			return nil, err
 		}
-		waitCommand, err := validateStartedRollbackHook(descriptor.WaitCommand, memberID+" wait")
+		waitHook, err := bindStartedRollbackHook(descriptor.WaitCommand, memberID+" wait")
 		if err != nil {
 			return nil, err
 		}
 		targets[memberID] = clusterruntime.HashiCorpStartedRollbackTargetRuntime{
 			Endpoint: descriptor.Endpoint, RPC: rpc, Request: descriptor.Request,
 			CompletionDirectory: descriptor.CompletionDirectory,
-			CancelTarget:        func(ctx context.Context) error { return runStartedRollbackCancel(ctx, cancelCommand) },
-			WaitTarget:          func(ctx context.Context) (int, error) { return runStartedRollbackWait(ctx, waitCommand) },
+			CancelTarget:        func(ctx context.Context) error { return cancelHook.cancel(ctx) },
+			WaitTarget:          func(ctx context.Context) (int, error) { return waitHook.wait(ctx) },
 		}
 	}
 	ownerProofPath := conf.ExpandUser(c.startedRollbackOwnerProof)
@@ -248,31 +251,105 @@ func validateStartedRollbackHook(argv []string, role string) ([]string, error) {
 	return parsed, nil
 }
 
-func runStartedRollbackCancel(ctx context.Context, argv []string) error {
-	if ctx == nil {
-		return errors.New("started rollback cancel context is nil")
-	}
-	validated, err := validateStartedRollbackHook(argv, "cancel")
+// startedRollbackHook binds a lifecycle helper to the exact executable that
+// was inspected while loading the runtime descriptor. The descriptor may be
+// durable for longer than one process invocation, so checking the executable
+// only once is insufficient: an operator could replace a helper after load
+// and before a retry. The digest is rechecked immediately before each exec.
+// This is a same-host replacement guard; it is not an exec-FD pin or a
+// cross-host fencing mechanism.
+type startedRollbackHook struct {
+	argv       []string
+	executable string
+	digest     [sha256.Size]byte
+	role       string
+}
+
+func bindStartedRollbackHook(argv []string, role string) (startedRollbackHook, error) {
+	var hook startedRollbackHook
+	validated, err := validateStartedRollbackHook(argv, role)
 	if err != nil {
-		return err
+		return hook, err
 	}
-	command := exec.CommandContext(ctx, validated[0], validated[1:]...)
-	if err := command.Run(); err != nil {
-		return err
+	resolved, err := exec.LookPath(validated[0])
+	if err != nil {
+		return hook, fmt.Errorf("started rollback target %s executable: %w", role, err)
+	}
+	resolved, err = filepath.Abs(resolved)
+	if err != nil {
+		return hook, fmt.Errorf("started rollback target %s executable path: %w", role, err)
+	}
+	resolved, err = filepath.EvalSymlinks(resolved)
+	if err != nil {
+		return hook, fmt.Errorf("started rollback target %s executable identity: %w", role, err)
+	}
+	canonical := append([]string(nil), validated...)
+	canonical[0] = resolved
+	if _, err := validateStartedRollbackHook(canonical, role); err != nil {
+		return hook, err
+	}
+	digest, err := hashStartedRollbackExecutable(resolved)
+	if err != nil {
+		return hook, fmt.Errorf("started rollback target %s executable identity: %w", role, err)
+	}
+	copy(hook.digest[:], digest[:])
+	hook.argv, hook.executable, hook.role = canonical, resolved, role
+	return hook, nil
+}
+
+func hashStartedRollbackExecutable(path string) ([sha256.Size]byte, error) {
+	var digest [sha256.Size]byte
+	file, err := os.Open(path)
+	if err != nil {
+		return digest, err
+	}
+	defer file.Close()
+	info, err := file.Stat()
+	if err != nil {
+		return digest, err
+	}
+	if !info.Mode().IsRegular() {
+		return digest, fmt.Errorf("executable is not a regular file")
+	}
+	hasher := sha256.New()
+	if _, err := io.Copy(hasher, file); err != nil {
+		return digest, err
+	}
+	copy(digest[:], hasher.Sum(nil))
+	return digest, nil
+}
+
+func (h startedRollbackHook) verify() error {
+	actual, err := hashStartedRollbackExecutable(h.executable)
+	if err != nil {
+		return fmt.Errorf("started rollback target %s executable identity: %w", h.role, err)
+	}
+	if actual != h.digest {
+		return fmt.Errorf("started rollback target %s executable changed after descriptor load", h.role)
 	}
 	return nil
 }
 
-func runStartedRollbackWait(ctx context.Context, argv []string) (int, error) {
+func (h startedRollbackHook) cancel(ctx context.Context) error {
+	if ctx == nil {
+		return errors.New("started rollback cancel context is nil")
+	}
+	if err := h.verify(); err != nil {
+		return err
+	}
+	command := exec.CommandContext(ctx, h.argv[0], h.argv[1:]...)
+	return command.Run()
+}
+
+func (h startedRollbackHook) wait(ctx context.Context) (int, error) {
 	if ctx == nil {
 		return 0, errors.New("started rollback wait context is nil")
 	}
-	validated, err := validateStartedRollbackHook(argv, "wait")
-	if err != nil {
+	if err := h.verify(); err != nil {
 		return 0, err
 	}
-	command := exec.CommandContext(ctx, validated[0], validated[1:]...)
-	err = command.Run()
+	command := exec.CommandContext(ctx, h.argv[0], h.argv[1:]...)
+	err := command.Run()
 	if err == nil {
 		return 0, nil
 	}
@@ -284,4 +361,26 @@ func runStartedRollbackWait(ctx context.Context, argv []string) (int, error) {
 		return exitErr.ExitCode(), nil
 	}
 	return 0, err
+}
+
+func runStartedRollbackCancel(ctx context.Context, argv []string) error {
+	if ctx == nil {
+		return errors.New("started rollback cancel context is nil")
+	}
+	hook, err := bindStartedRollbackHook(argv, "cancel")
+	if err != nil {
+		return err
+	}
+	return hook.cancel(ctx)
+}
+
+func runStartedRollbackWait(ctx context.Context, argv []string) (int, error) {
+	if ctx == nil {
+		return 0, errors.New("started rollback wait context is nil")
+	}
+	hook, err := bindStartedRollbackHook(argv, "wait")
+	if err != nil {
+		return 0, err
+	}
+	return hook.wait(ctx)
 }

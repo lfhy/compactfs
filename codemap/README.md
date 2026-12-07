@@ -1,3 +1,5 @@
+2026-12-07 `cmd/server` started-rollback runtime descriptors canonicalize and SHA-256-bind Cancel/Wait helper executables; each retry rechecks the file before `exec`. This is local replacement hardening and does not create owner/target artifacts or cross-host/power-loss semantics. See [`docs/migration-rollout-helper-executable-binding-20261207.md`](../docs/migration-rollout-helper-executable-binding-20261207.md).
+
 2026-12-07 Current product network evidence is bound to `bcd210be`: Meta HashiCorp netns/veth 15.769s/17.340s and Auth product netns 4.798s/7.015s normal/race. Scope remains same-host Linux; see [record](../docs/current-head-network-isolation-bcd210be-20261207.md).
 
 2026-12-07 Started-rollback live CLI qualification is blocked by missing real durable owner/Authority/target artifact assembly; the existing target-stop fixture is evidence only for the typed same-host boundary. See [blocker](../docs/started-rollback-cli-live-blocker-20261207.md).

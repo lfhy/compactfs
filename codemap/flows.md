@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback helper flow: load explicit argv → resolve canonical executable → hash at descriptor load → re-hash before each Cancel/Wait exec → fail closed on replacement. This narrows a same-host TOCTOU window; it does not imply exec-FD pinning or distributed fencing.
+
 2026-12-07 Current network flow evidence: owned netns/veth partitions Meta/Auth Raft peers, verifies majority-loss rejection, replacement election, stale fencing, restart/catch-up and target-stop inventory; current HEAD normal/race results are recorded separately and remain same-host only.
 
 2026-12-07 Full started-rollback flow remains pending real artifact production: durable intent/operation hold → owner proof → target authenticated stop/helper readback → quarantine → Authority End/EndStatus. Existing fixtures stop at target markers/inventory and cannot be promoted.

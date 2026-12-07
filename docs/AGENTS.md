@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback helper descriptors now bind canonical executable SHA-256 identities and recheck before each Cancel/Wait invocation; replacement and missing-helper negatives pass normal/race. This closes only a same-host descriptor replacement window; full lifecycle, cross-host, power-loss and formal performance remain open. See [record](migration-rollout-helper-executable-binding-20261207.md).
+
 2026-12-07 Recorded current-HEAD Meta/Auth HashiCorp network isolation reruns: real Linux netns/veth normal/race passed on disk4. The record is same-host evidence only and does not close cross-host, power-loss, complete started-rollback lifecycle or formal performance. See [record](current-head-network-isolation-bcd210be-20261207.md).
 
 2026-12-07 Recorded the concrete blocker for a real started-rollback CLI run: existing fixtures lack durable operation/intent, owner proof, conversion receipt, Authority End and target helper/quarantine artifacts. No-op or hand-written evidence is prohibited. See [record](started-rollback-cli-live-blocker-20261207.md).

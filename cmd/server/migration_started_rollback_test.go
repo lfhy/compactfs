@@ -2,11 +2,12 @@ package server
 
 import (
 	"encoding/json"
-	"github.com/lfhy/compactfs/fs/cluster"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/lfhy/compactfs/fs/cluster"
 )
 
 func TestMigrationRolloutCLIStartedRollbackRequiresExplicitRuntimeInputs(t *testing.T) {
@@ -98,6 +99,46 @@ func TestValidateStartedRollbackHookRejectsShellAndRequiresCommand(t *testing.T)
 	valid, err := validateStartedRollbackHook([]string{os.Args[0], "-test.run=^$"}, "node-a cancel")
 	if err != nil || len(valid) != 2 {
 		t.Fatalf("valid hook rejected: %v", err)
+	}
+}
+
+func TestStartedRollbackHookBindsAndRejectsExecutableReplacement(t *testing.T) {
+	root, err := os.MkdirTemp("/srv/compactfs-xfs/disk4", "compactfs-started-rollback-hook-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(root)
+	target := filepath.Join(root, "helper")
+	raw, err := os.ReadFile(os.Args[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, raw, 0700); err != nil {
+		t.Fatal(err)
+	}
+	hook, err := bindStartedRollbackHook([]string{target, "-test.run=^$"}, "node-a cancel")
+	if err != nil {
+		t.Fatalf("bind helper: %v", err)
+	}
+	if hook.argv[0] != hook.executable || !filepath.IsAbs(hook.executable) {
+		t.Fatalf("helper was not canonicalized: %+v", hook)
+	}
+	if err := hook.verify(); err != nil {
+		t.Fatalf("fresh helper identity rejected: %v", err)
+	}
+	raw[len(raw)-1] ^= 1
+	if err := os.WriteFile(target, raw, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := hook.verify(); err == nil || !strings.Contains(err.Error(), "executable changed") {
+		t.Fatalf("replaced helper was accepted: %v", err)
+	}
+}
+
+func TestBindStartedRollbackHookRequiresExistingExecutable(t *testing.T) {
+	_, err := bindStartedRollbackHook([]string{filepath.Join("/srv/compactfs-xfs/disk4", "missing-started-rollback-helper")}, "node-a wait")
+	if err == nil {
+		t.Fatal("missing helper was accepted")
 	}
 }
 

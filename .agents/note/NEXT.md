@@ -1,3 +1,5 @@
+2026-12-07 Next: produce the durable operation/owner/target artifacts and real helper processes from product-owned Authority/target state. The new local executable binding is only a replacement guard; do not claim a full started-rollback CLI PASS or cross-host/power-loss evidence.
+
 2026-12-07 Network isolation is refreshed at current HEAD. Continue building the real durable started-rollback owner/target artifact chain; do not broaden the netns results to cross-host or power-loss.
 
 2026-12-07 Next live step requires a product-owned generator for the durable operation/owner/target artifacts and real helper processes on isolated disk4. Do not run or report a full CLI PASS from the existing target-stop fixture.
