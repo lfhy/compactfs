@@ -262,11 +262,25 @@ func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T)
 		t.Fatalf("partial checkpoint=%+v", partial)
 	}
 
+	batchCalls := 0
+	executor.QuarantineMembers = func(_ context.Context, members []MigrationStartedRollbackMemberProof) error {
+		if !inOwnerDrain {
+			t.Fatal("batch quarantine ran outside owner drain")
+		}
+		batchCalls++
+		for _, member := range members {
+			quarantined = append(quarantined, member.MemberID)
+		}
+		return nil
+	}
 	if err := executor.Run(t.Context()); err != nil {
 		t.Fatalf("retry executor run: %v", err)
 	}
 	if !reflect.DeepEqual(quarantined, []string{"target-a", "target-b", "target-c"}) {
 		t.Fatalf("quarantine callbacks=%v", quarantined)
+	}
+	if batchCalls != 1 {
+		t.Fatalf("batch quarantine calls=%d want 1", batchCalls)
 	}
 	closed, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
 	if err != nil {

@@ -54,3 +54,33 @@ func TestHashiCorpStartedRollbackQuarantineSetBindsProofAndResumes(t *testing.T)
 		t.Fatalf("unknown member proof accepted: %v", err)
 	}
 }
+
+func TestHashiCorpStartedRollbackQuarantineSetBatchesPendingMembers(t *testing.T) {
+	t.Setenv("TMPDIR", "/srv/compactfs-xfs/disk4")
+	f, rollout, inventory := syntheticOpenedWholeRootRollbackFixture(t)
+	if err := clusterauthority.PublishHashiCorpTargetStateInventory(f.cfg.HashiCorpTargetRollbackInventoryPath, f.target, inventory); err != nil {
+		t.Fatal(err)
+	}
+	quarantineSet, err := NewHashiCorpStartedRollbackQuarantineSet(rollout)
+	if err != nil {
+		t.Fatalf("bind quarantine set: %v", err)
+	}
+	proofs := make([]MigrationStartedRollbackMemberProof, 0, len(f.target.Members))
+	for _, member := range f.target.Members {
+		proofs = append(proofs, MigrationStartedRollbackMemberProof{MemberID: member.NodeID, Stopped: true})
+	}
+	if err := quarantineSet.Members(t.Context(), proofs); err != nil {
+		t.Fatalf("batch quarantine: %v", err)
+	}
+	for _, member := range f.target.Members {
+		if _, err := os.Lstat(f.cfg.HashiCorpAuthorityDestinationDirectories[member.NodeID]); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("member %q destination remains after batch: %v", member.NodeID, err)
+		}
+		if _, err := os.Lstat(f.cfg.HashiCorpAuthorityQuarantineDirectories[member.NodeID]); err != nil {
+			t.Errorf("member %q quarantine missing after batch: %v", member.NodeID, err)
+		}
+	}
+	if err := quarantineSet.Members(t.Context(), proofs); err != nil {
+		t.Fatalf("idempotent batch retry: %v", err)
+	}
+}

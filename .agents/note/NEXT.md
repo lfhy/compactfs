@@ -1,3 +1,5 @@
+2026-12-07 Next: connect the batch quarantine boundary to product-owned durable operation/owner/target artifact generation and real helper processes. Keep per-attempt reloads and do not claim cross-directory atomicity, cross-host, power-loss or formal throughput.
+
 2026-12-07 Next: produce the durable operation/owner/target artifacts and real helper processes from product-owned Authority/target state. The new local executable binding is only a replacement guard; do not claim a full started-rollback CLI PASS or cross-host/power-loss evidence.
 
 2026-12-07 Network isolation is refreshed at current HEAD. Continue building the real durable started-rollback owner/target artifact chain; do not broaden the netns results to cross-host or power-loss.

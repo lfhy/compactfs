@@ -91,11 +91,26 @@ func (q *HashiCorpStartedRollbackQuarantineSet) MemberCallback() func(context.Co
 	return q.Member
 }
 
+// MembersCallback adapts the complete pending set to the executor's batch
+// quarantine boundary. The executor records every member only after this
+// callback returns, so a partial rename remains retryable.
+func (q *HashiCorpStartedRollbackQuarantineSet) MembersCallback() func(context.Context, []MigrationStartedRollbackMemberProof) error {
+	return q.Members
+}
+
 // Member validates one exact target proof member, reloads the durable
 // inventory, and invokes the existing all-member opened-root quarantine
 // helper. The helper's preflight and idempotent partial rename rules are run
 // for every retry; End remains owned by StartedRollbackExecutor.
 func (q *HashiCorpStartedRollbackQuarantineSet) Member(ctx context.Context, member MigrationStartedRollbackMemberProof) error {
+	return q.Members(ctx, []MigrationStartedRollbackMemberProof{member})
+}
+
+// Members validates the pending proof set, reloads the durable manifests and
+// inventory once, then invokes the all-member quarantine helper once. Each
+// executor retry calls this again, so identity and inventory drift are never
+// hidden by an attempt-local cache.
+func (q *HashiCorpStartedRollbackQuarantineSet) Members(ctx context.Context, members []MigrationStartedRollbackMemberProof) error {
 	if ctx == nil {
 		return fmt.Errorf("%w: quarantine context is nil", ErrMigrationRolloutState)
 	}
@@ -105,11 +120,21 @@ func (q *HashiCorpStartedRollbackQuarantineSet) Member(ctx context.Context, memb
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if _, ok := q.memberIDs[member.MemberID]; !ok {
-		return fmt.Errorf("%w: quarantine member %q is not in target manifest", ErrMigrationRolloutProof, member.MemberID)
+	if len(members) == 0 {
+		return fmt.Errorf("%w: quarantine member set is empty", ErrMigrationRolloutProof)
 	}
-	if !member.Stopped || member.AcceptedWrites != 0 || member.Serving {
-		return fmt.Errorf("%w: quarantine member %q lacks stopped zero-write non-serving proof", ErrMigrationRolloutProof, member.MemberID)
+	seen := make(map[string]struct{}, len(members))
+	for _, member := range members {
+		if _, ok := q.memberIDs[member.MemberID]; !ok {
+			return fmt.Errorf("%w: quarantine member %q is not in target manifest", ErrMigrationRolloutProof, member.MemberID)
+		}
+		if _, ok := seen[member.MemberID]; ok {
+			return fmt.Errorf("%w: quarantine member %q is duplicated", ErrMigrationRolloutProof, member.MemberID)
+		}
+		seen[member.MemberID] = struct{}{}
+		if !member.Stopped || member.AcceptedWrites != 0 || member.Serving {
+			return fmt.Errorf("%w: quarantine member %q lacks stopped zero-write non-serving proof", ErrMigrationRolloutProof, member.MemberID)
+		}
 	}
 	target, err := cm.LoadHashiCorpTargetManifest(q.targetManifestPath)
 	if err != nil || target.MigrationID != q.target.MigrationID || target.TargetDigest != q.target.TargetDigest || !reflect.DeepEqual(target.Members, q.target.Members) {

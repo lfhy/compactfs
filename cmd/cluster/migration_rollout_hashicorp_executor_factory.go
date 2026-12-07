@@ -35,9 +35,13 @@ type HashiCorpStartedRollbackExecutorConfig struct {
 	// mutually exclusive with TargetStopAndInventory and returns the canonical
 	// completion records produced by the manifest-bound supervisors directly.
 	TargetStopInventorySet *HashiCorpTargetStopInventorySet
-	QuarantineMember       func(context.Context, MigrationStartedRollbackMemberProof) error
-	End                    func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
-	EndStatus              func(context.Context) (cm.MigrationAdminResult, error)
+	// QuarantineMember is the legacy per-member retry boundary. The batch form
+	// may be supplied instead when the caller can validate and move all pending
+	// roots in one idempotent attempt.
+	QuarantineMember  func(context.Context, MigrationStartedRollbackMemberProof) error
+	QuarantineMembers func(context.Context, []MigrationStartedRollbackMemberProof) error
+	End               func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
+	EndStatus         func(context.Context) (cm.MigrationAdminResult, error)
 
 	TargetCompletionDirectories map[string]string
 	TargetIntentDirectories     map[string]string
@@ -86,7 +90,7 @@ func NewHashiCorpStartedRollbackExecutor(cfg HashiCorpStartedRollbackExecutorCon
 		{"Authority Begin", cfg.Begin == nil},
 		{"Authority status", cfg.LiveStatus == nil},
 		{"owner proof", cfg.OwnerProof == nil},
-		{"quarantine", cfg.QuarantineMember == nil},
+		{"quarantine", cfg.QuarantineMember == nil && cfg.QuarantineMembers == nil},
 		{"Authority End", cfg.End == nil},
 		{"Authority EndStatus", cfg.EndStatus == nil},
 	} {
@@ -132,7 +136,7 @@ func NewHashiCorpStartedRollbackExecutor(cfg HashiCorpStartedRollbackExecutorCon
 	executor := &StartedRollbackExecutor{
 		Rollout: cfg.Rollout, CheckpointPath: cfg.CheckpointPath,
 		OwnerDrain: cfg.OwnerDrain, Begin: cfg.Begin, LiveStatus: cfg.LiveStatus,
-		OwnerProof: cfg.OwnerProof, QuarantineMember: cfg.QuarantineMember,
+		OwnerProof: cfg.OwnerProof, QuarantineMember: cfg.QuarantineMember, QuarantineMembers: cfg.QuarantineMembers,
 		End: cfg.End, EndStatus: cfg.EndStatus,
 		TargetIdentity: cfg.TargetIdentity, PreStopFrontierSHA256: cfg.PreStopFrontierSHA256,
 	}

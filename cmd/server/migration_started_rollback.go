@@ -141,7 +141,7 @@ func (c *migrationRolloutCommand) newStartedRollbackExecutor(rollout *clusterrun
 	return clusterruntime.NewHashiCorpStartedRollbackRuntimeExecutor(clusterruntime.HashiCorpStartedRollbackRuntimeConfig{
 		Rollout: rollout, CheckpointPath: conf.ExpandUser(c.startedRollbackCheckpoint),
 		Authority:  clusterruntime.HashiCorpStartedRollbackAuthorityRuntime{Endpoint: runtime.Authority.Endpoint, RPC: authorityRPC, Operation: operation},
-		OwnerProof: ownerProof, QuarantineMember: quarantine.MemberCallback(), TargetMembers: targets,
+		OwnerProof: ownerProof, QuarantineMembers: quarantine.MembersCallback(), TargetMembers: targets,
 		TargetCompletionDirectories: completionDirectories, TargetIntentDirectories: intentDirectories,
 		TargetStateDirectories: targetStateDirectories, TargetIdentity: c.startedRollbackTargetIdentity,
 		PreStopFrontierSHA256: c.startedRollbackPreStopFrontier,

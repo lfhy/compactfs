@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: started-rollback batch quarantine removes repeated per-member manifest/inventory scans within one attempt and retains fresh validation on every retry; per-member fallback remains. OPEN: product-owned artifact generation, cross-directory atomicity, complete CLI lifecycle, cross-host, power-loss and formal performance.
+
 2026-12-07 CLOSED scoped: runtime-descriptor Cancel/Wait helpers are canonicalized and SHA-256 checked at load and before each invocation; missing or replaced files fail closed. OPEN: exec-FD pinning, product-owned owner/target artifact generation, complete CLI lifecycle, cross-host, power-loss and formal performance.
 
 2026-12-07 CLOSED scoped: current HEAD Meta/Auth HashiCorp netns/veth product gates pass normal/race with majority/fencing/recovery and target-stop inventory. OPEN: cross-host, power-loss, complete started-rollback lifecycle and formal performance.

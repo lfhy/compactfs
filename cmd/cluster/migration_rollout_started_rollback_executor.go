@@ -20,7 +20,8 @@ import (
 // an End acknowledgement was lost. EndStatus is the explicit recovery path
 // once HoldEnded is already durable. QuarantineMember must be idempotent for
 // the member ID and target proof digest because a crash can occur before its
-// checkpoint write.
+// checkpoint write; QuarantineMembers must be idempotent for the pending set
+// for the same reason.
 type StartedRollbackExecutor struct {
 	Rollout        *MigrationRollout
 	CheckpointPath string
@@ -49,8 +50,13 @@ type StartedRollbackExecutor struct {
 	TargetIdentity              string
 	PreStopFrontierSHA256       string
 	QuarantineMember            func(context.Context, MigrationStartedRollbackMemberProof) error
-	End                         func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
-	EndStatus                   func(context.Context) (cm.MigrationAdminResult, error)
+	// QuarantineMembers may validate and move the complete pending member set
+	// in one idempotent attempt. The executor records all pending members only
+	// after this callback succeeds, preserving retry safety if a partial move
+	// or checkpoint write fails.
+	QuarantineMembers func(context.Context, []MigrationStartedRollbackMemberProof) error
+	End               func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
+	EndStatus         func(context.Context) (cm.MigrationAdminResult, error)
 }
 
 // Run advances one retryable started rollback attempt. Missing callbacks fail
@@ -225,6 +231,26 @@ func (e *StartedRollbackExecutor) run(ctx context.Context, expected cm.Migration
 	completed := make(map[string]struct{}, len(checkpoint.CompletedMemberIDs))
 	for _, memberID := range checkpoint.CompletedMemberIDs {
 		completed[memberID] = struct{}{}
+	}
+	if e.QuarantineMembers != nil {
+		pending := make([]MigrationStartedRollbackMemberProof, 0, len(targetProof.Target.Members))
+		for _, member := range targetProof.Target.Members {
+			if _, ok := completed[member.MemberID]; !ok {
+				pending = append(pending, member)
+			}
+		}
+		if len(pending) != 0 {
+			if err := e.QuarantineMembers(ctx, pending); err != nil {
+				return err
+			}
+			for _, member := range pending {
+				checkpoint.CompletedMemberIDs = append(checkpoint.CompletedMemberIDs, member.MemberID)
+				completed[member.MemberID] = struct{}{}
+			}
+			if err := e.Rollout.AdvanceStartedRollbackCheckpointResult(ctx, e.CheckpointPath, *checkpoint, liveBegin); err != nil {
+				return err
+			}
+		}
 	}
 	for _, member := range targetProof.Target.Members {
 		if _, ok := completed[member.MemberID]; ok {

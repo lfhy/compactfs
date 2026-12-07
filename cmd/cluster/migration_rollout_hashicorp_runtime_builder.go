@@ -43,11 +43,12 @@ type HashiCorpStartedRollbackTargetRuntime struct {
 // inferred from files. This is a builder seam; the server CLI still needs to
 // supply these authenticated callbacks before it can run production rollback.
 type HashiCorpStartedRollbackRuntimeConfig struct {
-	Rollout          *MigrationRollout
-	CheckpointPath   string
-	Authority        HashiCorpStartedRollbackAuthorityRuntime
-	OwnerProof       func(context.Context) (MigrationStartedRollbackProof, error)
-	QuarantineMember func(context.Context, MigrationStartedRollbackMemberProof) error
+	Rollout           *MigrationRollout
+	CheckpointPath    string
+	Authority         HashiCorpStartedRollbackAuthorityRuntime
+	OwnerProof        func(context.Context) (MigrationStartedRollbackProof, error)
+	QuarantineMember  func(context.Context, MigrationStartedRollbackMemberProof) error
+	QuarantineMembers func(context.Context, []MigrationStartedRollbackMemberProof) error
 
 	TargetMembers               map[string]HashiCorpStartedRollbackTargetRuntime
 	TargetCompletionDirectories map[string]string
@@ -83,7 +84,7 @@ func NewHashiCorpStartedRollbackRuntimeExecutor(cfg HashiCorpStartedRollbackRunt
 	if err := validateMigrationOwnerDrainOperation(cfg.Authority.Operation); err != nil {
 		return nil, fmt.Errorf("%w: runtime Authority operation: %v", ErrMigrationRolloutState, err)
 	}
-	if cfg.OwnerProof == nil || cfg.QuarantineMember == nil {
+	if cfg.OwnerProof == nil || (cfg.QuarantineMember == nil && cfg.QuarantineMembers == nil) {
 		return nil, fmt.Errorf("%w: started rollback runtime owner proof and quarantine callbacks are required", ErrMigrationRolloutState)
 	}
 	if len(cfg.TargetMembers) == 0 {
@@ -155,7 +156,8 @@ func NewHashiCorpStartedRollbackRuntimeExecutor(cfg HashiCorpStartedRollbackRunt
 		OwnerDrain: authority.OwnerDrainCallback(cfg.Authority.Operation),
 		Begin:      authority.BeginCallback(cfg.Authority.Operation), LiveStatus: authority.LiveStatusCallback(),
 		OwnerProof: cfg.OwnerProof, TargetStopInventorySet: &set,
-		QuarantineMember: cfg.QuarantineMember, End: authority.EndCallback(), EndStatus: authority.EndStatusCallback(),
+		QuarantineMember: cfg.QuarantineMember, QuarantineMembers: cfg.QuarantineMembers,
+		End: authority.EndCallback(), EndStatus: authority.EndStatusCallback(),
 		TargetCompletionDirectories: cfg.TargetCompletionDirectories, TargetIntentDirectories: cfg.TargetIntentDirectories,
 		TargetIdentity: cfg.TargetIdentity, PreStopFrontierSHA256: cfg.PreStopFrontierSHA256,
 	}
