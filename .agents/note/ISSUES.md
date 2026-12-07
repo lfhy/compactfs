@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: continuous Data registration failures no longer flood stderr; one-second per-goroutine windows retain first/final diagnostics and report suppressed count. This is a diagnostic overhead fix only; formal performance and cross-host evidence remain open.
+
 2026-12-07 Current-HEAD Meta product veth/iptables normal and race reruns pass, closing no new scope beyond same-host network isolation. Started-rollback product lifecycle, cross-host and power-loss remain open.
 
 2026-12-07 已修复并待提交：Auth 产品三进程 target-stop 在 race 中曾因“响应入队后进程关闭 listener、writer 尚未写完”读到 EOF。新增 response-written 生命周期门槛后，disk4 normal/race 均通过；仍只算同宿主本机 writer 边界，不能替代跨机/掉电证据。

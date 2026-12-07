@@ -1,3 +1,5 @@
+2026-12-07 `registerNode` 的连续失败诊断改为每个注册 goroutine 一个 1 秒窗口并汇总 suppressed 次数；首次失败和恢复后的新失败仍立即记录。RPC seed 顺序、重试等待、lease/Authority gate 和确认边界不变。见 [记录](../../docs/node-registration-retry-log-throttle-20261207.md)。
+
 2026-12-07 Current HEAD product Meta HashiCorp netns and iptables gates were rerun normal/race after CLI assembly changes; real processes, DROP counters, stale writer fencing, restart and convergence passed. Scope remains same-host network evidence.
 
 2026-12-07 Follow-up path hardening rejects symlinked admin credential files referenced inside the runtime descriptor before `cluster.LoadConfig`; the focused normal/race negative covers this escape path.

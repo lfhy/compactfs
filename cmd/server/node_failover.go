@@ -64,6 +64,7 @@ func (c *Command) registerNode(ctx context.Context, cfg cluster.Config, registra
 	// loopback -gw seed. The route still resolves the live service owner.
 	learnedGateway := ""
 	nextDiscovery := time.Time{}
+	var retryLog nodeRegistrationRetryLog
 	learnGateway := func() {
 		if !c.gatewayOptions.Explicit || time.Now().Before(nextDiscovery) {
 			return
@@ -132,6 +133,7 @@ func (c *Command) registerNode(ctx context.Context, cfg cluster.Config, registra
 					break
 				}
 				leaseExpires.Store(reply.Expires.UnixNano())
+				retryLog.reset()
 				method = "node.heartbeat"
 				timer := time.NewTimer(heartbeat)
 				select {
@@ -151,7 +153,13 @@ func (c *Command) registerNode(ctx context.Context, cfg cluster.Config, registra
 		if ctx.Err() != nil {
 			return
 		}
-		fmt.Fprintf(os.Stderr, "compactfs %s node=%s registration retry endpoint=%s: %v\n", c.action, cfg.NodeID, endpoint, err)
+		if allowed, suppressed := retryLog.allow(time.Now()); allowed {
+			if suppressed == 0 {
+				fmt.Fprintf(os.Stderr, "compactfs %s node=%s registration retry endpoint=%s: %v\n", c.action, cfg.NodeID, endpoint, err)
+			} else {
+				fmt.Fprintf(os.Stderr, "compactfs %s node=%s registration retry endpoint=%s: %v (suppressed=%d)\n", c.action, cfg.NodeID, endpoint, err, suppressed)
+			}
+		}
 		// Try the other seeds immediately; bound repeated complete failed scans
 		// without adding a retry pause longer than the heartbeat cadence.
 		if next == len(endpoints)-1 {
@@ -164,4 +172,30 @@ func (c *Command) registerNode(ctx context.Context, cfg cluster.Config, registra
 			}
 		}
 	}
+}
+
+// nodeRegistrationRetryLog bounds diagnostics while preserving the
+// immediate retry and lease-renewal loop. Startup can briefly reject every
+// seed until a quorum leader is serving; logging every heartbeat in that
+// window turns a bounded control path into avoidable stderr I/O and obscures
+// the eventual successful registration.
+type nodeRegistrationRetryLog struct {
+	next       time.Time
+	suppressed uint64
+}
+
+func (s *nodeRegistrationRetryLog) allow(now time.Time) (bool, uint64) {
+	if now.Before(s.next) {
+		s.suppressed++
+		return false, 0
+	}
+	s.next = now.Add(time.Second)
+	suppressed := s.suppressed
+	s.suppressed = 0
+	return true, suppressed
+}
+
+func (s *nodeRegistrationRetryLog) reset() {
+	s.next = time.Time{}
+	s.suppressed = 0
 }

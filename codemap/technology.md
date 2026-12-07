@@ -1,3 +1,5 @@
+2026-12-07 `registerNode` continuous failures use one goroutine-local one-second diagnostic budget with suppressed-count reporting; successful lease ACK resets the window. The retry loop, seed order, heartbeat cadence, Authority gate and lease expiry remain unchanged. This is not an end-to-end throughput result. See [`docs/node-registration-retry-log-throttle-20261207.md`](../docs/node-registration-retry-log-throttle-20261207.md).
+
 2026-12-05 whole-transition read recovery reuses the existing cluster RPC and HashiCorp Raft stack: fixed endpoint/request, explicit `CodeUnavailable` only, 32-attempt exponential backoff, and no new dependency or wire/volume/WAL format. Leader-window `LogsSHA256` may change only with equal Through/LogCount/Barriers increments and no application-history change. See [record](../docs/hashicorp-whole-transition-read-window-retry-20261205.md).
 
 2026-12-04 使用既有channel gate的nonblocking select及sync.Mutex.TryLock检测本地争用；这不构成共识。原gate等待可由ctx取消，raw Apply.Lock不能；原网络quorum与持久化仍执行。 见[修复与实测](../docs/authority-migration-quiesce-lock-order-20261204.md)。

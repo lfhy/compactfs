@@ -28,6 +28,26 @@ func TestNodeMetaEndpointsIncludesSeedsAndGateway(t *testing.T) {
 	}
 }
 
+func TestNodeRegistrationRetryLogIsRateLimited(t *testing.T) {
+	base := time.Unix(100, 0)
+	var log nodeRegistrationRetryLog
+	allowed, suppressed := log.allow(base)
+	if !allowed || suppressed != 0 {
+		t.Fatal("first retry diagnostic was suppressed")
+	}
+	if allowed, _ := log.allow(base.Add(999 * time.Millisecond)); allowed {
+		t.Fatal("retry diagnostic was emitted before its interval")
+	}
+	allowed, suppressed = log.allow(base.Add(time.Second))
+	if !allowed || suppressed != 1 {
+		t.Fatal("retry diagnostic did not resume after its interval")
+	}
+	log.reset()
+	if allowed, suppressed = log.allow(base.Add(time.Second)); !allowed || suppressed != 0 {
+		t.Fatalf("reset did not expose the next failure: allowed=%t suppressed=%d", allowed, suppressed)
+	}
+}
+
 func nodeFailoverConfig(t *testing.T) (cluster.Config, *cluster.PersistentGate) {
 	t.Helper()
 	const secret = "0123456789abcdef0123456789abcdef"

@@ -1,3 +1,5 @@
+2026-12-07 `registerNode` continuous failure diagnostics are now rate-limited per registration goroutine to a one-second window with suppressed-count reporting; successful lease ACK resets the window. This removes startup stderr I/O amplification only; RPC retry, lease expiry and Authority gate semantics are unchanged. Focused normal/race and full gates remain required before commit. See `docs/node-registration-retry-log-throttle-20261207.md`.
+
 2026-12-07 当前 HEAD `62dcc73d` 已用最新纯 Go 构建重跑 Auth product netns：normal 6.62s、race 6.35s，三成员 target-stop/batch inventory、stale writer rejection 和恢复通过。证据只覆盖同宿主产品网络；完整 started-rollback owner hold/quarantine/End、跨机、掉电和正式性能仍未闭合。见 `docs/current-head-netns-multiwriter-20261207.md`。
 
 2026-12-07 在 `62dcc73d` 最新构建重跑产品网络前，历史 Auth netns 记录严格绑定 `ab3954d7`；现在新增的当前 HEAD normal/race 结果已单独记录，避免混淆构建与实测。

@@ -1,3 +1,5 @@
+2026-12-07 `cmd/server.registerNode` keeps its immediate failover/retry behavior but rate-limits continuous failure diagnostics to one window per second and reports suppressed attempts. This is a logging-only hot-path optimization; lease and RPC confirmation semantics are unchanged. See [`docs/node-registration-retry-log-throttle-20261207.md`](../docs/node-registration-retry-log-throttle-20261207.md).
+
 2026-12-07 RPC target-stop lifecycle now waits for `RPCResponseWritten` (the local WebSocket writer's returned write attempt) before cancelling the Auth/Meta serving process. The queued channel remains a fallback for non-RPC callers; response bytes, authentication, limits and confirmation boundaries are unchanged. See [`docs/rpc-response-written-20261207.md`](../docs/rpc-response-written-20261207.md).
 
 2026-12-07 Current HEAD network evidence includes fresh real Meta HashiCorp veth and iptables product reruns under normal/race; these remain same-host Linux gates.

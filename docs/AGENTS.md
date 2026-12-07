@@ -1,3 +1,5 @@
+2026-12-07 `registerNode` 连续失败日志增加 1 秒窗口限流并汇总 suppressed 次数；仅减少 stderr I/O，不改变节点注册 RPC、租约、退避或持久化边界。见 [记录](node-registration-retry-log-throttle-20261207.md)。
+
 2026-12-07 The Auth product target-stop race gate exposed an EOF window between RPC response queueing and WebSocket write completion. `RPCResponseWritten` now keeps the target process alive through the local write attempt; normal/race product netns reruns pass. This is same-host transport lifecycle evidence only; peer receipt, cross-host and power-loss remain open. See [record](rpc-response-written-20261207.md).
 
 2026-12-07 Current HEAD `a397184c` reran the real Meta HashiCorp veth and iptables product network gates under normal/race settings; both passed on disk4. This refreshes same-host network evidence only and does not qualify started-rollback lifecycle, cross-host, power-loss or formal performance. See [record](current-head-netns-multiwriter-20261207.md).

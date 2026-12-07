@@ -1,3 +1,5 @@
+2026-12-07 Node registration flow retains seed rotation and immediate retry; only repeated stderr diagnostics pass through a one-second suppression window and aggregate count. A successful register/heartbeat clears that diagnostic state before the next failure window. See [`../docs/node-registration-retry-log-throttle-20261207.md`](../docs/node-registration-retry-log-throttle-20261207.md).
+
 2026-12-04 Auth checkpoint flow: canonical authenticated source capture → exact-generation read-only source DB → exact-generation checkpoint DB → sequence+ReplicationDigest equality → target-side caller may continue. No fence/serving authority is inferred.
 
 2026-12-04 Meta registration flow: RPC decode/identity validation → current gate? return original heartbeat bytes : authenticated gate ACK + canonical marshal → Registry. This does not alter lease or authority semantics.
