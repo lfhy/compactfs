@@ -135,3 +135,4 @@
 callback-scoped Auth QuiesceProof while the operation barrier is held and
 rejects detached/ended sessions; it does not grant serving or rollback
 authority.
+2026-12-07 Source commit `ce2a05ca` Auth HashiCorp product netns gate passed with rebuilt ELF SHA-256 `98f69dfd...` (normal 6.313s, race 9.290s) on disk4; scope is same-host majority/stale/restart/target-stop evidence only. See [evidence](../../docs/current-head-netns-census-ce2a05ca-20261207.md).

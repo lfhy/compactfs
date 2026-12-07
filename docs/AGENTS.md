@@ -1826,3 +1826,4 @@ complete started-rollback or physical qualification.
 evidence retention and strict envelope construction; target lifecycle and
 physical qualification remain open.
 2026-12-07 Started-rollback CLI owner wiring is now explicit: `operation.proof` is fetched from the configured Authority endpoint on every attempt, the returned fence source must match supplied owner identity/incarnation, callback evidence and the canonical owner envelope are retained at separate no-replace paths. No complete lifecycle or cross-host/power-loss qualification follows. See [record](migration-rollout-cli-owner-proof-live-20261207.md).
+2026-12-07 Bound source commit `ce2a05ca` real disk4 network evidence to rebuilt ELF SHA-256 `98f69dfd...`: Meta veth/iptables and Auth product normal/race gates passed after the census correction. This does not qualify cross-host, power-loss, complete rollback or formal performance. See [record](current-head-netns-census-ce2a05ca-20261207.md).

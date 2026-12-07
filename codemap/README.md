@@ -1297,3 +1297,4 @@ Meta/Auth owner-drain session. It samples the existing local QuiesceProof only
 while the barrier is held and validates the exact operation/fence digest and
 evidence response. It is an evidence transport seam, not a started-rollback
 executor or cross-host qualification.
+2026-12-07 Source commit `ce2a05ca` network evidence: rebuilt product ELF `98f69dfd...` passed Meta HashiCorp veth/iptables and Auth product netns gates normal/race on disk4 after census fixes. This remains same-host evidence only. See [`docs/current-head-netns-census-ce2a05ca-20261207.md`](../docs/current-head-netns-census-ce2a05ca-20261207.md).
