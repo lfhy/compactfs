@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback End crash resume: load `hold_ended` checkpoint → validate exact durable operation and token-absent End observation → validate checkpoint binding → persist `closed`; no End RPC, target action or token reopening is performed.
+
 2026-12-07 Started-rollback End flow: require complete quarantine_partial → re-enter exact-token owner barrier → authenticated End → token-absent status recovery on lost response → persist hold_ended then closed. A different or active token fails closed.
 
 2026-12-07 Started-rollback quarantine flow: verify active exact-token hold and target_stopped proof → reload manifests/inventory/maps → quarantine pending members idempotently → persist sorted quarantine_partial. Authority End remains a separate finalization stage.

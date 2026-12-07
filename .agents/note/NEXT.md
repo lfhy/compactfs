@@ -1,3 +1,5 @@
+2026-12-07 Next: exercise the staged prepare→owner→target→quarantine→End chain against real product Authority/target processes. The `hold_ended` crash boundary is now implemented; do not synthesize owner/target evidence or claim cross-host/power-loss from same-host fixtures.
+
 2026-12-07 Next: run the staged End action with a real complete quarantine set and authenticate both normal and lost-response paths; do not claim physical or cross-host completion from same-host fixtures.
 
 2026-12-07 Next: run quarantine only with real target/Authority roots and retain the active operation until a separate End/EndStatus finalizer is implemented. Existing same-host fixtures cannot be promoted to complete CLI PASS; cross-host, power-loss and formal performance remain open.

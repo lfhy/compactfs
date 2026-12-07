@@ -1,3 +1,5 @@
+2026-12-07 Fixed staged started-rollback End crash recovery: `PersistStartedRollbackEndCheckpoint` accepts a retained `hold_ended` checkpoint and advances it to `closed` after exact token-absent Authority validation. Focused regression passes; real product CLI, cross-host, power-loss and formal performance remain OPEN. See `docs/migration-rollout-end-hold-retry-20261207.md`.
+
 2026-12-07 新增独立 `server migration-rollout started-rollback-end`：仅接受 complete `quarantine_partial` member set，在 exact owner barrier 内 authenticated End；End response 丢失时只接受 token-absent status/fence，随后持久 `hold_ended→closed`，不会重开 token。见 `docs/migration-rollout-started-rollback-end-20261207.md`。
 
 2026-12-07 新增独立 `server migration-rollout started-rollback-quarantine` 阶段：要求 active exact operation 与 `target_stopped` proof/checkpoint，重载 manifest/inventory/root maps，在同一 owner barrier 内只 quarantine pending members，成功后持久 sorted `quarantine_partial`；不调用 End，缺失/结束 operation 在移动 root 前 fail closed。见 `docs/migration-rollout-started-rollback-quarantine-20261207.md`。

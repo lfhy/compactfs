@@ -144,8 +144,19 @@ func TestPrepareStartedRollbackOwnerProofRetainsExactEvidence(t *testing.T) {
 	endFence := fence
 	endFence.OperationToken = ""
 	endResult := cm.MigrationAdminResult{Fence: &endFence}
+	if err := r.ObserveStartedRollbackOperationResult(context.Background(), operation, endResult); err != nil {
+		t.Fatalf("observe ended operation: %v", err)
+	}
+	holdEndedCheckpoint := startedRollbackCheckpoint(intent, startedRollbackStageHoldEnded, startedRollbackProofTarget, quarantineCheckpoint.ProofSHA256, quarantineCheckpoint.CompletedMemberIDs...)
+	if err := r.AdvanceStartedRollbackCheckpointEndResult(context.Background(), checkpointPath, holdEndedCheckpoint, operation, endResult); err != nil {
+		t.Fatalf("persist hold-ended checkpoint: %v", err)
+	}
+	retainedHoldEnded, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
+	if err != nil || retainedHoldEnded.Stage != startedRollbackStageHoldEnded {
+		t.Fatalf("hold-ended checkpoint=%+v err=%v", retainedHoldEnded, err)
+	}
 	if err := r.PersistStartedRollbackEndCheckpoint(context.Background(), checkpointPath, operation, endResult); err != nil {
-		t.Fatalf("persist end checkpoint: %v", err)
+		t.Fatalf("resume end checkpoint after hold-ended: %v", err)
 	}
 	closedCheckpoint, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
 	if err != nil || closedCheckpoint.Stage != startedRollbackStageClosed {

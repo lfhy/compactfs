@@ -1,3 +1,5 @@
+2026-12-07 Scoped fix: staged started-rollback End now resumes a durable `hold_ended` crash point to `closed` after exact token-absent Authority validation, without repeating End or target/quarantine work. Real product CLI, cross-host, power loss and formal performance remain OPEN. See [record](migration-rollout-end-hold-retry-20261207.md).
+
 2026-12-07 Added staged `started-rollback-end`: complete quarantine coverage, exact owner-barrier End, token-absent response-loss recovery and hold_ended/closed checkpointing. Real product CLI, cross-host, power-loss, cross-directory atomicity and formal performance remain unqualified.
 
 2026-12-07 Added staged `started-rollback-quarantine`: active target proof/operation, manifest/inventory/root-map reload, pending-member whole-root quarantine, and `quarantine_partial` checkpoint. Authority End, complete rollback, cross-host, power-loss and formal performance remain unqualified.

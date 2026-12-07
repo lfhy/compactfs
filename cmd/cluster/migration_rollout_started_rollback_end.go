@@ -49,18 +49,21 @@ func (r *MigrationRollout) PersistStartedRollbackEndCheckpoint(ctx context.Conte
 	if checkpoint.Stage == startedRollbackStageClosed {
 		return nil
 	}
-	if checkpoint.Stage != startedRollbackStageQuarantine {
-		return fmt.Errorf("%w: end checkpoint requires quarantine_partial stage", ErrMigrationRolloutState)
+	if checkpoint.Stage != startedRollbackStageQuarantine && checkpoint.Stage != startedRollbackStageHoldEnded {
+		return fmt.Errorf("%w: end checkpoint requires quarantine_partial or hold_ended stage", ErrMigrationRolloutState)
 	}
 	if len(checkpoint.CompletedMemberIDs) == 0 {
 		return fmt.Errorf("%w: end checkpoint has no completed quarantine members", ErrMigrationRolloutProof)
 	}
-	intent := *state.StartedRollbackIntent
-	holdEnded := makeStartedRollbackExecutorCheckpoint(intent, startedRollbackStageHoldEnded, checkpoint.ProofKind, checkpoint.ProofSHA256, checkpoint.CompletedMemberIDs...)
-	if err := r.AdvanceStartedRollbackCheckpointEndResult(ctx, path, holdEnded, operation, result); err != nil {
-		return err
+	if checkpoint.Stage == startedRollbackStageQuarantine {
+		intent := *state.StartedRollbackIntent
+		holdEnded := makeStartedRollbackExecutorCheckpoint(intent, startedRollbackStageHoldEnded, checkpoint.ProofKind, checkpoint.ProofSHA256, checkpoint.CompletedMemberIDs...)
+		if err := r.AdvanceStartedRollbackCheckpointEndResult(ctx, path, holdEnded, operation, result); err != nil {
+			return err
+		}
+		checkpoint = holdEnded
 	}
-	closed := holdEnded
+	closed := checkpoint
 	closed.Stage = startedRollbackStageClosed
 	return r.AdvanceStartedRollbackCheckpointEndResult(ctx, path, closed, operation, result)
 }

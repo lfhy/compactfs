@@ -1,3 +1,5 @@
+2026-12-07 Added `migration-rollout-end-hold-retry-20261207.md`, documenting crash recovery from a retained `hold_ended` checkpoint to `closed` without repeating End or reopening a token. Cross-host, power-loss, real CLI lifecycle and formal performance remain open.
+
 2026-12-07 Added `migration-rollout-started-rollback-end-20261207.md`, documenting complete quarantine coverage, authenticated End, token-absent response-loss recovery and hold_ended/closed checkpointing. Cross-host, power-loss, cross-directory atomicity and formal performance remain open.
 
 2026-12-07 Added `migration-rollout-started-rollback-quarantine-20261207.md`, documenting pending-member whole-root quarantine under the active operation and `quarantine_partial` checkpoint. Authority End, cross-host, power-loss and formal performance remain open.
