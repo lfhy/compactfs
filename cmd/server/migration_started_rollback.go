@@ -59,7 +59,7 @@ func (c *migrationRolloutCommand) validateStartedRollbackCLI() error {
 		{"started-rollback-checkpoint", c.startedRollbackCheckpoint}, {"started-rollback-owner-proof", c.startedRollbackOwnerProof},
 		{"started-rollback-owner-evidence", c.startedRollbackOwnerEvidence}, {"started-rollback-owner-identity", c.startedRollbackOwnerIdentity},
 		{"started-rollback-owner-incarnation", c.startedRollbackOwnerIncarnation},
-		{"started-rollback-runtime", c.startedRollbackRuntime}, {"started-rollback-operation", c.startedRollbackOperation},
+		{"started-rollback-runtime", c.startedRollbackRuntime}, {"started-rollback-operation", c.startedRollbackOperation}, {"started-rollback-checkpoint", c.startedRollbackCheckpoint},
 		{"started-rollback-completion-dirs", c.startedRollbackCompletionDirs}, {"started-rollback-intent-dirs", c.startedRollbackIntentDirs},
 		{"started-rollback-target-identity", c.startedRollbackTargetIdentity}, {"started-rollback-pre-stop-frontier", c.startedRollbackPreStopFrontier},
 	}
@@ -199,6 +199,9 @@ func (c *migrationRolloutCommand) prepareStartedRollbackOwnerProof(ctx context.C
 		}
 		if err := clusterruntime.RetainStartedRollbackOwnerProof(runCtx, conf.ExpandUser(c.startedRollbackOwnerProof), proof); err != nil {
 			return err
+		}
+		if err := rollout.PersistStartedRollbackOwnerProofCheckpoint(runCtx, conf.ExpandUser(c.startedRollbackCheckpoint), proof, result); err != nil {
+			return fmt.Errorf("persist started-rollback owner checkpoint: %w", err)
 		}
 		return nil
 	})

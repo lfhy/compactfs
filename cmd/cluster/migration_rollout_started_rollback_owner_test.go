@@ -101,4 +101,18 @@ func TestPrepareStartedRollbackOwnerProofRetainsExactEvidence(t *testing.T) {
 	if err := RetainStartedRollbackOwnerProof(context.Background(), ownerProofPath, proof); err == nil {
 		t.Fatal("drifted owner proof was replaced")
 	}
+	checkpointPath := filepath.Join(root, "started-rollback.checkpoint.json")
+	if err := r.PersistStartedRollbackOwnerProofCheckpoint(context.Background(), checkpointPath, proof, result); err != nil {
+		t.Fatalf("persist owner checkpoint: %v", err)
+	}
+	checkpoint, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
+	if err != nil {
+		t.Fatalf("load owner checkpoint: %v", err)
+	}
+	if checkpoint.Stage != startedRollbackStageOwnerDrained || checkpoint.ProofKind != startedRollbackProofOwner {
+		t.Fatalf("owner checkpoint=%+v", checkpoint)
+	}
+	if err := r.PersistStartedRollbackOwnerProofCheckpoint(context.Background(), checkpointPath, proof, result); err != nil {
+		t.Fatalf("idempotent owner checkpoint retry: %v", err)
+	}
 }

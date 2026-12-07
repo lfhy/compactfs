@@ -59,7 +59,7 @@ func TestValidateStartedRollbackPrepareCLIUsesPreparationInputs(t *testing.T) {
 		nativeManifest: "manifest", nativeDestination: "native-destination", nativeQuarantine: "native-quarantine", nativeDrainEvidence: "native-evidence",
 		hashicorpTargetManifest: "target-manifest", hashicorpTargetInventory: "target-inventory", hashicorpTargetStateDirs: "target-state",
 		hashicorpTargetQuarantine: "target-quarantine", hashicorpAuthorityDestinationDirs: "authority-destination", hashicorpAuthorityQuarantineDirs: "authority-quarantine",
-		hashicorpConversionReceipt: "receipt", startedRollbackRuntime: "runtime", startedRollbackOperation: "operation",
+		hashicorpConversionReceipt: "receipt", startedRollbackRuntime: "runtime", startedRollbackOperation: "operation", startedRollbackCheckpoint: "checkpoint",
 		destinationEngine: "hashicorp-raft", destinationVersion: 1, timeout: time.Second,
 	}
 	if err := command.validateStartedRollbackCLI(); err != nil {
@@ -77,7 +77,7 @@ func TestValidateStartedRollbackOwnerProofCLIUsesOwnerProofInputs(t *testing.T) 
 		nativeManifest: "manifest", nativeDestination: "native-destination", nativeQuarantine: "native-quarantine", nativeDrainEvidence: "native-evidence",
 		hashicorpTargetManifest: "target-manifest", hashicorpTargetInventory: "target-inventory", hashicorpTargetStateDirs: "target-state",
 		hashicorpTargetQuarantine: "target-quarantine", hashicorpAuthorityDestinationDirs: "authority-destination", hashicorpAuthorityQuarantineDirs: "authority-quarantine",
-		hashicorpConversionReceipt: "receipt", startedRollbackRuntime: "runtime", startedRollbackOperation: "operation",
+		hashicorpConversionReceipt: "receipt", startedRollbackRuntime: "runtime", startedRollbackOperation: "operation", startedRollbackCheckpoint: "checkpoint",
 		startedRollbackOwnerProof: "owner-proof", startedRollbackOwnerEvidence: "owner-evidence", startedRollbackOwnerIdentity: "meta-a", startedRollbackOwnerIncarnation: "inc-1",
 		destinationEngine: "hashicorp-raft", destinationVersion: 1, timeout: time.Second,
 	}

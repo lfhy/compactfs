@@ -147,6 +147,62 @@ func RetainStartedRollbackOwnerProof(ctx context.Context, path string, proof Mig
 	return nil
 }
 
+// PersistStartedRollbackOwnerProofCheckpoint records the owner-drained stage
+// after an authenticated proof has been retained. If no checkpoint exists it
+// first publishes the prepared stage, then advances to owner_drained. Retries
+// at owner_drained are byte/digest idempotent; a later target or quarantine
+// stage is left untouched. The helper never ends the Authority operation.
+func (r *MigrationRollout) PersistStartedRollbackOwnerProofCheckpoint(ctx context.Context, path string, proof MigrationStartedRollbackProof, result cm.MigrationAdminResult) error {
+	if ctx == nil {
+		return fmt.Errorf("%w: owner checkpoint context is nil", ErrMigrationRolloutState)
+	}
+	digest, err := r.ValidateStartedRollbackProofResult(ctx, proof, result)
+	if err != nil {
+		return err
+	}
+	if proof.Kind != startedRollbackProofOwner || proof.Owner == nil {
+		return fmt.Errorf("%w: owner checkpoint requires an owner proof", ErrMigrationRolloutProof)
+	}
+	if err := r.validateManagedPaths(); err != nil {
+		return err
+	}
+	release, err := utils.LockState(r.cfg.StatePath)
+	if err != nil {
+		return err
+	}
+	state, exists, readErr := readMigrationRolloutState(r.cfg.StatePath)
+	release()
+	if readErr != nil {
+		return readErr
+	}
+	if !exists || state.StartedRollbackIntent == nil {
+		return fmt.Errorf("%w: owner checkpoint requires a durable started rollback intent", ErrMigrationRolloutState)
+	}
+	intent := *state.StartedRollbackIntent
+	checkpoint, loadErr := LoadMigrationStartedRollbackCheckpoint(path)
+	if loadErr == nil {
+		stage := startedRollbackCheckpointStageIndex(checkpoint.Stage)
+		if stage >= startedRollbackCheckpointStageIndex(startedRollbackStageOwnerDrained) {
+			if checkpoint.ProofKind != startedRollbackProofOwner || checkpoint.ProofSHA256 != digest {
+				return fmt.Errorf("%w: retained owner checkpoint proof differs", ErrMigrationRolloutProof)
+			}
+			return nil
+		}
+		if stage != startedRollbackCheckpointStageIndex(startedRollbackStagePrepared) {
+			return fmt.Errorf("%w: owner checkpoint stage is not prepared", ErrMigrationRolloutState)
+		}
+	} else if !errors.Is(loadErr, os.ErrNotExist) {
+		return loadErr
+	} else {
+		prepared := makeStartedRollbackExecutorCheckpoint(intent, startedRollbackStagePrepared, "", "")
+		if err := r.AdvanceStartedRollbackCheckpointResult(ctx, path, prepared, result); err != nil {
+			return err
+		}
+	}
+	owner := makeStartedRollbackExecutorCheckpoint(intent, startedRollbackStageOwnerDrained, startedRollbackProofOwner, digest)
+	return r.AdvanceStartedRollbackCheckpointResult(ctx, path, owner, result)
+}
+
 func isValidMigrationEvidence(raw []byte) bool {
 	if len(raw) < 2 || raw[0] != '{' || raw[len(raw)-1] != '}' {
 		return false

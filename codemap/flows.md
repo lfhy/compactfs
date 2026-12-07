@@ -1,4 +1,4 @@
-2026-12-07 Started-rollback owner-proof flow: load canonical operation/runtime and target identity → authenticated Status → exact-token Begin replay for an active hold → authenticated Proof → retain callback evidence and owner envelope byte-identically. No target stop, quarantine, or End is performed by this action.
+2026-12-07 Started-rollback owner-proof flow: load canonical operation/runtime and target identity → authenticated Status → exact-token Begin replay for an active hold → authenticated Proof → retain callback evidence and owner envelope byte-identically → persist prepared→owner_drained checkpoint. No target stop, quarantine, or End is performed by this action.
 
 2026-12-07 Started rollback preparation flow: load durable rollout state → authenticated Authority status/fence → validate target manifest and rollback inventory → publish/reload operation token → Begin → persist HoldStarted intent. Target stop, owner proof, quarantine and End follow separately.
 

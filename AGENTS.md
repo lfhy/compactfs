@@ -1,4 +1,4 @@
-2026-12-07 `server migration-rollout started-rollback-owner-proof` now provides a staged authenticated owner-proof action: Status→exact-token Begin re-entry, Proof, and no-replace evidence/envelope retention. It does not End, stop targets, quarantine roots, or qualify full rollback/cross-host/power-loss/performance. See [record](docs/migration-rollout-started-rollback-owner-proof-20261207.md).
+2026-12-07 `server migration-rollout started-rollback-owner-proof` now provides a staged authenticated owner-proof action: Status→exact-token Begin re-entry, Proof, no-replace evidence/envelope retention, and durable prepared→owner_drained checkpointing. It does not End, stop targets, quarantine roots, or qualify full rollback/cross-host/power-loss/performance. See [record](docs/migration-rollout-started-rollback-owner-proof-20261207.md).
 
 2026-12-07 Current HEAD `2ee1c541` product Meta HashiCorp veth/iptables and Auth product netns normal/race gates passed with binary SHA `d96a9c83...`; evidence is same-host only and leaves full started rollback, cross-host, power-loss and formal performance open. See [record](docs/current-head-netns-2ee1c541-20261207.md).
 
