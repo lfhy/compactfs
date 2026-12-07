@@ -1431,6 +1431,8 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-07 Next: wire the tested generation registry into Meta `Run`: activate before publishing Files, retire before `active.Store(nil)` and service close, and route the strict operation Begin/End handler through the registry. Keep target Stop/inventory, quarantine, cross-host and power-loss gaps explicit.
 2026-12-07 Next: bind the Meta registry to target Stop accepted→wait→all-member inventory, quarantine and fenced rollback/End, then exercise a real multi-process generation retirement. Do not treat the current route/full cmd/server tests as cross-host or power-loss evidence.
 2026-12-07 Next: use the Begin-backed owner-drain adapter in the started-rollback executor while keeping End explicit and retryable; do not infer target lifecycle or physical qualification.
+2026-12-07 当前 Auth 产品 netns PASS 绑定 `ab3954d7`，`2a750c0d`/`62dcc73d` 仅为 CLI endpoint assembly hardening；下一次产品网络实测需显式绑定新 HEAD，不得沿用旧构建结论。
+
 2026-12-07 Started-rollback runtime path bug is closed in assembly: descriptors must carry full Meta/Auth control endpoints before any dial. Commit and full gates next; then build a real Meta owner + Auth target CLI fixture with durable operation/proof/checkpoint artifacts. Existing Auth target-only netns remains insufficient for complete Begin→stop/inventory→quarantine→End. Cross-host and power-loss remain external blockers.
 
 2026-12-07 Auth 产品 target-stop race 的 EOF
