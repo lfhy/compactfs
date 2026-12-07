@@ -1,3 +1,5 @@
+2026-12-07 Current source `372a263f` product ELF `3e6cec5e...` reran Meta HashiCorp veth/iptables and Auth product netns normal/race on disk4; all six gates passed. This is same-host real-process evidence only; cross-host, power loss, complete target-process rollback and formal performance remain OPEN.
+
 2026-12-07 Scoped fix: a target proof retained before its checkpoint can be resumed from current completion evidence without rerunning target Stop/Wait; per-member inventory digests and the rebuilt canonical proof must match before `target_stopped` advances. Real target-process CLI, cross-host, power loss and formal performance remain OPEN.
 
 2026-12-07 Scoped fix: started-rollback End now validates durable local evidence before Authority observation and treats a validated `closed` checkpoint as an idempotent terminal state with no live End result. Real product CLI, cross-host, power loss and formal performance remain OPEN.

@@ -1,3 +1,5 @@
+2026-12-07 Source behavior `372a263f` rebuilt to ELF `3e6cec5e...` and reran Meta veth/iptables plus Auth product netns normal/race on disk4; all six same-host product gates passed. Cross-host, power-loss, complete target-process rollback and formal performance remain OPEN. See [record](docs/current-head-netns-372a263f-20261207.md).
+
 2026-12-07 Started-rollback target-proof retry now detects an existing canonical proof, reloads manifest-bound completions, verifies every inventory digest against durable intent and the rebuilt proof digest, then advances `target_stopped` without rerunning target Stop/Wait. See [record](docs/migration-rollout-target-proof-retained-resume-20261207.md).
 
 2026-12-07 Started-rollback End checkpoint loading now precedes Authority observation; a validated `closed` checkpoint is terminal and idempotent without a live End result, while missing or mismatched local evidence still fails closed. See [record](docs/migration-rollout-end-hold-retry-20261207.md).

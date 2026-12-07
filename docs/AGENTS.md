@@ -1,3 +1,5 @@
+2026-12-07 Recorded source `372a263f` product network reruns: Meta veth/iptables and Auth product netns normal/race all passed with binary-bound disk4 evidence. Scope remains same-host; cross-host, power-loss, full target-process rollback and formal performance remain open.
+
 2026-12-07 Added `migration-rollout-target-proof-retained-resume-20261207.md`, documenting no-replace target-proof crash recovery through completion/inventory digest reconstruction without rerunning target Stop/Wait. Real product CLI, cross-host, power-loss and formal performance remain open.
 
 2026-12-07 Added `migration-rollout-end-hold-retry-20261207.md`, documenting crash recovery from a retained `hold_ended` checkpoint to `closed` without repeating End or reopening a token. Cross-host, power-loss, real CLI lifecycle and formal performance remain open.
