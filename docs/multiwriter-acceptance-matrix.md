@@ -1,3 +1,5 @@
+2026-12-07 Current HEAD `ab3954d7` Auth product HashiCorp veth target-stop/inventory rerun passes normal 5.266s and race 5.964s on isolated disk4 after the response-written lifecycle fix. The previous race EOF remains recorded as the defect that triggered the fix. This is same-host process/network and local writer evidence only; peer receipt, started-rollback CLI completion, cross-host, power-loss and formal performance remain OPEN. See [record](current-head-netns-multiwriter-20261207.md) and [transport record](rpc-response-written-20261207.md).
+
 2026-12-07 Current HEAD `a397184c` fresh Meta product network reruns pass: HashiCorp veth normal/race 19.77s/15.80s and iptables normal/race 8.22s/7.99s, with real processes and disk4 roots. This is same-host network evidence only; started-rollback lifecycle, cross-host, power-loss and formal performance remain OPEN. See [record](current-head-netns-multiwriter-20261207.md).
 
 2026-12-07 Follow-up PASS: nested started-rollback admin credential paths reject symlink escape before loading; focused normal/race and full gates pass. This remains local input hardening only.

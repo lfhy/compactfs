@@ -1,3 +1,29 @@
+## Auth target-stop race rerun on `ab3954d7`
+
+The response-written lifecycle fix was rerun with the real Auth product ELF
+and the same isolated disk4 namespace fixture. The target-stop supervisor now
+waits for the local WebSocket writer's write attempt before the process closes
+its listener; all three target members then complete the shared inventory
+boundary:
+
+```text
+COMPACTFS_AUTH_HASHICORP_PRODUCT_NETNS=1 \
+  CPFS_AUTH_HASHICORP_NETNS_BINARY=/root/compactfs/bin/compactfs \
+  CPFS_AUTH_HASHICORP_NETNS_WORK_ROOT=/srv/compactfs-xfs/disk4 \
+  GOWORK=off CGO_ENABLED=0 go test ./cmd/auth \
+  -run '^TestAuthHashiCorpNetworkIsolationProductNetNS$' -count=1 -v  PASS 5.266s
+COMPACTFS_AUTH_HASHICORP_PRODUCT_NETNS=1 \
+  CPFS_AUTH_HASHICORP_NETNS_BINARY=/root/compactfs/bin/compactfs \
+  CPFS_AUTH_HASHICORP_NETNS_WORK_ROOT=/srv/compactfs-xfs/disk4 \
+  GOWORK=off CGO_ENABLED=1 go test -race ./cmd/auth \
+  -run '^TestAuthHashiCorpNetworkIsolationProductNetNS$' -count=1 -v  PASS 5.964s
+```
+
+The earlier race EOF is retained as the reason for the fix, not counted as a
+pass. This rerun proves same-host Auth process/network and local writer
+lifecycle behavior only; it does not prove peer receipt, cross-host delivery,
+physical power-loss recovery, or the complete started-rollback CLI.
+
 ## Incremental rerun on `a397184c`
 
 The current HEAD reran the two Meta product network gates after the started-rollback CLI changes. Both use real product processes and `/srv/compactfs-xfs/disk4` roots:
