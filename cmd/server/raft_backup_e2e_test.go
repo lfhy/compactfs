@@ -70,7 +70,11 @@ func testMetaRaftBackupRestoreGenesisAndFreshReplica(t *testing.T, namespace boo
 		cfg := load(paths[i])
 		command := backupMetaCommand(t, toml, paths[i], addresses[i], directories[i])
 		command.externalAuth = false
-		command.lease = 500 * time.Millisecond
+		// The backup fixture uses a 30ms heartbeat. Keep enough lease margin
+		// for race/full-suite scheduling so readiness cannot expire between the
+		// final leader probe and the first mutation; this test does not exercise
+		// lease-expiry failover.
+		command.lease = 5 * time.Second
 		command.maintenanceInterval = 0
 		nodes[i] = startBackupService(t, func(ctx context.Context) error { return (&MetaServer{command: command, Identity: cfg}).Run(ctx) })
 	}

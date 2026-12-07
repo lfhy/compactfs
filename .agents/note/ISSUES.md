@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: backup restore readiness test no longer lets race scheduling expire its 30ms-heartbeat fixture lease during the first mutation window; lease-expiry failover remains separately unqualified.
+
 2026-12-07 CLOSED scoped: backup restore E2E waits for live Data health, self-consistent Meta leader/voting status and a 50ms stable term before its first mutation. This removes a local registry/lease startup race; it does not qualify cross-host, power-loss or formal performance.
 
 2026-12-07 CLOSED scoped: continuous Data registration failures no longer flood stderr; one-second per-goroutine windows retain first/final diagnostics and report suppressed count. This is a diagnostic overhead fix only; formal performance and cross-host evidence remain open.

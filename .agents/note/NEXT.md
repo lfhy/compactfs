@@ -1,3 +1,5 @@
+2026-12-07 Re-run the backup restore normal/race tests and full gates after increasing the fixture lease margin; retain the no-mutation-retry rule.
+
 2026-12-07 readiness barrier 已通过 normal/race 与全量 go test/vet/pure build；下一步继续 started-rollback 真实三成员 CLI 工件与 owner-drain/End/quarantine 演练。
 
 2026-12-07 Auth 产品 target-stop race 的 EOF 已通过 `RPCResponseWritten` 修复并完成 disk4 normal/race；提交前需完成全量 test/vet/pure build 并记录该提交。不要把本机 writer 写入返回外推为 peer receipt、跨机或掉电证据。随后继续实际三成员 started-rollback CLI 生命周期、Authority End/quarantine 演练；跨物理机与掉电仍外部阻塞。

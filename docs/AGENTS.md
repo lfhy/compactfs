@@ -1,3 +1,5 @@
+2026-12-07 The backup restore readiness record now documents a 5s fixture lease margin for its 30ms Data heartbeat; this prevents race scheduling from invalidating the readiness test without retrying mutations.
+
 2026-12-07 备份恢复回归新增 Data lease + Meta Raft leader 稳定屏障，首个 CreateData 仍单次执行；仅记录同宿主测试稳定性，不外推跨机、掉电或性能资格。见 [记录](raft-backup-readiness-20261207.md)。
 
 2026-12-07 `registerNode` 连续失败日志增加 1 秒窗口限流并汇总 suppressed 次数；仅减少 stderr I/O，不改变节点注册 RPC、租约、退避或持久化边界。见 [记录](node-registration-retry-log-throttle-20261207.md)。

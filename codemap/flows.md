@@ -1,3 +1,5 @@
+2026-12-07 Backup restore flow probes Data health and Meta leader stability, then uses a 5s fixture lease margin for 30ms heartbeats before the single first mutation; no mutation replay is added.
+
 2026-12-07 Backup/restore test flow: start three Meta + three Data → Data `/healthz` all live → Meta `/replicaz` Leader/Ready/Active/VotingReady with stable LeaderID/Term 50ms → Meta `/healthz` → one-shot CreateData/write/Sync/read. No mutation retry; same-host stability evidence only. See [record](../docs/raft-backup-readiness-20261207.md).
 
 2026-12-07 Node registration flow retains seed rotation and immediate retry; only repeated stderr diagnostics pass through a one-second suppression window and aggregate count. A successful register/heartbeat clears that diagnostic state before the next failure window. See [`../docs/node-registration-retry-log-throttle-20261207.md`](../docs/node-registration-retry-log-throttle-20261207.md).

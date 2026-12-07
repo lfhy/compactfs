@@ -1,3 +1,5 @@
+
+The fixture now gives its 30ms Data heartbeat a 5s lease margin. The prior 500ms lease could expire under race/full-suite scheduling after the readiness probe and before the first mutation; the test does not cover lease-expiry failover.
 # Backup restore readiness barrier (2026-12-07)
 
 The paired three Meta/three Data backup restore test previously chose its first
