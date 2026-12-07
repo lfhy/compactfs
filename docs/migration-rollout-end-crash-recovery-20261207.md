@@ -26,7 +26,9 @@ Authority 端没有可重放的 End，本地 checkpoint 又仍停在 `quarantine
   `operation == nil && token == ""` 结构检查。
 - 最终化前要求 checkpoint 的 completed member set 与 target proof 成员集
   **完全相等**：未知成员、重复成员、额外成员和缺失成员都在 Authority 状态分支前
-  fail closed，而不是仅检查“已删除集合为空”。
+  fail closed，而不是仅检查“已删除集合为空”。该检查覆盖 `quarantine_partial`、
+  `hold_ended` 和 `closed`，因此终态 checkpoint 的成员集合被篡改时也不能凭
+  幂等路径成功。
 
 ### 终态重试的本地预检
 
@@ -50,7 +52,9 @@ admin credentials 或建立 Authority RPC。对于已验证的 `closed` checkpoi
   `hold_ended`；
 - `hold_ended` 遇到 active operation 失败；
 - token-absent 但 source head/base digest 漂移失败；
-- completed member set 的完整、缺失、额外和重复负向。
+- completed member set 的完整、缺失、额外和重复负向，并对
+  `quarantine_partial`、`hold_ended`、`closed` 三个阶段分别验证；
+- checkpoint 与不同 target proof digest 的组合失败。
 
 `cmd/cluster` 的 owner-proof 集成回归从 `quarantine_partial` 直接消费
 token-absent End result，验证 checkpoint 一次推进到 `closed`、durable intent
@@ -61,10 +65,10 @@ operation token，确认 closed checkpoint 在本地绑定漂移时仍被拒绝�
 CGO_ENABLED=0 GOWORK=off go test ./cmd/cluster -run 'TestPrepareStartedRollbackOwnerProofRetainsExactEvidence' -count=1
 ok  github.com/lfhy/compactfs/cmd/cluster
 
-CGO_ENABLED=0 GOWORK=off go test ./cmd/server -run 'TestClassifyStartedRollbackEndStatusRecoversExactEndedOperation|TestValidateStartedRollbackEndQuarantineMembersRequiresExactSet' -count=1
+CGO_ENABLED=0 GOWORK=off go test ./cmd/server -run 'TestClassifyStartedRollbackEndStatusRecoversExactEndedOperation|TestValidateStartedRollbackEndQuarantineMembersRequiresExactSet|TestValidateStartedRollbackEndCheckpointRequiresExactTerminalMemberSet' -count=1
 ok  github.com/lfhy/compactfs/cmd/server
 
-CGO_ENABLED=1 GOWORK=off go test -race ./cmd/server -run 'TestClassifyStartedRollbackEndStatusRecoversExactEndedOperation|TestValidateStartedRollbackEndQuarantineMembersRequiresExactSet' -count=1
+CGO_ENABLED=1 GOWORK=off go test -race ./cmd/server -run 'TestClassifyStartedRollbackEndStatusRecoversExactEndedOperation|TestValidateStartedRollbackEndQuarantineMembersRequiresExactSet|TestValidateStartedRollbackEndCheckpointRequiresExactTerminalMemberSet' -count=1
 CGO_ENABLED=1 GOWORK=off go test -race ./cmd/cluster -run 'TestPrepareStartedRollbackOwnerProofRetainsExactEvidence' -count=1
 CGO_ENABLED=0 GOWORK=off go test ./cmd/server ./cmd/cluster -count=1
 CGO_ENABLED=0 GOWORK=off go test ./...

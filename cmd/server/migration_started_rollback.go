@@ -94,6 +94,20 @@ func validateStartedRollbackEndQuarantineMembers(completed []string, proof clust
 	return nil
 }
 
+func validateStartedRollbackEndCheckpoint(checkpoint clusterruntime.MigrationStartedRollbackCheckpoint, targetProof clusterruntime.MigrationStartedRollbackProof) error {
+	if checkpoint.Stage != "quarantine_partial" && checkpoint.Stage != "hold_ended" && checkpoint.Stage != "closed" {
+		return fmt.Errorf("started-rollback-end requires quarantine_partial, hold_ended or closed checkpoint, got %q", checkpoint.Stage)
+	}
+	targetDigest, err := clusterruntime.MigrationStartedRollbackProofSHA256(targetProof)
+	if err != nil {
+		return err
+	}
+	if checkpoint.ProofKind != "target_stop" || checkpoint.ProofSHA256 != targetDigest {
+		return errors.New("started-rollback target proof does not match end checkpoint")
+	}
+	return validateStartedRollbackEndQuarantineMembers(checkpoint.CompletedMemberIDs, targetProof)
+}
+
 func (c *migrationRolloutCommand) validateStartedRollbackCLI() error {
 	if c.action == "started-rollback-prepare" {
 		return c.validateStartedRollbackPrepareCLI()
@@ -649,19 +663,12 @@ func (c *migrationRolloutCommand) prepareStartedRollbackEnd(ctx context.Context,
 	if err != nil {
 		return fmt.Errorf("started-rollback-checkpoint: %w", err)
 	}
-	if checkpoint.Stage != "quarantine_partial" && checkpoint.Stage != "hold_ended" && checkpoint.Stage != "closed" {
-		return fmt.Errorf("started-rollback-end requires quarantine_partial, hold_ended or closed checkpoint, got %q", checkpoint.Stage)
-	}
 	targetProof, err := clusterruntime.LoadMigrationStartedRollbackProof(conf.ExpandUser(c.startedRollbackTargetProof))
 	if err != nil {
 		return fmt.Errorf("started-rollback-target-proof: %w", err)
 	}
-	targetDigest, err := clusterruntime.MigrationStartedRollbackProofSHA256(targetProof)
-	if err != nil {
+	if err := validateStartedRollbackEndCheckpoint(checkpoint, targetProof); err != nil {
 		return err
-	}
-	if checkpoint.ProofKind != "target_stop" || checkpoint.ProofSHA256 != targetDigest {
-		return errors.New("started-rollback target proof does not match end checkpoint")
 	}
 	if checkpoint.Stage == "closed" {
 		// A validated terminal checkpoint needs no credential, target manifest or
@@ -699,11 +706,6 @@ func (c *migrationRolloutCommand) prepareStartedRollbackEnd(ctx context.Context,
 	status, err := authority.Status(ctx)
 	if err != nil {
 		return fmt.Errorf("started-rollback Authority status: %w", err)
-	}
-	if checkpoint.Stage == "quarantine_partial" {
-		if err := validateStartedRollbackEndQuarantineMembers(checkpoint.CompletedMemberIDs, targetProof); err != nil {
-			return err
-		}
 	}
 	action, err := classifyStartedRollbackEndStatus(checkpoint.Stage, operation, status)
 	if err != nil {

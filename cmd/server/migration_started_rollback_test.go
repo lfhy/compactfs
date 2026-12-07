@@ -214,6 +214,68 @@ func TestValidateStartedRollbackEndQuarantineMembersRequiresExactSet(t *testing.
 	}
 }
 
+func TestValidateStartedRollbackEndCheckpointRequiresExactTerminalMemberSet(t *testing.T) {
+	members := []clusterruntime.MigrationStartedRollbackMemberProof{
+		{MemberID: "node-a", Identity: "node-a-inc", Stopped: true, ExitEvidenceSHA256: strings.Repeat("1", 64)},
+		{MemberID: "node-b", Identity: "node-b-inc", Stopped: true, ExitEvidenceSHA256: strings.Repeat("2", 64)},
+	}
+	memberSetDigest, err := clusterruntime.MigrationStartedRollbackMemberSetSHA256([]string{"node-a", "node-b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	proof := clusterruntime.MigrationStartedRollbackProof{
+		Format: "compactfs-migration-started-rollback-proof", FormatVersion: 1, Kind: "target_stop",
+		MigrationID: strings.Repeat("a", 32), AuthorityMigrationID: strings.Repeat("b", 32), NativeMigrationID: strings.Repeat("c", 32),
+		Destination:       cm.MigrationEngine{Engine: cm.EngineWeightedRaft, Version: cm.EngineVersionV1},
+		OperationToken:    strings.Repeat("d", 64),
+		SourceFenceSHA256: strings.Repeat("3", 64), OperationFenceSHA256: strings.Repeat("3", 64),
+		Target: &clusterruntime.MigrationStartedRollbackTarget{
+			TargetIdentity: "target-a", MemberSetSHA256: memberSetDigest, Stopped: true,
+			PreStopFrontierSHA256: strings.Repeat("4", 64), PostStopInventorySHA256: strings.Repeat("5", 64),
+			DestinationMapSHA256: strings.Repeat("6", 64), QuarantineMapSHA256: strings.Repeat("7", 64),
+			Members: members,
+		},
+	}
+	digest, err := clusterruntime.MigrationStartedRollbackProofSHA256(proof)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkpoint := clusterruntime.MigrationStartedRollbackCheckpoint{
+		MigrationID: proof.MigrationID, AuthorityMigrationID: proof.AuthorityMigrationID, NativeMigrationID: proof.NativeMigrationID,
+		Destination: proof.Destination, OperationToken: proof.OperationToken,
+		SourceFenceSHA256: proof.SourceFenceSHA256, OperationFenceSHA256: proof.OperationFenceSHA256,
+		ProofKind: "target_stop", ProofSHA256: digest, CompletedMemberIDs: []string{"node-a", "node-b"},
+	}
+	for _, stage := range []string{"quarantine_partial", "hold_ended", "closed"} {
+		valid := checkpoint
+		valid.Stage = stage
+		if err := validateStartedRollbackEndCheckpoint(valid, proof); err != nil {
+			t.Fatalf("%s checkpoint with exact members rejected: %v", stage, err)
+		}
+		for name, completed := range map[string][]string{
+			"missing":   {"node-a"},
+			"extra":     {"node-a", "node-b", "node-c"},
+			"duplicate": {"node-a", "node-a", "node-b"},
+		} {
+			invalid := valid
+			invalid.CompletedMemberIDs = completed
+			if err := validateStartedRollbackEndCheckpoint(invalid, proof); err == nil {
+				t.Fatalf("%s %s checkpoint member set was accepted", stage, name)
+			}
+		}
+	}
+	invalidProof := proof
+	invalidProof.Target = &clusterruntime.MigrationStartedRollbackTarget{
+		TargetIdentity: "target-b", MemberSetSHA256: proof.Target.MemberSetSHA256, Stopped: true,
+		PreStopFrontierSHA256: proof.Target.PreStopFrontierSHA256, PostStopInventorySHA256: proof.Target.PostStopInventorySHA256,
+		DestinationMapSHA256: proof.Target.DestinationMapSHA256, QuarantineMapSHA256: proof.Target.QuarantineMapSHA256,
+		Members: append([]clusterruntime.MigrationStartedRollbackMemberProof(nil), proof.Target.Members...),
+	}
+	if err := validateStartedRollbackEndCheckpoint(checkpoint, invalidProof); err == nil {
+		t.Fatal("checkpoint bound to a different target proof was accepted")
+	}
+}
+
 func TestLoadStartedRollbackRuntimeRejectsNonCanonicalAndUnknownFields(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "runtime.json")
