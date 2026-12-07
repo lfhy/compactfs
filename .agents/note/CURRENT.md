@@ -1,4 +1,6 @@
-2026-12-07 控制路径修复后，Auth 产品 netns 证据仍严格绑定实际运行构建 `ab3954d7`；后续 `2a750c0d`/`62dcc73d` 只改 started-rollback descriptor 校验，未冒充新的产品网络实测。矩阵已明确该证据绑定和范围。
+2026-12-07 当前 HEAD `62dcc73d` 已用最新纯 Go 构建重跑 Auth product netns：normal 6.62s、race 6.35s，三成员 target-stop/batch inventory、stale writer rejection 和恢复通过。证据只覆盖同宿主产品网络；完整 started-rollback owner hold/quarantine/End、跨机、掉电和正式性能仍未闭合。见 `docs/current-head-netns-multiwriter-20261207.md`。
+
+2026-12-07 在 `62dcc73d` 最新构建重跑产品网络前，历史 Auth netns 记录严格绑定 `ab3954d7`；现在新增的当前 HEAD normal/race 结果已单独记录，避免混淆构建与实测。
 
 2026-12-07 修复 Auth 产品 target-stop race 的真实 EOF：RPC 原先只等待响应入 writer queue，进程随即关 listener，writer 尚未完成本地 WebSocket Write；新增 `cluster.RPCResponseWritten`，Auth/Meta 生命周期优先等待 writer 的写入尝试返回，非 RPC 调用仍回退 queued 边界。Auth 三进程产品 netns target-stop + batch inventory 在 disk4 normal 5.266s、race 5.964s 均 PASS；fs/cluster/cmd/cluster 定向 normal/race PASS。该边界只证明本机 writer 返回，不证明对端收到、跨机或掉电安全。见 `docs/rpc-response-written-20261207.md`。
 

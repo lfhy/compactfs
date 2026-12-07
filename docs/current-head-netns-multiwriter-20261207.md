@@ -1,3 +1,27 @@
+## Auth target-stop race rerun on `62dcc73d`
+
+After the explicit control-endpoint hardening, the current pure-Go build was
+rerun against the real three-process Auth product netns fixture on disk4:
+
+```text
+COMPACTFS_AUTH_HASHICORP_PRODUCT_NETNS=1 \
+  CPFS_AUTH_HASHICORP_NETNS_BINARY=/root/compactfs/bin/compactfs \
+  CPFS_AUTH_HASHICORP_NETNS_WORK_ROOT=/srv/compactfs-xfs/disk4 \
+  GOWORK=off CGO_ENABLED=0 go test ./cmd/auth \
+  -run '^TestAuthHashiCorpNetworkIsolationProductNetNS$' -count=1 -v  PASS 6.62s
+COMPACTFS_AUTH_HASHICORP_PRODUCT_NETNS=1 \
+  CPFS_AUTH_HASHICORP_NETNS_BINARY=/root/compactfs/bin/compactfs \
+  CPFS_AUTH_HASHICORP_NETNS_WORK_ROOT=/srv/compactfs-xfs/disk4 \
+  GOWORK=off CGO_ENABLED=1 go test -race ./cmd/auth \
+  -run '^TestAuthHashiCorpNetworkIsolationProductNetNS$' -count=1 -v  PASS 6.35s
+```
+
+The run covers live stale-write rejection, restart/recovery, target-owned stop
+and three-member shared inventory. It is same-host product/network evidence;
+the complete started-rollback owner hold, quarantine and End lifecycle,
+cross-host delivery, physical power-loss recovery and formal performance are
+not claimed.
+
 ## Auth target-stop race rerun on `ab3954d7`
 
 The response-written lifecycle fix was rerun with the real Auth product ELF
