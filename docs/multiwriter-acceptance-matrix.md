@@ -4,6 +4,8 @@
 
 2026-12-07 Scoped PASS: live Authority Begin responses can bind exact operation/fence identity into durable started-rollback intent without reopening bbolt; real weighted fixture normal/race coverage passes. This is a preparation seam only; owner/target artifacts, full CLI lifecycle, cross-host, power-loss and formal performance remain OPEN. See [record](migration-rollout-live-intent-prepare-20261207.md).
 
+2026-12-07 Scoped PASS: product-owned operation/intent preparation publishes or reloads a canonical operation artifact, calls live Authority Begin, and binds durable HoldStarted; real weighted fixture covers same-token retry. Owner/target lifecycle, complete CLI, cross-host, power-loss and formal performance remain OPEN. See [record](migration-rollout-artifact-generator-20261207.md).
+
 2026-12-07 Current HEAD `bcd210be` Meta HashiCorp netns/veth normal/race 15.769s/17.340s and Auth HashiCorp product-ELF netns normal/race 4.798s/7.015s pass. Coverage includes majority loss, replacement/stale fencing, restart/catch-up and target-stop batch inventory. Same-host Linux only; complete started rollback, cross-host, power-loss and formal performance remain OPEN. See [record](current-head-network-isolation-bcd210be-20261207.md).
 
 2026-12-07 BLOCKED (honest): a full `server migration-rollout started-rollback` run cannot be qualified from the current target-stop fixture. Durable rollback intent/operation hold, owner proof, conversion receipt, Authority End/EndStatus, per-target helper credentials and quarantine roots are absent; no-op or hand-written evidence is forbidden. See [blocker](started-rollback-cli-live-blocker-20261207.md).

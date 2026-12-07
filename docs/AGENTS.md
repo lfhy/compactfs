@@ -1,5 +1,7 @@
 2026-12-07 Started-rollback helper descriptors now bind canonical executable SHA-256 identities and recheck before each Cancel/Wait invocation; replacement and missing-helper negatives pass normal/race. This closes only a same-host descriptor replacement window; full lifecycle, cross-host, power-loss and formal performance remain open. See [record](migration-rollout-helper-executable-binding-20261207.md).
 
+2026-12-07 Added the product-owned started-rollback operation/intent generator record. It retains the operation on response loss and binds live Begin to durable intent; owner/target lifecycle and physical qualifications remain open. See [record](migration-rollout-artifact-generator-20261207.md).
+
 2026-12-07 Added the live Begin→durable started-rollback intent preparation record. It validates authenticated operation/fence identity without reopening bbolt; it does not claim owner/target lifecycle or physical qualification. See [record](migration-rollout-live-intent-prepare-20261207.md).
 
 2026-12-07 Started-rollback quarantine batch record documents one manifest/inventory preflight per executor attempt with idempotent retry and retained per-member fallback. No cross-directory, cross-host, power-loss or formal performance qualification is claimed. See [record](migration-rollout-quarantine-batch-20261207.md).

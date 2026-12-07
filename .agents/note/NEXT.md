@@ -1,3 +1,5 @@
+2026-12-07 Next: add product-owned owner-drain proof and real target helper producers on top of the durable operation/intent generator; keep Begin response loss retryable and never synthesize proof or full CLI PASS.
+
 2026-12-07 Next: build the product-owned operation/intent artifact generator on top of the live Begin→intent binding, then add real owner-drain and target helper producers. Do not synthesize proof or claim full CLI/cross-host/power-loss qualification.
 
 2026-12-07 Next: connect the batch quarantine boundary to product-owned durable operation/owner/target artifact generation and real helper processes. Keep per-attempt reloads and do not claim cross-directory atomicity, cross-host, power-loss or formal throughput.
