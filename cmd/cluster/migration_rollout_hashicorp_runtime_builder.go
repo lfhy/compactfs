@@ -165,10 +165,17 @@ func validateRuntimeEndpoint(endpoint, role string) error {
 // ValidateHashiCorpStartedRollbackEndpoint validates one explicit control
 // endpoint before the server CLI loads credentials or constructs an RPC
 // client. The path is intentionally caller-supplied: Meta and Auth expose
-// different control paths, so this helper rejects only an omitted/root path
-// instead of guessing a service from an endpoint or state directory.
+// different control paths, so this helper allows only the two product control
+// paths and never guesses a service from an endpoint or state directory.
 func ValidateHashiCorpStartedRollbackEndpoint(endpoint, role string) error {
-	return validateRuntimeEndpoint(endpoint, role)
+	if err := validateRuntimeEndpoint(endpoint, role); err != nil {
+		return err
+	}
+	u, err := url.Parse(endpoint)
+	if err != nil || (u.Path != "/v1/control" && u.Path != "/v1/auth/control") {
+		return fmt.Errorf("%w: started rollback runtime %s endpoint has an unsupported control path", ErrMigrationRolloutState, role)
+	}
+	return nil
 }
 
 func validateRuntimeRPCConfig(cfg cluster.RPCClientConfig, role string) error {

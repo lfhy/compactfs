@@ -7,12 +7,14 @@ CLI descriptor containing only `http://host:port` therefore connected to the
 wrong HTTP route before any migration RPC could run.
 
 Runtime descriptors and the typed builder now require the complete endpoint,
-including its explicit control path. The server loader validates Authority and
-each target endpoint before loading credentials or constructing clients; the
-builder applies the same check for programmatic callers. It does not infer a
-path from `authority-service`, a state directory, or a target identity. The
-live target-boundary fixture mounts its RPC server only at `/v1/auth/control`,
-so a root endpoint cannot pass accidentally.
+including its explicit control path. Current product assembly accepts only
+`/v1/control` and `/v1/auth/control`; unknown paths fail closed. The server
+loader validates Authority and each target endpoint before loading credentials
+or constructing clients; the builder applies the same check for programmatic
+callers. It does not infer a path from `authority-service`, a state directory,
+or a target identity. The live target-boundary fixture mounts its RPC server
+only at `/v1/auth/control`, so a root or unknown endpoint cannot pass
+accidentally.
 
 Validation:
 

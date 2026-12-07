@@ -67,6 +67,27 @@ func TestLoadStartedRollbackRuntimeRequiresExplicitControlPaths(t *testing.T) {
 	}
 }
 
+func TestLoadStartedRollbackRuntimeRejectsUnknownControlPath(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "runtime.json")
+	descriptor := startedRollbackRuntimeDescriptor{
+		Authority: startedRollbackAuthorityDescriptor{Endpoint: "http://authority/v1/unknown", AdminConfig: "admin.json"},
+		Members: map[string]startedRollbackMemberDescriptor{
+			"node-a": {Endpoint: "http://target/v1/auth/control", AdminConfig: "admin.json"},
+		},
+	}
+	raw, err := json.Marshal(descriptor)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadStartedRollbackRuntime(path); err == nil {
+		t.Fatal("runtime descriptor accepted unknown control path")
+	}
+}
+
 func TestValidateStartedRollbackHookRejectsShellAndRequiresCommand(t *testing.T) {
 	if _, err := validateStartedRollbackHook(nil, "node-a cancel"); err == nil {
 		t.Fatal("missing hook accepted")
