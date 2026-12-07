@@ -1,3 +1,5 @@
+2026-12-07 Fresh current-HEAD Meta network evidence is recorded. Continue with durable started-rollback product artifacts and target supervisors; do not broaden same-host results to cross-host or power-loss.
+
 2026-12-07 Nested admin-config symlink escape is closed. The next live step still requires prepared durable operation/proof artifacts and real target supervisors.
 
 2026-12-07 Credential cluster identity binding is closed before dial. The remaining live CLI work still needs prepared durable operation/proof artifacts and real target supervisors; existing product stop/inventory fixtures do not prove full started rollback.

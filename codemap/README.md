@@ -1,3 +1,5 @@
+2026-12-07 Current HEAD network evidence includes fresh real Meta HashiCorp veth and iptables product reruns under normal/race; these remain same-host Linux gates.
+
 2026-12-07 Started-rollback nested admin credential paths are checked for symlink escape before loading.
 
 2026-12-07 The started-rollback CLI checks Authority and per-member admin credential `ClusterID` against the loaded target manifest before building any RPC client.

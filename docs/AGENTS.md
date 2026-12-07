@@ -1,3 +1,5 @@
+2026-12-07 Current HEAD `a397184c` reran the real Meta HashiCorp veth and iptables product network gates under normal/race settings; both passed on disk4. This refreshes same-host network evidence only and does not qualify started-rollback lifecycle, cross-host, power-loss or formal performance. See [record](current-head-netns-multiwriter-20261207.md).
+
 2026-12-07 Started-rollback runtime descriptor admin-config paths now reject symlink escape before credential loading.
 
 2026-12-07 Started-rollback CLI follow-up binds all admin credential cluster identities to the target manifest before RPC dialing; mismatch is a fail-closed input error.

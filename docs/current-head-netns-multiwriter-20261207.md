@@ -1,3 +1,24 @@
+## Incremental rerun on `a397184c`
+
+The current HEAD reran the two Meta product network gates after the started-rollback CLI changes. Both use real product processes and `/srv/compactfs-xfs/disk4` roots:
+
+```text
+COMPACTFS_META_HASHICORP_NETNS=1 CPFS_META_RESTART_BINARY=/root/compactfs/bin/compactfs \
+  CGO_ENABLED=0 GOWORK=off go test ./cmd/server \
+  -run '^TestMetaHashiCorpNetworkIsolationNetNS$' -count=1 -v  PASS 19.77s
+COMPACTFS_META_HASHICORP_IPTABLES_NETNS=1 CPFS_META_RESTART_BINARY=/root/compactfs/bin/compactfs \
+  CGO_ENABLED=0 GOWORK=off go test ./cmd/server \
+  -run '^TestMetaHashiCorpIptablesNetworkIsolationNetNS$' -count=1 -v  PASS 8.22s
+COMPACTFS_META_HASHICORP_NETNS=1 CPFS_META_RESTART_BINARY=/root/compactfs/bin/compactfs \
+  CGO_ENABLED=1 GOWORK=off go test -race ./cmd/server \
+  -run '^TestMetaHashiCorpNetworkIsolationNetNS$' -count=1 -v  PASS 15.80s
+COMPACTFS_META_HASHICORP_IPTABLES_NETNS=1 CPFS_META_RESTART_BINARY=/root/compactfs/bin/compactfs \
+  CGO_ENABLED=1 GOWORK=off go test -race ./cmd/server \
+  -run '^TestMetaHashiCorpIptablesNetworkIsolationNetNS$' -count=1 -v  PASS 7.99s
+```
+
+These reruns strengthen only the same-host Meta network rows. They do not qualify the started-rollback CLI lifecycle, cross-physical-host behavior, power-loss recovery, weighted-to-HashiCorp WAL/native conversion or formal end-to-end performance.
+
 # Current HEAD network isolation evidence (2026-12-07)
 
 This record binds the following real same-host Linux namespace tests to

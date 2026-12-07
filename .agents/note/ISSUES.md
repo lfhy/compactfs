@@ -1,3 +1,5 @@
+2026-12-07 Current-HEAD Meta product veth/iptables normal and race reruns pass, closing no new scope beyond same-host network isolation. Started-rollback product lifecycle, cross-host and power-loss remain open.
+
 2026-12-07 CLOSED nested credential path gap: started-rollback admin config files reject symlink escape before loading. Full product lifecycle, cross-host and power-loss remain open.
 
 2026-12-07 CLOSED credential identity gap: started-rollback CLI rejects Authority/target admin configs whose cluster ID differs from the target manifest before dialing. Full product lifecycle and cross-host/power-loss issues remain open.

@@ -1,3 +1,5 @@
+2026-12-07 Current HEAD `a397184c` reran Meta HashiCorp product veth and iptables network isolation with real processes under normal/race; all four runs passed on disk4 (19.77s/15.80s and 8.22s/7.99s). This refreshes same-host majority/fencing/recovery evidence only; started-rollback CLI lifecycle, cross-host and power-loss remain OPEN. See [record](../../docs/current-head-netns-multiwriter-20261207.md).
+
 2026-12-07 Follow-up path hardening rejects symlinked admin configs embedded in the started-rollback runtime descriptor before credential parsing; affected/full gates pass.
 
 2026-12-07 Follow-up hardening binds Authority and every target admin credential cluster ID to the target manifest before any started-rollback RPC dial; normal/race focused tests and full gates pass.

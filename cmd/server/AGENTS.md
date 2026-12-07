@@ -1,3 +1,5 @@
+2026-12-07 Current HEAD product Meta HashiCorp netns and iptables gates were rerun normal/race after CLI assembly changes; real processes, DROP counters, stale writer fencing, restart and convergence passed. Scope remains same-host network evidence.
+
 2026-12-07 Follow-up path hardening rejects symlinked admin credential files referenced inside the runtime descriptor before `cluster.LoadConfig`; the focused normal/race negative covers this escape path.
 
 2026-12-07 Follow-up hardening binds every started-rollback Authority/target admin RPC config `ClusterID` to the loaded target manifest before any dial; mismatches fail closed and are covered by focused normal/race tests.

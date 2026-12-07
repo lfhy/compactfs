@@ -1,3 +1,5 @@
+2026-12-07 Current HEAD `a397184c` fresh Meta product network reruns pass: HashiCorp veth normal/race 19.77s/15.80s and iptables normal/race 8.22s/7.99s, with real processes and disk4 roots. This is same-host network evidence only; started-rollback lifecycle, cross-host, power-loss and formal performance remain OPEN. See [record](current-head-netns-multiwriter-20261207.md).
+
 2026-12-07 Follow-up PASS: nested started-rollback admin credential paths reject symlink escape before loading; focused normal/race and full gates pass. This remains local input hardening only.
 
 2026-12-07 Follow-up PASS: started-rollback CLI binds Authority and each target admin credential `ClusterID` to the target manifest before any RPC dial; mismatch negative normal/race coverage passes. This is input hardening only and does not qualify full lifecycle, cross-host or power loss.
