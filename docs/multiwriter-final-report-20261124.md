@@ -1,3 +1,7 @@
+2026-12-07 Started-rollback operation artifacts now reject malformed lower-case hex identity, token and fence fields before any remote call; owner-proof CLI input also requires its durable checkpoint before Authority contact. These are scoped preflight fixes only.
+
+2026-12-07 Current source `d06f8e03` completed the disk4 2×(1,000/10,000) old/current matrix within the conservative 687,398/1,000,000 record floor. Producer and independent verifier passed 18 checks over 26 rehashed artifacts with zero stage failures; 10,000-file write median was 117.340 current vs 1,195.404 legacy ops/s. This is same-host, shared-load structural evidence, not cross-host, power-loss, multi-writer scaling or a formal performance-target claim. See [record](old-singlewriter-d06f8e03-2x2-qualification-20261207.md).
+
 2026-12-07 Current source `372a263f` product ELF `3e6cec5e...` reran Meta HashiCorp veth/iptables and Auth product netns normal/race on disk4; all six gates passed. This is same-host real-process evidence only; cross-host, power loss, complete target-process rollback and formal performance remain OPEN.
 
 2026-12-07 Scoped fix: a target proof retained before its checkpoint can be resumed from current completion evidence without rerunning target Stop/Wait; per-member inventory digests and the rebuilt canonical proof must match before `target_stopped` advances. Real target-process CLI, cross-host, power loss and formal performance remain OPEN.
