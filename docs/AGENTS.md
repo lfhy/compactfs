@@ -1,3 +1,5 @@
+2026-12-07 Test-only netns leader census now reads every reachable Meta/Auth `/replicaz` member before leader waiters return, records excluded/unreachable members, rejects multiple active-ready leaders, and requires consistent non-zero Term/LeaderID. Focused normal/race census tests pass with opt-in real netns gates unconfigured; no production API/protocol change and no cross-host/power-loss/performance qualification. See [record](netns-leader-census-20261207.md).
+
 2026-12-07 Started-rollback helper descriptors now bind canonical executable SHA-256 identities and recheck before each Cancel/Wait invocation; replacement and missing-helper negatives pass normal/race. This closes only a same-host descriptor replacement window; full lifecycle, cross-host, power-loss and formal performance remain open. See [record](migration-rollout-helper-executable-binding-20261207.md).
 
 2026-12-07 Added the product-owned started-rollback operation/intent generator record. It retains the operation on response loss and binds live Begin to durable intent; owner/target lifecycle and physical qualifications remain open. See [record](migration-rollout-artifact-generator-20261207.md).

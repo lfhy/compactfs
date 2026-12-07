@@ -1,3 +1,5 @@
+2026-12-07 Next: review the test-only Meta/Auth leader census diff and, only after the relevant source commit, rerun the real disk4 netns/veth and iptables gates to rebind current-HEAD evidence. Do not claim cross-host, power-loss or formal performance.
+
 2026-12-07 Next: add product-owned owner-drain proof and real target helper producers on top of the durable operation/intent generator; keep Begin response loss retryable and never synthesize proof or full CLI PASS.
 
 2026-12-07 Next: build the product-owned operation/intent artifact generator on top of the live Begin→intent binding, then add real owner-drain and target helper producers. Do not synthesize proof or claim full CLI/cross-host/power-loss qualification.

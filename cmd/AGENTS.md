@@ -1,3 +1,5 @@
+2026-12-07 Test-only Meta/Auth network leader census scans reachable `/replicaz` members, rejects multiple active-ready leaders or Term/LeaderID mismatch, and retains excluded/unreachable reasons. Focused normal/race census tests pass with opt-in netns disabled; no production protocol or cross-host/power-loss/performance qualification. See [record](../docs/netns-leader-census-20261207.md).
+
 2026-12-04 Auth source checkpoint流程增加停止源 artifact preflight，绑定认证capture与exact-generation本地读回；仍不替代外部operator fence/Stop/Wait。见[记录](../docs/auth-checkpoint-stopped-source-preflight-20261204.md)。
 
 2026-12-04 Meta registration heartbeat fast path preserves validated JSON bytes when authority gate is already current; gate update and registration paths remain canonical. This saves one marshal allocation per aligned heartbeat only. See [record](../docs/meta-registration-heartbeat-reuse-20261204.md).

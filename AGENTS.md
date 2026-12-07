@@ -1,3 +1,5 @@
+2026-12-07 Test-only network evidence hardening adds Meta/Auth leader census over reachable `/replicaz` members; multiple active-ready leaders or Term/LeaderID disagreement fail closed, excluded/unreachable members are retained. Focused normal/race tests pass with real netns gates disabled; no production protocol, cross-host, power-loss or performance qualification. See docs/netns-leader-census-20261207.md.
+
 2026-12-04 Auth离线checkpoint须从原完整Authority image保留四表原字节/原payload hash及精确签票身份；Auth signing generation与Authority共识代数分开。新0600同父文件Sync/Close后no-replace Link，发布后错误保留final，不授fence/serving。数据仅disk2/disk4；每独立性能矩阵≤100万，历史账本保留。 见[实现与实测](docs/auth-authority-source-checkpoint-20261204.md)。
 
 2026-12-04 native-held迁移callback不得等待Authority反序gate/Apply所有权；public InstallMigrationFence与weighted source capture在本地争用时明确ErrNotReady，退出native窗口后由独立请求重试。原quorum、exact cut、水位、Sync与普通/FSM/Clear保持；本地TryLock不是分布式一致性。 本会话测试/基准数据仅写disk2/disk4隔离目录，不写/data1；100万上限按每个独立基准矩阵计，历史累计账本不改。 见[修复与实测](docs/authority-migration-quiesce-lock-order-20261204.md)。

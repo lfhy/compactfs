@@ -16,6 +16,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"testing"
@@ -438,6 +439,80 @@ type metaRuntimeLeader struct {
 	status   clustermeta.Status
 }
 
+// metaRuntimeLeaderCensus is deliberately test-only evidence.  It records
+// which member HTTP endpoints were reachable and rejects a split-brain view
+// before a waiter returns the first leader it happens to observe.
+type metaRuntimeLeaderCensus struct {
+	statuses    map[int]clustermeta.Status
+	unreachable map[int]string
+	unready     map[int]string
+	leaders     []int
+}
+
+func collectMetaRuntimeLeaderCensus(ctx context.Context, addresses []string, processes []*metaRestartProcess, client *http.Client, excluded int) metaRuntimeLeaderCensus {
+	census := metaRuntimeLeaderCensus{
+		statuses:    make(map[int]clustermeta.Status, len(addresses)),
+		unreachable: make(map[int]string),
+		unready:     make(map[int]string),
+	}
+	for i, endpoint := range addresses {
+		if i == excluded {
+			census.unreachable[i] = "excluded by replacement wait"
+			continue
+		}
+		if i >= len(processes) || processes[i] == nil {
+			census.unreachable[i] = "process unavailable"
+			continue
+		}
+		status, reachable, err := readMetaRuntimeCensusStatus(ctx, "http://"+endpoint, client)
+		if !reachable {
+			census.unreachable[i] = err.Error()
+			continue
+		}
+		census.statuses[i] = status
+		if err != nil {
+			census.unready[i] = err.Error()
+		}
+		if status.Active && status.Ready && status.Role == clustermeta.Leader && !status.Pending {
+			census.leaders = append(census.leaders, i)
+		}
+	}
+	return census
+}
+
+func metaRuntimeLeaderCensusConsistent(census metaRuntimeLeaderCensus, requireLeader bool) bool {
+	if len(census.leaders) == 0 {
+		return !requireLeader
+	}
+	if len(census.leaders) != 1 {
+		return false
+	}
+	leader := census.statuses[census.leaders[0]]
+	if leader.LeaderID == "" || leader.LeaderID != leader.NodeID || leader.Term == 0 {
+		return false
+	}
+	for _, status := range census.statuses {
+		if status.LeaderID != leader.LeaderID || status.Term != leader.Term {
+			return false
+		}
+	}
+	return true
+}
+
+func logMetaRuntimeLeaderCensus(t *testing.T, census metaRuntimeLeaderCensus) {
+	t.Helper()
+	t.Logf("Meta leader census reachable=%v unreachable=%v unready=%v active_ready_leaders=%v", sortedMetaRuntimeStatusIndexes(census.statuses), census.unreachable, census.unready, census.leaders)
+}
+
+func sortedMetaRuntimeStatusIndexes(statuses map[int]clustermeta.Status) []int {
+	indexes := make([]int, 0, len(statuses))
+	for index := range statuses {
+		indexes = append(indexes, index)
+	}
+	sort.Ints(indexes)
+	return indexes
+}
+
 func readMetaRuntimeStatus(ctx context.Context, endpoint string, client *http.Client) (clustermeta.Status, error) {
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"/replicaz", nil)
 	if err != nil {
@@ -458,38 +533,57 @@ func readMetaRuntimeStatus(ctx context.Context, endpoint string, client *http.Cl
 	return status, nil
 }
 
+func readMetaRuntimeCensusStatus(ctx context.Context, endpoint string, client *http.Client) (clustermeta.Status, bool, error) {
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint+"/replicaz", nil)
+	if err != nil {
+		return clustermeta.Status{}, false, err
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		return clustermeta.Status{}, false, err
+	}
+	defer response.Body.Close()
+	var status clustermeta.Status
+	if err := json.NewDecoder(io.LimitReader(response.Body, 1<<20)).Decode(&status); err != nil {
+		return clustermeta.Status{}, true, err
+	}
+	if response.StatusCode != http.StatusOK {
+		return status, true, fmt.Errorf("replicaz status %d", response.StatusCode)
+	}
+	return status, true, nil
+}
+
 func waitMetaRuntimeLeader(t *testing.T, ctx context.Context, addresses []string, processes []*metaRestartProcess, client *http.Client) metaRuntimeLeader {
 	t.Helper()
 	deadline := time.Now().Add(30 * time.Second)
 	var last string
 	for time.Now().Before(deadline) && ctx.Err() == nil {
-		for i, endpoint := range addresses {
-			if processes[i] == nil {
-				continue
-			}
-			if processes[i].hasExited() {
+		for i, process := range processes {
+			if process != nil && process.hasExited() {
 				t.Fatalf("Meta index=%d process exited before leadership: %v; log=%s",
-					i, processes[i].exitError(), filepath.Join(processes[i].root, processes[i].name+".log"))
+					i, process.exitError(), filepath.Join(process.root, process.name+".log"))
 			}
-			status, err := readMetaRuntimeStatus(ctx, "http://"+endpoint, client)
-			if err != nil {
-				last = fmt.Sprintf("index=%d status=%v", i, err)
-				continue
-			}
-			if status.Active && status.Ready && status.Role == clustermeta.Leader && !status.Pending {
-				health, healthErr := client.Get("http://" + endpoint + "/healthz")
-				if healthErr == nil {
-					_ = health.Body.Close()
-					if health.StatusCode == http.StatusOK {
-						return metaRuntimeLeader{index: i, endpoint: "http://" + endpoint, status: status}
-					}
-					last = fmt.Sprintf("index=%d active but health=%d", i, health.StatusCode)
-				} else {
-					last = fmt.Sprintf("index=%d active but health error=%v", i, healthErr)
+		}
+		census := collectMetaRuntimeLeaderCensus(ctx, addresses, processes, client, -1)
+		if len(census.leaders) > 1 {
+			t.Fatalf("multiple active Meta leaders: statuses=%+v", census.statuses)
+		}
+		if len(census.leaders) == 1 {
+			i := census.leaders[0]
+			status := census.statuses[i]
+			health, healthErr := client.Get("http://" + addresses[i] + "/healthz")
+			if healthErr == nil {
+				_ = health.Body.Close()
+				if health.StatusCode == http.StatusOK && metaRuntimeLeaderCensusConsistent(census, true) {
+					logMetaRuntimeLeaderCensus(t, census)
+					return metaRuntimeLeader{index: i, endpoint: "http://" + addresses[i], status: status}
 				}
-				continue
+				last = fmt.Sprintf("index=%d active but health=%d or census not converged", i, health.StatusCode)
+			} else {
+				last = fmt.Sprintf("index=%d active but health error=%v", i, healthErr)
 			}
-			last = fmt.Sprintf("index=%d role=%s active=%t ready=%t pending=%t", i, status.Role, status.Active, status.Ready, status.Pending)
+		} else {
+			last = fmt.Sprintf("leader census not ready: statuses=%v unreachable=%v", census.statuses, census.unreachable)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

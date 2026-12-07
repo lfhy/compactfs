@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -891,13 +892,24 @@ func waitAuthHashiCorpNetNSLeaderExcept(t *testing.T, ctx context.Context, addre
 	defer ticker.Stop()
 	for {
 		for i, process := range processes {
-			if i == excluded || process == nil || process.exited() {
-				continue
+			if i != excluded && process != nil && process.exited() {
+				t.Fatalf("Auth HashiCorp member %d exited while waiting for leader: %v", i, process.exitError())
 			}
+		}
+		// Read the excluded member too when its endpoint is reachable. It must
+		// participate in the split-brain census; `excluded` only prevents it
+		// from being selected as the replacement return value.
+		census := collectAuthHashiCorpNetNSLeaderCensus(ctx, addresses, processes, -1)
+		if len(census.leaders) > 1 {
+			t.Fatalf("multiple active Auth HashiCorp leaders: statuses=%+v", census.statuses)
+		}
+		if len(census.leaders) == 1 && census.leaders[0] != excluded && authHashiCorpNetNSLeaderCensusConsistent(census, true) {
+			i := census.leaders[0]
 			response, err := client.Get("http://" + addresses[i] + "/healthz")
 			if err == nil {
 				_ = response.Body.Close()
 				if response.StatusCode == http.StatusOK {
+					logAuthHashiCorpNetNSLeaderCensus(t, census)
 					return i
 				}
 			}
@@ -968,10 +980,105 @@ func authHashiCorpNetNSHasPolicy(catalog []clusterauth.NamespacePolicy, name str
 }
 
 type authHashiCorpNetNSStatus struct {
-	Last      uint64 `json:"last"`
-	Committed uint64 `json:"committed"`
-	Applied   uint64 `json:"applied"`
-	HeadHash  string `json:"head_hash"`
+	Last      uint64  `json:"last"`
+	Committed uint64  `json:"committed"`
+	Applied   uint64  `json:"applied"`
+	HeadHash  string  `json:"head_hash"`
+	NodeID    string  `json:"node_id"`
+	Role      cm.Role `json:"role"`
+	Ready     bool    `json:"ready"`
+	Active    bool    `json:"active"`
+	Term      uint64  `json:"term"`
+	LeaderID  string  `json:"leader_id"`
+}
+
+type authHashiCorpNetNSLeaderCensus struct {
+	statuses    map[int]authHashiCorpNetNSStatus
+	unreachable map[int]string
+	unready     map[int]string
+	leaders     []int
+}
+
+func collectAuthHashiCorpNetNSLeaderCensus(ctx context.Context, addresses []string, processes []*authHashiCorpNetNSProcess, excluded int) authHashiCorpNetNSLeaderCensus {
+	census := authHashiCorpNetNSLeaderCensus{
+		statuses:    make(map[int]authHashiCorpNetNSStatus, len(addresses)),
+		unreachable: make(map[int]string),
+		unready:     make(map[int]string),
+	}
+	for i, endpoint := range addresses {
+		if i == excluded {
+			census.unreachable[i] = "excluded by replacement wait"
+			continue
+		}
+		if i >= len(processes) || processes[i] == nil {
+			census.unreachable[i] = "process unavailable"
+			continue
+		}
+		status, reachable, err := readAuthHashiCorpNetNSCensusStatus(ctx, "http://"+endpoint)
+		if !reachable {
+			census.unreachable[i] = err.Error()
+			continue
+		}
+		census.statuses[i] = status
+		if err != nil {
+			census.unready[i] = err.Error()
+		}
+		if status.Active && status.Ready && status.Role == cm.Leader {
+			census.leaders = append(census.leaders, i)
+		}
+	}
+	return census
+}
+
+func authHashiCorpNetNSLeaderCensusConsistent(census authHashiCorpNetNSLeaderCensus, requireLeader bool) bool {
+	if len(census.leaders) == 0 {
+		return !requireLeader
+	}
+	if len(census.leaders) != 1 {
+		return false
+	}
+	leader := census.statuses[census.leaders[0]]
+	if leader.LeaderID == "" || leader.LeaderID != leader.NodeID || leader.Term == 0 {
+		return false
+	}
+	for _, status := range census.statuses {
+		if status.LeaderID != leader.LeaderID || status.Term != leader.Term {
+			return false
+		}
+	}
+	return true
+}
+
+func logAuthHashiCorpNetNSLeaderCensus(t *testing.T, census authHashiCorpNetNSLeaderCensus) {
+	t.Helper()
+	indexes := make([]int, 0, len(census.statuses))
+	for index := range census.statuses {
+		indexes = append(indexes, index)
+	}
+	sort.Ints(indexes)
+	t.Logf("Auth leader census reachable=%v unreachable=%v unready=%v active_ready_leaders=%v", indexes, census.unreachable, census.unready, census.leaders)
+}
+
+func readAuthHashiCorpNetNSCensusStatus(ctx context.Context, endpoint string) (authHashiCorpNetNSStatus, bool, error) {
+	requestCtx, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	defer cancel()
+	request, err := http.NewRequestWithContext(requestCtx, http.MethodGet, endpoint+"/replicaz", nil)
+	if err != nil {
+		return authHashiCorpNetNSStatus{}, false, err
+	}
+	response, err := (&http.Client{Timeout: 700 * time.Millisecond}).Do(request)
+	if err != nil {
+		return authHashiCorpNetNSStatus{}, false, err
+	}
+	defer response.Body.Close()
+	var status authHashiCorpNetNSStatus
+	if err := json.NewDecoder(response.Body).Decode(&status); err != nil {
+		return authHashiCorpNetNSStatus{}, true, err
+	}
+	if response.StatusCode != http.StatusOK {
+		return status, true, fmt.Errorf("status endpoint returned %s", response.Status)
+	}
+	return status, true, nil
 }
 
 func readAuthHashiCorpNetNSStatus(ctx context.Context, endpoint string) (authHashiCorpNetNSStatus, error) {
@@ -998,7 +1105,7 @@ func readAuthHashiCorpNetNSStatus(ctx context.Context, endpoint string) (authHas
 
 func assertAuthHashiCorpNetNSStatusUnchanged(t *testing.T, before, after authHashiCorpNetNSStatus, phase string) {
 	t.Helper()
-	if before != after {
+	if before.Last != after.Last || before.Committed != after.Committed || before.Applied != after.Applied || before.HeadHash != after.HeadHash {
 		t.Fatalf("Auth status advanced during %s: before=%+v after=%+v", phase, before, after)
 	}
 }

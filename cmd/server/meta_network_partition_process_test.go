@@ -487,23 +487,29 @@ func waitMetaRuntimeLeaderExcept(t *testing.T, ctx context.Context, addresses []
 	deadline := time.Now().Add(30 * time.Second)
 	var last string
 	for time.Now().Before(deadline) && ctx.Err() == nil {
-		for i, endpoint := range addresses {
-			if i == excluded || processes[i] == nil {
+		for i, process := range processes {
+			if i == excluded || process == nil {
 				continue
 			}
-			if processes[i].hasExited() {
-				t.Fatalf("Meta index=%d exited while waiting for replacement leader: %v", i, processes[i].exitError())
+			if process.hasExited() {
+				t.Fatalf("Meta index=%d exited while waiting for replacement leader: %v", i, process.exitError())
 			}
-			status, err := readMetaRuntimeStatus(ctx, "http://"+endpoint, client)
-			if err != nil {
-				last = fmt.Sprintf("index=%d status=%v", i, err)
-				continue
-			}
-			if status.Active && status.Ready && status.Role == clustermeta.Leader && !status.Pending {
-				return metaRuntimeLeader{index: i, endpoint: endpoint, status: status}
-			}
-			last = fmt.Sprintf("index=%d role=%s active=%t ready=%t term=%d", i, status.Role, status.Active, status.Ready, status.Term)
 		}
+		// The replacement test intentionally drops only the old member's Raft
+		// port, so its HTTP /replicaz endpoint can remain reachable with a stale
+		// term. Keep that explicitly isolated member in the census record as
+		// excluded; the remaining reachable quorum must still be single-leader
+		// and term-consistent.
+		census := collectMetaRuntimeLeaderCensus(ctx, addresses, processes, client, excluded)
+		if len(census.leaders) > 1 {
+			t.Fatalf("multiple replacement Meta leaders: statuses=%+v", census.statuses)
+		}
+		if len(census.leaders) == 1 && metaRuntimeLeaderCensusConsistent(census, true) {
+			i := census.leaders[0]
+			logMetaRuntimeLeaderCensus(t, census)
+			return metaRuntimeLeader{index: i, endpoint: "http://" + addresses[i], status: census.statuses[i]}
+		}
+		last = fmt.Sprintf("replacement census not ready: statuses=%v unreachable=%v", census.statuses, census.unreachable)
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatalf("no replacement Meta leader: last=%s ctx=%v", last, ctx.Err())

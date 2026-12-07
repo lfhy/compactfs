@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: Meta/Auth test waiters now reject multiple reachable active-ready leaders and Term/LeaderID disagreement while retaining excluded/unreachable census members; focused normal/race negatives pass. OPEN: real current-HEAD netns rerun after this test-only change, cross-host networking, physical power loss and formal performance.
+
 2026-12-07 CLOSED scoped: operation/intent generator retains a canonical operation artifact across Begin response loss, retries the same token, and binds live Begin to durable HoldStarted. OPEN: owner-drain proof producer, real target helpers, complete CLI lifecycle, cross-directory atomicity, cross-host, power-loss and formal performance.
 
 2026-12-07 CLOSED scoped: live Authority Begin responses can now bind exact operation/fence identity into durable started-rollback intent without offline bbolt reopening. OPEN: product-owned token/operation artifact generator, owner/target proof producers, full CLI lifecycle, cross-host, power-loss and formal performance.

@@ -1,3 +1,5 @@
+2026-12-07 Test-only network evidence hardening maps Meta/Auth leader census over reachable `/replicaz` members; multiple active-ready leaders or Term/LeaderID disagreement fail closed, excluded/unreachable members remain explicit. Focused normal/race tests pass with real netns gates disabled; no production protocol or physical qualification. See ../docs/netns-leader-census-20261207.md.
+
 2026-12-05 Map `cmd/server migration-authority-first-start` as the operator assembly for the Authority pre-start package plan/checkpoint executor. The command loads canonical path maps and source identity, while `fs/cluster/authority` owns exact digest validation and quarantine ordering; no Node.Start, WAL/native conversion or serving grant is hidden in the CLI. See [record](../docs/hashicorp-prestart-package-cli-20261205.md).
 
 2026-12-05 `f4a764f2` 新增连接私有 RPC JSON frame encoder/buffer reuse：标准 JSON 字节保持不变，64KiB 后释放大 buffer；仅局部分配 micro 证据，正式吞吐/生产切换边界不变。见[记录](../docs/rpc-frame-encoder-reuse-20261205.md)。
