@@ -1,3 +1,5 @@
+2026-12-07 `started-rollback-target-proof` now checks for a retained target proof before loading target admin clients or Cancel/Wait helpers. It re-enters the exact Authority owner barrier and resumes through completion/inventory/proof validation without another Stop/Wait. Real target-process CLI rehearsal and physical qualification remain OPEN. See [record](../../docs/migration-rollout-target-proof-retained-resume-20261207.md).
+
 2026-12-07 `server migration-rollout started-rollback-end` now checks complete quarantine coverage, executes authenticated End under the exact owner barrier, recovers only token-absent response loss, and persists `hold_ended` then `closed`. See [record](../../docs/migration-rollout-started-rollback-end-20261207.md).
 
 2026-12-07 `server migration-rollout started-rollback-quarantine` now re-enters the active exact-token Authority hold, reloads target/Authority manifests and rollback inventory, quarantines only pending target proof members, and persists `quarantine_partial`; End remains a later explicit stage. See [record](../../docs/migration-rollout-started-rollback-quarantine-20261207.md).

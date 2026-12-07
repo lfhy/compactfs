@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,13 +117,26 @@ func TestPrepareStartedRollbackOwnerProofRetainsExactEvidence(t *testing.T) {
 	if err := r.PersistStartedRollbackOwnerProofCheckpoint(context.Background(), checkpointPath, proof, result); err != nil {
 		t.Fatalf("idempotent owner checkpoint retry: %v", err)
 	}
-	targetCompletion := startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), strings.Repeat("f", 64), time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC))
+	targetCompletion := startedRollbackTargetCompletion(t, "member-a", intent.TargetStateDigest, strings.Repeat("f", 64), time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC))
 	targetProof, err := BuildMigrationStartedRollbackTargetProofFromCompletions(intent, "target-a", strings.Repeat("3", 64), []MigrationStartedRollbackTargetCompletion{targetCompletion})
 	if err != nil {
 		t.Fatalf("build target proof: %v", err)
 	}
-	if err := r.PersistStartedRollbackTargetProofCheckpoint(context.Background(), checkpointPath, targetProof, result); err != nil {
-		t.Fatalf("persist target checkpoint: %v", err)
+	targetProofPath := filepath.Join(root, "target-proof.json")
+	if err := RetainStartedRollbackProof(context.Background(), targetProofPath, targetProof); err != nil {
+		t.Fatalf("retain target proof: %v", err)
+	}
+	badCompletion := targetCompletion
+	badCompletion.Completion.TargetStateInventorySHA256 = strings.Repeat("b", 64)
+	if err := r.AdvanceStartedRollbackRetainedTargetProofCheckpoint(context.Background(), checkpointPath, targetProofPath, "target-a", strings.Repeat("3", 64), []MigrationStartedRollbackTargetCompletion{badCompletion}, result); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("retained target proof accepted drifted inventory: %v", err)
+	}
+	unchangedCheckpoint, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
+	if err != nil || unchangedCheckpoint.Stage != startedRollbackStageOwnerDrained {
+		t.Fatalf("drifted retained proof advanced checkpoint: checkpoint=%+v err=%v", unchangedCheckpoint, err)
+	}
+	if err := r.AdvanceStartedRollbackRetainedTargetProofCheckpoint(context.Background(), checkpointPath, targetProofPath, "target-a", strings.Repeat("3", 64), []MigrationStartedRollbackTargetCompletion{targetCompletion}, result); err != nil {
+		t.Fatalf("resume retained target proof: %v", err)
 	}
 	targetCheckpoint, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
 	if err != nil || targetCheckpoint.Stage != startedRollbackStageTargetStopped {

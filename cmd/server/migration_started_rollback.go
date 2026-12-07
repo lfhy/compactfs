@@ -379,6 +379,31 @@ func (c *migrationRolloutCommand) prepareStartedRollbackTargetProof(ctx context.
 	if err != nil {
 		return fmt.Errorf("started-rollback-intent-dirs: %w", err)
 	}
+	retainedTargetProofPath := conf.ExpandUser(c.startedRollbackTargetProof)
+	if _, statErr := os.Lstat(retainedTargetProofPath); statErr == nil {
+		completions, err := clusterruntime.LoadMigrationStartedRollbackTargetCompletionsForManifest(targetManifest, completionDirectories, intentDirectories)
+		if err != nil {
+			return fmt.Errorf("reload retained target completion evidence: %w", err)
+		}
+		return authority.OwnerDrainCallback(operation)(ctx, operation, func(runCtx context.Context) error {
+			live, err := authority.Status(runCtx)
+			if err != nil {
+				return fmt.Errorf("started-rollback retained target Authority status: %w", err)
+			}
+			if live.Operation == nil {
+				return errors.New("started-rollback Authority operation ended before retained target proof checkpoint")
+			}
+			if err := cm.ValidateMigrationOperationBeginResult(live, operation); err != nil {
+				return fmt.Errorf("started-rollback retained target Authority operation: %w", err)
+			}
+			if err := rollout.AdvanceStartedRollbackRetainedTargetProofCheckpoint(runCtx, conf.ExpandUser(c.startedRollbackCheckpoint), retainedTargetProofPath, c.startedRollbackTargetIdentity, c.startedRollbackPreStopFrontier, completions, live); err != nil {
+				return fmt.Errorf("resume retained started-rollback target proof: %w", err)
+			}
+			return nil
+		})
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return fmt.Errorf("inspect retained target proof: %w", statErr)
+	}
 	targetStateDirectories, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpTargetStateDirs))
 	if err != nil {
 		return fmt.Errorf("hashicorp-target-state-dirs: %w", err)

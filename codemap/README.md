@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback retained target-proof resume: existing proof → reload manifest-bound completions → check per-member inventory and rebuilt canonical digest → advance `target_stopped` without target Stop/Wait. See [record](../docs/migration-rollout-target-proof-retained-resume-20261207.md).
+
 2026-12-07 Started-rollback End validates durable state/checkpoint binding before Authority observation; a validated `closed` checkpoint is terminal and idempotent without a live End result.
 
 2026-12-07 Started-rollback End crash resume: a durable `hold_ended` checkpoint now advances to `closed` after exact token-absent Authority validation, without repeating End or target/quarantine actions. See [record](../docs/migration-rollout-end-hold-retry-20261207.md).

@@ -1,3 +1,5 @@
+2026-12-07 `AdvanceStartedRollbackRetainedTargetProofCheckpoint` resumes the crash window after no-replace target-proof retention. It rebuilds from completion evidence, checks each inventory digest against durable intent, compares canonical proof digests, and advances without target callbacks. See [record](../../docs/migration-rollout-target-proof-retained-resume-20261207.md).
+
 2026-12-07 Started-rollback End helpers now validate durable state/checkpoint binding before observing Authority. A validated `closed` checkpoint is terminal and needs no live End result; missing or mismatched local evidence still fails closed. See [record](../../docs/migration-rollout-end-hold-retry-20261207.md).
 
 2026-12-07 `PersistStartedRollbackEndCheckpoint` now resumes the durable crash path from `hold_ended` to `closed` when the exact token-absent End response and checkpoint binding validate. It never repeats target/quarantine actions or reopens the token. Same-host regression; full CLI, cross-host and power-loss remain open. See [record](../../docs/migration-rollout-end-hold-retry-20261207.md).

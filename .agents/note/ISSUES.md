@@ -1,3 +1,5 @@
+2026-12-07 CLOSED scoped: a target proof retained before its checkpoint write can be retried without target Stop/Wait only when current completion evidence and every inventory digest reproduce the exact retained proof. OPEN: real target-process CLI lifecycle, cross-host networking, physical power loss, cross-directory atomicity and formal performance.
+
 2026-12-07 CLOSED scoped: validated `closed` started-rollback checkpoints are terminal and idempotent without a live Authority result; End helpers validate local state/checkpoint binding before remote observation. OPEN: real product CLI lifecycle, cross-host networking, physical power loss, cross-directory atomicity and formal performance.
 
 2026-12-07 CLOSED scoped: staged started-rollback End can resume a retained `hold_ended` checkpoint to `closed` after exact token-absent validation, without repeating End or target/quarantine work. OPEN: real product CLI lifecycle, cross-host networking, physical power loss, cross-directory atomicity and formal performance.

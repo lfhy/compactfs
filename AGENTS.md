@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback target-proof retry now detects an existing canonical proof, reloads manifest-bound completions, verifies every inventory digest against durable intent and the rebuilt proof digest, then advances `target_stopped` without rerunning target Stop/Wait. See [record](docs/migration-rollout-target-proof-retained-resume-20261207.md).
+
 2026-12-07 Started-rollback End checkpoint loading now precedes Authority observation; a validated `closed` checkpoint is terminal and idempotent without a live End result, while missing or mismatched local evidence still fails closed. See [record](docs/migration-rollout-end-hold-retry-20261207.md).
 
 2026-12-07 Started-rollback End finalization now resumes a retained `hold_ended` checkpoint and advances it to `closed` after exact token-absent Authority validation; it does not repeat End, reopen a token, or rerun target/quarantine work. See [record](docs/migration-rollout-end-hold-retry-20261207.md).

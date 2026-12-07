@@ -65,3 +65,61 @@ func (r *MigrationRollout) PersistStartedRollbackTargetProofCheckpoint(ctx conte
 	target := makeStartedRollbackExecutorCheckpoint(intent, startedRollbackStageTargetStopped, startedRollbackProofTarget, digest)
 	return r.AdvanceStartedRollbackCheckpointResult(ctx, path, target, result)
 }
+
+// AdvanceStartedRollbackRetainedTargetProofCheckpoint consumes a target proof
+// retained before the target_stopped checkpoint write. It rebuilds the exact
+// proof from the caller's current completion evidence, requires every
+// completion inventory digest to match the durable intent, and only then
+// advances the checkpoint. No target stop or wait action is performed.
+func (r *MigrationRollout) AdvanceStartedRollbackRetainedTargetProofCheckpoint(ctx context.Context, checkpointPath, retainedProofPath, targetIdentity, preStopFrontierSHA256 string, completions []MigrationStartedRollbackTargetCompletion, result cm.MigrationAdminResult) error {
+	if ctx == nil {
+		return fmt.Errorf("%w: retained target checkpoint context is nil", ErrMigrationRolloutState)
+	}
+	proof, err := LoadMigrationStartedRollbackProof(retainedProofPath)
+	if err != nil {
+		return fmt.Errorf("%w: load retained target proof: %v", ErrMigrationRolloutProof, err)
+	}
+	if proof.Kind != startedRollbackProofTarget || proof.Target == nil {
+		return fmt.Errorf("%w: retained target checkpoint requires a target proof", ErrMigrationRolloutProof)
+	}
+	if err := r.validateManagedPaths(); err != nil {
+		return err
+	}
+	release, err := utils.LockState(r.cfg.StatePath)
+	if err != nil {
+		return err
+	}
+	state, exists, readErr := readMigrationRolloutState(r.cfg.StatePath)
+	release()
+	if readErr != nil {
+		return readErr
+	}
+	if !exists || state.StartedRollbackIntent == nil {
+		return fmt.Errorf("%w: retained target checkpoint requires a durable started rollback intent", ErrMigrationRolloutState)
+	}
+	intent := *state.StartedRollbackIntent
+	if len(completions) == 0 {
+		return fmt.Errorf("%w: retained target proof has no completion evidence", ErrMigrationRolloutProof)
+	}
+	for _, completion := range completions {
+		if completion.Completion.TargetStateInventorySHA256 != intent.TargetStateDigest {
+			return fmt.Errorf("%w: retained target inventory differs for member %q", ErrMigrationRolloutProof, completion.MemberID)
+		}
+	}
+	expected, err := BuildMigrationStartedRollbackTargetProofFromCompletions(intent, targetIdentity, preStopFrontierSHA256, completions)
+	if err != nil {
+		return fmt.Errorf("%w: rebuild retained target proof: %v", ErrMigrationRolloutProof, err)
+	}
+	expectedDigest, err := MigrationStartedRollbackProofSHA256(expected)
+	if err != nil {
+		return err
+	}
+	retainedDigest, err := r.ValidateStartedRollbackProofResult(ctx, proof, result)
+	if err != nil {
+		return err
+	}
+	if retainedDigest != expectedDigest {
+		return fmt.Errorf("%w: retained target proof differs from completion evidence", ErrMigrationRolloutProof)
+	}
+	return r.PersistStartedRollbackTargetProofCheckpoint(ctx, checkpointPath, proof, result)
+}

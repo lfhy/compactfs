@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback retained target-proof flow: load existing target proof → reload manifest-bound completion/intent files → require each inventory digest equals durable intent → rebuild canonical proof and compare digest → advance target_stopped without target helpers → retain active Authority hold.
+
 2026-12-07 Started-rollback closed checkpoint: validate local state and checkpoint binding → if stage is `closed`, return success without an Authority RPC → otherwise observe End and continue recovery.
 
 2026-12-07 Started-rollback End crash resume: load `hold_ended` checkpoint → validate exact durable operation and token-absent End observation → validate checkpoint binding → persist `closed`; no End RPC, target action or token reopening is performed.
