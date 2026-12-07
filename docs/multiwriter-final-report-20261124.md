@@ -1,3 +1,5 @@
+2026-12-07 Added the staged `started-rollback-owner-proof` action. It re-enters an active authenticated Authority hold with the exact durable Begin token, requests Proof, and retains callback evidence plus a canonical owner envelope byte-identically. Target stop, quarantine, Authority End, complete rollback, cross-host, power-loss and formal performance remain unqualified.
+
 2026-12-07 Current HEAD `2ee1c541` network evidence refreshed with rebuilt product ELF SHA `d96a9c83...`; Meta veth/iptables and Auth product netns normal/race passed. This does not claim cross-host, power-loss, complete rollback or formal performance.
 
 2026-12-07 Product-owned started-rollback preparation now has an explicit live Authority/fence/Begin action and inventory-bound durable HoldStarted state. This is a preparation seam only; it does not qualify full rollback lifecycle, cross-host, power-loss or formal performance.

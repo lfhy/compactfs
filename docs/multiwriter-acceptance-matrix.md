@@ -1,3 +1,5 @@
+2026-12-07 Scoped owner-proof preparation row implemented: the explicit action re-enters the live Authority owner barrier with the exact operation token, obtains authenticated Proof, and retains callback evidence plus a canonical owner envelope with no-replace semantics. It does not close target stop/quarantine/End, full rollback, cross-host, power-loss or formal performance rows. See [`migration-rollout-started-rollback-owner-proof-20261207.md`](migration-rollout-started-rollback-owner-proof-20261207.md).
+
 2026-12-07 Current HEAD network row refreshed: Meta veth/iptables and Auth product netns real-process normal/race gates passed with binary-bound disk4 evidence. Scope remains same-host; cross-host, power-loss, complete rollback and formal performance are open.
 
 2026-12-07 Scoped preparation row is implemented: explicit product action binds authenticated Authority Begin and rollback inventory digest to durable HoldStarted. Full started-rollback owner/target/quarantine/End lifecycle remains open.

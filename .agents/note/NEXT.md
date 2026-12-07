@@ -1,3 +1,5 @@
+2026-12-07 Next: run full normal/race/vet/pure-build gates for the staged owner-proof action, then use it only with a real prepared operation/runtime and authenticated Authority. Do not synthesize evidence or call this a complete started-rollback, cross-host, power-loss, or performance qualification. After that, wire real target proof/quarantine/End inputs as a separate step.
+
 2026-12-07 Next: use the new live preparation action with a real product Authority process, then add authenticated owner-proof and target-helper producers; do not broaden the refreshed netns evidence.
 
 2026-12-07 Next: run the new preparation action against a real product Meta/Auth process and then add real owner-proof/target helper producers; preserve response-loss retry and do not synthesize full rollback evidence.

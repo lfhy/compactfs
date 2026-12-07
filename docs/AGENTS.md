@@ -1,3 +1,5 @@
+2026-12-07 Added `migration-rollout-started-rollback-owner-proof-20261207.md`, documenting authenticated Status/Begin re-entry and no-replace owner evidence/envelope retention. Target stop, quarantine, End, cross-host, power-loss and formal performance remain open.
+
 2026-12-07 Added current HEAD network evidence `current-head-netns-2ee1c541-20261207.md`, binding the product ELF SHA and disk4 Meta/Auth normal/race netns gates. Cross-host, power-loss, complete rollback and formal performance remain open.
 
 2026-12-07 Added `migration-rollout-started-rollback-prepare-20261207.md` documenting the explicit product-owned live fence/Begin and rollback-inventory digest hand-off. Full owner/target lifecycle and cross-host/power-loss evidence remain open.

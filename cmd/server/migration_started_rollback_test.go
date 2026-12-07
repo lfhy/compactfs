@@ -71,6 +71,25 @@ func TestValidateStartedRollbackPrepareCLIUsesPreparationInputs(t *testing.T) {
 	}
 }
 
+func TestValidateStartedRollbackOwnerProofCLIUsesOwnerProofInputs(t *testing.T) {
+	command := migrationRolloutCommand{
+		action: "started-rollback-owner-proof", authorityService: "meta", statePath: "state", authoritySource: "source",
+		nativeManifest: "manifest", nativeDestination: "native-destination", nativeQuarantine: "native-quarantine", nativeDrainEvidence: "native-evidence",
+		hashicorpTargetManifest: "target-manifest", hashicorpTargetInventory: "target-inventory", hashicorpTargetStateDirs: "target-state",
+		hashicorpTargetQuarantine: "target-quarantine", hashicorpAuthorityDestinationDirs: "authority-destination", hashicorpAuthorityQuarantineDirs: "authority-quarantine",
+		hashicorpConversionReceipt: "receipt", startedRollbackRuntime: "runtime", startedRollbackOperation: "operation",
+		startedRollbackOwnerProof: "owner-proof", startedRollbackOwnerEvidence: "owner-evidence", startedRollbackOwnerIdentity: "meta-a", startedRollbackOwnerIncarnation: "inc-1",
+		destinationEngine: "hashicorp-raft", destinationVersion: 1, timeout: time.Second,
+	}
+	if err := command.validateStartedRollbackCLI(); err != nil {
+		t.Fatalf("owner-proof inputs rejected: %v", err)
+	}
+	command.startedRollbackOwnerProof = ""
+	if err := command.validateStartedRollbackCLI(); err == nil || !strings.Contains(err.Error(), "started-rollback-owner-proof requires started-rollback-owner-proof") {
+		t.Fatalf("missing owner proof was accepted: %v", err)
+	}
+}
+
 func TestLoadStartedRollbackRuntimeRejectsNonCanonicalAndUnknownFields(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "runtime.json")

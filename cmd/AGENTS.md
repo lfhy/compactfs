@@ -1,3 +1,5 @@
+2026-12-07 Added explicit `started-rollback-owner-proof` assembly: it re-enters the authenticated owner barrier with the durable operation token, requests live Proof, and retains callback evidence plus a canonical owner envelope without calling End. Full target/quarantine lifecycle and physical qualifications remain open. See [record](../docs/migration-rollout-started-rollback-owner-proof-20261207.md).
+
 2026-12-07 Added explicit `started-rollback-prepare` assembly for the product-owned operation/intent hand-off; it authenticates Authority status/Begin and binds the inventory digest into durable HoldStarted state without starting target rollback work. See [record](../docs/migration-rollout-started-rollback-prepare-20261207.md).
 
 2026-12-07 Started-rollback Authority owner-drain re-entry now performs authenticated status plus exact-token Begin replay for an active durable hold, so Meta/Auth can rebuild a local owner barrier after coordinator restart. See [record](../docs/migration-authority-owner-reentry-20261207.md).
