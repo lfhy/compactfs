@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/lfhy/compactfs/fs/cluster"
@@ -179,6 +180,53 @@ func TestAdminMigrationHandlerWithQuiesceAndOperationsUsesStrictRoute(t *testing
 	}
 	if _, err := handler(context.Background(), cluster.Principal{ID: "writer", Roles: []string{"client"}}, MethodMigrationOperationEnd, endRaw); err == nil {
 		t.Fatal("non-admin operation end was accepted")
+	}
+}
+
+func TestAdminMigrationOperationProofRequiresExactHeldOperationAndEvidence(t *testing.T) {
+	fence := MigrationFence{Format: migrationFenceFormat, FormatVersion: migrationFenceVersion, MigrationID: strings.Repeat("1", 32), AuthorityMigrationID: strings.Repeat("2", 32), NativeMigrationID: strings.Repeat("3", 32), Destination: MigrationEngine{Engine: EngineHashiCorpRaft, Version: EngineVersionV1}, Source: MigrationCut{Engine: EngineWeightedRaft, EngineVersion: EngineVersionV1, ClusterID: "proof", NodeID: "node", Incarnation: "inc", Epoch: 1, Last: 1, Committed: 1, Applied: 1, HeadHash: strings.Repeat("a", 32)}}
+	digest, err := MigrationFenceSHA256(fence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	op := MigrationOperation{MigrationID: fence.MigrationID, Token: strings.Repeat("b", 64), FenceSHA256: digest}
+	fence.OperationToken = op.Token
+	proof := func(_ context.Context, got MigrationOperation) (MigrationAdminResult, error) {
+		copy := fence
+		operation := got
+		return MigrationAdminResult{Fence: &copy, Operation: &operation, Quiesced: true, ProofVersion: MigrationProofVersion, QuiesceEvidence: json.RawMessage(`{"owner":"proof"}`)}, nil
+	}
+	handler := AdminMigrationHandlerWithQuiesceAndOperations(nil, nil, MigrationOperationHandlers{Proof: proof})
+	admin := cluster.Principal{ID: "admin", Roles: []string{"admin"}}
+	raw, err := json.Marshal(MigrationOperationProofRequest{Operation: op})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := handler(context.Background(), admin, MethodMigrationOperationProof, raw)
+	if err != nil {
+		t.Fatalf("proof route: %v", err)
+	}
+	result, ok := value.(MigrationAdminResult)
+	if !ok {
+		t.Fatalf("proof result type=%T", value)
+	}
+	if err := ValidateMigrationOperationProofResult(result, op); err != nil {
+		t.Fatalf("proof result validation: %v", err)
+	}
+	bad := op
+	bad.Token = strings.Repeat("c", 64)
+	badRaw, err := json.Marshal(MigrationOperationProofRequest{Operation: bad})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := handler(context.Background(), admin, MethodMigrationOperationProof, badRaw); err == nil {
+		t.Fatal("mismatched proof operation unexpectedly succeeded")
+	}
+	missing := AdminMigrationHandlerWithQuiesceAndOperations(nil, nil, MigrationOperationHandlers{Proof: func(context.Context, MigrationOperation) (MigrationAdminResult, error) {
+		return MigrationAdminResult{}, nil
+	}})
+	if _, err := missing(context.Background(), admin, MethodMigrationOperationProof, raw); err == nil {
+		t.Fatal("proof without evidence unexpectedly succeeded")
 	}
 }
 

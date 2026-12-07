@@ -128,3 +128,8 @@
 2026-12-06 Current HEAD `656f63fc` response-aware Auth product netns rerun passed normal/race 4.456s/10.502s on disk4; binary hashes and commands are bound in [the evidence](../../docs/current-head-auth-response-aware-netns-656f63fc-20261206.md). The prior race EOF is absent. Scope remains same-host lifecycle evidence; target inventory, Authority End/quarantine, cross-host, power-loss and formal performance remain OPEN.
 2026-12-06 Auth weighted/HashiCorp netns gates now assert isolated processes remain alive after their veth is down and HTTP is unreachable, preventing a crashed subprocess from being mistaken for network isolation. This is test-correctness evidence only and remains same-host; cross-host, power-loss and production lifecycle stay OPEN. See [record](../../docs/auth-netns-liveness-guard-20261206.md).
 2026-12-07 `TestAuthServerRunOwnsMigrationOperationSession` now starts the real weighted `AuthServer.Run` and drives authenticated Fence→operation Begin→Status→End RPCs through its life-scoped session (normal 1.03s; race five runs 7.42s). Scope is same-host single-process lifecycle only; Meta retirement, target inventory/quarantine, cross-host and power-loss remain open.
+2026-12-07 Auth owner-drain sessions now expose the authenticated
+`authority.migration.operation.proof` route. It samples the existing
+callback-scoped Auth QuiesceProof while the operation barrier is held and
+rejects detached/ended sessions; it does not grant serving or rollback
+authority.

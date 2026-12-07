@@ -196,6 +196,16 @@ func (s *AuthServer) Run(ctx context.Context) (result error) {
 			endErr := authority.EndMigrationOperation(control, operation)
 			return authMigrationAdminResult(authority, nil), endErr
 		},
+		Proof: func(_ context.Context) (json.RawMessage, error) {
+			if authServer == nil {
+				return nil, errors.New("Auth quiesce service is unavailable")
+			}
+			proof, proofErr := authServer.QuiesceProof()
+			if proofErr != nil {
+				return nil, proofErr
+			}
+			return json.Marshal(proof)
+		},
 	})
 	if err != nil {
 		return err

@@ -1,7 +1,9 @@
 package clusterruntime
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -31,6 +33,7 @@ type MigrationOwnerDrainSessionConfig struct {
 	Quiesce func(context.Context, func() error) error
 	Begin   func(context.Context, string, string) (cm.MigrationAdminResult, error)
 	End     func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
+	Proof   func(context.Context) (json.RawMessage, error)
 }
 
 type migrationOwnerDrainCommand struct {
@@ -46,14 +49,16 @@ type migrationOwnerDrainCommandKind uint8
 const (
 	migrationOwnerDrainBegin migrationOwnerDrainCommandKind = iota + 1
 	migrationOwnerDrainEnd
+	migrationOwnerDrainProof
 	migrationOwnerDrainDetach
 	migrationOwnerDrainFinished
 )
 
 type migrationOwnerDrainReply struct {
-	session *migrationOwnerDrainActive
-	result  cm.MigrationAdminResult
-	err     error
+	session  *migrationOwnerDrainActive
+	result   cm.MigrationAdminResult
+	evidence json.RawMessage
+	err      error
 }
 
 type migrationOwnerDrainActive struct {
@@ -62,6 +67,7 @@ type migrationOwnerDrainActive struct {
 	beginReady     chan struct{}
 	begin          migrationOwnerDrainReply
 	end            chan migrationOwnerDrainRequest
+	proof          chan migrationOwnerDrainProofRequest
 	finished       chan struct{}
 	detach         chan struct{}
 	detachedReady  chan struct{}
@@ -72,6 +78,10 @@ type migrationOwnerDrainActive struct {
 type migrationOwnerDrainRequest struct {
 	operation cm.MigrationOperation
 	result    chan migrationOwnerDrainReply
+}
+
+type migrationOwnerDrainProofRequest struct {
+	result chan migrationOwnerDrainReply
 }
 
 var (
@@ -115,7 +125,7 @@ func (s *MigrationOwnerDrainSession) run(ctx context.Context, cfg MigrationOwner
 			// callers that raced cancellation still receive a terminal error.
 			if ctx.Err() != nil {
 				switch command.kind {
-				case migrationOwnerDrainBegin, migrationOwnerDrainEnd, migrationOwnerDrainDetach:
+				case migrationOwnerDrainBegin, migrationOwnerDrainEnd, migrationOwnerDrainProof, migrationOwnerDrainDetach:
 					command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionClosed}
 				}
 				continue
@@ -134,6 +144,7 @@ func (s *MigrationOwnerDrainSession) run(ctx context.Context, cfg MigrationOwner
 					migration: command.migration, token: command.token,
 					beginReady:    make(chan struct{}),
 					end:           make(chan migrationOwnerDrainRequest, 1),
+					proof:         make(chan migrationOwnerDrainProofRequest, 1),
 					finished:      make(chan struct{}),
 					detach:        make(chan struct{}),
 					detachedReady: make(chan struct{}),
@@ -151,6 +162,30 @@ func (s *MigrationOwnerDrainSession) run(ctx context.Context, cfg MigrationOwner
 				}
 				select {
 				case active.end <- migrationOwnerDrainRequest{operation: command.operation, result: command.reply}:
+				default:
+					command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionActive}
+				}
+			case migrationOwnerDrainProof:
+				if active == nil {
+					command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionClosed}
+					continue
+				}
+				select {
+				case <-active.beginReady:
+					if active.begin.err != nil {
+						command.reply <- migrationOwnerDrainReply{err: active.begin.err}
+						continue
+					}
+				default:
+					command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionActive}
+					continue
+				}
+				if command.operation != activeOperation(active) {
+					command.reply <- migrationOwnerDrainReply{err: fmt.Errorf("%w: owner drain operation differs from proof request", ErrMigrationRolloutProof)}
+					continue
+				}
+				select {
+				case active.proof <- migrationOwnerDrainProofRequest{result: command.reply}:
 				default:
 					command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionActive}
 				}
@@ -215,6 +250,8 @@ func (s *MigrationOwnerDrainSession) execute(ctx context.Context, cfg MigrationO
 		for {
 			select {
 			case request := <-active.end:
+				request.result <- migrationOwnerDrainReply{err: errOwnerDrainSessionClosed}
+			case request := <-active.proof:
 				request.result <- migrationOwnerDrainReply{err: errOwnerDrainSessionClosed}
 			default:
 				goto drained
@@ -285,6 +322,19 @@ func (s *MigrationOwnerDrainSession) execute(ctx context.Context, cfg MigrationO
 					return nil
 				}
 				request.result <- migrationOwnerDrainReply{result: endResult, err: endErr}
+			case request := <-active.proof:
+				if cfg.Proof == nil {
+					request.result <- migrationOwnerDrainReply{err: fmt.Errorf("%w: owner proof callback is unavailable", ErrMigrationRolloutProof)}
+					continue
+				}
+				evidence, proofErr := cfg.Proof(ctx)
+				if proofErr == nil {
+					trimmed := bytes.TrimSpace(evidence)
+					if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) || !json.Valid(trimmed) {
+						proofErr = fmt.Errorf("%w: owner proof callback returned invalid evidence", ErrMigrationRolloutProof)
+					}
+				}
+				request.result <- migrationOwnerDrainReply{evidence: append(json.RawMessage(nil), evidence...), err: proofErr}
 			case <-localCtx.Done():
 				return localCtx.Err()
 			}
@@ -326,6 +376,8 @@ func (s *MigrationOwnerDrainSession) execute(ctx context.Context, cfg MigrationO
 						return
 					}
 					request.result <- migrationOwnerDrainReply{result: endResult, err: endErr}
+				case request := <-active.proof:
+					request.result <- migrationOwnerDrainReply{err: fmt.Errorf("%w: owner proof requires an active quiesce barrier", ErrMigrationRolloutProof)}
 				case <-ctx.Done():
 					return
 				}
@@ -393,6 +445,33 @@ func (s *MigrationOwnerDrainSession) End(ctx context.Context, operation cm.Migra
 	}
 }
 
+// Proof returns callback-scoped owner evidence for the exact active operation.
+// It fails closed once the local barrier has been detached or released.
+func (s *MigrationOwnerDrainSession) Proof(ctx context.Context, operation cm.MigrationOperation) (json.RawMessage, error) {
+	if s == nil || ctx == nil {
+		return nil, fmt.Errorf("%w: owner drain session is nil", ErrMigrationRolloutState)
+	}
+	reply := make(chan migrationOwnerDrainReply, 1)
+	select {
+	case s.cmd <- migrationOwnerDrainCommand{kind: migrationOwnerDrainProof, operation: operation, reply: reply}:
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-s.done:
+		return nil, errOwnerDrainSessionClosed
+	}
+	select {
+	case result := <-reply:
+		if result.err != nil {
+			return nil, result.err
+		}
+		return result.evidence, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-s.done:
+		return nil, errOwnerDrainSessionClosed
+	}
+}
+
 // Detach releases the local Quiesce barrier while retaining the authenticated
 // operation session for a later End. It is intended for generation retirement:
 // the owner can close its local Files service without dropping the durable
@@ -437,4 +516,11 @@ func (s *MigrationOwnerDrainSession) Close() error {
 	s.cancel()
 	<-s.done
 	return nil
+}
+
+func activeOperation(active *migrationOwnerDrainActive) cm.MigrationOperation {
+	if active == nil || active.begin.result.Operation == nil {
+		return cm.MigrationOperation{}
+	}
+	return *active.begin.result.Operation
 }

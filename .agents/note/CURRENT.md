@@ -1784,3 +1784,4 @@ passed on disk4; evidence remains same-host local operator-gate only.
 2026-12-07 修复 started-rollback 真实接线缺陷：`DialRPC` 不会自动追加 Meta `/v1/control` 或 Auth `/v1/auth/control`，旧 runtime 只允许 origin 会拨错路由。Authority/target runtime 现要求显式完整控制 endpoint，且只接受这两个产品路径；server 在凭据/拨号前拒绝 root/未知路径；live fixture 只在 `/v1/auth/control` 挂载 RPC。该步是接线硬化，未证明完整 rollback/End/quarantine、跨机或掉电。见 `docs/migration-rollout-runtime-control-endpoint-20261207.md`。
 
 2026-12-07 修复 Auth 产品 target-stop race 的真实 EOF
+2026-12-07 Added authenticated `authority.migration.operation.proof`: Meta/Auth owner-drain session/registry samples existing local QuiesceProof only while the exact durable operation barrier is held; exact Fence/Operation/token/digest and non-null evidence are validated. This is only the owner-evidence transport seam; final started rollback envelope, target lifecycle, quarantine, cross-host and power-loss remain open. See `docs/migration-rollout-owner-proof-rpc-20261207.md`.

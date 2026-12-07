@@ -1454,3 +1454,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-07 Started-rollback runtime path bug is closed in assembly: descriptors must carry full Meta/Auth control endpoints before any dial. Commit and full gates next; then build a real Meta owner + Auth target CLI fixture with durable operation/proof/checkpoint artifacts. Existing Auth target-only netns remains insufficient for complete Begin→stop/inventory→quarantine→End. Cross-host and power-loss remain external blockers.
 
 2026-12-07 Auth 产品 target-stop race 的 EOF
+2026-12-07 Next: bind operation-proof evidence to a product-owned started-rollback owner envelope and test it against real Auth/Meta processes. Do not treat the new RPC or local callback as target stop, quarantine, End, cross-host, power-loss or formal performance evidence.

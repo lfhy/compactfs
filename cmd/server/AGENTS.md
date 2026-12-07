@@ -453,3 +453,7 @@ map 并调用 exactly-one/no-delete root rollback。两者输出 target/migratio
 2026-12-07 Started-rollback runtime descriptors must carry full Authority and target control endpoints, exactly `/v1/control` or `/v1/auth/control`; the loader rejects origin-only and unknown paths before admin credential loading. See [record](../../docs/migration-rollout-runtime-control-endpoint-20261207.md).
 
 2026-12-07 Current HEAD product Meta HashiCorp netns and iptables gates were rerun normal/race after CLI assembly changes; real processes, DROP counters, stale writer fencing, restart and convergence passed. Scope remains same-host network evidence.
+2026-12-07 Meta owner-drain generations now expose the authenticated
+operation-proof route through the retained Files QuiesceProof callback. The
+operation/fence/evidence tuple is validated before returning; status and
+helper exit codes remain insufficient for rollback proof.

@@ -14,10 +14,10 @@ import (
 // its own RPC connection so a lost response cannot leave a stale client
 // connection being reused for a different operation.
 //
-// This adapter binds Begin/End responses to the caller's exact operation and
-// fence digest. It does not implement owner drain, target stop/readback,
-// quarantine, or a lease; StartedRollbackExecutor still requires those
-// caller-owned lifecycle callbacks.
+// This adapter binds Begin/End/Proof responses to the caller's exact
+// operation and fence digest. Proof is accepted only with callback-scoped
+// evidence; target stop/readback, quarantine and lease lifecycle remain
+// caller-owned.
 type MigrationAuthorityOperationRPC struct {
 	Endpoint string
 	RPC      cluster.RPCClientConfig
@@ -101,6 +101,27 @@ func (c MigrationAuthorityOperationRPC) End(ctx context.Context, operation cm.Mi
 		return result, fmt.Errorf("%w: validate Authority operation end response: %v", ErrMigrationRolloutProof, err)
 	}
 	return result, nil
+}
+
+// Proof requests callback-scoped owner evidence for the exact active
+// operation. The remote service must still hold its local owner barrier; an
+// Authority status response without evidence is rejected.
+func (c MigrationAuthorityOperationRPC) Proof(ctx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+	result, err := c.call(ctx, cm.MethodMigrationOperationProof, cm.MigrationOperationProofRequest{Operation: operation})
+	if err != nil {
+		return result, err
+	}
+	if err := cm.ValidateMigrationOperationProofResult(result, operation); err != nil {
+		return result, fmt.Errorf("%w: validate Authority operation proof response: %v", ErrMigrationRolloutProof, err)
+	}
+	return result, nil
+}
+
+// ProofCallback adapts the exact operation to StartedRollbackExecutor's
+// owner-proof producer. Conversion to the rollout proof envelope remains
+// caller-owned because only that layer knows destination/identity bindings.
+func (c MigrationAuthorityOperationRPC) ProofCallback(operation cm.MigrationOperation) func(context.Context) (cm.MigrationAdminResult, error) {
+	return func(ctx context.Context) (cm.MigrationAdminResult, error) { return c.Proof(ctx, operation) }
 }
 
 // BeginCallback adapts the exact operation to StartedRollbackExecutor.Begin.

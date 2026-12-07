@@ -17,7 +17,7 @@ import (
 // local Files.Quiesce barrier for the fence path.
 func isMigrationAdminMethod(method string) bool {
 	switch method {
-	case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationCaptureSource, cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects, cm.MethodMigrationCaptureMember, cm.MethodMigrationCaptureInitTransition, cm.MethodMigrationCaptureMemberInitTransition, cm.MethodHashiCorpTargetStop:
+	case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationOperationProof, cm.MethodMigrationCaptureSource, cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects, cm.MethodMigrationCaptureMember, cm.MethodMigrationCaptureInitTransition, cm.MethodMigrationCaptureMemberInitTransition, cm.MethodHashiCorpTargetStop:
 		return true
 	default:
 		return false
@@ -90,6 +90,14 @@ func newMetaMigrationAdminHandlerWithOwnerDrain(authority *cm.Authority, files f
 					return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Meta owner drain registry is unavailable")
 				}
 				result, err := registry.End(ctx, operation)
+				return result, metaOwnerDrainRPCError(err)
+			},
+			Proof: func(ctx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+				registry := ownerDrain()
+				if registry == nil {
+					return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Meta owner drain registry is unavailable")
+				}
+				result, err := registry.Proof(ctx, operation)
 				return result, metaOwnerDrainRPCError(err)
 			},
 		}

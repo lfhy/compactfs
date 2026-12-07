@@ -2,6 +2,7 @@ package clusterruntime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync/atomic"
@@ -52,7 +53,7 @@ func TestMigrationOwnerDrainRegistryRetiresAndRoutesDetachedEnd(t *testing.T) {
 		return callback()
 	}
 	key := MigrationOwnerDrainGenerationKey("generation-1")
-	if err := registry.Activate(context.Background(), key, MigrationOwnerDrainGenerationConfig{Quiesce: quiesce}); err != nil {
+	if err := registry.Activate(context.Background(), key, MigrationOwnerDrainGenerationConfig{Quiesce: quiesce, Proof: func(context.Context) (json.RawMessage, error) { return json.RawMessage(`{"registry":"held"}`), nil }}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := registry.Begin(context.Background(), fence.MigrationID, token); err != nil {
@@ -60,6 +61,13 @@ func TestMigrationOwnerDrainRegistryRetiresAndRoutesDetachedEnd(t *testing.T) {
 	}
 	if !held.Load() {
 		t.Fatal("generation barrier was not held")
+	}
+	proof, err := registry.Proof(context.Background(), op)
+	if err != nil {
+		t.Fatalf("Proof: %v", err)
+	}
+	if err := cm.ValidateMigrationOperationProofResult(proof, op); err != nil || string(proof.QuiesceEvidence) != `{"registry":"held"}` {
+		t.Fatalf("proof=%+v err=%v", proof, err)
 	}
 	if err := registry.Retire(context.Background(), key); err != nil {
 		t.Fatalf("Retire: %v", err)

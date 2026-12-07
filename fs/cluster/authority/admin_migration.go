@@ -16,6 +16,7 @@ const (
 	MethodMigrationStatus         = "authority.migration.status"
 	MethodMigrationOperationBegin = "authority.migration.operation.begin"
 	MethodMigrationOperationEnd   = "authority.migration.operation.end"
+	MethodMigrationOperationProof = "authority.migration.operation.proof"
 	MigrationProofVersion         = uint32(1)
 )
 
@@ -44,9 +45,14 @@ type MigrationOperationEndRequest struct {
 	Operation MigrationOperation `json:"operation"`
 }
 
+type MigrationOperationProofRequest struct {
+	Operation MigrationOperation `json:"operation"`
+}
+
 type migrationOperationHandlers struct {
 	begin func(context.Context, string, string) (MigrationAdminResult, error)
 	end   func(context.Context, MigrationOperation) (MigrationAdminResult, error)
+	proof func(context.Context, MigrationOperation) (MigrationAdminResult, error)
 }
 
 // MigrationOperationHandlers optionally replaces the durable operation
@@ -57,6 +63,10 @@ type migrationOperationHandlers struct {
 type MigrationOperationHandlers struct {
 	Begin func(context.Context, string, string) (MigrationAdminResult, error)
 	End   func(context.Context, MigrationOperation) (MigrationAdminResult, error)
+	// Proof must sample owner evidence while the caller-owned local barrier is
+	// still held. Authority itself has no owner barrier, so the default is
+	// unavailable and never infers proof from status.
+	Proof func(context.Context, MigrationOperation) (MigrationAdminResult, error)
 }
 
 // MigrationAdminResult is a diagnostic acknowledgement. Status is sampled
@@ -100,6 +110,24 @@ func ValidateMigrationOperationEndResult(result MigrationAdminResult, operation 
 		return fmt.Errorf("%w: operation end response still carries an operation token", ErrMigrationMismatch)
 	}
 	return validateMigrationOperationFenceDigest(*result.Fence, operation)
+}
+
+// ValidateMigrationOperationProofResult validates an authenticated owner
+// evidence response. The response must carry the exact held operation and
+// fence, plus callback-scoped non-null JSON evidence. Status alone is never a
+// proof substitute.
+func ValidateMigrationOperationProofResult(result MigrationAdminResult, operation MigrationOperation) error {
+	if result.Fence == nil || result.Operation == nil || *result.Operation != operation || result.Fence.OperationToken != operation.Token || result.Fence.MigrationID != operation.MigrationID {
+		return fmt.Errorf("%w: operation proof response differs from requested operation", ErrMigrationMismatch)
+	}
+	if err := validateMigrationOperationFenceDigest(*result.Fence, operation); err != nil {
+		return err
+	}
+	trimmed := bytes.TrimSpace(result.QuiesceEvidence)
+	if !result.Quiesced || result.ProofVersion != MigrationProofVersion || len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) || !json.Valid(trimmed) {
+		return fmt.Errorf("%w: operation proof response lacks callback-scoped evidence", ErrMigrationMismatch)
+	}
+	return nil
 }
 
 func validateMigrationOperationFenceDigest(fence MigrationFence, operation MigrationOperation) error {
@@ -252,6 +280,7 @@ func migrationOperationHandlersFor(a *Authority) migrationOperationHandlers {
 
 func mergeMigrationOperationHandlers(a *Authority, custom MigrationOperationHandlers) migrationOperationHandlers {
 	operations := migrationOperationHandlers{begin: custom.Begin, end: custom.End}
+	operations.proof = custom.Proof
 	if operations.begin == nil {
 		operations.begin = func(ctx context.Context, migrationID, token string) (MigrationAdminResult, error) {
 			if a == nil {
@@ -350,6 +379,21 @@ func adminMigrationHandler(
 				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid authority migration operation end request")
 			}
 			result, err := operations.end(ctx, request.Operation)
+			return result, migrationRPCError(err)
+		case MethodMigrationOperationProof:
+			if operations.proof == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "authority migration operation proof service is unavailable")
+			}
+			var request MigrationOperationProofRequest
+			if err := decodeMigrationObject(raw, &request); err != nil {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid authority migration operation proof request")
+			}
+			result, err := operations.proof(ctx, request.Operation)
+			if err == nil {
+				if validateErr := ValidateMigrationOperationProofResult(result, request.Operation); validateErr != nil {
+					err = validateErr
+				}
+			}
 			return result, migrationRPCError(err)
 		default:
 			return nil, cluster.Error(cluster.CodeNotFound, "unknown authority migration method")

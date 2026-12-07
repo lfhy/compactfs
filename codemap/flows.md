@@ -777,3 +777,9 @@ commands; valid sidecar persists `prepared`.
 
 2026-12-04 state8 recovery flow: validate ConfigDigestVersion=2 and canonical digest over all static input/output paths and per-member maps before source reads, RPC, artifact publication or activation intent; path drift fails closed and old state8 is not silently rebound. See [`hashicorp-transition-path-binding-20261204.md`](../docs/hashicorp-transition-path-binding-20261204.md).
 2026-12-04 whole-file batch close 复用按 inode 排序的 shared-file lockOrder 做逆序解锁，去掉成功路径重复 copy/sort；Lease/Fencing/CAS/Authority/native Sync/Close 确认边界保持。
+# 2026-12-07 owner-proof flow
+
+Authenticated admin `authority.migration.operation.proof` -> Meta/Auth
+owner-drain registry/session -> local Files/Auth `QuiesceProof` callback while
+the exact Begin operation remains held -> response with exact Fence/Operation
+and versioned evidence. Proof requests after detach/end fail closed.

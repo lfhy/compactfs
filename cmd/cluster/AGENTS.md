@@ -345,3 +345,9 @@ manifest，`RollbackHashiCorpAuthorityRootSetToQuarantines` 对完整 map 做 ex
 2026-12-07 Started-rollback runtime endpoints now require the caller-supplied service control path (`/v1/control` or `/v1/auth/control`); root and unknown paths are rejected before any RPC dial. No path is inferred from state or service labels. See [record](../../docs/migration-rollout-runtime-control-endpoint-20261207.md).
 
 2026-12-05 HashiCorp pre-start rollback now has a retry-specific exact-one observer
+2026-12-07 `authority.migration.operation.proof` is an authenticated,
+exact-operation owner evidence seam. The channel-owned owner-drain session
+executes its callback only while Files/Auth Quiesce is held; after Detach or
+End it fails closed. RPC validation requires the exact token/fence digest and
+non-null versioned evidence. This does not produce the final started-rollback
+envelope or imply target/quarantine/cross-host/power-loss qualification.

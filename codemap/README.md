@@ -1281,3 +1281,10 @@ Final response-aware Auth product netns evidence is bound to `656f63fc`, includi
 2026-12-07 Started-rollback Authority/target runtimes now require explicit full HTTP control endpoints (`/v1/control` or `/v1/auth/control`); origin-only and unknown-path descriptors fail before credentials/dial, and no path is inferred from service labels or state paths. The live fixture mounts target RPC only at `/v1/auth/control`. See [`docs/migration-rollout-runtime-control-endpoint-20261207.md`](../docs/migration-rollout-runtime-control-endpoint-20261207.md).
 
 2026-12-07 RPC target-stop lifecycle now waits for `RPCResponseWritten`
+# Owner-proof transport (2026-12-07)
+
+`authority.migration.operation.proof` is routed through the channel-owned
+Meta/Auth owner-drain session. It samples the existing local QuiesceProof only
+while the barrier is held and validates the exact operation/fence digest and
+evidence response. It is an evidence transport seam, not a started-rollback
+executor or cross-host qualification.

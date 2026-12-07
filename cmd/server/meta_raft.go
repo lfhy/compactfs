@@ -624,6 +624,13 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 					Quiesce: func(control context.Context, callback func() error) error {
 						return generationFiles.Quiesce(control, callback)
 					},
+					Proof: func(context.Context) (json.RawMessage, error) {
+						proof, err := generationFiles.QuiesceProof()
+						if err != nil {
+							return nil, err
+						}
+						return json.Marshal(proof)
+					},
 				}); err != nil {
 					serviceRetiring = true
 					if closeErr := closeServices(); closeErr != nil {

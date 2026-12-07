@@ -1817,3 +1817,6 @@ weighted-WAL/native conversion、operator fence、跨机和掉电仍未闭合。
 2026-12-07 Started-rollback endpoint validation now requires the exact `/v1/control` or `/v1/auth/control` path because `DialRPC` does not append Meta/Auth service routes. A path is caller-supplied and no service/state inference is allowed; this remains assembly hardening, not full rollback or cross-host evidence. See [record](migration-rollout-runtime-control-endpoint-20261207.md).
 
 2026-12-07 The Auth product target-stop race gate exposed an EOF window
+2026-12-07 Added the owner-proof RPC record. It documents exact operation
+binding and callback-scoped Meta/Auth evidence; it must not be summarized as a
+complete started-rollback or physical qualification.

@@ -2,6 +2,7 @@ package clusterruntime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync/atomic"
@@ -10,6 +11,64 @@ import (
 
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
+
+func TestMigrationOwnerDrainSessionProofRequiresHeldBarrier(t *testing.T) {
+	parent, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	fence := testOwnerDrainFence()
+	digest, err := cm.MigrationFenceSHA256(fence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token := strings.Repeat("9", 64)
+	op := cm.MigrationOperation{MigrationID: fence.MigrationID, Token: token, FenceSHA256: digest}
+	fence.OperationToken = token
+	var held atomic.Bool
+	session, err := NewMigrationOwnerDrainSession(MigrationOwnerDrainSessionConfig{
+		Parent: parent,
+		Quiesce: func(_ context.Context, callback func() error) error {
+			held.Store(true)
+			defer held.Store(false)
+			return callback()
+		},
+		Begin: func(context.Context, string, string) (cm.MigrationAdminResult, error) {
+			return cm.MigrationAdminResult{Fence: &fence, Operation: &op}, nil
+		},
+		Proof: func(context.Context) (json.RawMessage, error) {
+			if !held.Load() {
+				t.Fatal("proof callback ran outside owner barrier")
+			}
+			return json.RawMessage(`{"owner":"held"}`), nil
+		},
+		End: func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+			ended := fence
+			ended.OperationToken = ""
+			return cm.MigrationAdminResult{Fence: &ended}, nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer session.Close()
+	if _, err := session.Begin(context.Background(), op.MigrationID, op.Token); err != nil {
+		t.Fatal(err)
+	}
+	wrong := op
+	wrong.Token = strings.Repeat("8", 64)
+	if _, err := session.Proof(context.Background(), wrong); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("mismatched proof error=%v", err)
+	}
+	evidence, err := session.Proof(context.Background(), op)
+	if err != nil || string(evidence) != `{"owner":"held"}` {
+		t.Fatalf("proof=%s err=%v", evidence, err)
+	}
+	if _, err := session.End(context.Background(), op); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := session.Proof(context.Background(), op); err == nil {
+		t.Fatal("proof succeeded after End")
+	}
+}
 
 func TestMigrationOwnerDrainSessionHoldsQuiesceThroughEnd(t *testing.T) {
 	parent, cancel := context.WithCancel(context.Background())

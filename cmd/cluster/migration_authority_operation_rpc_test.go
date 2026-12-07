@@ -222,3 +222,43 @@ func TestMigrationAuthorityOperationRPCOwnerDrainCallbackRejectsInvalidInputs(t 
 		})
 	}
 }
+
+func TestMigrationAuthorityOperationRPCProofRequiresBoundEvidence(t *testing.T) {
+	baseFence := cm.MigrationFence{
+		Format: "compactfs-authority-migration-fence", FormatVersion: 1,
+		MigrationID: strings.Repeat("1", 32), AuthorityMigrationID: strings.Repeat("2", 32), NativeMigrationID: strings.Repeat("3", 32),
+		Destination: cm.MigrationEngine{Engine: cm.EngineHashiCorpRaft, Version: cm.EngineVersionV1},
+		Source:      cm.MigrationCut{Engine: cm.EngineWeightedRaft, EngineVersion: cm.EngineVersionV1, ClusterID: "proof-rpc", NodeID: "authority-1", Incarnation: "inc-1", Epoch: 7},
+	}
+	fenceSHA, err := cm.MigrationFenceSHA256(baseFence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	operation := cm.MigrationOperation{MigrationID: baseFence.MigrationID, Token: strings.Repeat("a", 64), FenceSHA256: fenceSHA}
+	handler := func(_ context.Context, _ cluster.Principal, method string, raw json.RawMessage) (any, error) {
+		if method != cm.MethodMigrationOperationProof {
+			return nil, fmt.Errorf("unexpected method %q", method)
+		}
+		var request cm.MigrationOperationProofRequest
+		if err := json.Unmarshal(raw, &request); err != nil {
+			return nil, err
+		}
+		fence := baseFence
+		fence.OperationToken = operation.Token
+		got := request.Operation
+		return cm.MigrationAdminResult{Fence: &fence, Operation: &got, Quiesced: true, ProofVersion: cm.MigrationProofVersion, QuiesceEvidence: json.RawMessage(`{"owner":"held"}`)}, nil
+	}
+	server, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID: "proof-rpc", NodeID: "authority-1", PingInterval: time.Hour,
+		Keys: map[string]cluster.Identity{"admin": {Principal: "admin", SecretAccessKey: strings.Repeat("s", 32), Roles: []string{"admin"}}}, Handler: handler,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpServer := httptest.NewServer(server)
+	t.Cleanup(func() { httpServer.Close(); _ = server.Close(context.Background()) })
+	client := MigrationAuthorityOperationRPC{Endpoint: httpServer.URL, RPC: cluster.RPCClientConfig{ClusterID: "proof-rpc", NodeID: "authority-1", AccessKeyID: "admin", SecretAccessKey: strings.Repeat("s", 32), PingInterval: time.Hour}}
+	if result, err := client.Proof(context.Background(), operation); err != nil || string(result.QuiesceEvidence) != `{"owner":"held"}` {
+		t.Fatalf("proof result=%+v err=%v", result, err)
+	}
+}

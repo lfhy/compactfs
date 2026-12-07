@@ -13,7 +13,7 @@ import (
 
 func isAuthMigrationAdminMethod(method string) bool {
 	switch method {
-	case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationCaptureSource, cm.MethodHashiCorpTargetStop:
+	case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationOperationProof, cm.MethodMigrationCaptureSource, cm.MethodHashiCorpTargetStop:
 		return true
 	default:
 		return false
@@ -75,6 +75,21 @@ func authMigrationAdminWithOwnerDrain(authority *cm.Authority, server func() *cl
 					return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Auth owner drain session is unavailable")
 				}
 				return session.End(ctx, operation)
+			},
+			Proof: func(ctx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+				session := ownerDrain()
+				if session == nil {
+					return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Auth owner drain session is unavailable")
+				}
+				evidence, err := session.Proof(ctx, operation)
+				if err != nil {
+					return cm.MigrationAdminResult{}, err
+				}
+				result := authMigrationAdminResult(authority, &operation)
+				result.Quiesced = true
+				result.ProofVersion = cm.MigrationProofVersion
+				result.QuiesceEvidence = evidence
+				return result, nil
 			},
 		}
 		legacy = cm.AdminMigrationHandlerWithQuiesceAndOperations(authority, quiesce, operations)

@@ -2,6 +2,7 @@ package clusterruntime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -18,6 +19,7 @@ type MigrationOwnerDrainGenerationKey string
 // caller-owned local barrier.
 type MigrationOwnerDrainGenerationConfig struct {
 	Quiesce func(context.Context, func() error) error
+	Proof   func(context.Context) (json.RawMessage, error)
 }
 
 // MigrationOwnerDrainRegistryConfig supplies the distributed operation
@@ -51,6 +53,7 @@ const (
 	migrationOwnerDrainRegistryActivate migrationOwnerDrainRegistryCommandKind = iota + 1
 	migrationOwnerDrainRegistryBegin
 	migrationOwnerDrainRegistryEnd
+	migrationOwnerDrainRegistryProof
 	migrationOwnerDrainRegistryRetire
 	migrationOwnerDrainRegistryWorkerDone
 )
@@ -87,6 +90,7 @@ type migrationOwnerDrainRegistryOperation struct {
 	generation *migrationOwnerDrainRegistryGeneration
 	session    *MigrationOwnerDrainSession
 	operation  cm.MigrationOperation
+	begin      cm.MigrationAdminResult
 	ending     bool
 }
 
@@ -95,6 +99,7 @@ type migrationOwnerDrainRegistryWorkerKind uint8
 const (
 	migrationOwnerDrainRegistryBeginWorker migrationOwnerDrainRegistryWorkerKind = iota + 1
 	migrationOwnerDrainRegistryEndWorker
+	migrationOwnerDrainRegistryProofWorker
 	migrationOwnerDrainRegistryRetireWorker
 )
 
@@ -174,6 +179,7 @@ func (r *MigrationOwnerDrainRegistry) run(ctx context.Context, cfg MigrationOwne
 					Quiesce: command.generation.Quiesce,
 					Begin:   cfg.Begin,
 					End:     cfg.End,
+					Proof:   command.generation.Proof,
 				})
 				if err != nil {
 					command.reply <- migrationOwnerDrainRegistryReply{err: err}
@@ -213,6 +219,13 @@ func (r *MigrationOwnerDrainRegistry) run(ctx context.Context, cfg MigrationOwne
 				}
 				binding.ending = true
 				go r.runEnd(ctx, binding, command.operation, command.reply)
+			case migrationOwnerDrainRegistryProof:
+				binding := operations[command.operation]
+				if binding == nil {
+					command.reply <- migrationOwnerDrainRegistryReply{err: ErrMigrationOwnerDrainOperationNotFound}
+					continue
+				}
+				go r.runProof(ctx, binding, command.operation, command.reply)
 			case migrationOwnerDrainRegistryRetire:
 				generation := generations[command.key]
 				if generation == nil {
@@ -253,6 +266,13 @@ func (r *MigrationOwnerDrainRegistry) runEnd(ctx context.Context, binding *migra
 	r.sendWorker(ctx, &migrationOwnerDrainRegistryWorkerResult{kind: migrationOwnerDrainRegistryEndWorker, generation: binding.generation, operation: operation, result: result, err: err, reply: reply})
 }
 
+func (r *MigrationOwnerDrainRegistry) runProof(ctx context.Context, binding *migrationOwnerDrainRegistryOperation, operation cm.MigrationOperation, reply chan migrationOwnerDrainRegistryReply) {
+	evidence, err := binding.session.Proof(ctx, operation)
+	result := binding.begin
+	result.Quiesced, result.ProofVersion, result.QuiesceEvidence = err == nil, cm.MigrationProofVersion, evidence
+	r.sendWorker(ctx, &migrationOwnerDrainRegistryWorkerResult{kind: migrationOwnerDrainRegistryProofWorker, generation: binding.generation, operation: operation, result: result, err: err, reply: reply})
+}
+
 func (r *MigrationOwnerDrainRegistry) runRetire(ctx context.Context, generation *migrationOwnerDrainRegistryGeneration) {
 	if !generation.operationStarted {
 		r.sendWorker(ctx, &migrationOwnerDrainRegistryWorkerResult{kind: migrationOwnerDrainRegistryRetireWorker, generation: generation})
@@ -283,7 +303,7 @@ func (r *MigrationOwnerDrainRegistry) handleWorkerDone(ctx context.Context, curr
 			operation := *worker.result.Operation
 			if operation.MigrationID == worker.migration && operation.Token == worker.token && (worker.err == nil || cm.ValidateMigrationOperationBeginResult(worker.result, operation) == nil) {
 				generation.operationStarted = true
-				operations[operation] = &migrationOwnerDrainRegistryOperation{generation: generation, session: generation.session, operation: operation}
+				operations[operation] = &migrationOwnerDrainRegistryOperation{generation: generation, session: generation.session, operation: operation, begin: worker.result}
 			}
 		}
 		worker.reply <- migrationOwnerDrainRegistryReply{result: worker.result, err: worker.err}
@@ -301,6 +321,8 @@ func (r *MigrationOwnerDrainRegistry) handleWorkerDone(ctx context.Context, curr
 		} else if binding != nil {
 			binding.ending = false
 		}
+		worker.reply <- migrationOwnerDrainRegistryReply{result: worker.result, err: worker.err}
+	case migrationOwnerDrainRegistryProofWorker:
 		worker.reply <- migrationOwnerDrainRegistryReply{result: worker.result, err: worker.err}
 	case migrationOwnerDrainRegistryRetireWorker:
 		generation.retireRun = false
@@ -396,6 +418,32 @@ func (r *MigrationOwnerDrainRegistry) End(ctx context.Context, operation cm.Migr
 	reply := make(chan migrationOwnerDrainRegistryReply, 1)
 	select {
 	case r.cmd <- migrationOwnerDrainRegistryCommand{kind: migrationOwnerDrainRegistryEnd, operation: operation, reply: reply}:
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	case <-r.done:
+		return zero, ErrMigrationOwnerDrainRegistryClosed
+	}
+	select {
+	case result := <-reply:
+		return result.result, result.err
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	case <-r.done:
+		return zero, ErrMigrationOwnerDrainRegistryClosed
+	}
+}
+
+// Proof samples owner evidence while the exact retained operation still owns
+// its generation barrier. Retired generations may still answer this request
+// until End, but no detached session can manufacture evidence.
+func (r *MigrationOwnerDrainRegistry) Proof(ctx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+	var zero cm.MigrationAdminResult
+	if r == nil || ctx == nil {
+		return zero, fmt.Errorf("%w: registry is nil", ErrMigrationRolloutState)
+	}
+	reply := make(chan migrationOwnerDrainRegistryReply, 1)
+	select {
+	case r.cmd <- migrationOwnerDrainRegistryCommand{kind: migrationOwnerDrainRegistryProof, operation: operation, reply: reply}:
 	case <-ctx.Done():
 		return zero, ctx.Err()
 	case <-r.done:
