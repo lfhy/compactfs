@@ -14,14 +14,11 @@ import (
 // stage after a live target proof has been validated. The owner-drained
 // checkpoint must already exist; this helper never creates an owner proof,
 // calls quarantine, or ends the Authority operation. A retry at target_stopped
-// or a later stage accepts only the same canonical proof digest.
+// or a later stage accepts only the same canonical proof digest and does not
+// require a live Authority Begin response. The helper never ends the operation.
 func (r *MigrationRollout) PersistStartedRollbackTargetProofCheckpoint(ctx context.Context, path string, proof MigrationStartedRollbackProof, result cm.MigrationAdminResult) error {
 	if ctx == nil {
 		return fmt.Errorf("%w: target checkpoint context is nil", ErrMigrationRolloutState)
-	}
-	digest, err := r.ValidateStartedRollbackProofResult(ctx, proof, result)
-	if err != nil {
-		return err
 	}
 	if proof.Kind != startedRollbackProofTarget || proof.Target == nil {
 		return fmt.Errorf("%w: target checkpoint requires a target proof", ErrMigrationRolloutProof)
@@ -42,6 +39,13 @@ func (r *MigrationRollout) PersistStartedRollbackTargetProofCheckpoint(ctx conte
 		return fmt.Errorf("%w: target checkpoint requires a durable started rollback intent", ErrMigrationRolloutState)
 	}
 	intent := *state.StartedRollbackIntent
+	if err := validateStartedRollbackProofIntentBinding(state, intent, proof); err != nil {
+		return err
+	}
+	digest, err := MigrationStartedRollbackProofSHA256(proof)
+	if err != nil {
+		return err
+	}
 	checkpoint, loadErr := LoadMigrationStartedRollbackCheckpoint(path)
 	if loadErr != nil {
 		if !errors.Is(loadErr, os.ErrNotExist) {
@@ -61,6 +65,13 @@ func (r *MigrationRollout) PersistStartedRollbackTargetProofCheckpoint(ctx conte
 	}
 	if stage != startedRollbackCheckpointStageIndex(startedRollbackStageOwnerDrained) {
 		return fmt.Errorf("%w: target checkpoint requires owner_drained stage", ErrMigrationRolloutState)
+	}
+	liveDigest, err := r.ValidateStartedRollbackProofResult(ctx, proof, result)
+	if err != nil {
+		return err
+	}
+	if liveDigest != digest {
+		return fmt.Errorf("%w: live target proof digest differs from canonical proof", ErrMigrationRolloutProof)
 	}
 	target := makeStartedRollbackExecutorCheckpoint(intent, startedRollbackStageTargetStopped, startedRollbackProofTarget, digest)
 	return r.AdvanceStartedRollbackCheckpointResult(ctx, path, target, result)

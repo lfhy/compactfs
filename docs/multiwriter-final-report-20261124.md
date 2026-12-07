@@ -1,3 +1,5 @@
+2026-12-07 Started-rollback target checkpoint retries at `target_stopped` or later no longer require a live Authority `Begin` result; the helper binds target proof identity/map digests to durable intent, requires the same canonical digest, and keeps live validation at `owner_drained`. See [record](migration-rollout-target-terminal-retry-20261207.md).
+
 2026-12-07 Started-rollback owner checkpoint retries at `target_stopped` or later no longer require a live Authority `Begin` result; the helper still binds the owner proof to durable intent and rejects foreign services. `owner_drained` retries continue to require live validation. See [record](migration-rollout-owner-terminal-retry-20261207.md).
 
 2026-12-07 Started-rollback operation artifacts now reject malformed lower-case hex identity, token and fence fields before any remote call; owner-proof CLI input also requires its durable checkpoint before Authority contact. These are scoped preflight fixes only.

@@ -170,9 +170,6 @@ func (r *MigrationRollout) PersistStartedRollbackOwnerProofCheckpoint(ctx contex
 	if proof.Kind != startedRollbackProofOwner || proof.Owner == nil {
 		return fmt.Errorf("%w: owner checkpoint requires an owner proof", ErrMigrationRolloutProof)
 	}
-	if err := validateMigrationStartedRollbackProofShape(proof); err != nil {
-		return err
-	}
 	if err := r.validateManagedPaths(); err != nil {
 		return err
 	}
@@ -189,11 +186,8 @@ func (r *MigrationRollout) PersistStartedRollbackOwnerProofCheckpoint(ctx contex
 		return fmt.Errorf("%w: owner checkpoint requires a durable started rollback intent", ErrMigrationRolloutState)
 	}
 	intent := *state.StartedRollbackIntent
-	if proof.MigrationID != intent.MigrationID || proof.AuthorityMigrationID != intent.AuthorityMigrationID || proof.NativeMigrationID != intent.NativeMigrationID || proof.Destination != intent.Destination || proof.OperationToken != intent.OperationToken || proof.SourceFenceSHA256 != intent.SourceFenceSHA256 || proof.OperationFenceSHA256 != intent.OperationFenceSHA256 {
-		return fmt.Errorf("%w: owner checkpoint proof differs from durable intent", ErrMigrationRolloutProof)
-	}
-	if state.AuthorityService != "" && proof.Owner.AuthorityService != state.AuthorityService {
-		return fmt.Errorf("%w: owner checkpoint service differs from durable state", ErrMigrationRolloutProof)
+	if err := validateStartedRollbackProofIntentBinding(state, intent, proof); err != nil {
+		return err
 	}
 	checkpoint, loadErr := LoadMigrationStartedRollbackCheckpoint(path)
 	if loadErr == nil {

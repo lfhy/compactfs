@@ -138,12 +138,25 @@ func TestPrepareStartedRollbackOwnerProofRetainsExactEvidence(t *testing.T) {
 	if err != nil || unchangedCheckpoint.Stage != startedRollbackStageOwnerDrained {
 		t.Fatalf("drifted retained proof advanced checkpoint: checkpoint=%+v err=%v", unchangedCheckpoint, err)
 	}
+	if err := r.PersistStartedRollbackTargetProofCheckpoint(context.Background(), checkpointPath, targetProof, cm.MigrationAdminResult{}); err == nil {
+		t.Fatal("owner_drained target checkpoint accepted an empty live Begin response")
+	}
 	if err := r.AdvanceStartedRollbackRetainedTargetProofCheckpoint(context.Background(), checkpointPath, targetProofPath, "target-a", strings.Repeat("3", 64), []MigrationStartedRollbackTargetCompletion{targetCompletion}, result); err != nil {
 		t.Fatalf("resume retained target proof: %v", err)
 	}
 	targetCheckpoint, err := LoadMigrationStartedRollbackCheckpoint(checkpointPath)
 	if err != nil || targetCheckpoint.Stage != startedRollbackStageTargetStopped {
 		t.Fatalf("target checkpoint=%+v err=%v", targetCheckpoint, err)
+	}
+	if err := r.PersistStartedRollbackTargetProofCheckpoint(context.Background(), checkpointPath, targetProof, cm.MigrationAdminResult{}); err != nil {
+		t.Fatalf("target checkpoint retry without live Begin response: %v", err)
+	}
+	wrongTarget := targetProof
+	wrongTargetValue := *targetProof.Target
+	wrongTargetValue.TargetIdentity = "target-b"
+	wrongTarget.Target = &wrongTargetValue
+	if err := r.PersistStartedRollbackTargetProofCheckpoint(context.Background(), checkpointPath, wrongTarget, cm.MigrationAdminResult{}); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("target checkpoint retry accepted a different proof: %v", err)
 	}
 	if err := r.PersistStartedRollbackOwnerProofCheckpoint(context.Background(), checkpointPath, proof, result); err != nil {
 		t.Fatalf("owner retry after target checkpoint: %v", err)

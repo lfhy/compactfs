@@ -573,11 +573,8 @@ func (r *MigrationRollout) ValidateStartedRollbackProofResult(ctx context.Contex
 }
 
 func validateStartedRollbackProofAgainstFence(state migrationRolloutState, intent MigrationStartedRollbackIntent, proof MigrationStartedRollbackProof, fence cm.MigrationFence) (string, error) {
-	if err := validateMigrationStartedRollbackProofShape(proof); err != nil {
+	if err := validateStartedRollbackProofIntentBinding(state, intent, proof); err != nil {
 		return "", err
-	}
-	if proof.MigrationID != intent.MigrationID || proof.AuthorityMigrationID != intent.AuthorityMigrationID || proof.NativeMigrationID != intent.NativeMigrationID || proof.Destination != intent.Destination || proof.OperationToken != intent.OperationToken || proof.SourceFenceSHA256 != intent.SourceFenceSHA256 || proof.OperationFenceSHA256 != intent.OperationFenceSHA256 {
-		return "", fmt.Errorf("%w: started rollback proof differs from durable intent", ErrMigrationRolloutProof)
 	}
 	if fence.AuthorityMigrationID != state.AuthorityMigrationID || fence.NativeMigrationID != state.NativeMigrationID || fence.Destination != state.Destination || fence.OperationToken != intent.OperationToken {
 		return "", fmt.Errorf("%w: source fence does not match started rollback proof", ErrMigrationRolloutProof)
@@ -586,21 +583,35 @@ func validateStartedRollbackProofAgainstFence(state migrationRolloutState, inten
 	if err != nil || fenceDigest != intent.SourceFenceSHA256 {
 		return "", fmt.Errorf("%w: source fence digest does not match started rollback proof", ErrMigrationRolloutProof)
 	}
-	switch proof.Kind {
-	case startedRollbackProofOwner:
-		if state.AuthorityService != "" && proof.Owner.AuthorityService != state.AuthorityService {
-			return "", fmt.Errorf("%w: owner proof Authority service differs from durable state", ErrMigrationRolloutProof)
-		}
-	case startedRollbackProofTarget:
-		if proof.Target.DestinationMapSHA256 != intent.AuthorityDestinationSHA256 || proof.Target.QuarantineMapSHA256 != intent.AuthorityQuarantineSHA256 {
-			return "", fmt.Errorf("%w: target map proof differs from durable intent", ErrMigrationRolloutProof)
-		}
-	}
 	digest, err := MigrationStartedRollbackProofSHA256(proof)
 	if err != nil {
 		return "", err
 	}
 	return digest, nil
+}
+
+// validateStartedRollbackProofIntentBinding checks the proof's canonical shape
+// and immutable identity against durable intent without reopening the source
+// Authority database or requiring a live Begin response. Callers that advance a
+// checkpoint still validate the relevant live operation boundary separately.
+func validateStartedRollbackProofIntentBinding(state migrationRolloutState, intent MigrationStartedRollbackIntent, proof MigrationStartedRollbackProof) error {
+	if err := validateMigrationStartedRollbackProofShape(proof); err != nil {
+		return err
+	}
+	if proof.MigrationID != intent.MigrationID || proof.AuthorityMigrationID != intent.AuthorityMigrationID || proof.NativeMigrationID != intent.NativeMigrationID || proof.Destination != intent.Destination || proof.OperationToken != intent.OperationToken || proof.SourceFenceSHA256 != intent.SourceFenceSHA256 || proof.OperationFenceSHA256 != intent.OperationFenceSHA256 {
+		return fmt.Errorf("%w: started rollback proof differs from durable intent", ErrMigrationRolloutProof)
+	}
+	switch proof.Kind {
+	case startedRollbackProofOwner:
+		if state.AuthorityService != "" && proof.Owner.AuthorityService != state.AuthorityService {
+			return fmt.Errorf("%w: owner proof Authority service differs from durable state", ErrMigrationRolloutProof)
+		}
+	case startedRollbackProofTarget:
+		if proof.Target.DestinationMapSHA256 != intent.AuthorityDestinationSHA256 || proof.Target.QuarantineMapSHA256 != intent.AuthorityQuarantineSHA256 {
+			return fmt.Errorf("%w: target map proof differs from durable intent", ErrMigrationRolloutProof)
+		}
+	}
+	return nil
 }
 
 // ValidateStartedRollbackProofFile loads an operator/supervisor proof from a

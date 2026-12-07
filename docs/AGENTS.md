@@ -1,3 +1,5 @@
+2026-12-07 `PersistStartedRollbackTargetProofCheckpoint` now treats stages at or after `target_stopped` as local terminal retries: target IDs/token/fence/map digests are bound to durable intent and the retained proof digest is checked without a live Authority result. `owner_drained` retries still require live validation. See [record](migration-rollout-target-terminal-retry-20261207.md).
+
 2026-12-07 `PersistStartedRollbackOwnerProofCheckpoint` now makes `target_stopped` and later checkpoints terminal without a live Authority `Begin` result while still binding the supplied owner proof to durable intent/service. `owner_drained` retries still require live validation and exact proof digest. See [record](migration-rollout-owner-terminal-retry-20261207.md).
 
 2026-12-07 Acceptance matrix and final report now index the started-rollback input preflight fixes and the source `d06f8e03` 2×(1,000/10,000) evidence. Cross-host, power-loss, multi-writer scaling and formal performance targets remain open.

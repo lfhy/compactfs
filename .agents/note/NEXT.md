@@ -1,3 +1,5 @@
+2026-12-07 Next: continue the served-started-rollback lifecycle against real product processes. Owner and target checkpoint terminal retries are now local; do not synthesize artifacts or promote same-host fixtures to cross-host/power-loss evidence.
+
 2026-12-07 Next: continue the served-started-rollback lifecycle against real product processes. Owner checkpoint terminal retries are now idempotent after `target_stopped`; do not synthesize artifacts or promote same-host fixtures to cross-host/power-loss evidence.
 
 2026-12-07 Next: use the current-source old/current evidence as a correctness baseline, then continue the real staged started-rollback lifecycle and HashiCorp Authority production hand-off. Do not compare absolute throughput across different host-load windows or infer cross-host/power-loss qualification.

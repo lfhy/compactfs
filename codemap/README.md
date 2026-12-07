@@ -12,6 +12,8 @@
 
 2026-12-07 Started-rollback End crash resume: a durable `hold_ended` checkpoint now advances to `closed` after exact token-absent Authority validation, without repeating End or target/quarantine actions. See [record](../docs/migration-rollout-end-hold-retry-20261207.md).
 
+2026-12-07 Started-rollback target checkpoint retries now bind the target proof to durable intent and treat `target_stopped` or later as local terminal recovery without a live Authority result; a changed canonical digest fails closed, and `owner_drained` still requires live validation. See [`docs/migration-rollout-target-terminal-retry-20261207.md`](../docs/migration-rollout-target-terminal-retry-20261207.md).
+
 2026-12-07 `PersistStartedRollbackOwnerProofCheckpoint` now binds the owner proof to durable intent first, treats `target_stopped` and later checkpoints as terminal without a live Authority result, rejects foreign services, and retains live-result validation at `owner_drained`. See [`docs/migration-rollout-owner-terminal-retry-20261207.md`](../docs/migration-rollout-owner-terminal-retry-20261207.md).
 
 2026-12-07 `server migration-rollout started-rollback-end` requires complete quarantine coverage, calls authenticated End inside the exact owner barrier, recovers only token-absent response loss, and advances `hold_ended`→`closed` without reopening a token. See [`docs/migration-rollout-started-rollback-end-20261207.md`](../docs/migration-rollout-started-rollback-end-20261207.md).
