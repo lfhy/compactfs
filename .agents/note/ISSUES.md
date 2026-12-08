@@ -1,3 +1,5 @@
+2026-12-08 PLAN at `a13de0da` (no new PASS): `docs/multiwriter-five-track-plan-a13de0da-20261208.md` fixes the order — 8/32-writer K=8 matrix, rebuild-window degraded reads, product partial-marker crash, started-target multi-member rollback, leader-change×crash×GC. OPEN: production supervisor drain, 24h retention, physical EIO/hot-swap, cross-host, power loss, formal performance. Do not shorten production TTLs or defaults to make a test pass; do not claim cross-host from loopback/netns.
+
 2026-12-08 CLOSED scoped RAID/EC concurrent degraded reads (raid5 1 loss, ec 2 losses; 16×25 reads; Stat fail closed). OPEN: degraded reads during active rebuild with throughput/latency, degraded-write policy, physical EIO/short/torn write/hot-swap, retention rehearsal, cross-host/power-loss. Degraded writes must stay rejected by default.
 
 2026-12-08 CLOSED scoped write-path batch commit attribution (2 commits + 3 syncs per 8-file batch; 2.728x). OPEN: placement.db/raft.db commit attribution, 8/32-writer batch matrix, Data fsync share, cross-host/power-loss/formal performance. `BoltEngine.CommitCount` is diagnostic only; do not branch production behavior on it.
