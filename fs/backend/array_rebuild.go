@@ -194,8 +194,13 @@ func (a *Array) RunRebuild(ctx context.Context, options ArrayRebuildOptions) (Ar
 	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
-	if len(options.UnavailableMembers) > 0 {
-		return zero, errors.New("array rebuild with operator-declared unavailable members is not implemented")
+	unavailable, err := normalizeArrayRebuildMemberIDs(options.UnavailableMembers)
+	if err != nil {
+		return zero, err
+	}
+	skip, err := a.rebuildSkipSet(unavailable)
+	if err != nil {
+		return zero, err
 	}
 	path, err := a.rebuildStatePath(options, true)
 	if err != nil {
@@ -212,19 +217,22 @@ func (a *Array) RunRebuild(ctx context.Context, options ArrayRebuildOptions) (Ar
 		return zero, err
 	}
 	now := time.Now().UTC()
-	unavailable, err := normalizeArrayRebuildMemberIDs(options.UnavailableMembers)
-	if err != nil {
-		return zero, err
-	}
 	state := arrayRebuildState{
 		Format: arrayRebuildStateFormat, Version: arrayRebuildStateVersion,
 		Array: identity, Level: level, State: arrayRebuildRebuilding,
 		StartedAt: now.Format(time.RFC3339Nano), UpdatedAt: now.Format(time.RFC3339Nano),
 		UnavailableMembers: unavailable,
 	}
+	previousPending := []arrayRebuildPendingRepair(nil)
 	if exists {
+		previousPending = append(previousPending, previous.PendingRepairs...)
+		if err := a.validateRebuildPendingMembers(previousPending); err != nil {
+			return zero, err
+		}
 		if previous.State == arrayRebuildComplete && !options.Restart {
-			return previous.status(), nil
+			if !a.rebuildPendingRetryable(previousPending, skip) {
+				return previous.status(), nil
+			}
 		}
 		if !options.Restart {
 			state.StartedAt = previous.StartedAt
@@ -240,10 +248,48 @@ func (a *Array) RunRebuild(ctx context.Context, options ArrayRebuildOptions) (Ar
 	if err != nil {
 		return state.status(), err
 	}
+	keys = unionArrayRebuildKeys(keys, previousPending)
 	state.Total = len(keys)
 	state.Processed = countArrayRebuildKeysThrough(keys, state.Cursor)
 	if err := publishArrayRebuildState(path, state); err != nil {
 		return state.status(), err
+	}
+
+	// A pending repair below or at the cursor was already counted in the main
+	// scan. Retry only when at least one of its members is now available; all
+	// still-declared members stay untouched and keep the entry.
+	retry := append([]arrayRebuildPendingRepair(nil), state.PendingRepairs...)
+	retrySkip := skip
+	if retrySkip == nil {
+		retrySkip = map[string]struct{}{}
+	}
+	for _, entry := range retry {
+		if entry.Key > state.Cursor || !a.rebuildPendingEntryRetryable(entry, skip) {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			state.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+			if persistErr := publishArrayRebuildState(path, state); persistErr != nil {
+				return state.status(), errors.Join(err, persistErr)
+			}
+			return state.status(), err
+		}
+		repairErr := a.repairForRebuild(ctx, entry.Key, retrySkip)
+		if repairErr != nil && !errors.Is(repairErr, ErrNotFound) {
+			state.State = arrayRebuildFailed
+			state.Failed = 1
+			state.LastError = fmt.Sprintf("%s: %v", entry.Key, repairErr)
+			state.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+			if persistErr := publishArrayRebuildState(path, state); persistErr != nil {
+				return state.status(), errors.Join(repairErr, persistErr)
+			}
+			return state.status(), fmt.Errorf("array rebuild stopped at %q: %w", entry.Key, repairErr)
+		}
+		state.PendingRepairs = setArrayRebuildPendingRepair(state.PendingRepairs, entry.Key, a.rebuildSkippedMembers(entry.Key, skip))
+		state.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+		if err := publishArrayRebuildState(path, state); err != nil {
+			return state.status(), err
+		}
 	}
 
 	for _, key := range keys {
@@ -269,7 +315,7 @@ func (a *Array) RunRebuild(ctx context.Context, options ArrayRebuildOptions) (Ar
 			}
 			return state.status(), err
 		}
-		repairErr := a.repairForRebuild(ctx, key)
+		repairErr := a.repairForRebuild(ctx, key, skip)
 		if repairErr != nil && !errors.Is(repairErr, ErrNotFound) {
 			state.State = arrayRebuildFailed
 			state.Failed = 1
@@ -280,6 +326,7 @@ func (a *Array) RunRebuild(ctx context.Context, options ArrayRebuildOptions) (Ar
 			}
 			return state.status(), fmt.Errorf("array rebuild stopped at %q: %w", key, repairErr)
 		}
+		state.PendingRepairs = setArrayRebuildPendingRepair(state.PendingRepairs, key, a.rebuildSkippedMembers(key, skip))
 		if repairErr == nil {
 			state.Repaired++
 		}
@@ -301,10 +348,114 @@ func (a *Array) RunRebuild(ctx context.Context, options ArrayRebuildOptions) (Ar
 	return state.status(), nil
 }
 
-func (a *Array) repairForRebuild(ctx context.Context, key string) error {
+func (a *Array) rebuildSkipSet(ids []string) (map[string]struct{}, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if strings.EqualFold(a.options.Level, "raid0") {
+		return nil, errors.New("raid0 has no redundancy to tolerate an unavailable member")
+	}
+	known := make(map[string]struct{}, len(a.options.Members))
+	for _, member := range a.options.Members {
+		known[member.ID] = struct{}{}
+	}
+	skip := make(map[string]struct{}, len(ids))
+	for _, id := range ids {
+		if _, ok := known[id]; !ok {
+			return nil, fmt.Errorf("unavailable member %q is not part of array %s", id, a.StorageIdentity())
+		}
+		skip[id] = struct{}{}
+	}
+	if len(skip) >= len(a.options.Members) {
+		return nil, errors.New("at least one array member must remain available for rebuild")
+	}
+	return skip, nil
+}
+
+func (a *Array) validateRebuildPendingMembers(entries []arrayRebuildPendingRepair) error {
+	known := make(map[string]struct{}, len(a.options.Members))
+	for _, member := range a.options.Members {
+		known[member.ID] = struct{}{}
+	}
+	for _, entry := range entries {
+		for _, id := range entry.Members {
+			if _, ok := known[id]; !ok {
+				return fmt.Errorf("array rebuild pending repair %q names unknown member %q", entry.Key, id)
+			}
+		}
+	}
+	return nil
+}
+
+func (a *Array) rebuildPendingEntryRetryable(entry arrayRebuildPendingRepair, skip map[string]struct{}) bool {
+	for _, id := range entry.Members {
+		if _, unavailable := skip[id]; !unavailable {
+			return true
+		}
+	}
+	return false
+}
+
+func (a *Array) rebuildPendingRetryable(entries []arrayRebuildPendingRepair, skip map[string]struct{}) bool {
+	for _, entry := range entries {
+		if a.rebuildPendingEntryRetryable(entry, skip) {
+			return true
+		}
+	}
+	return false
+}
+
+// rebuildSkippedMembers returns the members selected for key that the operator
+// explicitly declared unavailable. Only those IDs become a pending repair.
+func (a *Array) rebuildSkippedMembers(key string, skip map[string]struct{}) []string {
+	if len(skip) == 0 {
+		return nil
+	}
+	ids := make([]string, 0, len(skip))
+	for _, index := range a.members(key) {
+		id := a.options.Members[index].ID
+		if _, unavailable := skip[id]; unavailable {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return ids
+}
+
+func setArrayRebuildPendingRepair(entries []arrayRebuildPendingRepair, key string, members []string) []arrayRebuildPendingRepair {
+	result := make([]arrayRebuildPendingRepair, 0, len(entries)+1)
+	for _, entry := range entries {
+		if entry.Key != key {
+			result = append(result, entry)
+		}
+	}
+	if len(members) > 0 {
+		result = append(result, arrayRebuildPendingRepair{Key: key, Members: append([]string(nil), members...)})
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Key < result[j].Key })
+	return result
+}
+
+func unionArrayRebuildKeys(keys []string, pending []arrayRebuildPendingRepair) []string {
+	seen := make(map[string]struct{}, len(keys)+len(pending))
+	for _, key := range keys {
+		seen[key] = struct{}{}
+	}
+	for _, entry := range pending {
+		seen[entry.Key] = struct{}{}
+	}
+	result := make([]string, 0, len(seen))
+	for key := range seen {
+		result = append(result, key)
+	}
+	sort.Strings(result)
+	return result
+}
+
+func (a *Array) repairForRebuild(ctx context.Context, key string, skip map[string]struct{}) error {
 	var err error
 	for attempt := 0; attempt < arrayRebuildBusyAttempts; attempt++ {
-		err = a.Repair(ctx, key)
+		err = a.repairWithSkip(ctx, key, skip)
 		if !errors.Is(err, ErrArrayBusy) {
 			return err
 		}

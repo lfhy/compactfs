@@ -15,6 +15,104 @@ import (
 	"github.com/lfhy/compactfs/fs/backend"
 )
 
+func TestArrayOnlineRebuildCLIDeclaredUnavailableMemberConverges(t *testing.T) {
+	ctx := context.Background()
+	file := filepath.Join(t.TempDir(), "array.toml")
+	setup := setupcli.New()
+	if err := setup.Init("-c", file, "--yes", "--config-only", "--level", "raid5", "--codec", "none", "--cache", "none"); err != nil {
+		t.Fatal(err)
+	}
+	if err := setup.Run(); err != nil {
+		t.Fatal(err)
+	}
+	mount := mountcli.New(conf.GatewayOptions{})
+	if err := mount.Init("-c", file); err != nil {
+		t.Fatal(err)
+	}
+	serving, err := storage.Open(mount.Profile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer serving.Close()
+	put := serving.Backend.(interface {
+		PutImmutable(context.Context, string, io.Reader, int64) error
+	})
+	payloads := make(map[string][]byte)
+	for i := 0; i < 8; i++ {
+		key := "chunks/cli-tolerant-" + string(rune('a'+i))
+		payload := bytes.Repeat([]byte("cli tolerant rebuild "+key), 600)
+		if err := put.PutImmutable(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
+			t.Fatal(err)
+		}
+		payloads[key] = payload
+	}
+	member := mount.Profile.Array.Members[0]
+	if err := os.Rename(member.Path, member.Path+".failed"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(member.Path, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	stateDir := filepath.Join(t.TempDir(), "rebuild-state")
+	rebuild := &Command{}
+	if err := rebuild.Init("rebuild", "-c", file, "--state-dir", stateDir, "--unavailable-member", member.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := rebuild.Run(); err != nil {
+		t.Fatalf("declared-unavailable rebuild: %v", err)
+	}
+	array, err := mount.Profile.Array.Open(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, err := array.ReadRebuildStatus(backend.ArrayRebuildOptions{StateDirectory: stateDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.State != "complete" || status.Processed != status.Total || status.Failed != 0 || len(status.PendingRepairs) == 0 {
+		t.Fatalf("unexpected tolerant status: %+v", status)
+	}
+	if len(status.UnavailableMembers) != 1 || status.UnavailableMembers[0] != member.ID {
+		t.Fatalf("unavailable members=%v want %s", status.UnavailableMembers, member.ID)
+	}
+	for key, payload := range payloads {
+		reader, err := serving.Backend.Get(ctx, key)
+		if err != nil {
+			t.Fatalf("%s during tolerant rebuild: %v", key, err)
+		}
+		got, readErr := io.ReadAll(reader)
+		closeErr := reader.Close()
+		if readErr != nil || closeErr != nil || !bytes.Equal(got, payload) {
+			t.Fatalf("%s readback during tolerant rebuild: %v %v equal=%t", key, readErr, closeErr, bytes.Equal(got, payload))
+		}
+	}
+	converge := &Command{}
+	if err := converge.Init("rebuild", "-c", file, "--state-dir", stateDir); err != nil {
+		t.Fatal(err)
+	}
+	if err := converge.Run(); err != nil {
+		t.Fatalf("converge pending repairs: %v", err)
+	}
+	status, err = array.ReadRebuildStatus(backend.ArrayRebuildOptions{StateDirectory: stateDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.State != "complete" || len(status.PendingRepairs) != 0 || len(status.UnavailableMembers) != 0 {
+		t.Fatalf("pending repairs did not converge: %+v", status)
+	}
+	for key, payload := range payloads {
+		reader, err := serving.Backend.Get(ctx, key)
+		if err != nil {
+			t.Fatalf("%s after convergence: %v", key, err)
+		}
+		got, readErr := io.ReadAll(reader)
+		closeErr := reader.Close()
+		if readErr != nil || closeErr != nil || !bytes.Equal(got, payload) {
+			t.Fatalf("%s readback after convergence: %v %v equal=%t", key, readErr, closeErr, bytes.Equal(got, payload))
+		}
+	}
+}
+
 func TestArrayOnlineRebuildCLI(t *testing.T) {
 	ctx := context.Background()
 	file := filepath.Join(t.TempDir(), "array.toml")

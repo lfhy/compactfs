@@ -792,8 +792,15 @@ func sameArrayRepresentation(a, b *arrayRecord) bool {
 }
 
 func (a *Array) replicateRecord(ctx context.Context, record *arrayRecord, overwrite bool) error {
+	return a.replicateRecordSkipping(ctx, record, overwrite, nil)
+}
+
+func (a *Array) replicateRecordSkipping(ctx context.Context, record *arrayRecord, overwrite bool, skip map[string]struct{}) error {
 	data := record.marshal()
 	err := a.parallel(a.members(record.key), func(_, index int) error {
+		if a.repairMemberSkipped(index, skip) {
+			return nil
+		}
 		if err := a.checkMember(ctx, index); err != nil {
 			return err
 		}
@@ -845,6 +852,27 @@ func (a *Array) replicateRecord(ctx context.Context, record *arrayRecord, overwr
 		return fmt.Errorf("%w: commit replicas: %w", ErrArrayUnavailable, err)
 	}
 	return nil
+}
+
+func (a *Array) repairMemberSkipped(index int, skip map[string]struct{}) bool {
+	if len(skip) == 0 {
+		return false
+	}
+	_, ok := skip[a.options.Members[index].ID]
+	return ok
+}
+
+// initializeRepairMembers restores superblocks on the reachable members of a
+// tombstoned object before its tombstone is replicated. A replacement member
+// that only had an empty tree still needs the same superblock as any other
+// repaired object; skipped members are intentionally left untouched.
+func (a *Array) initializeRepairMembers(ctx context.Context, key string, skip map[string]struct{}) error {
+	return a.parallel(a.members(key), func(_, index int) error {
+		if a.repairMemberSkipped(index, skip) {
+			return nil
+		}
+		return a.initializeMember(ctx, index)
+	})
 }
 
 // ensureCommitted checks that all parts still exist before acknowledging dedup.
@@ -1019,7 +1047,16 @@ func (a *Array) List(ctx context.Context, prefix string) ([]Object, error) {
 // Repair verifies the logical object, reconstructs missing/corrupt parts, and
 // restores the selected group's member identities and commit records. Member
 // configuration/IDs must match the original array; this does not reshape it.
-func (a *Array) Repair(ctx context.Context, key string) (retErr error) {
+func (a *Array) Repair(ctx context.Context, key string) error {
+	return a.repairWithSkip(ctx, key, nil)
+}
+
+// repairWithSkip is the tolerant-rebuild form of Repair. A non-nil skip set
+// names member IDs that the operator explicitly declared unavailable: their
+// initialization, part and record writes are omitted, while every other member
+// keeps the ordinary fail-closed behavior. The caller records the skipped IDs
+// as pending repairs and must retry the same key once they are available.
+func (a *Array) repairWithSkip(ctx context.Context, key string, skip map[string]struct{}) (retErr error) {
 	clean, err := cleanKey(key)
 	if err != nil {
 		return err
@@ -1042,7 +1079,12 @@ func (a *Array) Repair(ctx context.Context, key string) (retErr error) {
 		// selected member receives it. Repair must converge that partial tombstone
 		// before returning not-found; otherwise a later primary loss can expose an
 		// older live record and resurrect the object.
-		if err := a.replicateRecord(ctx, record, true); err != nil {
+		if skip != nil {
+			if err := a.initializeRepairMembers(ctx, record.key, skip); err != nil {
+				return err
+			}
+		}
+		if err := a.replicateRecordSkipping(ctx, record, true, skip); err != nil {
 			return err
 		}
 		return ErrNotFound
@@ -1067,6 +1109,9 @@ func (a *Array) Repair(ctx context.Context, key string) (retErr error) {
 		return errors.New("reconstructed array layout differs")
 	}
 	if err := a.parallel(a.members(key), func(pos, index int) error {
+		if a.repairMemberSkipped(index, skip) {
+			return nil
+		}
 		if err := a.initializeMember(ctx, index); err != nil {
 			return err
 		}
@@ -1074,7 +1119,7 @@ func (a *Array) Repair(ctx context.Context, key string) (retErr error) {
 	}); err != nil {
 		return err
 	}
-	return a.replicateRecord(ctx, record, true)
+	return a.replicateRecordSkipping(ctx, record, true, skip)
 }
 
 var _ Backend = (*Array)(nil)

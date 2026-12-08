@@ -311,14 +311,152 @@ func TestArrayRebuildRejectsV2EvidenceInV1State(t *testing.T) {
 	}
 }
 
-func TestArrayRebuildRejectsUnavailableMembersUntilImplemented(t *testing.T) {
+func TestArrayRebuildTolerantECSkipsDeclaredMemberAndConverges(t *testing.T) {
+	ctx := context.Background()
+	a, faults := testArray(t, "ec", 6, 0, 4, 2)
+	payloads := make(map[string][]byte)
+	for i := 0; i < 12; i++ {
+		key := fmt.Sprintf("chunks/tolerant-ec-%02d", i)
+		payload := arrayRebuildPayload(key, 1024+i*13)
+		if err := a.Put(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
+			t.Fatalf("seed %s: %v", key, err)
+		}
+		payloads[key] = payload
+	}
+	faults[0].Memory = NewMemory()
+	stateDir := filepath.Join(t.TempDir(), "state")
+	options := ArrayRebuildOptions{StateDirectory: stateDir, UnavailableMembers: []string{"a"}}
+	status, err := a.RunRebuild(ctx, options)
+	if err != nil {
+		t.Fatalf("tolerant rebuild: %v", err)
+	}
+	if status.State != arrayRebuildComplete || status.Failed != 0 || status.Processed != len(payloads) {
+		t.Fatalf("unexpected tolerant status: %+v", status)
+	}
+	if len(status.PendingRepairs) != len(payloads) {
+		t.Fatalf("pending repairs=%d want %d: %+v", len(status.PendingRepairs), len(payloads), status.PendingRepairs)
+	}
+	for _, entry := range status.PendingRepairs {
+		if !reflect.DeepEqual(entry.Members, []string{"a"}) {
+			t.Fatalf("pending repair for %s members=%v want [a]", entry.Key, entry.Members)
+		}
+	}
+	objects, err := faults[0].List(ctx, "")
+	if err != nil {
+		t.Fatalf("list skipped member: %v", err)
+	}
+	if len(objects) != 0 {
+		t.Fatalf("declared-unavailable member was written during tolerant rebuild: %+v", objects)
+	}
+	for key, payload := range payloads {
+		if got := readArray(t, a, key); !bytes.Equal(got, payload) {
+			t.Fatalf("%s readback differs during tolerant rebuild", key)
+		}
+	}
+
+	// Once the member is available again, the same state directory must revisit
+	// every pending key even though the cursor is already complete.
+	status, err = a.RunRebuild(ctx, ArrayRebuildOptions{StateDirectory: stateDir})
+	if err != nil {
+		t.Fatalf("converge pending repairs: %v", err)
+	}
+	if status.State != arrayRebuildComplete || len(status.PendingRepairs) != 0 {
+		t.Fatalf("pending repairs did not converge: %+v", status)
+	}
+	for key, payload := range payloads {
+		if got := readArray(t, a, key); !bytes.Equal(got, payload) {
+			t.Fatalf("%s readback differs after convergence", key)
+		}
+		verifyArrayRebuildParts(t, a, key)
+	}
+	if _, err := faults[0].Stat(ctx, arrayPrefix+"superblock"); err != nil {
+		t.Fatalf("converged member superblock: %v", err)
+	}
+}
+
+func TestArrayRebuildTolerantFailsClosedOnUndeclaredMember(t *testing.T) {
+	ctx := context.Background()
+	a, faults := testArray(t, "ec", 6, 0, 4, 2)
+	for i := 0; i < 3; i++ {
+		key := fmt.Sprintf("chunks/undeclared-%02d", i)
+		payload := arrayRebuildPayload(key, 2048+i)
+		if err := a.Put(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
+			t.Fatalf("seed %s: %v", key, err)
+		}
+	}
+	faults[1].down.Store(true)
+	stateDir := filepath.Join(t.TempDir(), "state")
+	options := ArrayRebuildOptions{StateDirectory: stateDir, UnavailableMembers: []string{"a"}}
+	status, err := a.RunRebuild(ctx, options)
+	if err == nil || !errors.Is(err, ErrArrayUnavailable) {
+		t.Fatalf("undeclared member err=%v want ErrArrayUnavailable (status %+v)", err, status)
+	}
+	if status.State != arrayRebuildFailed || status.Failed != 1 {
+		t.Fatalf("undeclared member status: %+v", status)
+	}
+	faults[1].down.Store(false)
+	status, err = a.RunRebuild(ctx, options)
+	if err != nil || status.State != arrayRebuildComplete {
+		t.Fatalf("resume after undeclared member recovered: %+v %v", status, err)
+	}
+	if len(status.PendingRepairs) == 0 {
+		t.Fatal("resume did not retain the declared member as pending")
+	}
+	status, err = a.RunRebuild(ctx, ArrayRebuildOptions{StateDirectory: stateDir})
+	if err != nil || status.State != arrayRebuildComplete || len(status.PendingRepairs) != 0 {
+		t.Fatalf("declared member did not converge: %+v %v", status, err)
+	}
+}
+
+func TestArrayRebuildRejectsUnknownUnavailableMember(t *testing.T) {
 	ctx := context.Background()
 	a, _ := testArray(t, "ec", 6, 0, 4, 2)
+	stateDir := filepath.Join(t.TempDir(), "state")
 	if _, err := a.RunRebuild(ctx, ArrayRebuildOptions{
-		StateDirectory:     filepath.Join(t.TempDir(), "state"),
-		UnavailableMembers: []string{a.options.Members[0].ID},
-	}); err == nil || !strings.Contains(err.Error(), "not implemented") {
-		t.Fatalf("unavailable-member rebuild err=%v", err)
+		StateDirectory:     stateDir,
+		UnavailableMembers: []string{"not-a-member"},
+	}); err == nil || !strings.Contains(err.Error(), "not part of array") {
+		t.Fatalf("unknown unavailable member err=%v", err)
+	}
+	matches, err := filepath.Glob(filepath.Join(stateDir, "array-rebuild-*.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(matches) != 0 {
+		t.Fatalf("unknown unavailable member published state: %v", matches)
+	}
+}
+
+func TestArrayRebuildTolerantConvergesTombstone(t *testing.T) {
+	ctx := context.Background()
+	a, faults := testArray(t, "ec", 6, 0, 4, 2)
+	const key = "chunks/tolerant-tombstone"
+	payload := arrayRebuildPayload(key, 4096)
+	if err := a.Put(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Delete(ctx, key); err != nil {
+		t.Fatal(err)
+	}
+	faults[0].Memory = NewMemory()
+	stateDir := filepath.Join(t.TempDir(), "state")
+	status, err := a.RunRebuild(ctx, ArrayRebuildOptions{StateDirectory: stateDir, UnavailableMembers: []string{"a"}})
+	if err != nil || status.State != arrayRebuildComplete {
+		t.Fatalf("tolerant tombstone rebuild: %+v %v", status, err)
+	}
+	if len(status.PendingRepairs) != 1 || status.PendingRepairs[0].Key != key || !reflect.DeepEqual(status.PendingRepairs[0].Members, []string{"a"}) {
+		t.Fatalf("tombstone pending repairs: %+v", status.PendingRepairs)
+	}
+	status, err = a.RunRebuild(ctx, ArrayRebuildOptions{StateDirectory: stateDir})
+	if err != nil || status.State != arrayRebuildComplete || len(status.PendingRepairs) != 0 {
+		t.Fatalf("tombstone pending repairs did not converge: %+v %v", status, err)
+	}
+	record, err := a.readRecord(ctx, key)
+	if err != nil || !record.deleted {
+		t.Fatalf("converged record deleted=%v err=%v", record != nil && record.deleted, err)
+	}
+	if _, err := a.Get(ctx, key); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("converged tombstone reads live: %v", err)
 	}
 }
 
