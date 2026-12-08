@@ -3,17 +3,18 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -125,14 +126,17 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		}
 		intentDirectories[id] = intentDirectory
 		completionDirectories[id] = completionDirectory
-		pid := nodes[i].cmd.Process.Pid
 		members[id] = startedRollbackMemberDescriptor{
 			Endpoint:            "http://" + specs[i].Ports[0] + "/v1/control",
 			AdminConfig:         adminPath,
 			Request:             request,
 			CompletionDirectory: completionDirectory,
 			CancelCommand:       []string{"/usr/bin/sleep", "0.05"},
-			WaitCommand:         []string{"/usr/bin/tail", "--pid=" + fmt.Sprint(pid), "-f", "/dev/null"},
+			// The five-second independent wait leaves a deterministic window
+			// after every target publishes its stopped marker but before the
+			// coordinator can publish target proof. The process is SIGKILLed
+			// in that window and must resume from target-owned evidence.
+			WaitCommand: []string{"/usr/bin/sleep", "5"},
 		}
 	}
 	runtime := startedRollbackRuntimeDescriptor{
@@ -172,6 +176,7 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		"--started-rollback-pre-stop-frontier=" + frontier,
 	}
 	targetArgs := append(append(append(append([]string{}, common...), "started-rollback-target-proof"), base...), append(ownerArgs, intentArgs...)...)
+	crashStartedRollbackTargetProofAfterTargetsStop(t, rollout.productBinary, root, "started-rollback-target-proof", targetArgs, nodes, targetProofPath, checkpointPath)
 	runStartedRollbackProductCLI(t, rollout.productBinary, root, "started-rollback-target-proof", targetArgs, 120*time.Second)
 	targetProof, err := clusterruntime.LoadMigrationStartedRollbackProof(targetProofPath)
 	if err != nil {
@@ -357,6 +362,55 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		t.Fatal(err)
 	}
 	t.Logf("full started-rollback lifecycle closed: leader=%s term=%d checkpoint=%s", ids[controlLeader], controlStatuses[ids[controlLeader]].Term, final.Stage)
+}
+
+// crashStartedRollbackTargetProofAfterTargetsStop runs the real target-proof
+// product command, waits until every target process has published its durable
+// stopped marker and exited, then SIGKILLs the coordinator before it can
+// publish target proof. The process-local Authority Begin and target stop
+// state must be rebuilt from the exact durable operation and stopped markers.
+// This is a same-host process crash, not a power-loss qualification.
+func crashStartedRollbackTargetProofAfterTargetsStop(t *testing.T, binary, root, action string, args []string,
+	nodes []*metaFirstStartServingProcess, targetProofPath, checkpointPath string) {
+	t.Helper()
+	callContext, cancel := context.WithTimeout(t.Context(), 120*time.Second)
+	defer cancel()
+	command := exec.CommandContext(callContext, binary, args...)
+	command.Env = append(os.Environ(), "HOME="+filepath.Join(root, "home"), "GOMAXPROCS=2")
+	var stdout, stderr bytes.Buffer
+	command.Stdout, command.Stderr = &stdout, &stderr
+	if err := command.Start(); err != nil {
+		t.Fatalf("%s crash process start: %v", action, err)
+	}
+	for i, node := range nodes {
+		select {
+		case <-node.done:
+		case <-time.After(20 * time.Second):
+			_ = command.Process.Kill()
+			_ = command.Wait()
+			t.Fatalf("target %d did not stop before the crash boundary: stdout=%s stderr=%s", i, stdout.String(), stderr.String())
+		}
+	}
+	if err := command.Process.Kill(); err != nil {
+		t.Fatalf("%s finished before the crash boundary: %v; stdout=%s stderr=%s", action, err, stdout.String(), stderr.String())
+	}
+	waitErr := command.Wait()
+	var exitErr *exec.ExitError
+	if !errors.As(waitErr, &exitErr) {
+		t.Fatalf("%s did not exit through the injected SIGKILL: %v; stdout=%s stderr=%s", action, waitErr, stdout.String(), stderr.String())
+	}
+	status, ok := exitErr.Sys().(syscall.WaitStatus)
+	if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+		t.Fatalf("%s crash exit is not Signaled/SIGKILL: %v; stderr=%s", action, waitErr, stderr.String())
+	}
+	checkpoint, err := clusterruntime.LoadMigrationStartedRollbackCheckpoint(checkpointPath)
+	if err != nil || checkpoint.Stage != "owner_drained" {
+		t.Fatalf("crash advanced the checkpoint before target proof: %+v err=%v", checkpoint, err)
+	}
+	if _, err := os.Stat(targetProofPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("target proof was already published when the coordinator was killed: %v", err)
+	}
+	t.Logf("SIGKILL target-proof coordinator after all %d target-owned stopped markers; checkpoint remains owner_drained", len(nodes))
 }
 
 func indexOfStartedRollbackMember(ids []string, id string) int {

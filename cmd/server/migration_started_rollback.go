@@ -475,6 +475,11 @@ func (c *migrationRolloutCommand) prepareStartedRollbackTargetProof(ctx context.
 	authority := clusterruntime.MigrationAuthorityOperationRPC{Endpoint: runtime.Authority.Endpoint, RPC: authorityRPC}
 	status, err := authority.Status(ctx)
 	if err != nil {
+		if recoveryErr := c.recoverStartedRollbackTargetProofOffline(ctx, rollout, operation, targetManifest, runtime, checkpoint, ownerProof, ownerDigest); recoveryErr == nil {
+			return nil
+		} else if checkpoint.Stage == "owner_drained" || checkpoint.Stage == "target_stopped" {
+			return fmt.Errorf("started-rollback Authority status: %w; offline stopped-target recovery: %v", err, recoveryErr)
+		}
 		return fmt.Errorf("started-rollback Authority status: %w", err)
 	}
 	if status.Operation == nil {
@@ -609,6 +614,141 @@ func (c *migrationRolloutCommand) prepareStartedRollbackTargetProof(ctx context.
 		}
 		return nil
 	})
+}
+
+// recoverStartedRollbackTargetProofOffline handles the crash window where the
+// coordinator stopped every target and then died before publishing the target
+// proof or the target_stopped checkpoint. The serving Authority writer is gone
+// with those target processes, so proof validation reads the exact durable
+// fence offline. Every member's target-owned stop intent and completion is
+// reloaded from disk and the proof must reproduce the durable intent before
+// the owner_drained checkpoint may advance. This path never dials a target or
+// Authority and never performs Stop/Wait.
+func (c *migrationRolloutCommand) recoverStartedRollbackTargetProofOffline(ctx context.Context, rollout *clusterruntime.MigrationRollout,
+	operation cm.MigrationOperation, targetManifest cm.HashiCorpTargetManifest, runtime startedRollbackRuntimeDescriptor,
+	checkpoint clusterruntime.MigrationStartedRollbackCheckpoint, ownerProof clusterruntime.MigrationStartedRollbackProof, ownerDigest string) error {
+	if checkpoint.Stage != "owner_drained" && checkpoint.Stage != "target_stopped" {
+		return fmt.Errorf("offline stopped-target recovery requires owner_drained or target_stopped checkpoint, got %q", checkpoint.Stage)
+	}
+	completionDirectories, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.startedRollbackCompletionDirs))
+	if err != nil {
+		return fmt.Errorf("started-rollback-completion-dirs: %w", err)
+	}
+	intentDirectories, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.startedRollbackIntentDirs))
+	if err != nil {
+		return fmt.Errorf("started-rollback-intent-dirs: %w", err)
+	}
+	targetRoots, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpAuthorityDestinationDirs))
+	if err != nil {
+		return fmt.Errorf("hashicorp-authority-destination-dirs: %w", err)
+	}
+	var stoppedFence cm.MigrationFence
+	for i, member := range targetManifest.Members {
+		root, ok := targetRoots[member.NodeID]
+		if !ok {
+			return fmt.Errorf("stopped target Authority root is missing for %s", member.NodeID)
+		}
+		fence, err := cm.ReadMigrationFence(root, checkpoint.MigrationID)
+		if err != nil {
+			return fmt.Errorf("read stopped target fence for %s: %w", member.NodeID, err)
+		}
+		if fence.OperationToken != checkpoint.OperationToken {
+			return fmt.Errorf("stopped target fence for %s does not carry the checkpoint operation token", member.NodeID)
+		}
+		if i == 0 {
+			stoppedFence = fence
+		} else if fence != stoppedFence {
+			return fmt.Errorf("stopped target fence for %s differs from the other target members", member.NodeID)
+		}
+	}
+	// Offline recovery may only consume an already stopped target. Refuse to
+	// build the stop set if even one target lacks its owned stopped marker; the
+	// live path is the only one allowed to issue a stop RPC.
+	for _, member := range targetManifest.Members {
+		intentDirectory, ok := intentDirectories[member.NodeID]
+		if !ok {
+			return fmt.Errorf("offline target stop intent directory is missing for %s", member.NodeID)
+		}
+		if _, err := os.Stat(cm.HashiCorpTargetStopStoppedMarkerPath(intentDirectory)); err != nil {
+			return fmt.Errorf("offline target %s stopped marker is unavailable: %w", member.NodeID, err)
+		}
+	}
+	targetStateDirectories, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpTargetStateDirs))
+	if err != nil {
+		return fmt.Errorf("hashicorp-target-state-dirs: %w", err)
+	}
+	targets := make(map[string]clusterruntime.HashiCorpStartedRollbackTargetRuntime, len(runtime.Members))
+	for memberID, descriptor := range runtime.Members {
+		if err := cm.ValidateHashiCorpTargetStopRequest(descriptor.Request); err != nil {
+			return fmt.Errorf("target %q request: %w", memberID, err)
+		}
+		rpc, err := loadStartedRollbackAdminRPC(descriptor.AdminConfig)
+		if err != nil {
+			return fmt.Errorf("target %q admin config: %w", memberID, err)
+		}
+		if err := validateStartedRollbackRPCCluster(rpc, targetManifest.ClusterID, "target "+memberID); err != nil {
+			return err
+		}
+		cancelHook, err := bindStartedRollbackHook(descriptor.CancelCommand, memberID+" cancel")
+		if err != nil {
+			return err
+		}
+		waitHook, err := bindStartedRollbackHook(descriptor.WaitCommand, memberID+" wait")
+		if err != nil {
+			return err
+		}
+		targets[memberID] = clusterruntime.HashiCorpStartedRollbackTargetRuntime{
+			Endpoint: descriptor.Endpoint, RPC: rpc, Request: descriptor.Request, CompletionDirectory: descriptor.CompletionDirectory,
+			CancelTarget: func(runCtx context.Context) error { return cancelHook.cancel(runCtx) }, WaitTarget: func(runCtx context.Context) (int, error) { return waitHook.wait(runCtx) },
+		}
+	}
+	set, err := clusterruntime.NewHashiCorpStartedRollbackTargetStopInventorySet(clusterruntime.HashiCorpStartedRollbackTargetStopInventoryConfig{
+		Rollout: rollout, TargetMembers: targets, TargetCompletionDirectories: completionDirectories, TargetIntentDirectories: intentDirectories,
+		TargetStateDirectories: targetStateDirectories, ParallelStop: true, ParallelComplete: true,
+	})
+	if err != nil {
+		return fmt.Errorf("build offline started-rollback target stop set: %w", err)
+	}
+	completions, err := set.RunAllStoppedThenInventory(ctx)
+	if err != nil {
+		return fmt.Errorf("offline target completion evidence: %w", err)
+	}
+	status, exists, err := rollout.Status()
+	if err != nil || !exists || status.StartedRollbackIntent == nil {
+		if err == nil {
+			err = errors.New("durable started rollback intent is missing")
+		}
+		return err
+	}
+	intent := *status.StartedRollbackIntent
+	desired := cm.MigrationOperation{MigrationID: intent.MigrationID, Token: intent.OperationToken, FenceSHA256: intent.OperationFenceSHA256}
+	if operation != desired {
+		return errors.New("offline operation artifact differs from durable started rollback intent")
+	}
+	offlineOwnerDigest, err := rollout.ValidateStartedRollbackProofFromFence(ctx, ownerProof, stoppedFence)
+	if err != nil {
+		return fmt.Errorf("offline owner proof: %w", err)
+	}
+	if offlineOwnerDigest != ownerDigest {
+		return errors.New("offline owner proof digest differs from retained owner checkpoint")
+	}
+	targetProof, err := clusterruntime.BuildMigrationStartedRollbackTargetProofFromCompletions(intent, c.startedRollbackTargetIdentity, c.startedRollbackPreStopFrontier, completions)
+	if err != nil {
+		return fmt.Errorf("offline target proof: %w", err)
+	}
+	retainedPath := conf.ExpandUser(c.startedRollbackTargetProof)
+	if _, statErr := os.Lstat(retainedPath); statErr == nil {
+		return rollout.AdvanceStartedRollbackRetainedTargetProofCheckpointFromFence(ctx, conf.ExpandUser(c.startedRollbackCheckpoint), retainedPath, c.startedRollbackTargetIdentity, c.startedRollbackPreStopFrontier, completions, stoppedFence)
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return fmt.Errorf("inspect retained offline target proof: %w", statErr)
+	}
+	if err := clusterruntime.RetainStartedRollbackProof(ctx, retainedPath, targetProof); err != nil {
+		return err
+	}
+	if err := rollout.PersistStartedRollbackTargetProofCheckpointFromFence(ctx, conf.ExpandUser(c.startedRollbackCheckpoint), targetProof, stoppedFence); err != nil {
+		return fmt.Errorf("persist offline started-rollback target checkpoint: %w", err)
+	}
+	return nil
 }
 
 func (c *migrationRolloutCommand) prepareStartedRollbackControl(ctx context.Context, rollout *clusterruntime.MigrationRollout) error {

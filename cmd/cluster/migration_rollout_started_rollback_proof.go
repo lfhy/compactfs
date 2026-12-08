@@ -574,6 +574,39 @@ func (r *MigrationRollout) ValidateStartedRollbackProofResult(ctx context.Contex
 	return validateStartedRollbackProofAgainstFence(state, *intent, proof, *result.Fence)
 }
 
+// ValidateStartedRollbackProofFromFence validates a proof against an exact
+// fence loaded by the caller from stopped target Authority roots. The caller
+// owns the provenance requirement: a started-rollback recovery must read that
+// same fence from every stopped target and require them to agree. This method
+// performs no bbolt open or RPC and therefore can recover after the target
+// stop removed the live Authority writer.
+func (r *MigrationRollout) ValidateStartedRollbackProofFromFence(ctx context.Context, proof MigrationStartedRollbackProof, fence cm.MigrationFence) (string, error) {
+	_ = ctx
+	if err := r.validateManagedPaths(); err != nil {
+		return "", err
+	}
+	release, err := utils.LockState(r.cfg.StatePath)
+	if err != nil {
+		return "", err
+	}
+	defer release()
+	state, exists, err := readMigrationRolloutState(r.cfg.StatePath)
+	if err != nil || !exists {
+		if err == nil {
+			err = ErrMigrationRolloutState
+		}
+		return "", err
+	}
+	if err := r.validateStateConfig(state); err != nil {
+		return "", err
+	}
+	intent := state.StartedRollbackIntent
+	if intent == nil || !intent.HoldStarted || intent.HoldEnded {
+		return "", fmt.Errorf("%w: started rollback operation is not actively held", ErrMigrationRolloutState)
+	}
+	return validateStartedRollbackProofAgainstFence(state, *intent, proof, fence)
+}
+
 func validateStartedRollbackProofAgainstFence(state migrationRolloutState, intent MigrationStartedRollbackIntent, proof MigrationStartedRollbackProof, fence cm.MigrationFence) (string, error) {
 	if err := validateStartedRollbackProofIntentBinding(state, intent, proof); err != nil {
 		return "", err
