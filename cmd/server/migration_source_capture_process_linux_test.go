@@ -527,7 +527,7 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 	if err := cm.PrepareHashiCorpAuthorityRootSet(filepath.Join(stateDir, "authority"), target, targetRoots, filepath.Join(root, "target-root-quarantine")); err != nil {
 		t.Fatalf("materialize target Authority roots from the captured source: %v", err)
 	}
-	seedInventory := filepath.Join(root, "target-seed-inventory.json")
+	seedInventory := filepath.Join(root, "seed-inventory.json")
 	seed, err := cm.PrepareHashiCorpAuthoritySeed(cm.HashiCorpAuthoritySeedSpec{
 		Authority: fresh.Authority, Target: target, SourceDirectory: filepath.Join(stateDir, "authority"),
 		SourceFenceID: fresh.SourceFenceID, SourceMembershipPath: membershipPath, ConversionReceiptPath: conversionSpec.Receipt,
@@ -560,7 +560,7 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("build first-start restore bundle: %v", err)
 	}
-	bundlePath := filepath.Join(root, "target-restore-bundle.json")
+	bundlePath := filepath.Join(root, "restore-bundle.json")
 	if err := cm.PublishHashiCorpFirstStartRestoreBundle(bundlePath, bundle); err != nil {
 		t.Fatalf("publish first-start restore bundle: %v", err)
 	}
@@ -649,11 +649,40 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 		t.Fatal("real target HashiCorp cluster did not elect a leader from the captured receipt")
 	}
 	assertMetaFirstStartServingHeld(t, targetClient, targetNodes, targetLeader, targetIdentity)
+	targetDataNodes := make([]*metaFirstStartServingProcess, len(targetDataIDs))
+	for i, id := range targetDataIDs {
+		keys := targetIdentity.NodeKeys[id]
+		dataCfg := cluster.Config{Version: cluster.ProtocolVersion, Role: "data", ClusterID: targetIdentity.ClusterID, Incarnation: targetIdentity.Incarnation, AuthEpoch: targetIdentity.AuthEpoch,
+			NodeID: id, MetaNodeID: targetIdentity.MetaNodeID, MetaServer: targetMetaURLs[0], MetaServers: targetMetaURLs,
+			AccessKeyID: id, SecretAccessKey: targetIdentity.Identities[id].SecretAccessKey, OwnKeys: &keys}
+		configPath := filepath.Join(root, id+".json")
+		raw, err := json.Marshal(dataCfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(configPath, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		address := backupFreeAddress(t)
+		args := []string{"data", "-c", targetTOML, "--cluster-config", configPath, "--listen", address, "--advertise", "http://" + address,
+			"--directory", filepath.Join(root, id), "--heartbeat", "40ms", "--request-timeout", "10s", "--gw", gatewayURL}
+		spec := metaFirstStartServingSpec{Config: dataCfg, Args: args, Label: id, Advertise: "http://" + address, Ports: []string{address}}
+		targetDataNodes[i] = startMetaFirstStartServingProcess(t, root, spec)
+	}
 	holdSHA, err := cm.HashiCorpFirstStartActivationHoldSHA256(hold)
 	if err != nil {
 		t.Fatal(err)
 	}
 	report["target_leader"], report["target_leader_node"], report["target_leader_term"], report["target_held"] = targetLeader, targetIDs[targetLeader], targetStatus.Term, true
+	_ = metaFirstStartPrepareActivationTransition(t, root, fresh.Authority, target, targetIDs, targetRoots, targetStates, conversionSpec.Receipt, conversionSpec.ImageDirectory, hold)
+	targetLeader, targetActive := waitMetaFirstStartServingLeader(t, targetClient, targetNodes, targetImage.Last, true, 0)
+	if complete, err := cm.HashiCorpFirstStartActivationCompleted(targetRoots[targetIDs[targetLeader]]); err != nil || !complete {
+		t.Fatalf("real captured target has no durable activation Complete: %t %v", complete, err)
+	}
+	assertMetaFirstStartServingHeld(t, targetClient, targetNodes, targetLeader, targetIdentity)
+	report["target_activation_completed"] = true
+	report["target_active"], report["target_ready"], report["target_leader_after_activation"] = targetActive.Active, targetActive.Ready, targetIDs[targetLeader]
+	report["target_leader_term_after_activation"] = targetActive.Term
 	report["target_roots"], report["target_seed_inventory"] = targetRoots, seedInventory
 	report["target_restore_bundle"], report["target_activation_hold_sha256"] = bundlePath, holdSHA
 	report["target_native_roots_materialized"] = len(targetIDs)
