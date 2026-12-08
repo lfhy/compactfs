@@ -8,10 +8,13 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"sort"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/fs/core"
 )
 
 type observedRPCs struct {
@@ -226,6 +229,90 @@ func benchmarkDirectFixedRawWrite(b *testing.B, sizes []int, fixture func(testin
 			}
 			if err := file.Close(ctx); err != nil {
 				b.Fatal(err)
+			}
+		})
+	}
+}
+
+// BenchmarkDirectConcurrentRawWriteMiss measures the bbolt control plane with
+// 1, 8 and 32 independent writers in one Meta process. Every writer owns one
+// fixed/raw file and performs b.N sequential 4 KiB writes at successive 64 KiB
+// chunk offsets, so each write is a chunk miss. Data replicas are in-memory;
+// meta.db and index.db are real bbolt files under TMPDIR. Aggregate ns/write
+// and p50/p99 are reported per individual write, not per benchmark round.
+//
+// Run with -test.run '^$' -test.bench 'BenchmarkDirectConcurrentRawWriteMiss'
+// -test.benchtime=25x under strace to count fdatasync per writer count. This is
+// same-host, same-process control-plane evidence for commit merging; it is not
+// an RPC, cross-process, RF3-disk, cross-host or formal performance result.
+func BenchmarkDirectConcurrentRawWriteMiss(b *testing.B) {
+	for _, writers := range []int{1, 8, 32} {
+		b.Run(fmt.Sprintf("writers=%d", writers), func(b *testing.B) {
+			f := newDirectFixture(b, false, "raw")
+			ctx := context.Background()
+			chunkSize := int64(f.client.ChunkSize())
+			const payloadSize = 4 << 10
+			files := make([]core.DataFile, writers)
+			for w := 0; w < writers; w++ {
+				file, err := f.client.CreateData(ctx, 1, fmt.Sprintf("concurrent-write-%d", w), 0600)
+				if err != nil {
+					b.Fatalf("create writer %d: %v", w, err)
+				}
+				files[w] = file
+			}
+			ops := b.N
+			totalWrites := writers * ops
+			latencies := make([]time.Duration, totalWrites)
+			var mu sync.Mutex
+			var failures []error
+			record := func(err error) {
+				mu.Lock()
+				failures = append(failures, err)
+				mu.Unlock()
+			}
+			b.ReportAllocs()
+			b.ResetTimer()
+			start := time.Now()
+			var wg sync.WaitGroup
+			for w := 0; w < writers; w++ {
+				wg.Add(1)
+				go func(w int) {
+					defer wg.Done()
+					payload := make([]byte, payloadSize)
+					for i := 0; i < ops; i++ {
+						binary.LittleEndian.PutUint64(payload, uint64(w*1_000_000+i+1))
+						started := time.Now()
+						if _, err := files[w].WriteAt(ctx, payload, int64(i)*chunkSize); err != nil {
+							record(fmt.Errorf("writer %d write %d: %w", w, i, err))
+							return
+						}
+						latencies[w*ops+i] = time.Since(started)
+					}
+				}(w)
+			}
+			wg.Wait()
+			elapsed := time.Since(start)
+			b.StopTimer()
+			if len(failures) != 0 {
+				b.Fatalf("%d concurrent writes failed, first: %v", len(failures), failures[0])
+			}
+			sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
+			p50 := latencies[(len(latencies)-1)/2]
+			p99 := latencies[len(latencies)-1-(len(latencies)-1)/100]
+			b.ReportMetric(float64(elapsed.Nanoseconds())/float64(totalWrites), "ns/write")
+			b.ReportMetric(float64(totalWrites)/elapsed.Seconds(), "writes/s")
+			b.ReportMetric(float64(p50.Nanoseconds()), "p50-ns")
+			b.ReportMetric(float64(p99.Nanoseconds()), "p99-ns")
+			got := make([]byte, payloadSize)
+			for w := 0; w < writers; w++ {
+				want := make([]byte, payloadSize)
+				binary.LittleEndian.PutUint64(want, uint64(w*1_000_000+ops))
+				if n, err := files[w].ReadAt(ctx, got, int64(ops-1)*chunkSize); err != nil || n != payloadSize || !bytes.Equal(got, want) {
+					b.Fatalf("writer %d last readback n=%d err=%v equal=%t", w, n, err, bytes.Equal(got, want))
+				}
+				if err := files[w].Close(ctx); err != nil {
+					b.Fatalf("writer %d close: %v", w, err)
+				}
 			}
 		})
 	}
