@@ -49,6 +49,7 @@ type Command struct {
 	migrationAuthorityRootSet                                                                                    *migrationAuthorityRootSetCommand
 	migrationAuthoritySeed                                                                                       *migrationAuthoritySeedCommand
 	migrationAuthorityConversion                                                                                 *migrationAuthorityConversionCommand
+	migrationNative                                                                                              *migrationNativeCommand
 	migrationAuthorityFirstStart                                                                                 *migrationAuthorityFirstStartCommand
 	migrationAuthorityTargetStatus                                                                               *migrationAuthorityTargetStatusCommand
 	migrationAuthorityEvidence                                                                                   *migrationAuthorityEvidenceCommand
@@ -80,11 +81,11 @@ type Command struct {
 
 func (*Command) Name() string { return "server" }
 func (*Command) Help() string {
-	return "集群服务：init、meta/data/compress、supervise/promote、migration-rollout、migration-authority、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-authority-evidence、migration-fence、migration-serving-release、maintain、backup/namespace-backup、writerlease、snapshot、raft compact-wal"
+	return "集群服务：init、meta/data/compress、supervise/promote、migration-rollout、migration-authority、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-native、migration-authority-evidence、migration-fence、migration-serving-release、maintain、backup/namespace-backup、writerlease、snapshot、raft compact-wal"
 }
 func (c *Command) Init(args ...string) error {
 	if len(args) == 0 {
-		return errors.New("server 需要 init、raft-init、meta、data、compress、gateway、supervise、promote、migration-rollout、migration-authority、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-authority-evidence、migration-fence、migration-serving-release、maintain、backup、namespace-backup、writerlease、snapshot 或 raft 子命令")
+		return errors.New("server 需要 init、raft-init、meta、data、compress、gateway、supervise、promote、migration-rollout、migration-authority、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-native、migration-authority-evidence、migration-fence、migration-serving-release、maintain、backup、namespace-backup、writerlease、snapshot 或 raft 子命令")
 	}
 	c.action, args = args[0], args[1:]
 	if c.action == "raft-init" {
@@ -154,6 +155,10 @@ func (c *Command) Init(args ...string) error {
 	if c.action == "migration-authority-conversion" {
 		c.migrationAuthorityConversion = &migrationAuthorityConversionCommand{}
 		return c.migrationAuthorityConversion.Init(args...)
+	}
+	if c.action == "migration-native" {
+		c.migrationNative = &migrationNativeCommand{}
+		return c.migrationNative.Init(args...)
 	}
 	if c.action == "migration-authority-first-start" {
 		c.migrationAuthorityFirstStart = &migrationAuthorityFirstStartCommand{}
@@ -341,6 +346,9 @@ func (c *Command) Run(...string) (result error) {
 	if c.migrationAuthorityConversion != nil {
 		return c.migrationAuthorityConversion.Run()
 	}
+	if c.migrationNative != nil {
+		return c.migrationNative.Run()
+	}
 	if c.migrationAuthorityFirstStart != nil {
 		return c.migrationAuthorityFirstStart.Run()
 	}
@@ -493,7 +501,7 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 		flags.StringVar(&c.listen, "listen", "127.0.0.1:7420", "HTTP/WebSocket 监听地址")
 		flags.StringVar(&c.upstream, "upstream", "", "Meta 内网 http(s) base URL；/nodes 转发由 Meta 的 registry 解析")
 	default:
-		return nil, errors.New("server 子命令为 init、meta、data、compress、gateway、promote、migration-rollout、migration-authority、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-authority-evidence、migration-fence、migration-serving-release、backup、writerlease、snapshot 或 raft")
+		return nil, errors.New("server 子命令为 init、meta、data、compress、gateway、promote、migration-rollout、migration-authority、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-native、migration-authority-evidence、migration-fence、migration-serving-release、backup、writerlease、snapshot 或 raft")
 	}
 	if c.action == "meta" || c.action == "data" || c.action == "compress" {
 		flags.IntConfigVar(&c.port, "port", c.action, "port", 0, "监听端口，覆盖 listen 的端口")
