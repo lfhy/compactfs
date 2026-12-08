@@ -16,6 +16,7 @@ import (
 
 	"github.com/lfhy/compactfs/fs/chunk"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
@@ -41,13 +42,23 @@ func newPublishCommitAdmissionFixture(t *testing.T) *publishCommitAdmissionFixtu
 	return newPublishCommitAdmissionFixtureConfigured(t, nil, nil)
 }
 
+func newPublishCommitAdmissionFixtureStoreConfigured(t *testing.T, configureConsensus func(*raft.Config), configureServer func(*ServerConfig, *cm.Authority), configureStore func(*clusterstore.Config)) *publishCommitAdmissionFixture {
+	t.Helper()
+	return newPublishCommitAdmissionFixtureAssembly(t, configureConsensus, configureServer, configureStore)
+}
+
 // The optional hooks change only test assembly. The production paths still
 // use the registered native FSMs and the authenticated Files/Data transports.
 func newPublishCommitAdmissionFixtureConfigured(t *testing.T, configureConsensus func(*raft.Config), configureServer func(*ServerConfig, *cm.Authority)) *publishCommitAdmissionFixture {
 	t.Helper()
+	return newPublishCommitAdmissionFixtureAssembly(t, configureConsensus, configureServer, nil)
+}
+
+func newPublishCommitAdmissionFixtureAssembly(t *testing.T, configureConsensus func(*raft.Config), configureServer func(*ServerConfig, *cm.Authority), configureStore func(*clusterstore.Config)) *publishCommitAdmissionFixture {
+	t.Helper()
 	fixture := &publishCommitAdmissionFixture{}
 	var strict *core.FileSystem
-	fixture.files = newDirectFixtureConfigured(t, false, func(cfg *ServerConfig) {
+	fixture.files = newDirectFixtureConfigs(t, false, func(cfg *ServerConfig) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		t.Cleanup(cancel)
 		directory := t.TempDir()
@@ -125,7 +136,7 @@ func newPublishCommitAdmissionFixtureConfigured(t *testing.T, configureConsensus
 		if configureServer != nil {
 			configureServer(cfg, a)
 		}
-	}, "raw")
+	}, configureStore, "raw")
 	fixture.files.core = strict
 	return fixture
 }

@@ -24,9 +24,14 @@ Authority/lease/fencing 提供。目的是回答“剩余全局门禁到底缺�
    veth-down 与 iptables DROP 两种真实隔离下换主后，旧 session/handle 的
    `direct.begin`、`direct.commit`、`direct.publish_commit` 全部返回
    `EBADF`；旧 session 的 `session.close` 幂等成功但不改 mapping，重新
-   open 得到新 handle 后 begin/abort 成功。仍未闭合：崩溃换主后“对象已发布、
-   mapping 未提交”的 orphan 由 retention GC 实际删除的证据（当前只证明 lease
-   清空、mapping 不复活、旧对象不可见）。跨物理机与掉电保持 OPEN。
+   open 得到新 handle 后 begin/abort 成功。
+5. 2026-12-08 再补充：`TestDirectOrphanPlacementPrunedByRealGCAfterLeaseDrop`
+   用真实 Files/Data RPC 发布一个 RF3 对象但不提交 mapping，drop lease 并让
+   placement PrepareTTL 过期后运行真实 `Store.GC`：报告 `RemovedPlacements=1`，
+   孤儿 index 记录被删除，live placement 与 namespace mapping 保持不变。边界：
+   Data 成员在该用例中全部声明不可用，因此只执行 index prune，不执行物理副本
+   sweep；生产 24h grace/ProtectionTTL 物理删除、崩溃换主后的组合与跨机/掉电
+   仍保持 OPEN。
 
 ## 逐条台账
 
@@ -87,8 +92,11 @@ Authority/lease/fencing 提供。目的是回答“剩余全局门禁到底缺�
 - 现有测试：`direct_publish_batch_*`、`direct_publish_commit_test.go`；
   同宿主换主用例证明旧对象未被任何 mapping 引用、旧 plan 无法 commit、
   durable lease 被 fence。
-- 剩余：对象已发布但 mapping 未提交的 orphan 在崩溃换主后由 retention GC
-  实际删除的证据（机制已有，同宿主用例只到 lease/mapping 边界）。
+- 已闭合 scoped（2026-12-08）：`TestDirectOrphanPlacementPrunedByRealGCAfterLeaseDrop`
+  证明已发布未提交对象在 lease drop + PrepareTTL 过期后被真实 placement GC
+  删除 index 记录（`RemovedPlacements=1`），live mapping 不受影响。
+- 剩余：物理副本 sweep（需要 Data inventory、ProtectionTTL/24h grace）与崩溃
+  换主后的组合仍未在同一用例中执行；跨机/掉电 OPEN。
 
 ### 5. mapping commit 的 CAS 与服务代次
 
@@ -166,7 +174,8 @@ Authority/lease/fencing 提供。目的是回答“剩余全局门禁到底缺�
    `TestMetaHashiCorpNetworkIsolationNetNS` 与
    `TestMetaHashiCorpIptablesNetworkIsolationNetNS` 的
    `assertOldSessionFenced`。
-2. 仍未闭合：崩溃换主后“对象已发布、mapping 未提交”的 orphan 由 retention GC
-   实际删除；当前只证明 lease 清空、mapping 不复活和旧对象不可见。
+2. 已闭合 scoped（2026-12-08）：已发布未提交对象的 placement index 由真实 GC
+   在 PrepareTTL 过期后删除（`RemovedPlacements=1`），live mapping 保留。仍未
+   执行物理副本 sweep（Data inventory + ProtectionTTL/24h grace）与崩溃换主组合。
 3. 跨物理机与掉电继续保持 OPEN；本台账不改变确认边界、卷格式或 lease/RF3
    语义。
