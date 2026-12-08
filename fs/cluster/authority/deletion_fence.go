@@ -51,6 +51,26 @@ var (
 	deletionFenceIDPattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 )
 
+const (
+	// MethodDeletionFenceStatus is an authenticated admin read of the applied
+	// publication fence. MethodDeletionFenceEnd clears exactly one named fence.
+	MethodDeletionFenceStatus = "authority.deletion_fence.status"
+	MethodDeletionFenceEnd    = "authority.deletion_fence.end"
+)
+
+// DeletionFenceAdminResult is a diagnostic acknowledgement. It is sampled
+// after the durable operation and is not a quorum proof.
+type DeletionFenceAdminResult struct {
+	Fence *DeletionFence `json:"fence"`
+}
+
+// DeletionFenceEndRequest names the exact fence an operator has inspected.
+// There is no "clear whatever is active" form.
+type DeletionFenceEndRequest struct {
+	ID    string `json:"id"`
+	Epoch uint64 `json:"epoch"`
+}
+
 // DeletionFence is the durable identity of one publication freeze. Epoch is
 // monotonic across begin/end transitions; ID is unique per begin; MinAge is the
 // minimum object age the sweep may delete; OwnerActivation names the serving
@@ -309,6 +329,23 @@ func (a *Authority) EndDeletionFence(ctx context.Context, id string, epoch uint6
 	if err := validateDeletionFenceCommand(command); err != nil {
 		return err
 	}
+	// Check the applied identity before proposing. A mismatched admin request
+	// must never enter the consensus log: the apply callback fails closed, and
+	// a rejected apply would otherwise poison the running leader for a typo.
+	if current, ok := a.DeletionFenceState(); ok {
+		if current.ID != id || current.Epoch != epoch {
+			return fmt.Errorf("%w: active epoch %d id differs", ErrDeletionFenceMismatch, current.Epoch)
+		}
+	} else {
+		last, err := a.lastDeletionFenceRecord()
+		if err != nil {
+			return err
+		}
+		if last.Operation != deletionFenceCommandEnd || last.ID != id || last.Epoch != epoch {
+			return ErrDeletionFenceNotFound
+		}
+		return nil
+	}
 	if err := a.proposeDeletionFenceCommand(ctx, command, status.Applied, status.HeadHash); err != nil {
 		return err
 	}
@@ -316,6 +353,22 @@ func (a *Authority) EndDeletionFence(ctx context.Context, id string, epoch uint6
 		return fmt.Errorf("%w: deletion fence end did not clear the fence", ErrIndeterminate)
 	}
 	return nil
+}
+
+func (a *Authority) lastDeletionFenceRecord() (deletionFenceRecord, error) {
+	var record deletionFenceRecord
+	err := a.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(deletionFenceBucket)
+		if bucket == nil {
+			return nil
+		}
+		raw := bucket.Get(deletionFenceLastKey)
+		if len(raw) == 0 {
+			return nil
+		}
+		return decodeDurableDeletionFenceRecord(raw, &record)
+	})
+	return record, err
 }
 
 func (a *Authority) lastDeletionFenceEpoch() (uint64, error) {

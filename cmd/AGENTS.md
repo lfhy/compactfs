@@ -1,3 +1,5 @@
+2026-12-09 `server deletion-fence status|end` 上线：status 读取已应用删除围栏，end 只接受从 status 读到的精确 `--id`+`--epoch`，不接受“清除任意活动围栏”，也没有 TTL/自动清除。非 admin 在拨号前拒绝，缺参/零 epoch/位置参数拒绝，end 后仍 active 则命令失败。权威端 `EndDeletionFence` 先核对已应用身份再提案，错配不会进入 Raft 日志。真实单节点 weighted + 真实 CLI 通过；三进程分区与在线 GC 启用仍 OPEN。见[记录](../docs/deletion-fence-operator-recovery-20261209.md)。
+
 2026-12-09 Meta 在线 GC 的 Freeze 现在先提交复制删除围栏，再执行本地 Files.Quiesce，最后精确 end；任何 sweep/quiesce 结果都会尝试 end，失败明确要求 operator 清除，不用 TTL 或本地 mutex。无 Authority scope 的路径 fail closed。真实单节点 weighted 顺序/失败/race 通过；`--maintenance-gc` 仍关闭。见[记录](../docs/deletion-fence-gc-freeze-20261209.md)。
 
 2026-12-09 Meta 产品世代把复制删除围栏接入发布门禁：`metaServiceGeneration.Admit` 在 Authority Transact prepare 内返回确定 EBUSY，`AdmitSweep` 仅供 GC pruning；`RegisterPlacement` 的 store 在每次产品 activation 重装普通/sweep admission，文件名空间与动态 namespace 共享。真实单节点 weighted Authority 的阻塞 prepare 证明 begin 与发布同序；placement 索引标量/批次被拒且无半提交。三进程分区、在线 GC 接线与启动门禁仍 OPEN。见[记录](../docs/deletion-fence-publication-gate-20261209.md)。

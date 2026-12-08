@@ -119,10 +119,12 @@ type MigrationOperationProofRequest struct {
 }
 
 type migrationOperationHandlers struct {
-	begin      func(context.Context, string, string) (MigrationAdminResult, error)
-	fenceBegin func(context.Context, MigrationFence, string) (MigrationAdminResult, error)
-	end        func(context.Context, MigrationOperation) (MigrationAdminResult, error)
-	proof      func(context.Context, MigrationOperation) (MigrationAdminResult, error)
+	begin          func(context.Context, string, string) (MigrationAdminResult, error)
+	fenceBegin     func(context.Context, MigrationFence, string) (MigrationAdminResult, error)
+	end            func(context.Context, MigrationOperation) (MigrationAdminResult, error)
+	proof          func(context.Context, MigrationOperation) (MigrationAdminResult, error)
+	deletionStatus func() (DeletionFence, bool)
+	deletionEnd    func(context.Context, string, uint64) error
 }
 
 // MigrationOperationHandlers optionally replaces the durable operation
@@ -537,6 +539,19 @@ func mergeMigrationOperationHandlers(a *Authority, custom MigrationOperationHand
 			return migrationAdminResult(a), err
 		}
 	}
+	if a != nil && operations.deletionStatus == nil {
+		operations.deletionStatus = func() (DeletionFence, bool) {
+			return a.DeletionFenceState()
+		}
+	}
+	if operations.deletionEnd == nil {
+		operations.deletionEnd = func(ctx context.Context, id string, epoch uint64) error {
+			if a == nil {
+				return errors.New("authority deletion fence service is unavailable")
+			}
+			return a.EndDeletionFence(ctx, id, epoch)
+		}
+	}
 	return operations
 }
 
@@ -621,6 +636,36 @@ func adminMigrationHandler(
 				return nil, cluster.Error(cluster.CodeInvalidArgument, "exactly one empty authority migration status request required")
 			}
 			return status(), nil
+		case MethodDeletionFenceStatus:
+			if operations.deletionStatus == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "authority deletion fence service is unavailable")
+			}
+			if err := requireEmptyObject(raw); err != nil {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "exactly one empty deletion fence status request required")
+			}
+			result := DeletionFenceAdminResult{}
+			if fence, active := operations.deletionStatus(); active {
+				copy := fence
+				result.Fence = &copy
+			}
+			return result, nil
+		case MethodDeletionFenceEnd:
+			if operations.deletionEnd == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "authority deletion fence service is unavailable")
+			}
+			var request DeletionFenceEndRequest
+			if err := decodeMigrationObject(raw, &request); err != nil || request.ID == "" || request.Epoch == 0 {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid deletion fence end request")
+			}
+			err := operations.deletionEnd(ctx, request.ID, request.Epoch)
+			result := DeletionFenceAdminResult{}
+			if operations.deletionStatus != nil {
+				if fence, active := operations.deletionStatus(); active {
+					copy := fence
+					result.Fence = &copy
+				}
+			}
+			return result, deletionFenceAdminError(err)
 		case MethodMigrationOperationBegin:
 			if operations.begin == nil {
 				return nil, cluster.Error(cluster.CodeUnavailable, "authority migration operation service is unavailable")
@@ -659,6 +704,20 @@ func adminMigrationHandler(
 		default:
 			return nil, cluster.Error(cluster.CodeNotFound, "unknown authority migration method")
 		}
+	}
+}
+
+func deletionFenceAdminError(err error) error {
+	if err == nil {
+		return nil
+	}
+	switch {
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return cluster.Error(cluster.CodeUnavailable, err.Error())
+	case errors.Is(err, ErrDeletionFenceMismatch), errors.Is(err, ErrDeletionFenceNotFound):
+		return cluster.Error(cluster.CodeConflict, err.Error())
+	default:
+		return cluster.Error(cluster.CodeUnavailable, err.Error())
 	}
 }
 
