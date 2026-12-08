@@ -90,6 +90,9 @@ seed/rollout 会拒绝。真实产品中 native 数据库由运行中的 Meta/Au
 - `TestAuthorityConversionRejectsDrift`：native 水位漂移、membership fork、
   non-`prepared` native phase 全部 fail closed 且不发布 receipt。
 
+- `TestAuthorityConversionInspectBindsPublishedEvidence`：发布后 `inspect` 返回同一
+  receipt 摘要；修改 payload 或 receipt 任一字节后 inspect fail closed，另一侧不变。
+
 结果：
 
 ```text
@@ -99,6 +102,15 @@ ok  github.com/lfhy/compactfs/cmd/server  3.916s
 CGO_ENABLED=1 GOWORK=off go test -race ./cmd/server -run TestAuthorityConversion -count=1
 ok  github.com/lfhy/compactfs/cmd/server  2.522s
 ```
+
+## `inspect`（只读）
+
+`compactfs server migration-authority-conversion inspect` 使用同一组路径参数（不接受
+`--created-at`）。它重新加载 source manifest、capture、membership、native manifest、
+fence、target、image artifact 与 receipt，比较 artifact payload 与 capture 字节，并执行
+`ValidateAuthorityConversionReceipt`（constructor 级绑定）加
+`ValidateAuthorityConversionReceiptForTarget`，不写入任何文件。用于 seed/first-start
+前的独立复核；payload 或 receipt 任一字节变化都会 fail closed。
 
 ## 仍未闭合
 

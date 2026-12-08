@@ -255,6 +255,45 @@ func TestAuthorityConversionPlanPublishesBoundEvidence(t *testing.T) {
 	}
 }
 
+// TestAuthorityConversionInspectBindsPublishedEvidence re-reads the published
+// artifact and receipt and re-runs the full binding checks, then proves that a
+// changed payload or receipt byte is rejected without touching the other side.
+func TestAuthorityConversionInspectBindsPublishedEvidence(t *testing.T) {
+	f := newAuthorityConversionFixture(t)
+	plan, err := clusterruntime.PlanHashiCorpAuthorityConversion(f.spec())
+	if err != nil {
+		t.Fatal(err)
+	}
+	inspected, err := clusterruntime.VerifyHashiCorpAuthorityConversion(f.spec())
+	if err != nil {
+		t.Fatalf("inspect published conversion: %v", err)
+	}
+	if inspected.ReceiptSHA256 != plan.ReceiptSHA256 {
+		t.Fatal("inspect summary differs from the planned receipt")
+	}
+	payloadPath := clusterauthority.AuthoritySnapshotImagePayloadPath(f.imageDir)
+	payload, err := os.ReadFile(payloadPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload[len(payload)/2] ^= 0xff
+	if err := os.WriteFile(payloadPath, payload, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := clusterruntime.VerifyHashiCorpAuthorityConversion(f.spec()); err == nil {
+		t.Fatal("tampered image payload was accepted")
+	}
+	if _, err := clusterauthority.LoadAuthorityConversionReceipt(f.receiptPath); err != nil {
+		t.Fatalf("payload rejection modified the receipt: %v", err)
+	}
+	if err := os.WriteFile(f.receiptPath, []byte(`{"format":"changed"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := clusterruntime.VerifyHashiCorpAuthorityConversion(f.spec()); err == nil {
+		t.Fatal("tampered receipt was accepted")
+	}
+}
+
 // TestAuthorityConversionCLIWiring checks the operator command path, including
 // required inputs and the non-secret summary, without a fake RPC boundary.
 func TestAuthorityConversionCLIWiring(t *testing.T) {
@@ -283,6 +322,21 @@ func TestAuthorityConversionCLIWiring(t *testing.T) {
 	}
 	if summary.Action != "plan" || summary.MigrationID == "" || summary.ReceiptSHA256 == "" || summary.NativeDomains != 1 {
 		t.Fatalf("unexpected summary: %+v", summary)
+	}
+	inspectArgs := append([]string{"migration-authority-conversion", "inspect"}, args[1:len(args)-2]...)
+	if err := command.Init(inspectArgs...); err != nil {
+		t.Fatalf("init inspect: %v", err)
+	}
+	output.Reset()
+	if err := command.migrationAuthorityConversion.run(time.Time{}, &output); err != nil {
+		t.Fatalf("run inspect CLI: %v", err)
+	}
+	summary.Action = ""
+	if err := json.Unmarshal(output.Bytes(), &summary); err != nil {
+		t.Fatalf("decode inspect summary: %v", err)
+	}
+	if summary.Action != "inspect" || summary.ReceiptSHA256 == "" {
+		t.Fatalf("unexpected inspect summary: %+v", summary)
 	}
 }
 

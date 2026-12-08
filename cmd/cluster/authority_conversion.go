@@ -9,6 +9,7 @@ package clusterruntime
 // weighted WAL, or authorizes target serving.
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -25,7 +26,7 @@ import (
 // AuthorityConversionSpec is the complete offline conversion input. Every
 // path must already exist except the receipt and image artifact destinations.
 // Now is operator-owned and becomes both artifact and receipt CreatedAt; an
-// exact retry must supply the same value.
+// exact retry must supply the same value. Inspect ignores Now.
 type AuthorityConversionSpec struct {
 	AuthoritySource  string
 	SourceCapture    string
@@ -59,6 +60,19 @@ type AuthorityConversionResult struct {
 	CreatedAt            string `json:"created_at"`
 }
 
+type authorityConversionInputs struct {
+	paths        map[string]string
+	authority    clusterauthority.AuthorityMigrationManifest
+	native       NativeMigrationManifest
+	capture      clusterauthority.MigrationSourceCapture
+	membership   clusterauthority.WeightedSourceMembershipEvidence
+	fence        clusterauthority.MigrationFence
+	image        clusterauthority.AuthoritySnapshotImage
+	target       clusterauthority.HashiCorpTargetManifest
+	domains      []clusterauthority.AuthorityConversionDomain
+	nativeDigest string
+}
+
 // PlanHashiCorpAuthorityConversion validates every input against the same
 // durable source cut before publishing anything. The image artifact is
 // published only after all source/capture/membership/native/target checks pass;
@@ -68,7 +82,79 @@ func PlanHashiCorpAuthorityConversion(spec AuthorityConversionSpec) (AuthorityCo
 	if spec.Now.IsZero() || spec.Now.UTC().Format(time.RFC3339) != spec.Now.UTC().Truncate(time.Second).Format(time.RFC3339) {
 		return zero, fmt.Errorf("%w: conversion requires an explicit whole-second UTC created_at", ErrNativeMigration)
 	}
+	inputs, err := loadAuthorityConversionInputs(spec)
+	if err != nil {
+		return zero, err
+	}
 	now := spec.Now.UTC()
+	artifact, err := clusterauthority.PublishAuthoritySnapshotImageArtifact(inputs.paths["image directory"], inputs.authority, inputs.capture.SourceImage, now)
+	if err != nil {
+		return zero, fmt.Errorf("publish image artifact: %w", err)
+	}
+	receipt, err := clusterauthority.NewAuthorityConversionReceipt(inputs.authority, inputs.fence, inputs.membership, artifact,
+		inputs.image, inputs.nativeDigest, inputs.domains, inputs.target, now)
+	if err != nil {
+		return zero, err
+	}
+	if err := clusterauthority.ValidateAuthorityConversionReceiptForTarget(receipt, inputs.authority, inputs.target); err != nil {
+		return zero, err
+	}
+	if err := clusterauthority.PublishAuthorityConversionReceipt(inputs.paths["receipt"], receipt); err != nil {
+		return zero, fmt.Errorf("publish conversion receipt: %w", err)
+	}
+	return authorityConversionResult(receipt)
+}
+
+// VerifyHashiCorpAuthorityConversion re-reads the published artifact and
+// receipt plus every source input, and re-runs the constructor-grade binding
+// checks without writing anything. It is the operator's pre-seed gate.
+func VerifyHashiCorpAuthorityConversion(spec AuthorityConversionSpec) (AuthorityConversionResult, error) {
+	var zero AuthorityConversionResult
+	inputs, err := loadAuthorityConversionInputs(spec)
+	if err != nil {
+		return zero, err
+	}
+	artifact, payload, err := clusterauthority.LoadAuthoritySnapshotImageArtifact(inputs.paths["image directory"], inputs.authority)
+	if err != nil {
+		return zero, fmt.Errorf("load image artifact: %w", err)
+	}
+	if !bytes.Equal(payload, inputs.capture.SourceImage) {
+		return zero, fmt.Errorf("%w: published image artifact differs from the capture", clusterauthority.ErrMigrationMismatch)
+	}
+	receipt, err := clusterauthority.LoadAuthorityConversionReceipt(inputs.paths["receipt"])
+	if err != nil {
+		return zero, fmt.Errorf("load conversion receipt: %w", err)
+	}
+	if err := clusterauthority.ValidateAuthorityConversionReceipt(receipt, inputs.authority, inputs.fence, inputs.membership,
+		artifact, inputs.image, inputs.nativeDigest, inputs.domains, inputs.target); err != nil {
+		return zero, err
+	}
+	if err := clusterauthority.ValidateAuthorityConversionReceiptForTarget(receipt, inputs.authority, inputs.target); err != nil {
+		return zero, err
+	}
+	return authorityConversionResult(receipt)
+}
+
+func authorityConversionResult(receipt clusterauthority.AuthorityConversionReceipt) (AuthorityConversionResult, error) {
+	receiptRaw, err := clusterauthority.MarshalAuthorityConversionReceipt(receipt)
+	if err != nil {
+		return AuthorityConversionResult{}, err
+	}
+	receiptSum := sha256.Sum256(receiptRaw)
+	return AuthorityConversionResult{
+		MigrationID: receipt.MigrationID, AuthorityMigrationID: receipt.AuthorityMigrationID,
+		NativeMigrationID: receipt.NativeMigrationID, SourceFenceID: receipt.SourceFenceID,
+		SourceCutDigest: receipt.SourceCutDigest, TargetDigest: receipt.TargetDigest,
+		ImageSHA256: receipt.ImageSHA256, ImageBytes: receipt.ImageBytes,
+		JournalEntries: receipt.JournalEntries, JournalHeadHash: receipt.JournalHeadHash,
+		NativeManifestDigest: receipt.NativeManifestDigest, NativeDomains: len(receipt.NativeDomains),
+		FreshAppliedIndex: receipt.FreshAppliedIndex, FreshAppliedTerm: receipt.FreshAppliedTerm,
+		ReceiptSHA256: hex.EncodeToString(receiptSum[:]), CreatedAt: receipt.CreatedAt,
+	}, nil
+}
+
+func loadAuthorityConversionInputs(spec AuthorityConversionSpec) (authorityConversionInputs, error) {
+	var zero authorityConversionInputs
 	inputs := []struct {
 		label string
 		value string
@@ -110,6 +196,8 @@ func PlanHashiCorpAuthorityConversion(spec AuthorityConversionSpec) (AuthorityCo
 		}
 	}
 
+	var loaded authorityConversionInputs
+	loaded.paths = paths
 	authorityManifest, err := clusterauthority.LoadAuthorityMigrationManifest(paths["authority source"])
 	if err != nil {
 		return zero, fmt.Errorf("authority manifest: %w", err)
@@ -182,34 +270,8 @@ func PlanHashiCorpAuthorityConversion(spec AuthorityConversionSpec) (AuthorityCo
 	}
 	nativeSum := sha256.Sum256(nativeRaw)
 
-	artifact, err := clusterauthority.PublishAuthoritySnapshotImageArtifact(paths["image directory"], authorityManifest, capture.SourceImage, now)
-	if err != nil {
-		return zero, fmt.Errorf("publish image artifact: %w", err)
-	}
-	receipt, err := clusterauthority.NewAuthorityConversionReceipt(authorityManifest, fence, membership, artifact, image,
-		hex.EncodeToString(nativeSum[:]), domains, target, now)
-	if err != nil {
-		return zero, err
-	}
-	if err := clusterauthority.ValidateAuthorityConversionReceiptForTarget(receipt, authorityManifest, target); err != nil {
-		return zero, err
-	}
-	if err := clusterauthority.PublishAuthorityConversionReceipt(paths["receipt"], receipt); err != nil {
-		return zero, fmt.Errorf("publish conversion receipt: %w", err)
-	}
-	receiptRaw, err := clusterauthority.MarshalAuthorityConversionReceipt(receipt)
-	if err != nil {
-		return zero, err
-	}
-	receiptSum := sha256.Sum256(receiptRaw)
-	return AuthorityConversionResult{
-		MigrationID: receipt.MigrationID, AuthorityMigrationID: receipt.AuthorityMigrationID,
-		NativeMigrationID: receipt.NativeMigrationID, SourceFenceID: receipt.SourceFenceID,
-		SourceCutDigest: receipt.SourceCutDigest, TargetDigest: receipt.TargetDigest,
-		ImageSHA256: receipt.ImageSHA256, ImageBytes: receipt.ImageBytes,
-		JournalEntries: receipt.JournalEntries, JournalHeadHash: receipt.JournalHeadHash,
-		NativeManifestDigest: receipt.NativeManifestDigest, NativeDomains: len(receipt.NativeDomains),
-		FreshAppliedIndex: receipt.FreshAppliedIndex, FreshAppliedTerm: receipt.FreshAppliedTerm,
-		ReceiptSHA256: hex.EncodeToString(receiptSum[:]), CreatedAt: receipt.CreatedAt,
-	}, nil
+	loaded.authority, loaded.native, loaded.capture = authorityManifest, nativeManifest, capture
+	loaded.membership, loaded.fence, loaded.image, loaded.target = membership, fence, image, target
+	loaded.domains, loaded.nativeDigest = domains, hex.EncodeToString(nativeSum[:])
+	return loaded, nil
 }

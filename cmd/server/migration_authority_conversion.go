@@ -32,8 +32,8 @@ type migrationAuthorityConversionCommand struct {
 }
 
 func (c *migrationAuthorityConversionCommand) Init(args ...string) error {
-	if len(args) == 0 || args[0] != "plan" {
-		return errors.New("server migration-authority-conversion requires plan")
+	if len(args) == 0 || (args[0] != "plan" && args[0] != "inspect") {
+		return errors.New("server migration-authority-conversion requires plan or inspect")
 	}
 	c.action, args = args[0], args[1:]
 	configPath, err := conf.DefaultPath()
@@ -73,6 +73,9 @@ func (c *migrationAuthorityConversionCommand) Init(args ...string) error {
 			return errors.New("migration-authority-conversion --created-at must be canonical UTC RFC3339")
 		}
 	}
+	if c.action == "inspect" && c.createdAt != "" {
+		return errors.New("migration-authority-conversion inspect does not accept --created-at")
+	}
 	return nil
 }
 
@@ -81,14 +84,7 @@ func (c *migrationAuthorityConversionCommand) Run(...string) error {
 }
 
 func (c *migrationAuthorityConversionCommand) run(now time.Time, output io.Writer) error {
-	if c.createdAt != "" {
-		created, err := time.Parse(time.RFC3339, c.createdAt)
-		if err != nil {
-			return err
-		}
-		now = created
-	}
-	result, err := clusterruntime.PlanHashiCorpAuthorityConversion(clusterruntime.AuthorityConversionSpec{
+	spec := clusterruntime.AuthorityConversionSpec{
 		AuthoritySource:  conf.ExpandUser(c.authoritySource),
 		SourceCapture:    conf.ExpandUser(c.sourceCapture),
 		SourceMembership: conf.ExpandUser(c.sourceMembership),
@@ -96,8 +92,22 @@ func (c *migrationAuthorityConversionCommand) run(now time.Time, output io.Write
 		TargetManifest:   conf.ExpandUser(c.targetManifest),
 		ImageDirectory:   conf.ExpandUser(c.imageDirectory),
 		Receipt:          conf.ExpandUser(c.receipt),
-		Now:              now,
-	})
+	}
+	var result clusterruntime.AuthorityConversionResult
+	var err error
+	if c.action == "inspect" {
+		result, err = clusterruntime.VerifyHashiCorpAuthorityConversion(spec)
+	} else {
+		if c.createdAt != "" {
+			created, parseErr := time.Parse(time.RFC3339, c.createdAt)
+			if parseErr != nil {
+				return parseErr
+			}
+			now = created
+		}
+		spec.Now = now
+		result, err = clusterruntime.PlanHashiCorpAuthorityConversion(spec)
+	}
 	if err != nil {
 		return err
 	}
