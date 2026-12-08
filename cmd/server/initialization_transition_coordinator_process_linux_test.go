@@ -134,6 +134,7 @@ type metaInitializationCoordinatorRecord struct {
 	Ordinal              int    `json:"ordinal"`
 	PID                  int    `json:"pid"`
 	Executable           string `json:"executable"`
+	Driver               string `json:"driver"`
 	WantPhase            string `json:"want_phase"`
 	ObservedPhase        string `json:"observed_phase"`
 	Done                 bool   `json:"done"`
@@ -147,8 +148,172 @@ type metaInitializationCoordinatorRecord struct {
 	PipesClosed          bool   `json:"pipes_closed"`
 }
 
+// productStepInputs materializes every CLI input that is normally passed as an
+// in-process configuration field. Maps are written as canonical JSON because
+// the product CLI rejects non-canonical or symlinked inputs.
+func (r *metaInitializationTransitionRollout) productStepArgs(t *testing.T) []string {
+	t.Helper()
+	if r.productArgs != nil {
+		return r.productArgs
+	}
+	directory := filepath.Join(filepath.Dir(r.cfg.StatePath), "product-cli-inputs")
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeJSON := func(name string, value any) string {
+		t.Helper()
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(directory, name)
+		if old, err := os.ReadFile(path); err == nil {
+			if !bytes.Equal(old, raw) {
+				t.Fatalf("product CLI input drift: %s", path)
+			}
+			return path
+		} else if !errors.Is(err, os.ErrNotExist) {
+			t.Fatal(err)
+		}
+		file, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.Write(raw); err != nil {
+			_ = file.Close()
+			t.Fatal(err)
+		}
+		if err := file.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	targetDirectories := writeJSON("target-state-dirs.json", r.cfg.HashiCorpTargetStateDirectories)
+	destinationDirectories := writeJSON("authority-destination-dirs.json", r.cfg.HashiCorpAuthorityDestinationDirectories)
+	quarantineDirectories := writeJSON("authority-quarantine-dirs.json", r.cfg.HashiCorpAuthorityQuarantineDirectories)
+	endpoints := writeJSON("initialization-endpoints.json", r.cfg.HashiCorpInitializationTransition.Endpoints)
+	admin := writeJSON("initialization-admin-config.json", r.adminConfig)
+	commandJSON := func(value []string) string {
+		t.Helper()
+		raw, err := json.Marshal(value)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(raw)
+	}
+	stop, fence, start := commandJSON(r.cfg.StopCommand), commandJSON(r.cfg.FenceCommand), commandJSON(r.cfg.StartCommand)
+	confirm, rollback := commandJSON(r.cfg.ConfirmCommand), commandJSON(r.cfg.RollbackCommand)
+	args := []string{"server", "migration-rollout", "step",
+		"--authority-service=" + r.cfg.AuthorityService,
+		"--state=" + r.cfg.StatePath,
+		"--authority-source=" + r.cfg.AuthoritySourceDirectory,
+		"--authority-destination=" + r.cfg.AuthorityDestinationDirectory,
+		"--native-manifest=" + r.cfg.NativeManifestPath,
+		"--native-destination=" + r.cfg.NativeDestinationDirectory,
+		"--authority-quarantine=" + r.cfg.AuthorityQuarantineDirectory,
+		"--native-quarantine=" + r.cfg.NativeQuarantineDirectory,
+		"--meta-quiesce-evidence=" + r.cfg.MetaQuiesceEvidencePath,
+		"--auth-quiesce-evidence=" + r.cfg.AuthQuiesceEvidencePath,
+		"--native-drain-evidence=" + r.cfg.NativeDrainEvidencePath,
+		"--hashicorp-target-manifest=" + r.cfg.HashiCorpTargetManifestPath,
+		"--hashicorp-target-inventory=" + r.cfg.HashiCorpTargetInventoryPath,
+		"--hashicorp-conversion-receipt=" + r.cfg.HashiCorpConversionReceiptPath,
+		"--hashicorp-first-start-restore-bundle=" + r.cfg.HashiCorpFirstStartRestoreBundlePath,
+		"--hashicorp-first-start-seed-inventory=" + r.cfg.HashiCorpFirstStartSeedInventoryPath,
+		"--hashicorp-first-start-serving-hold=true",
+		"--hashicorp-first-start-serving-history=true",
+		"--hashicorp-target-state-dirs=" + targetDirectories,
+		"--hashicorp-authority-destination-dirs=" + destinationDirectories,
+		"--hashicorp-authority-quarantine-dirs=" + quarantineDirectories,
+		"--hashicorp-source-membership=" + r.cfg.HashiCorpSourceMembershipEvidencePath,
+		"--hashicorp-target-quarantine=" + r.cfg.HashiCorpTargetQuarantineDirectory,
+		"--hashicorp-initialization-transition=true",
+		"--hashicorp-initialization-source-image=" + r.cfg.HashiCorpInitializationTransition.SourceImageDirectory,
+		"--hashicorp-activation-intent=" + r.cfg.HashiCorpInitializationTransition.ActivationIntentPath,
+		"--hashicorp-initialization-proof=" + r.cfg.HashiCorpInitializationTransition.ProofPath,
+		"--hashicorp-serving-release-plan=" + r.cfg.HashiCorpInitializationTransition.ServingReleasePlanPath,
+		"--hashicorp-initialization-endpoints=" + endpoints,
+		"--hashicorp-initialization-admin-config=" + admin,
+		"--destination-engine=" + string(r.cfg.Destination.Engine),
+		"--destination-version=" + fmt.Sprint(r.cfg.Destination.Version),
+		"--stop-command=" + stop,
+		"--fence-command=" + fence,
+		"--start-command=" + start,
+		"--confirm-command=" + confirm,
+		"--rollback-command=" + rollback,
+		"--timeout=" + r.cfg.OperationTimeout.String(),
+	}
+	r.productArgs = args
+	return args
+}
+
+func (r *metaInitializationTransitionRollout) productStep(t *testing.T, want string, done bool) cr.MigrationRolloutStatus {
+	t.Helper()
+	args := r.productStepArgs(t)
+	eventsDone := make(chan struct{})
+	eventsJoined := make(chan struct{})
+	go func() {
+		defer close(eventsJoined)
+		for {
+			select {
+			case event := <-r.events:
+				event.Reply <- r.handle(event.Request)
+			case <-eventsDone:
+				return
+			}
+		}
+	}()
+	defer func() { close(eventsDone); <-eventsJoined }()
+	ordinal := len(r.coordinatorProcesses) + 1
+	logPath := filepath.Join(filepath.Dir(r.cfg.StatePath), fmt.Sprintf("product-cli-%02d-%s.log", ordinal, want))
+	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	callContext, cancel := context.WithTimeout(t.Context(), 75*time.Second)
+	defer cancel()
+	command := exec.CommandContext(callContext, r.productBinary, args...)
+	command.Env = append(os.Environ(), "HOME="+filepath.Join(filepath.Dir(r.cfg.StatePath), "home"), "GOMAXPROCS=2")
+	var stdout bytes.Buffer
+	command.Stdout, command.Stderr = &stdout, log
+	if err := os.MkdirAll(filepath.Join(filepath.Dir(r.cfg.StatePath), "home"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := command.Process.Pid
+	if pid == os.Getpid() || pid <= 1 {
+		t.Fatal("product CLI did not run in a separate process")
+	}
+	waitErr := command.Wait()
+	if waitErr != nil {
+		t.Fatalf("product CLI Step failed: %v; log=%s", waitErr, logPath)
+	}
+	var result struct {
+		Action string                    `json:"action"`
+		Done   bool                      `json:"done"`
+		Exists bool                      `json:"exists"`
+		Status cr.MigrationRolloutStatus `json:"status"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(stdout.Bytes()))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&result); err != nil {
+		t.Fatalf("decode product CLI output: %v; stdout=%s; log=%s", err, stdout.String(), logPath)
+	}
+	if result.Action != "step" || result.Done != done || !result.Exists || result.Status.Phase != want {
+		t.Fatalf("product CLI Step want phase=%s done=%t got action=%s phase=%s done=%t exists=%t; log=%s", want, done, result.Action, result.Status.Phase, result.Done, result.Exists, logPath)
+	}
+	r.coordinatorProcesses = append(r.coordinatorProcesses, metaInitializationCoordinatorRecord{Ordinal: ordinal, PID: pid, Executable: r.productBinary, Driver: "product-elf", WantPhase: want, ObservedPhase: result.Status.Phase, Done: done, CheckpointReceived: true, ExitKind: "clean", ExitCode: command.ProcessState.ExitCode(), Waited: true, ConfigurationWritten: true, ResultReaderJoined: true, PipesClosed: true})
+	return result.Status
+}
+
 func (r *metaInitializationTransitionRollout) stepProcess(t *testing.T, want string, done bool) cr.MigrationRolloutStatus {
 	t.Helper()
+	if r.productBinary != "" {
+		return r.productStep(t, want, done)
+	}
 	if r.cfg.HashiCorpInitializationTransition == nil {
 		t.Fatal("coordinator request lacks explicit transition")
 	}
@@ -341,7 +506,7 @@ checkpointReady:
 	if persisted.Version != 8 || persisted.Phase != want || done && persisted.Proof.Version != 5 {
 		t.Fatal("owned coordinator checkpoint does not match its persisted state8/proof5 phase")
 	}
-	record := metaInitializationCoordinatorRecord{Ordinal: ordinal, PID: command.Process.Pid, Executable: executable, WantPhase: want, ObservedPhase: checkpoint.Status.Phase, Done: done, CheckpointReceived: true, ConfigurationWritten: true, ResultReaderJoined: readerJoined}
+	record := metaInitializationCoordinatorRecord{Ordinal: ordinal, PID: command.Process.Pid, Executable: executable, Driver: "test-helper", WantPhase: want, ObservedPhase: checkpoint.Status.Phase, Done: done, CheckpointReceived: true, ConfigurationWritten: true, ResultReaderJoined: readerJoined}
 	kill := want == "release_pending" || want == "serving" && !r.servingCoordinatorKilled
 	// Step has returned and its external command Waits finished. Killing this
 	// PID cannot kill or abandon the products, which remain owned by the parent.

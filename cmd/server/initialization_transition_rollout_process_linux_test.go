@@ -98,6 +98,9 @@ type metaInitializationTransitionRollout struct {
 	completedCommands             int
 	coordinatorProcesses          []metaInitializationCoordinatorRecord
 	servingCoordinatorKilled      bool
+	productBinary                 string
+	productArgs                   []string
+	adminConfig                   cluster.Config
 }
 
 // The source is the real weighted/native fixture, already stopped and fenced.
@@ -137,6 +140,16 @@ func newMetaInitializationTransitionRollout(t *testing.T, root, source, nativePa
 			Endpoints: endpoints, RPC: cluster.RPCClientConfig{ClusterID: identity.ClusterID, NodeID: "meta", AccessKeyID: "admin-ak", SecretAccessKey: identity.Identities["admin-ak"].SecretAccessKey, MaxMessageBytes: 64 << 20},
 		},
 	}
+	r.productBinary = os.Getenv("CPFS_META_ROLLOUT_PRODUCT_BINARY")
+	if r.productBinary != "" {
+		info, statErr := os.Stat(r.productBinary)
+		if statErr != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+			t.Fatalf("CPFS_META_ROLLOUT_PRODUCT_BINARY must be a regular executable product ELF: %v", statErr)
+		}
+	}
+	r.adminConfig = cluster.Config{Version: cluster.ProtocolVersion, Role: "admin", ClusterID: identity.ClusterID, Incarnation: identity.Incarnation,
+		AuthEpoch: identity.AuthEpoch, MetaNodeID: identity.MetaNodeID, MetaServer: identity.MetaServer, Namespaces: identity.Namespaces,
+		AccessKeyID: r.cfg.HashiCorpInitializationTransition.RPC.AccessKeyID, SecretAccessKey: r.cfg.HashiCorpInitializationTransition.RPC.SecretAccessKey}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)

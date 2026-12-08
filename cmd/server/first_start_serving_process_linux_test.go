@@ -405,6 +405,17 @@ func TestMetaInitializationTransitionRolloutProcesses(t *testing.T) {
 	runMetaFirstStartServingWeightedToHashiCorpProcesses(t, true)
 }
 
+// This opt-in lane replaces the test coordinator helper with the real current
+// product ELF invoked as `compactfs server migration-rollout step ...`. The
+// source, target, external lifecycle commands and TLS/Authority services stay
+// the same real processes; only the coordinator executable changes.
+func TestMetaInitializationTransitionProductRolloutProcesses(t *testing.T) {
+	if os.Getenv("CPFS_META_ROLLOUT_PRODUCT_BINARY") == "" {
+		t.Skip("set CPFS_META_ROLLOUT_PRODUCT_BINARY to an already built current compactfs ELF")
+	}
+	runMetaFirstStartServingWeightedToHashiCorpProcesses(t, true)
+}
+
 func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoordinator bool) {
 	rootVariable := "COMPACTFS_META_FIRST_START_SERVING_ROOT"
 	if useCoordinator {
