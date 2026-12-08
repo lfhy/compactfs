@@ -22,13 +22,24 @@ import (
 )
 
 type startedRollbackRuntimeDescriptor struct {
-	Authority startedRollbackAuthorityDescriptor         `json:"authority"`
-	Members   map[string]startedRollbackMemberDescriptor `json:"members"`
+	Authority      startedRollbackAuthorityDescriptor                `json:"authority"`
+	Members        map[string]startedRollbackMemberDescriptor        `json:"members"`
+	ControlMembers map[string]startedRollbackControlMemberDescriptor `json:"control_members,omitempty"`
 }
 
 type startedRollbackAuthorityDescriptor struct {
 	Endpoint    string `json:"endpoint"`
 	AdminConfig string `json:"admin_config"`
+}
+
+// startedRollbackControlMemberDescriptor points one retained control copy at
+// the control-only process started from it. Directory is the copied root the
+// process opens; End requires it to equal the member destination recorded in
+// the control manifest. Endpoints are the authenticated /v1/control paths.
+type startedRollbackControlMemberDescriptor struct {
+	Endpoint    string `json:"endpoint"`
+	AdminConfig string `json:"admin_config"`
+	Directory   string `json:"directory"`
 }
 
 type startedRollbackMemberDescriptor struct {
@@ -849,27 +860,67 @@ func (c *migrationRolloutCommand) prepareStartedRollbackEnd(ctx context.Context,
 	if err != nil {
 		return fmt.Errorf("started-rollback target manifest: %w", err)
 	}
-	authorityRPC, err := loadStartedRollbackAdminRPC(runtime.Authority.AdminConfig)
-	if err != nil {
-		return fmt.Errorf("started-rollback Authority admin config: %w", err)
+	var authority clusterruntime.MigrationAuthorityOperationRPC
+	var status cm.MigrationAdminResult
+	if strings.TrimSpace(c.startedRollbackControlManifest) != "" {
+		manifest, err := clusterruntime.LoadMigrationStartedRollbackControlManifest(conf.ExpandUser(c.startedRollbackControlManifest))
+		if err != nil {
+			return fmt.Errorf("started-rollback control manifest: %w", err)
+		}
+		if err := clusterruntime.ValidateStartedRollbackControlManifestForEnd(manifest, targetProof, operation, targetManifest); err != nil {
+			return fmt.Errorf("started-rollback control manifest: %w", err)
+		}
+		controlMembers, err := bindStartedRollbackControlMembers(runtime, manifest)
+		if err != nil {
+			return err
+		}
+		configs := make(map[string]cluster.RPCClientConfig, len(controlMembers))
+		for memberID, member := range controlMembers {
+			config, err := loadStartedRollbackAdminRPC(member.AdminConfig)
+			if err != nil {
+				return fmt.Errorf("started-rollback control member %q admin config: %w", memberID, err)
+			}
+			if err := validateStartedRollbackRPCCluster(config, targetManifest.ClusterID, "control "+memberID); err != nil {
+				return err
+			}
+			configs[memberID] = config
+		}
+		leaderID, leader, leaderStatus, err := resolveStartedRollbackControlLeader(ctx, controlMembers, operation, targetManifest.ClusterID, c.timeout, controlMemberStatusReader(configs))
+		if err != nil {
+			return err
+		}
+		authority = clusterruntime.MigrationAuthorityOperationRPC{Endpoint: leader.Endpoint, RPC: configs[leaderID]}
+		status = leaderStatus
+	} else {
+		authorityRPC, err := loadStartedRollbackAdminRPC(runtime.Authority.AdminConfig)
+		if err != nil {
+			return fmt.Errorf("started-rollback Authority admin config: %w", err)
+		}
+		if err := validateStartedRollbackRPCCluster(authorityRPC, targetManifest.ClusterID, "Authority"); err != nil {
+			return err
+		}
+		if err := validateStartedRollbackAuthorityServiceEndpoint(runtime.Authority.Endpoint, c.authorityService); err != nil {
+			return err
+		}
+		authority = clusterruntime.MigrationAuthorityOperationRPC{Endpoint: runtime.Authority.Endpoint, RPC: authorityRPC}
+		status, err = authority.Status(ctx)
+		if err != nil {
+			return fmt.Errorf("started-rollback Authority status: %w", err)
+		}
 	}
-	if err := validateStartedRollbackRPCCluster(authorityRPC, targetManifest.ClusterID, "Authority"); err != nil {
-		return err
-	}
-	if err := validateStartedRollbackAuthorityServiceEndpoint(runtime.Authority.Endpoint, c.authorityService); err != nil {
-		return err
-	}
-	authority := clusterruntime.MigrationAuthorityOperationRPC{Endpoint: runtime.Authority.Endpoint, RPC: authorityRPC}
-	status, err := authority.Status(ctx)
-	if err != nil {
-		return fmt.Errorf("started-rollback Authority status: %w", err)
-	}
+	return c.endStartedRollbackHold(ctx, rollout, checkpointPath, checkpoint, operation, authority, status)
+}
+
+// endStartedRollbackHold performs the exact-token End against the selected
+// Authority endpoint and advances the checkpoint to hold_ended/closed. The
+// caller has already bound the endpoint to the retained proof and operation.
+func (c *migrationRolloutCommand) endStartedRollbackHold(ctx context.Context, rollout *clusterruntime.MigrationRollout, checkpointPath string, checkpoint clusterruntime.MigrationStartedRollbackCheckpoint, operation cm.MigrationOperation, authority clusterruntime.MigrationAuthorityOperationRPC, status cm.MigrationAdminResult) error {
 	action, err := classifyStartedRollbackEndStatus(checkpoint.Stage, operation, status)
 	if err != nil {
 		return err
 	}
 	if action == startedRollbackEndRecovered {
-		if err := rollout.PersistStartedRollbackEndCheckpoint(ctx, conf.ExpandUser(c.startedRollbackCheckpoint), operation, status); err != nil {
+		if err := rollout.PersistStartedRollbackEndCheckpoint(ctx, checkpointPath, operation, status); err != nil {
 			return fmt.Errorf("recover started-rollback closed checkpoint: %w", err)
 		}
 		return nil
@@ -886,7 +937,7 @@ func (c *migrationRolloutCommand) prepareStartedRollbackEnd(ctx context.Context,
 			}
 			endResult = recovered
 		}
-		if err := rollout.PersistStartedRollbackEndCheckpoint(runCtx, conf.ExpandUser(c.startedRollbackCheckpoint), operation, endResult); err != nil {
+		if err := rollout.PersistStartedRollbackEndCheckpoint(runCtx, checkpointPath, operation, endResult); err != nil {
 			return fmt.Errorf("persist started-rollback end checkpoint: %w", err)
 		}
 		return nil
@@ -1029,16 +1080,49 @@ func loadStartedRollbackRuntime(path string) (startedRollbackRuntimeDescriptor, 
 	if err != nil || !bytes.Equal(raw, canonical) {
 		return descriptor, errors.New("started rollback runtime is not canonical JSON")
 	}
-	if strings.TrimSpace(descriptor.Authority.Endpoint) == "" || strings.TrimSpace(descriptor.Authority.AdminConfig) == "" || len(descriptor.Members) == 0 {
-		return descriptor, errors.New("started rollback runtime requires Authority and target member descriptors")
+	if len(descriptor.Members) == 0 {
+		return descriptor, errors.New("started rollback runtime requires target member descriptors")
 	}
-	if err := clusterruntime.ValidateHashiCorpStartedRollbackEndpoint(descriptor.Authority.Endpoint, "Authority"); err != nil {
-		return descriptor, err
+	if len(descriptor.ControlMembers) == 0 {
+		if strings.TrimSpace(descriptor.Authority.Endpoint) == "" || strings.TrimSpace(descriptor.Authority.AdminConfig) == "" {
+			return descriptor, errors.New("started rollback runtime requires Authority and target member descriptors")
+		}
+		if err := clusterruntime.ValidateHashiCorpStartedRollbackEndpoint(descriptor.Authority.Endpoint, "Authority"); err != nil {
+			return descriptor, err
+		}
+	} else if descriptor.Authority.Endpoint != "" || descriptor.Authority.AdminConfig != "" {
+		if strings.TrimSpace(descriptor.Authority.Endpoint) == "" || strings.TrimSpace(descriptor.Authority.AdminConfig) == "" {
+			return descriptor, errors.New("started rollback runtime Authority descriptor must set both endpoint and admin config")
+		}
+		if err := clusterruntime.ValidateHashiCorpStartedRollbackEndpoint(descriptor.Authority.Endpoint, "Authority"); err != nil {
+			return descriptor, err
+		}
 	}
 	for memberID, member := range descriptor.Members {
 		if err := clusterruntime.ValidateHashiCorpStartedRollbackEndpoint(member.Endpoint, "target "+memberID); err != nil {
 			return descriptor, err
 		}
+	}
+	endpoints := make(map[string]string, len(descriptor.ControlMembers))
+	directories := make(map[string]string, len(descriptor.ControlMembers))
+	for memberID, member := range descriptor.ControlMembers {
+		if strings.TrimSpace(member.AdminConfig) == "" {
+			return descriptor, fmt.Errorf("started rollback runtime control member %q requires an admin config", memberID)
+		}
+		if err := clusterruntime.ValidateHashiCorpStartedRollbackEndpoint(member.Endpoint, "control "+memberID); err != nil {
+			return descriptor, err
+		}
+		if !filepath.IsAbs(member.Directory) || filepath.Clean(member.Directory) != member.Directory {
+			return descriptor, fmt.Errorf("started rollback runtime control member %q requires a clean absolute directory", memberID)
+		}
+		if previous, duplicate := endpoints[member.Endpoint]; duplicate {
+			return descriptor, fmt.Errorf("started rollback runtime control members %q and %q share endpoint %s", previous, memberID, member.Endpoint)
+		}
+		endpoints[member.Endpoint] = memberID
+		if previous, duplicate := directories[member.Directory]; duplicate {
+			return descriptor, fmt.Errorf("started rollback runtime control members %q and %q share directory %s", previous, memberID, member.Directory)
+		}
+		directories[member.Directory] = memberID
 	}
 	return descriptor, nil
 }

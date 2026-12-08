@@ -118,7 +118,7 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.startedRollbackTargetIdentity, "started-rollback-target-identity", group, "started_rollback_target_identity", "", "authenticated target identity bound into target proof")
 	f.StringConfigVar(&c.startedRollbackPreStopFrontier, "started-rollback-pre-stop-frontier", group, "started_rollback_pre_stop_frontier", "", "SHA-256 frontier digest captured before target stop")
 	f.StringConfigVar(&c.startedRollbackControlDirs, "started-rollback-control-dirs", group, "started_rollback_control_dirs", "", "JSON map of target member IDs to retained control-root destinations")
-	f.StringConfigVar(&c.startedRollbackControlManifest, "started-rollback-control-manifest", group, "started_rollback_control_manifest", "", "canonical no-replace manifest binding stopped roots to control copies")
+	f.StringConfigVar(&c.startedRollbackControlManifest, "started-rollback-control-manifest", group, "started_rollback_control_manifest", "", "canonical control-copy manifest; written by started-rollback-control and read by control-cluster End")
 	f.StringConfigVar(&c.destinationEngine, "destination-engine", group, "destination_engine", "", "target Authority engine")
 	f.Uint64ConfigVar(&c.destinationVersion, "destination-version", group, "destination_version", 0, "target Authority engine version")
 	f.StringConfigVar(&c.stopCommand, "stop-command", group, "stop_command", "", "JSON argv that stops the old service")

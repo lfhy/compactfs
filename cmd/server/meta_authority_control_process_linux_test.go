@@ -306,6 +306,29 @@ func TestMetaAuthorityControlOnlyThreeProcess(t *testing.T) {
 		t.Fatalf("three control-only processes did not converge to one ready leader")
 	}
 	t.Logf("control-only leader is control-%d term=%d cut=%d", controlLeader+1, controlStatus.Term, controlStatus.Committed)
+	controlMembers := make(map[string]startedRollbackControlMemberDescriptor, len(metaAddresses))
+	controlConfigs := make(map[string]cluster.RPCClientConfig, len(metaAddresses))
+	for i := range metaAddresses {
+		id := fmt.Sprintf("meta-%d", i+1)
+		controlMembers[id] = startedRollbackControlMemberDescriptor{
+			Endpoint:    "http://" + metaAddresses[i] + "/v1/control",
+			AdminConfig: filepath.Join(credentials, "admin.json"),
+			Directory:   controlRoots[i],
+		}
+		controlConfigs[id] = adminCfg.RPCConfig()
+	}
+	resolvedID, resolvedMember, resolvedStatus, err := resolveStartedRollbackControlLeader(ctx, controlMembers, operation, adminCfg.ClusterID, 30*time.Second, controlMemberStatusReader(controlConfigs))
+	if err != nil {
+		t.Fatalf("product control-leader resolution: %v", err)
+	}
+	wantLeader := fmt.Sprintf("meta-%d", controlLeader+1)
+	if resolvedID != wantLeader {
+		t.Fatalf("product control-leader resolution chose %q, expected %q (term=%d)", resolvedID, wantLeader, resolvedStatus.Status.Term)
+	}
+	if resolvedMember.Directory != controlRoots[controlLeader] || resolvedStatus.Status.Term != controlStatus.Term {
+		t.Fatalf("product control-leader resolution drifted: %+v term=%d vs %d", resolvedMember, resolvedStatus.Status.Term, controlStatus.Term)
+	}
+	t.Logf("product control-leader resolution selected %s term=%d from %d copied members", resolvedID, resolvedStatus.Status.Term, len(controlMembers))
 	for i, process := range controlProcesses {
 		if exited, exitErr := process.exitState(); exited {
 			t.Fatalf("control-only process %d exited before End: %v", i+1, exitErr)

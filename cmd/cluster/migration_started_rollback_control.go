@@ -516,3 +516,71 @@ func startedRollbackControlTreeDigest(ctx context.Context, root string) (string,
 	}
 	return hex.EncodeToString(hasher.Sum(nil)), nil
 }
+
+// ValidateStartedRollbackControlManifestForEnd binds a retained control-copy
+// manifest to the exact started-rollback target proof, held operation and
+// HashiCorp target manifest that an End step is allowed to terminate. The
+// control cluster is derived from copies, so its recorded identity must
+// reproduce the proof and the aggregate post-stop inventory digest before any
+// Raft transport is contacted. This is an offline check: it opens no store.
+func ValidateStartedRollbackControlManifestForEnd(manifest MigrationStartedRollbackControlManifest, proof MigrationStartedRollbackProof, operation cm.MigrationOperation, target cm.HashiCorpTargetManifest) error {
+	if err := validateStartedRollbackControlManifest(manifest); err != nil {
+		return err
+	}
+	if err := cm.ValidateHashiCorpTargetManifest(target); err != nil {
+		return fmt.Errorf("%w: started rollback control target manifest: %v", ErrMigrationRolloutState, err)
+	}
+	if proof.Kind != "target_stop" || proof.Target == nil {
+		return fmt.Errorf("%w: started rollback control manifest requires a target_stop proof", ErrMigrationRolloutProof)
+	}
+	proofDigest, err := MigrationStartedRollbackProofSHA256(proof)
+	if err != nil {
+		return fmt.Errorf("%w: started rollback control target proof: %v", ErrMigrationRolloutProof, err)
+	}
+	if manifest.MigrationID != proof.MigrationID || manifest.MigrationID != operation.MigrationID || manifest.MigrationID != target.MigrationID {
+		return fmt.Errorf("%w: started rollback control migration identity differs across manifest, proof, operation and target", ErrMigrationRolloutProof)
+	}
+	if manifest.AuthorityMigrationID != proof.AuthorityMigrationID || manifest.NativeMigrationID != proof.NativeMigrationID {
+		return fmt.Errorf("%w: started rollback control migration identities differ from the target proof", ErrMigrationRolloutProof)
+	}
+	if operation.Token != proof.OperationToken || operation.FenceSHA256 != proof.OperationFenceSHA256 {
+		return fmt.Errorf("%w: started rollback control operation differs from the target proof", ErrMigrationRolloutProof)
+	}
+	if manifest.TargetDigest != target.TargetDigest {
+		return fmt.Errorf("%w: started rollback control target digest differs from the target manifest", ErrMigrationRolloutProof)
+	}
+	if manifest.TargetProofSHA256 != proofDigest {
+		return fmt.Errorf("%w: started rollback control manifest binds target proof %s, recomputed %s", ErrMigrationRolloutProof, manifest.TargetProofSHA256, proofDigest)
+	}
+	if manifest.InventorySHA256 != proof.Target.PostStopInventorySHA256 {
+		return fmt.Errorf("%w: started rollback control inventory %s differs from proved post-stop inventory %s", ErrMigrationRolloutProof, manifest.InventorySHA256, proof.Target.PostStopInventorySHA256)
+	}
+	manifestMembers := make([]string, 0, len(manifest.Members))
+	destinations := make(map[string]string, len(manifest.Members))
+	for _, member := range manifest.Members {
+		manifestMembers = append(manifestMembers, member.MemberID)
+		if previous, duplicate := destinations[member.Destination]; duplicate {
+			return fmt.Errorf("%w: control members %q and %q share destination %s", ErrMigrationRolloutState, previous, member.MemberID, member.Destination)
+		}
+		destinations[member.Destination] = member.MemberID
+	}
+	targetMembers := make([]string, 0, len(target.Members))
+	for _, member := range target.Members {
+		targetMembers = append(targetMembers, member.NodeID)
+	}
+	manifestSet, err := MigrationStartedRollbackMemberSetSHA256(manifestMembers)
+	if err != nil {
+		return err
+	}
+	targetSet, err := MigrationStartedRollbackMemberSetSHA256(targetMembers)
+	if err != nil {
+		return err
+	}
+	if manifestSet != targetSet {
+		return fmt.Errorf("%w: started rollback control member set %s differs from target member set %s", ErrMigrationRolloutProof, manifestSet, targetSet)
+	}
+	if proof.Target.MemberSetSHA256 != targetSet {
+		return fmt.Errorf("%w: started rollback target proof member set %s differs from target member set %s", ErrMigrationRolloutProof, proof.Target.MemberSetSHA256, targetSet)
+	}
+	return nil
+}
