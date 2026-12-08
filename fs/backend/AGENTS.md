@@ -1,3 +1,5 @@
+2026-12-08 新增 `TestArrayRebuildWindowRejectsWritesAndRestoresFullDurability`：在线成员替换（阵列不重启、成员空目录）窗口内，选中该成员的对象写入必须 `ErrArrayUnavailable` 且任何成员都不得出现 record；条带布局下不选中该成员的对象写入继续；窗口内旧对象仍可降级读；前台 `Repair` 重建后同一写入成功，且重建成员必须持有 superblock 与分片。覆盖 raid1/5/6/10/50/60/ec，raid0 排除。仅同进程内存成员 + 前台 Repair 证据，不是物理故障/热插拔/后台 rebuild/掉电。见 [`docs/array-online-member-rebuild-write-gate-20261208.md`](../../docs/array-online-member-rebuild-write-gate-20261208.md)。
+
 2026-11-28 新增 `TestArrayConcurrentRepairDifferentKeyWriteProgresses`，在暂停 RAID5/EC 对象 A 的 foreground Repair 分片发布时，验证不同 mutation stripe 的对象 B 可以写入并读回，再完成 A 修复。实现、owner marker、布局、确认边界未变；不宣称后台 rebuild/reshape 或物理故障资格。见 [`docs/array-repair-different-key-concurrency-20261128.md`](../../docs/array-repair-different-key-concurrency-20261128.md)。
 
 # backend：对象存储契约

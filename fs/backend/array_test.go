@@ -645,6 +645,113 @@ func (f *arrayFault) check(key string, write bool) error {
 	return nil
 }
 
+// TestArrayRebuildWindowRejectsWritesAndRestoresFullDurability models an
+// online member replacement: the array keeps running, one member comes back
+// empty, and the operator rebuilds it with Repair. Writes during that window
+// must fail closed without publishing any record; after Repair the same write
+// must succeed and every selected member must hold its shard again. RAID0 is
+// excluded because a single member loss is unrecoverable there.
+func TestArrayRebuildWindowRejectsWritesAndRestoresFullDurability(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		level          string
+		n, group, k, m int
+	}{
+		{"raid1", 3, 0, 0, 0}, {"raid5", 4, 0, 0, 0}, {"raid6", 5, 0, 0, 0},
+		{"raid10", 6, 0, 0, 0}, {"raid50", 6, 3, 0, 0}, {"raid60", 8, 4, 0, 0}, {"ec", 6, 0, 4, 2},
+	}
+	for _, c := range cases {
+		t.Run(c.level, func(t *testing.T) {
+			a, faults := testArray(t, c.level, c.n, c.group, c.k, c.m)
+			// Striped layouts map each key to a hash-selected member group, so a
+			// replaced member only blocks the keys that actually select it.
+			var seedKey, nextKey, otherKey string
+			for i := 0; i < 512 && (seedKey == "" || nextKey == "" || otherKey == ""); i++ {
+				key := fmt.Sprintf("chunks/k%d", i)
+				usesReplaced := false
+				for _, index := range a.members(key) {
+					if index == 0 {
+						usesReplaced = true
+					}
+				}
+				switch {
+				case usesReplaced && seedKey == "":
+					seedKey = key
+				case usesReplaced && nextKey == "":
+					nextKey = key
+				case !usesReplaced && otherKey == "":
+					otherKey = key
+				}
+			}
+			if seedKey == "" || nextKey == "" {
+				t.Fatalf("%s: no generated key selects the replaced member", c.level)
+			}
+			seed := []byte("seeded before the member was replaced " + c.level)
+			next := []byte("written while the member was rebuilt " + c.level)
+			if err := a.Put(ctx, seedKey, bytes.NewReader(seed), int64(len(seed))); err != nil {
+				t.Fatal(err)
+			}
+			// The replacement member is online but empty: no superblock, no parts.
+			faults[0].Memory = NewMemory()
+			if err := a.Put(ctx, nextKey, bytes.NewReader(next), int64(len(next))); !errors.Is(err, ErrArrayUnavailable) {
+				t.Fatalf("write during rebuild window err=%v want ErrArrayUnavailable", err)
+			}
+			// Writes to a different stripe must continue while the replacement
+			// member is rebuilt; they never touch the missing member.
+			if otherKey != "" {
+				other := []byte("independent stripe write during rebuild " + c.level)
+				if err := a.Put(ctx, otherKey, bytes.NewReader(other), int64(len(other))); err != nil {
+					t.Fatalf("independent stripe write blocked by rebuild: %v", err)
+				}
+				if got := readArray(t, a, otherKey); !bytes.Equal(got, other) {
+					t.Fatal("independent stripe write readback differs")
+				}
+			}
+			// No member may expose a record for the rejected write, even though
+			// healthy members may already hold orphan parts from the failed upload.
+			for i := range faults {
+				if obj, err := faults[i].Stat(ctx, arrayRecordKey(nextKey)); !errors.Is(err, ErrNotFound) {
+					t.Fatalf("member %d published a rejected write: object=%+v err=%v", i, obj, err)
+				}
+			}
+			if _, err := a.Stat(ctx, nextKey); !errors.Is(err, ErrNotFound) {
+				t.Fatalf("rejected write became visible: %v", err)
+			}
+			// The pre-existing object stays readable while the member is rebuilt.
+			if got := readArray(t, a, seedKey); !bytes.Equal(got, seed) {
+				t.Fatal("degraded read of seeded object differs")
+			}
+			if err := a.Repair(ctx, seedKey); err != nil {
+				t.Fatalf("rebuild replaced member: %v", err)
+			}
+			if err := a.Put(ctx, nextKey, bytes.NewReader(next), int64(len(next))); err != nil {
+				t.Fatalf("write after rebuild: %v", err)
+			}
+			if got := readArray(t, a, nextKey); !bytes.Equal(got, next) {
+				t.Fatal("post-rebuild write readback differs")
+			}
+			if got := readArray(t, a, seedKey); !bytes.Equal(got, seed) {
+				t.Fatal("repaired object readback differs")
+			}
+			// Durability is only restored when the rebuilt member holds its shard.
+			record, err := a.readRecord(ctx, nextKey)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for pos, index := range a.members(nextKey) {
+				part, err := faults[index].Get(ctx, record.partKey(pos))
+				if err != nil {
+					t.Fatalf("member %d lacks its shard after rebuild: %v", index, err)
+				}
+				part.Close()
+			}
+			if _, err := faults[0].Get(ctx, arrayPrefix+"superblock"); err != nil {
+				t.Fatalf("rebuilt member lacks its superblock: %v", err)
+			}
+		})
+	}
+}
+
 func TestArrayDedupRejectsMissingPartsAfterPartialRepair(t *testing.T) {
 	ctx := context.Background()
 	a, faults := testArray(t, "raid1", 2, 0, 0, 0)
