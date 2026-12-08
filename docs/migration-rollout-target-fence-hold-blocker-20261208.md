@@ -63,3 +63,23 @@ Rejected shortcuts:
 The probe remains opt-in via `COMPACTFS_META_STARTED_ROLLBACK_PREPARE=1`; it is
 not part of the default suite and currently stops at this boundary. Same-host
 only; cross-host and power loss remain OPEN.
+
+## Update: fence read barrier fixed, generation retirement is next
+
+`authority.WithMigrationFenceRead` now lets the owner-drain `Files.Quiesce`
+take a linearized read barrier under the exact installed fence; writes still
+fail closed. The real product ELF therefore passes the former
+`conflict: authority migration fence is active` boundary and now fails at:
+
+```text
+prepare started rollback artifacts: unavailable: migration owner drain generation is not registered
+```
+
+The Meta main loop retires the serving Files generation once the fence makes
+the runtime inactive, so the fence-then-Begin order still cannot register a new
+owner barrier. The remaining design requirement is an authenticated action that
+installs the target-owned fence and begins the exact operation token **inside
+one Files quiesce barrier**, before that generation retires, while the service
+supplies the post-drain source cut instead of trusting a pre-quiesce sample.
+
+See [the fenced read record](authority-fenced-owner-drain-read-20261208.md).

@@ -910,14 +910,18 @@ func (a *Authority) ViewBarrier(ctx context.Context, fn func(Status) error) erro
 		return err
 	}
 	defer a.release()
-	if a.migrationFenced() {
+	fencedRead := false
+	if fence, ok := a.migrationFenceReadFor(ctx); ok {
+		_ = fence
+		fencedRead = true
+	} else if a.migrationFenced() {
 		return ErrMigrationFenced
 	}
 	s := a.Status()
 	if s.Role != Leader {
 		return ErrNotLeader
 	}
-	if !s.Active || !s.Ready || s.Pending || s.Applied != s.Committed {
+	if !s.Ready || s.Pending || s.Applied != s.Committed || (!s.Active && !fencedRead) {
 		return ErrNotReady
 	}
 	return fn(s)

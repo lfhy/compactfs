@@ -265,7 +265,10 @@ func (a *Authority) weightedViewWithNativeQuiesce(ctx context.Context, fn func(S
 		return err
 	}
 	defer a.release()
-	if a.migrationFenced() {
+	fencedRead := false
+	if _, ok := a.migrationFenceReadFor(ctx); ok {
+		fencedRead = true
+	} else if a.migrationFenced() {
 		return ErrMigrationFenced
 	}
 	r, err := a.weightedRuntime()
@@ -274,7 +277,7 @@ func (a *Authority) weightedViewWithNativeQuiesce(ctx context.Context, fn func(S
 	}
 	admission := a.transactStatus()
 	r.decorate(&admission)
-	if !admission.Active {
+	if admission.Role != Leader || (!admission.Active && !fencedRead) {
 		return ErrNotLeader
 	}
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
@@ -284,7 +287,7 @@ func (a *Authority) weightedViewWithNativeQuiesce(ctx context.Context, fn func(S
 	}
 	admission = a.transactStatus()
 	r.decorate(&admission)
-	if !admission.Active {
+	if admission.Role != Leader || (!admission.Active && !fencedRead) {
 		return ErrNotLeader
 	}
 	// The local transaction/view belongs to this barrier. Serialize it with FSM
@@ -294,7 +297,7 @@ func (a *Authority) weightedViewWithNativeQuiesce(ctx context.Context, fn func(S
 	}
 	defer a.raftApplyMu.Unlock()
 	s := a.Status()
-	if !s.Active {
+	if !s.Active && !fencedRead {
 		return ErrNotLeader
 	}
 	return fn(s)

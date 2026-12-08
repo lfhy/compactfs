@@ -1000,14 +1000,17 @@ func (a *Authority) hashicorpView(ctx context.Context, fn func(Status) error) er
 		return err
 	}
 	defer a.release()
-	if a.migrationFenced() {
+	fencedRead := false
+	if _, ok := a.migrationFenceReadFor(ctx); ok {
+		fencedRead = true
+	} else if a.migrationFenced() {
 		return ErrMigrationFenced
 	}
 	r, err := a.hashicorpRuntime()
 	if err != nil {
 		return err
 	}
-	if r.suspended.Load() {
+	if r.suspended.Load() && !fencedRead {
 		return fmt.Errorf("%w: HashiCorp Authority is deactivated", ErrNotReady)
 	}
 	v := r.node.Status()
@@ -1035,7 +1038,7 @@ func (a *Authority) hashicorpView(ctx context.Context, fn func(Status) error) er
 	}
 	s, _ := a.snapshotState()
 	r.decorateStatus(&s, now)
-	if !s.Active || s.Term != term {
+	if s.Term != term || (!s.Active && !fencedRead) {
 		return ErrNotLeader
 	}
 	return fn(s)

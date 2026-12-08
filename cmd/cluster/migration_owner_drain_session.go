@@ -281,7 +281,7 @@ func (s *MigrationOwnerDrainSession) execute(ctx context.Context, cfg MigrationO
 		close(active.beginReady)
 		beginReady = true
 	}
-	qerr = cfg.Quiesce(localCtx, func() error {
+	qerr = cfg.Quiesce(cm.WithMigrationFenceRead(localCtx, active.migration), func() error {
 		result, err := cfg.Begin(ctx, active.migration, active.token)
 		if err != nil {
 			publishBegin(migrationOwnerDrainReply{result: result, err: err})
