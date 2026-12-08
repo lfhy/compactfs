@@ -29,9 +29,10 @@ func BenchmarkDirectWholeFileWriteLanes(b *testing.B) {
 			b.Cleanup(func() { _ = os.RemoveAll(dir) })
 			f := newConsensusFixtureAtRoot(b, dir, true, false, true, true, false, cdcConsensusNodeHooks{}, nil)
 			var leader *cdcConsensusNode
+			var leaderID string
 			for _, node := range f.nodes {
 				if node.a.Status().Role == "leader" {
-					leader = node
+					leader, leaderID = node, node.a.Status().NodeID
 					break
 				}
 			}
@@ -50,6 +51,10 @@ func BenchmarkDirectWholeFileWriteLanes(b *testing.B) {
 			var last WholeFileCloseResult
 			var lastBody []byte
 			commitsBefore, syncsBefore := leader.nativeNamespace.CommitCount(), leader.nativeNamespace.syncs.Load()
+			cutBefore, err := f.cut(leader)
+			if err != nil {
+				b.Fatalf("pre-benchmark transaction cut: %v", err)
+			}
 			start := time.Now()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
@@ -93,10 +98,22 @@ func BenchmarkDirectWholeFileWriteLanes(b *testing.B) {
 			files := b.N * k
 			commits := leader.nativeNamespace.CommitCount() - commitsBefore
 			syncs := leader.nativeNamespace.syncs.Load() - syncsBefore
+			cutAfter, err := f.cut(leader)
+			if err != nil {
+				b.Fatalf("post-benchmark transaction cut: %v", err)
+			}
+			placementTx := cutAfter.native[leaderID] - cutBefore.native[leaderID]
+			authorityTx := cutAfter.authority[leaderID] - cutBefore.authority[leaderID]
+			raftTx := cutAfter.raft - cutBefore.raft
+			namespaceTx := cutAfter.namespaceNative[leaderID] - cutBefore.namespaceNative[leaderID]
 			b.ReportMetric(float64(elapsed.Nanoseconds())/float64(files), "ns/file")
 			b.ReportMetric(float64(files)/elapsed.Seconds(), "files/s")
 			b.ReportMetric(float64(commits)/float64(files), "meta-commits/file")
 			b.ReportMetric(float64(syncs)/float64(files), "meta-syncs/file")
+			b.ReportMetric(float64(placementTx)/float64(files), "placement-tx/file")
+			b.ReportMetric(float64(authorityTx)/float64(files), "authority-tx/file")
+			b.ReportMetric(float64(raftTx)/float64(files), "raft-tx/file")
+			b.ReportMetric(float64(namespaceTx)/float64(files), "ns-tx/file")
 			if commits == 0 {
 				b.Fatal("leader native engine reported no commits")
 			}
