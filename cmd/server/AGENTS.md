@@ -1,3 +1,10 @@
+2026-12-08 `authority.migration.fence.begin` 在 serving generation 已退役
+（`ErrMigrationOwnerDrainGenerationNotFound`）时改走 `metaDurableFenceBegin`：模板 identity 校验后，从
+durable fence+hold 精确读回 fence、operation 与 byte-identical owner evidence；token-only hold 或
+不同 identity fail closed。该路径只恢复原始 barrier proof，不重新 drain。真实单节点 weighted
+Authority 测试通过；完整 target stop→quarantine→End、跨机、掉电仍 OPEN。见
+[记录](../../docs/migration-fence-owner-evidence-durability-20261208.md)。
+
 2026-12-08 Meta `authority.migration.fence.begin` 已绑定 generation registry 的 `BeginWithFence`，并把 callback-scoped owner evidence 透传到 started-rollback prepare；真实产品 ELF 探针 `probe11-kvc9lj` 通过 fence+Begin+owner proof+离线 owner-proof 重放（9.24s）。该探针仍是同宿主 loopback、monolithic target/Authority fixture；target stop→quarantine→End、跨机、掉电与正式性能 OPEN。见 [记录](../../docs/migration-rollout-started-rollback-fenced-begin-20261208.md)。
 
 2026-12-08 Real product-ELF Meta conversion rehearsal: opt-in `TestMetaInitializationTransitionProductRolloutProcesses` (`CPFS_META_ROLLOUT_PRODUCT_BINARY`) keeps the real three-Meta + three-RF3-Data first-start fixture and external lifecycle commands, but every mutating `Step` is a separate `compactfs server migration-rollout step` process. All CLI inputs are materialized (canonical maps plus an admin-only identity file); nine product ELF invocations reach prepared→fencing→starting→target_confirming→release_pending→serving with `driver=product-elf` records. Same-host/loopback only; Auth service, started-rollback CLI lifecycle, cross-host, power loss and formal performance remain OPEN. See [record](../../docs/migration-rollout-product-elf-20261208.md).

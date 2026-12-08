@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/fs/cluster"
@@ -90,6 +91,12 @@ func newMetaMigrationAdminHandlerWithOwnerDrain(authority *cm.Authority, files f
 					return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Meta owner drain registry is unavailable")
 				}
 				result, err := registry.BeginWithFence(ctx, fence.MigrationID, token, fence)
+				if errors.Is(err, clusterruntime.ErrMigrationOwnerDrainGenerationNotFound) {
+					// The serving generation retires itself through the fence. Once
+					// the atomic fence/hold is durable, an exact retry must resume
+					// from that record rather than re-sampling a dead generation.
+					result, err = metaDurableFenceBegin(authority, fence, token)
+				}
 				return result, metaOwnerDrainRPCError(err)
 			},
 			End: func(ctx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
@@ -136,4 +143,29 @@ func metaOwnerDrainRPCError(err error) error {
 		return cluster.Error(cluster.CodeUnavailable, err.Error())
 	}
 	return err
+}
+
+// metaDurableFenceBegin resumes an exact fence+hold whose serving generation
+// has already retired. The durable consensus entry is immutable for this
+// migration and token, so a local record read cannot manufacture a proof: it
+// either carries the canonical evidence captured in the original drain barrier
+// or the call fails closed with ErrMigrationEvidenceUnavailable.
+func metaDurableFenceBegin(authority *cm.Authority, fence cm.MigrationFence, token string) (cm.MigrationAdminResult, error) {
+	if err := cm.ValidateMigrationFenceTemplate(fence); err != nil {
+		return cm.MigrationAdminResult{}, err
+	}
+	if authority == nil {
+		return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Meta authority is unavailable")
+	}
+	current, operation, evidence, err := authority.MigrationFencedOperation(fence.MigrationID, token)
+	if err != nil {
+		return cm.MigrationAdminResult{}, err
+	}
+	if !cm.MigrationFenceIdentityEqual(current, fence) {
+		return cm.MigrationAdminResult{}, fmt.Errorf("%w: durable fence identity differs from the request", cm.ErrMigrationMismatch)
+	}
+	return cm.MigrationAdminResult{
+		Status: authority.Status(), Fence: &current, Operation: &operation,
+		Quiesced: true, ProofVersion: cm.MigrationProofVersion, QuiesceEvidence: evidence,
+	}, nil
 }

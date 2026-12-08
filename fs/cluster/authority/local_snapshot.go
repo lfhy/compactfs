@@ -22,13 +22,17 @@ const (
 	localSnapshotVersion        = 2
 	localSnapshotJournalVersion = 2
 	localSnapshotFenceVersion   = 3
-	localSnapshotLegacyVersion  = 1
-	localSnapshotHeaderMax      = 64 << 10
-	localSnapshotMagic          = "CPFSAUS1"
-	localSnapshotMaxDomains     = 64
-	localSnapshotEntryFrameMax  = 4
-	localSnapshotMaxEntryBytes  = 64 << 20
-	localSnapshotFormat         = "compactfs-authority-local-snapshot"
+	// localSnapshotEvidenceVersion adds the canonical owner evidence that was
+	// captured atomically with the migration fence hold. Version 3 remains valid
+	// and unchanged for fences without owner evidence.
+	localSnapshotEvidenceVersion = 4
+	localSnapshotLegacyVersion   = 1
+	localSnapshotHeaderMax       = 64 << 10
+	localSnapshotMagic           = "CPFSAUS1"
+	localSnapshotMaxDomains      = 64
+	localSnapshotEntryFrameMax   = 4
+	localSnapshotMaxEntryBytes   = 64 << 20
+	localSnapshotFormat          = "compactfs-authority-local-snapshot"
 )
 
 // SnapshotDomain is one domain's opaque native state at an Authority applied
@@ -472,6 +476,9 @@ func encodeWeightedLocalSnapshotSections(sections encodedAuthoritySnapshotImage,
 	if image.Fence != nil {
 		version = localSnapshotFenceVersion
 	}
+	if image.FenceControl != nil && len(image.FenceControl.Evidence) != 0 {
+		version = localSnapshotEvidenceVersion
+	}
 	header := localSnapshotHeader{
 		Format: localSnapshotFormat, Version: version,
 		ClusterID: image.ClusterID, NodeID: meta.NodeID, PeerNodeID: meta.PeerNodeID,
@@ -534,7 +541,8 @@ func decodeLocalSnapshot(payload []byte) (localSnapshotHeader, []SnapshotDomain,
 	if err := json.Unmarshal(payload[12:end], &header); err != nil {
 		return header, nil, nil, err
 	}
-	if header.Format != localSnapshotFormat || (header.Version != localSnapshotVersion && header.Version != localSnapshotFenceVersion && header.Version != localSnapshotLegacyVersion) ||
+	if header.Format != localSnapshotFormat || (header.Version != localSnapshotVersion && header.Version != localSnapshotFenceVersion &&
+		header.Version != localSnapshotEvidenceVersion && header.Version != localSnapshotLegacyVersion) ||
 		header.Checksum == "" || header.Checksum != localSnapshotChecksum(header) {
 		return header, nil, nil, errors.New("unsupported or corrupt authority snapshot header")
 	}
@@ -543,6 +551,12 @@ func decodeLocalSnapshot(payload []byte) (localSnapshotHeader, []SnapshotDomain,
 	}
 	if header.Version == localSnapshotFenceVersion && header.Fence == nil {
 		return header, nil, nil, errors.New("CPFSAUS1 v3 lacks migration fence metadata")
+	}
+	if header.Version == localSnapshotFenceVersion && header.FenceControl != nil && len(header.FenceControl.Evidence) != 0 {
+		return header, nil, nil, errors.New("CPFSAUS1 v3 carries unsupported owner evidence")
+	}
+	if header.Version == localSnapshotEvidenceVersion && (header.Fence == nil || header.FenceControl == nil || len(header.FenceControl.Evidence) == 0) {
+		return header, nil, nil, errors.New("CPFSAUS1 v4 lacks migration fence owner evidence")
 	}
 	if len(header.Domains) == 0 || len(header.Domains) > localSnapshotMaxDomains || header.DomainBytes < 0 || header.DomainBytes > MaxSnapshotBytes {
 		return header, nil, nil, errors.New("invalid authority snapshot domain count or size")

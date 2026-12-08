@@ -371,7 +371,7 @@ func (a *Authority) validateStartupControlTail(ctx context.Context, image Author
 			return nil, fmt.Errorf("%w: startup fence changed without a control log", ErrMigrationMismatch)
 		}
 		if image.FenceControl != nil {
-			if cut.control == nil || *image.FenceControl != *cut.control {
+			if !snapshotFenceControlEqual(image.FenceControl, cut.control) {
 				return nil, fmt.Errorf("%w: startup snapshot control differs", ErrMigrationMismatch)
 			}
 		} else if c := cut.control; c != nil && c.Engine == EngineHashiCorpRaft && c.EngineVersion == EngineVersionV1 && len(logs) > 0 && c.Index >= logs[0].Index {
@@ -379,7 +379,7 @@ func (a *Authority) validateStartupControlTail(ctx context.Context, image Author
 		}
 		return nil, nil
 	}
-	if last == nil || cut.control == nil || *last != *cut.control || (fence == nil) != (cut.fence == nil) || fence != nil && *fence != *cut.fence {
+	if last == nil || cut.control == nil || !snapshotFenceControlEqual(last, cut.control) || (fence == nil) != (cut.fence == nil) || fence != nil && *fence != *cut.fence {
 		return nil, fmt.Errorf("%w: startup control chain differs from durable terminal evidence", ErrMigrationMismatch)
 	}
 	return permit, ctx.Err()

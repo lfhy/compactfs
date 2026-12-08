@@ -284,15 +284,26 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			operation, beginErr := authority.BeginMigrationOperation(control, migrationID, token)
 			return metaMigrationAdminResult(authority, &operation), beginErr
 		},
-		BeginFence: func(control context.Context, migrationID, token string, fence cm.MigrationFence) (cm.MigrationAdminResult, error) {
+		BeginFence: func(control context.Context, migrationID, token string, fence cm.MigrationFence, evidence json.RawMessage) (cm.MigrationAdminResult, error) {
 			if fence.MigrationID != migrationID {
 				return cm.MigrationAdminResult{}, fmt.Errorf("owner drain fence migration ID differs")
 			}
-			operation, beginErr := authority.FenceAndBeginMigrationOperation(control, fence, token)
+			operation, beginErr := authority.FenceAndBeginMigrationOperationWithEvidence(control, fence, token, evidence)
 			if beginErr != nil {
 				return cm.MigrationAdminResult{}, beginErr
 			}
-			return metaMigrationAdminResult(authority, &operation), nil
+			result := metaMigrationAdminResult(authority, &operation)
+			durable, readErr := authority.MigrationOperationEvidence(operation)
+			if readErr != nil {
+				return result, readErr
+			}
+			if len(evidence) != 0 {
+				if len(durable) == 0 {
+					return result, fmt.Errorf("%w: fence hold did not retain the sampled owner evidence", cm.ErrMigrationEvidenceUnavailable)
+				}
+				result.Quiesced, result.ProofVersion, result.QuiesceEvidence = true, cm.MigrationProofVersion, durable
+			}
+			return result, nil
 		},
 		End: func(control context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
 			endErr := authority.EndMigrationOperation(control, operation)

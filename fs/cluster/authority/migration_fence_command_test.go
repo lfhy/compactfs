@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -103,7 +104,7 @@ func TestMigrationFenceRetryUsesReplicatedControlMarker(t *testing.T) {
 		t.Fatal(err)
 	}
 	second := readMarker()
-	if second != first {
+	if !reflect.DeepEqual(second, first) {
 		t.Fatalf("same-fence retry appended or rewrote control marker: first=%+v second=%+v", first, second)
 	}
 	if err := a.ClearMigrationFence(context.Background(), fence.MigrationID); err != nil {

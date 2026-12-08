@@ -32,7 +32,7 @@ type MigrationOwnerDrainRegistryConfig struct {
 	// BeginFence installs the fence at the generation's post-drain cut and
 	// begins the token inside the same local barrier. It is required only for
 	// generations that have not been fenced yet.
-	BeginFence func(context.Context, string, string, cm.MigrationFence) (cm.MigrationAdminResult, error)
+	BeginFence func(context.Context, string, string, cm.MigrationFence, json.RawMessage) (cm.MigrationAdminResult, error)
 	End        func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
 }
 

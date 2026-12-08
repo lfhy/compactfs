@@ -34,7 +34,11 @@ type MigrationOwnerDrainSessionConfig struct {
 	// BeginFence installs the supplied fence identity at the post-drain cut and
 	// begins the exact token inside the same held owner barrier. Begin must
 	// still be supplied for sessions started from an already installed fence.
-	BeginFence func(context.Context, string, string, cm.MigrationFence) (cm.MigrationAdminResult, error)
+	// BeginFence receives the canonical owner evidence sampled earlier in the
+	// same held barrier so the service can commit it atomically with the fence
+	// and hold. The callback must return that exact durable evidence; an empty
+	// evidence argument means the owner did not sample a proof at all.
+	BeginFence func(context.Context, string, string, cm.MigrationFence, json.RawMessage) (cm.MigrationAdminResult, error)
 	End        func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
 	Proof      func(context.Context) (json.RawMessage, error)
 }
@@ -319,7 +323,7 @@ func (s *MigrationOwnerDrainSession) execute(ctx context.Context, cfg MigrationO
 			if cfg.BeginFence == nil {
 				err = fmt.Errorf("%w: owner drain fence begin callback is unavailable", ErrMigrationRolloutState)
 			} else {
-				result, err = cfg.BeginFence(ctx, active.migration, active.token, *active.fence)
+				result, err = cfg.BeginFence(ctx, active.migration, active.token, *active.fence, evidence)
 			}
 		} else {
 			result, err = cfg.Begin(ctx, active.migration, active.token)
@@ -349,7 +353,22 @@ func (s *MigrationOwnerDrainSession) execute(ctx context.Context, cfg MigrationO
 			return err
 		}
 		if len(evidence) != 0 {
-			result.Quiesced, result.ProofVersion, result.QuiesceEvidence = true, cm.MigrationProofVersion, evidence
+			if active.fence != nil {
+				// The evidence committed with the fence hold is authoritative. A
+				// later retry may sample different bytes; it must return the proof
+				// captured in the original drain barrier, never a replacement.
+				if len(result.QuiesceEvidence) == 0 {
+					err = fmt.Errorf("%w: fence begin response did not retain the owner evidence", ErrMigrationRolloutProof)
+					publishBegin(migrationOwnerDrainReply{result: result, err: err})
+					return err
+				}
+				result.Quiesced, result.ProofVersion = true, cm.MigrationProofVersion
+			} else {
+				// Legacy Begin on an already-installed fence has no atomic
+				// evidence field; retain the original in-barrier proof behavior
+				// instead of claiming durability this path cannot provide.
+				result.Quiesced, result.ProofVersion, result.QuiesceEvidence = true, cm.MigrationProofVersion, evidence
+			}
 		}
 		publishBegin(migrationOwnerDrainReply{result: result})
 		for {

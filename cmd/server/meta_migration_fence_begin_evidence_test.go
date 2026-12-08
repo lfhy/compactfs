@@ -44,9 +44,13 @@ func TestMetaMigrationFenceBeginRouteRetainsBarrierEvidence(t *testing.T) {
 			t.Fatal("plain Begin must not run for a fence template")
 			return cm.MigrationAdminResult{}, nil
 		},
-		BeginFence: func(context.Context, string, string, cm.MigrationFence) (cm.MigrationAdminResult, error) {
+		BeginFence: func(_ context.Context, _, _ string, _ cm.MigrationFence, gotEvidence json.RawMessage) (cm.MigrationAdminResult, error) {
+			if string(gotEvidence) != string(evidence) {
+				t.Fatalf("fence begin evidence=%s want=%s", gotEvidence, evidence)
+			}
 			fences, operations := installed, operation
-			return cm.MigrationAdminResult{Fence: &fences, Operation: &operations}, nil
+			return cm.MigrationAdminResult{Fence: &fences, Operation: &operations,
+				Quiesced: true, ProofVersion: cm.MigrationProofVersion, QuiesceEvidence: gotEvidence}, nil
 		},
 		End: func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error) {
 			ended := installed

@@ -694,14 +694,14 @@ func TestAuthoritySnapshotFenceMetadataRoundTripAndVersionBinding(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if header.Version != SnapshotImageVersion {
-		t.Fatalf("fenced neutral snapshot version=%d want=%d", header.Version, SnapshotImageVersion)
+	if header.Version != snapshotImageFenceVersion {
+		t.Fatalf("fenced neutral snapshot version=%d want=%d", header.Version, snapshotImageFenceVersion)
 	}
 	decoded, err := DecodeAuthoritySnapshotImage(payload)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if decoded.Fence == nil || decoded.FenceControl == nil || *decoded.Fence != fence || *decoded.FenceControl != *control {
+	if decoded.Fence == nil || decoded.FenceControl == nil || *decoded.Fence != fence || !snapshotFenceControlEqual(decoded.FenceControl, control) {
 		t.Fatalf("fence metadata did not round-trip: fence=%+v control=%+v", decoded.Fence, decoded.FenceControl)
 	}
 
@@ -713,6 +713,40 @@ func TestAuthoritySnapshotFenceMetadataRoundTripAndVersionBinding(t *testing.T) 
 	image.Fence.Source.HeadHash = strings.Repeat("f", 32)
 	if _, err := EncodeAuthoritySnapshotImage(image); err == nil {
 		t.Fatal("fenced neutral snapshot with a mismatched source cut was accepted")
+	}
+
+	// A hold that also retained the canonical owner evidence moves the image
+	// to v3; v2 remains reserved for holds without evidence.
+	image.Fence.Source.HeadHash = image.HeadHash
+	image.Fence.OperationToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+	digest, err = migrationFenceDigest(*image.Fence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	control.FenceSHA256 = digest
+	control.Version = migrationControlEvidenceVersion
+	control.Evidence = json.RawMessage(`{"owner":"meta","version":1}`)
+	payload, err = EncodeAuthoritySnapshotImage(image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, err = decodeSnapshotImageHeader(payload[12 : 12+int(binary.BigEndian.Uint32(payload[8:12]))])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if header.Version != SnapshotImageVersion {
+		t.Fatalf("evidence-bearing neutral snapshot version=%d want=%d", header.Version, SnapshotImageVersion)
+	}
+	decoded, err = DecodeAuthoritySnapshotImage(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !snapshotFenceControlEqual(decoded.FenceControl, control) {
+		t.Fatalf("owner evidence did not round-trip: %+v", decoded.FenceControl)
+	}
+	control.Evidence = json.RawMessage(`{"owner": "meta","version":1}`)
+	if _, err := EncodeAuthoritySnapshotImage(image); err == nil {
+		t.Fatal("noncanonical owner evidence was accepted in a snapshot")
 	}
 }
 

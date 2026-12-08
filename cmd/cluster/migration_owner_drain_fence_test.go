@@ -38,7 +38,7 @@ func TestMigrationOwnerDrainSessionFencesAndBeginsInsideTheHeldBarrier(t *testin
 			plainCalls.Add(1)
 			return cm.MigrationAdminResult{}, errors.New("plain begin must not run for a fence template")
 		},
-		BeginFence: func(_ context.Context, migrationID, gotToken string, got cm.MigrationFence) (cm.MigrationAdminResult, error) {
+		BeginFence: func(_ context.Context, migrationID, gotToken string, got cm.MigrationFence, gotEvidence json.RawMessage) (cm.MigrationAdminResult, error) {
 			fenceCalls.Add(1)
 			if !held.Load() {
 				t.Fatal("fence begin ran outside the owner barrier")
@@ -46,8 +46,12 @@ func TestMigrationOwnerDrainSessionFencesAndBeginsInsideTheHeldBarrier(t *testin
 			if migrationID != template.MigrationID || gotToken != token || got != template {
 				t.Fatalf("fence begin input drift: migration=%q token=%q fence=%+v", migrationID, gotToken, got)
 			}
+			if string(gotEvidence) != `{"quiesce":"fenced-begin"}` {
+				t.Fatalf("fence begin evidence=%s", gotEvidence)
+			}
 			installedCopy := installed
-			return cm.MigrationAdminResult{Fence: &installedCopy, Operation: &op}, nil
+			return cm.MigrationAdminResult{Fence: &installedCopy, Operation: &op,
+				Quiesced: true, ProofVersion: cm.MigrationProofVersion, QuiesceEvidence: gotEvidence}, nil
 		},
 		Proof: func(context.Context) (json.RawMessage, error) {
 			if !held.Load() {

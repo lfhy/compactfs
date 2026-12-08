@@ -403,7 +403,7 @@ func (a *Authority) matchHashiCorpObservedFSM(out *HashiCorpObservation) error {
 					return err
 				}
 				expected := record.snapshot()
-				if out.Control == nil || *out.Control != *expected {
+				if !snapshotFenceControlEqual(out.Control, expected) {
 					return fmt.Errorf("%w: observed control command differs from durable marker", ErrDiverged)
 				}
 			} else {

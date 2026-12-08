@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 )
@@ -169,14 +170,14 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 	if fence.OperationToken != "" {
 		return fmt.Errorf("%w: operation tokens are managed by BeginMigrationOperation", ErrMigrationMismatch)
 	}
-	return a.installMigrationFence(ctx, fence, "")
+	return a.installMigrationFence(ctx, fence, "", nil)
 }
 
 // installMigrationFence shares the complete fence admission path. A non-empty
 // holdToken installs the freshly sampled fence and its exact operation token in
 // one versioned consensus entry, so a crash cannot leave a durable fence with
 // no operation token. No caller-visible token transition is inferred here.
-func (a *Authority) installMigrationFence(ctx context.Context, fence MigrationFence, holdToken string) error {
+func (a *Authority) installMigrationFence(ctx context.Context, fence MigrationFence, holdToken string, evidence json.RawMessage) error {
 	if holdToken != "" {
 		if err := validateMigrationOperationToken(holdToken); err != nil {
 			return err
@@ -185,6 +186,14 @@ func (a *Authority) installMigrationFence(ctx context.Context, fence MigrationFe
 			return fmt.Errorf("%w: hold token differs from fence token", ErrMigrationMismatch)
 		}
 		fence.OperationToken = holdToken
+	}
+	if len(evidence) != 0 {
+		if holdToken == "" {
+			return fmt.Errorf("%w: owner evidence requires an operation hold", ErrMigrationMismatch)
+		}
+		if err := validateMigrationFenceEvidence(evidence); err != nil {
+			return err
+		}
 	}
 	if err := fence.validate(); err != nil {
 		return err
@@ -338,8 +347,12 @@ func (a *Authority) installMigrationFence(ctx context.Context, fence MigrationFe
 	if holdToken != "" {
 		version = migrationFenceCommandHoldVersion
 	}
+	if len(evidence) != 0 {
+		version = migrationFenceCommandEvidenceVersion
+	}
 	command := migrationFenceCommand{Format: migrationFenceCommandFormat, Version: version,
-		Operation: migrationFenceCommandInstall, Fence: &fence, HoldToken: holdToken}
+		Operation: migrationFenceCommandInstall, Fence: &fence, HoldToken: holdToken,
+		Evidence: append(json.RawMessage(nil), evidence...)}
 	if current, ok := a.migrationFenceSnapshot(); ok && current == fence {
 		matched, err := a.migrationFenceControlMatches(command, engine)
 		if err != nil {
@@ -415,11 +428,20 @@ func (a *Authority) ClearMigrationFence(ctx context.Context, migrationID string)
 // survives restart/snapshot restore, and blocks ClearMigrationFence until the
 // exact token is ended. There is no timeout or process-local ownership here.
 func (a *Authority) BeginMigrationOperation(ctx context.Context, migrationID, token string) (MigrationOperation, error) {
+	return a.beginMigrationOperation(ctx, migrationID, token, nil)
+}
+
+func (a *Authority) beginMigrationOperation(ctx context.Context, migrationID, token string, evidence json.RawMessage) (MigrationOperation, error) {
 	if !migrationIDPattern.MatchString(migrationID) {
 		return MigrationOperation{}, fmt.Errorf("%w: invalid migration id", ErrMigrationMismatch)
 	}
 	if err := validateMigrationOperationToken(token); err != nil {
 		return MigrationOperation{}, err
+	}
+	if len(evidence) != 0 {
+		if err := validateMigrationFenceEvidence(evidence); err != nil {
+			return MigrationOperation{}, err
+		}
 	}
 	if err := a.acquire(ctx); err != nil {
 		return MigrationOperation{}, err
@@ -433,7 +455,24 @@ func (a *Authority) BeginMigrationOperation(ctx context.Context, migrationID, to
 		if fence.OperationToken != token {
 			return MigrationOperation{}, ErrMigrationOperationHeld
 		}
-		return migrationOperationForFence(fence)
+		if len(evidence) == 0 {
+			return migrationOperationForFence(fence)
+		}
+		// A crash may have committed the token without the evidence upgrade.
+		// Only an exact existing proof is idempotent; a different sample must
+		// never replace the proof captured in the original drain barrier.
+		durable, err := a.durableMigrationEvidence(fence, token)
+		if err != nil {
+			return MigrationOperation{}, err
+		}
+		if len(durable) != 0 {
+			// A later retry inevitably samples a different barrier. The proof
+			// committed by the original fence/hold is authoritative and is
+			// returned unchanged; caller bytes can never replace it.
+			return migrationOperationForFence(fence)
+		}
+		// No proof was committed with the token: upgrade it in one exact hold
+		// command below instead of returning an unproven operation.
 	}
 	status, err := a.migrationFenceClearBarrier(ctx)
 	if err != nil {
@@ -447,8 +486,13 @@ func (a *Authority) BeginMigrationOperation(ctx context.Context, migrationID, to
 	}
 	fenced := fence
 	fenced.OperationToken = token
-	command := migrationFenceCommand{Format: migrationFenceCommandFormat, Version: migrationFenceCommandVersion,
-		Operation: migrationFenceCommandInstall, Fence: &fenced, HoldToken: token}
+	version := migrationFenceCommandVersion
+	if len(evidence) != 0 {
+		version = migrationFenceCommandEvidenceVersion
+	}
+	command := migrationFenceCommand{Format: migrationFenceCommandFormat, Version: version,
+		Operation: migrationFenceCommandInstall, Fence: &fenced, HoldToken: token,
+		Evidence: append(json.RawMessage(nil), evidence...)}
 	if err := a.proposeMigrationFenceCommand(ctx, command, status.Applied, status.HeadHash); err != nil {
 		return MigrationOperation{}, err
 	}

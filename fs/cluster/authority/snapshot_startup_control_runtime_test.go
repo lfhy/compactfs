@@ -288,7 +288,7 @@ func TestSnapshotStartupControlRuntimeColdOpenRetainsVerifiedClear(t *testing.T)
 	if after := startupControlRuntimeDurableBytes(t, a); !reflect.DeepEqual(before, after) {
 		t.Fatal("cold control replay changed original journal/FSM/head/fence/control bytes")
 	}
-	if _, fenced := a.MigrationFence(); fenced || readStartupControlRuntimeMarker(t, a) != f.clear {
+	if _, fenced := a.MigrationFence(); fenced || !reflect.DeepEqual(readStartupControlRuntimeMarker(t, a), f.clear) {
 		t.Fatal("cold control replay resurrected the old install or changed durable clear")
 	}
 	domain.base.mu.Lock()

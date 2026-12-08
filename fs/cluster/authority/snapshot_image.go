@@ -17,7 +17,11 @@ const (
 	// SnapshotImageVersion is the standalone engine-neutral image format
 	// version carried by CPFSAIM1. It is independent of CPFSAUS1 versions and
 	// never becomes an inner envelope of the weighted wrapper.
-	SnapshotImageVersion       = 2
+	// SnapshotImageVersion is the current standalone image version. Version 2
+	// added the migration fence and its control marker; version 3 may also carry
+	// the canonical owner evidence of an atomic fence/hold.
+	SnapshotImageVersion       = 3
+	snapshotImageFenceVersion  = 2
 	snapshotImageLegacyVersion = 1
 	// SnapshotImageFormat identifies the standalone engine-neutral image.
 	SnapshotImageFormat = "compactfs-authority-snapshot-image"
@@ -76,9 +80,13 @@ type SnapshotFenceControl struct {
 	Operation     string   `json:"operation"`
 	MigrationID   string   `json:"migration_id"`
 	FenceSHA256   string   `json:"fence_sha256,omitempty"`
-	Index         uint64   `json:"index"`
-	Term          uint64   `json:"term"`
-	PayloadSHA256 string   `json:"payload_sha256,omitempty"`
+	// Evidence is the canonical owner-barrier proof captured in the same
+	// consensus entry as the fence and hold. It is absent for installs without a
+	// hold and for older v1 control markers.
+	Evidence      json.RawMessage `json:"evidence,omitempty"`
+	Index         uint64          `json:"index"`
+	Term          uint64          `json:"term"`
+	PayloadSHA256 string          `json:"payload_sha256,omitempty"`
 }
 
 type snapshotDomainSection struct {
@@ -206,11 +214,24 @@ func validateSnapshotFence(image AuthoritySnapshotImage) error {
 	if control == nil {
 		return errors.New("authority snapshot fence lacks its control marker")
 	}
-	if control.Format != migrationControlFormat || control.Version != migrationControlVersion ||
+	if control.Format != migrationControlFormat || !validMigrationControlVersion(control.Version) ||
 		control.Operation != migrationFenceCommandInstall || control.MigrationID != fence.MigrationID ||
 		control.EngineVersion == 0 || control.Index == 0 || control.Term == 0 ||
 		control.PayloadSHA256 == "" {
 		return errors.New("authority snapshot fence control identity is invalid")
+	}
+	if len(control.Evidence) != 0 {
+		if control.Version != migrationControlEvidenceVersion {
+			return errors.New("authority snapshot fence control evidence has a v1 marker")
+		}
+		if fence.OperationToken == "" {
+			return errors.New("authority snapshot fence control evidence lacks an operation hold")
+		}
+		if err := validateMigrationFenceEvidence(control.Evidence); err != nil {
+			return fmt.Errorf("authority snapshot fence control evidence: %w", err)
+		}
+	} else if control.Version == migrationControlEvidenceVersion {
+		return errors.New("authority snapshot fence evidence marker lacks owner evidence")
 	}
 	if err := validatePlayableEngine(consensusEngine{ID: control.Engine, Version: control.EngineVersion}); err != nil {
 		return fmt.Errorf("authority snapshot fence control engine: %w", err)
@@ -526,6 +547,9 @@ func encodeAuthoritySnapshotImageSections(image AuthoritySnapshotImage) (encoded
 func snapshotImageHeaderFromSections(sections encodedAuthoritySnapshotImage) snapshotImageHeader {
 	version := snapshotImageLegacyVersion
 	if sections.Image.Fence != nil {
+		version = snapshotImageFenceVersion
+	}
+	if sections.Image.FenceControl != nil && len(sections.Image.FenceControl.Evidence) != 0 {
 		version = SnapshotImageVersion
 	}
 	return snapshotImageHeader{
@@ -553,7 +577,25 @@ func cloneSnapshotFenceControl(in *SnapshotFenceControl) *SnapshotFenceControl {
 		return nil
 	}
 	out := *in
+	if len(in.Evidence) != 0 {
+		out.Evidence = append(json.RawMessage(nil), in.Evidence...)
+	}
 	return &out
+}
+
+// snapshotFenceControlEqual compares the complete control marker, including
+// the owner evidence bytes that encoding/json cannot compare structurally.
+func snapshotFenceControlEqual(a, b *SnapshotFenceControl) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	if a.Format != b.Format || a.Version != b.Version || a.Engine != b.Engine ||
+		a.EngineVersion != b.EngineVersion || a.Operation != b.Operation ||
+		a.MigrationID != b.MigrationID || a.FenceSHA256 != b.FenceSHA256 ||
+		a.Index != b.Index || a.Term != b.Term || a.PayloadSHA256 != b.PayloadSHA256 {
+		return false
+	}
+	return bytes.Equal(a.Evidence, b.Evidence)
 }
 
 // EncodeAuthoritySnapshotImage writes a standalone engine-neutral image. The
@@ -634,15 +676,21 @@ func DecodeAuthoritySnapshotImage(payload []byte) (AuthoritySnapshotImage, error
 	if err != nil {
 		return zero, err
 	}
-	if header.Format != SnapshotImageFormat || (header.Version != SnapshotImageVersion && header.Version != snapshotImageLegacyVersion) ||
+	if header.Format != SnapshotImageFormat || (header.Version != SnapshotImageVersion && header.Version != snapshotImageFenceVersion && header.Version != snapshotImageLegacyVersion) ||
 		header.Checksum == "" || header.Checksum != snapshotImageChecksum(header) {
 		return zero, errors.New("unsupported or corrupt authority snapshot image header")
 	}
 	if header.Version == snapshotImageLegacyVersion && (header.Fence != nil || header.FenceControl != nil) {
 		return zero, errors.New("CPFSAIM1 v1 carries unsupported migration fence metadata")
 	}
-	if header.Version == SnapshotImageVersion && header.Fence == nil {
+	if header.Version == snapshotImageFenceVersion && header.Fence == nil {
 		return zero, errors.New("CPFSAIM1 v2 lacks migration fence metadata")
+	}
+	if header.Version == snapshotImageFenceVersion && header.FenceControl != nil && len(header.FenceControl.Evidence) != 0 {
+		return zero, errors.New("CPFSAIM1 v2 carries unsupported owner evidence")
+	}
+	if header.Version == SnapshotImageVersion && (header.Fence == nil || header.FenceControl == nil || len(header.FenceControl.Evidence) == 0) {
+		return zero, errors.New("CPFSAIM1 v3 lacks migration fence owner evidence")
 	}
 	if len(header.Domains) == 0 || len(header.Domains) > snapshotImageMaxDomains ||
 		header.JournalEntries <= 0 || header.JournalBytes <= 0 || header.JournalChecksum == "" ||
@@ -684,7 +732,7 @@ func DecodeAuthoritySnapshotImage(payload []byte) (AuthoritySnapshotImage, error
 	if err := ValidateAuthoritySnapshotImage(image); err != nil {
 		return zero, err
 	}
-	if header.Version == snapshotImageLegacyVersion || header.Version == SnapshotImageVersion {
+	if header.Version == snapshotImageLegacyVersion || header.Version == snapshotImageFenceVersion || header.Version == SnapshotImageVersion {
 		canonical, err := EncodeAuthoritySnapshotImage(image)
 		if err != nil {
 			return zero, err

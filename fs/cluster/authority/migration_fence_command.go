@@ -22,11 +22,24 @@ const (
 	// token become durable in one consensus entry. Version 1 records remain
 	// valid and unchanged; a v1 reader fails closed on the v2 shape.
 	migrationFenceCommandHoldVersion = uint32(2)
-	migrationFenceCommandInstall     = "install"
-	migrationFenceCommandClear       = "clear"
-	migrationControlFormat           = "compactfs-authority-migration-control"
-	migrationControlVersion          = uint32(1)
+	// migrationFenceCommandEvidenceVersion is the additive v2 shape that also
+	// carries the canonical owner-barrier proof captured before the fence and
+	// hold were proposed. Version 2 remains unchanged and valid; a v2-only
+	// reader fails closed on the v3 evidence field.
+	migrationFenceCommandEvidenceVersion = uint32(3)
+	migrationFenceCommandInstall         = "install"
+	migrationFenceCommandClear           = "clear"
+	migrationControlFormat               = "compactfs-authority-migration-control"
+	migrationControlVersion              = uint32(1)
+	// migrationControlEvidenceVersion marks a control marker that also retains
+	// the owner evidence of an atomic fence/hold. Markers without evidence keep
+	// the original version so existing snapshots stay readable.
+	migrationControlEvidenceVersion = uint32(2)
 )
+
+func validMigrationControlVersion(version uint32) bool {
+	return version == migrationControlVersion || version == migrationControlEvidenceVersion
+}
 
 var (
 	errMigrationFenceCommand = errors.New("invalid migration fence control command")
@@ -46,6 +59,11 @@ type migrationFenceCommand struct {
 	// empty for ordinary fence install/clear and for a hold begin it matches
 	// Fence.OperationToken; for release it names the token being removed.
 	HoldToken string `json:"hold_token,omitempty"`
+	// Evidence is the bounded canonical owner-barrier proof sampled by the
+	// serving generation that installed this fence and hold. Persisting it in
+	// the same consensus entry lets a lost Begin response be resumed without a
+	// live generation. It is only valid on an install that carries HoldToken.
+	Evidence json.RawMessage `json:"evidence,omitempty"`
 }
 
 type migrationFenceControlMetadata struct {
@@ -55,22 +73,27 @@ type migrationFenceControlMetadata struct {
 }
 
 type migrationFenceControlRecord struct {
-	Format        string   `json:"format"`
-	Version       uint32   `json:"version"`
-	Engine        EngineID `json:"engine"`
-	EngineVersion uint32   `json:"engine_version"`
-	Operation     string   `json:"operation"`
-	MigrationID   string   `json:"migration_id"`
-	FenceSHA256   string   `json:"fence_sha256,omitempty"`
-	Index         uint64   `json:"index"`
-	Term          uint64   `json:"term"`
-	PayloadSHA256 string   `json:"payload_sha256,omitempty"`
+	Format        string          `json:"format"`
+	Version       uint32          `json:"version"`
+	Engine        EngineID        `json:"engine"`
+	EngineVersion uint32          `json:"engine_version"`
+	Operation     string          `json:"operation"`
+	MigrationID   string          `json:"migration_id"`
+	FenceSHA256   string          `json:"fence_sha256,omitempty"`
+	Evidence      json.RawMessage `json:"evidence,omitempty"`
+	Index         uint64          `json:"index"`
+	Term          uint64          `json:"term"`
+	PayloadSHA256 string          `json:"payload_sha256,omitempty"`
 }
 
 func (r migrationFenceControlRecord) snapshot() *SnapshotFenceControl {
-	return &SnapshotFenceControl{Format: r.Format, Version: r.Version, Engine: r.Engine,
+	control := &SnapshotFenceControl{Format: r.Format, Version: r.Version, Engine: r.Engine,
 		EngineVersion: r.EngineVersion, Operation: r.Operation, MigrationID: r.MigrationID,
 		FenceSHA256: r.FenceSHA256, Index: r.Index, Term: r.Term, PayloadSHA256: r.PayloadSHA256}
+	if len(r.Evidence) != 0 {
+		control.Evidence = append(json.RawMessage(nil), r.Evidence...)
+	}
+	return control
 }
 
 func (a *Authority) migrationFenceSnapshotControl(fence MigrationFence) (*SnapshotFenceControl, error) {
@@ -229,6 +252,10 @@ func migrationFenceCommandRecord(command migrationFenceCommand, metadata migrati
 		}
 		record.MigrationID = command.Fence.MigrationID
 		record.FenceSHA256 = digest
+		if len(command.Evidence) != 0 {
+			record.Evidence = append(json.RawMessage(nil), command.Evidence...)
+			record.Version = migrationControlEvidenceVersion
+		}
 	}
 	return record, nil
 }
@@ -259,7 +286,7 @@ func decodeMigrationFenceCommand(data []byte) (command migrationFenceCommand, re
 	}
 	for key := range fields {
 		switch key {
-		case "format", "version", "operation", "migration_id", "fence", "hold_token":
+		case "format", "version", "operation", "migration_id", "fence", "hold_token", "evidence":
 		default:
 			return command, true, fmt.Errorf("%w: unknown field %q", errMigrationFenceCommand, key)
 		}
@@ -285,11 +312,19 @@ func decodeMigrationFenceCommand(data []byte) (command migrationFenceCommand, re
 }
 
 func validateMigrationFenceCommand(command migrationFenceCommand) error {
-	if command.Format != migrationFenceCommandFormat || (command.Version != migrationFenceCommandVersion && command.Version != migrationFenceCommandHoldVersion) {
+	if command.Format != migrationFenceCommandFormat || (command.Version != migrationFenceCommandVersion &&
+		command.Version != migrationFenceCommandHoldVersion && command.Version != migrationFenceCommandEvidenceVersion) {
 		return fmt.Errorf("%w: unsupported format or version", errMigrationFenceCommand)
 	}
-	if command.Version == migrationFenceCommandHoldVersion && (command.Operation != migrationFenceCommandInstall || command.Fence == nil || command.HoldToken == "" || command.Fence.OperationToken != command.HoldToken) {
-		return fmt.Errorf("%w: version 2 requires an install carrying the same hold token", errMigrationFenceCommand)
+	if command.Version >= migrationFenceCommandHoldVersion && (command.Operation != migrationFenceCommandInstall || command.Fence == nil || command.HoldToken == "" || command.Fence.OperationToken != command.HoldToken) {
+		return fmt.Errorf("%w: version 2/3 requires an install carrying the same hold token", errMigrationFenceCommand)
+	}
+	if command.Version == migrationFenceCommandEvidenceVersion {
+		if err := validateMigrationFenceEvidence(command.Evidence); err != nil {
+			return err
+		}
+	} else if len(command.Evidence) != 0 {
+		return fmt.Errorf("%w: owner evidence requires a version 3 install", errMigrationFenceCommand)
 	}
 	switch command.Operation {
 	case migrationFenceCommandInstall:
@@ -365,7 +400,7 @@ func (a *Authority) applyMigrationFenceCommand(ctx context.Context, command migr
 				// Only the versioned atomic install+hold shape may create a
 				// fresh fence with a token; the legacy shape still requires an
 				// existing fence before a hold can be added.
-				if command.Version != migrationFenceCommandHoldVersion || command.HoldToken != command.Fence.OperationToken {
+				if command.Version < migrationFenceCommandHoldVersion || command.HoldToken != command.Fence.OperationToken {
 					return ErrMigrationOperationNotFound
 				}
 			}
@@ -453,7 +488,7 @@ func decodeDurableMigrationFenceControl(raw []byte, record *migrationFenceContro
 	if err != nil || !bytes.Equal(raw, canonical) {
 		return errors.New("migration control marker is not canonical JSON")
 	}
-	if record.Format != migrationControlFormat || record.Version != migrationControlVersion ||
+	if record.Format != migrationControlFormat || !validMigrationControlVersion(record.Version) ||
 		record.EngineVersion == 0 || !migrationIDPattern.MatchString(record.MigrationID) {
 		return errors.New("migration control marker identity is invalid")
 	}
@@ -470,8 +505,21 @@ func decodeDurableMigrationFenceControl(raw []byte, record *migrationFenceContro
 		if _, err := hex.DecodeString(record.FenceSHA256); err != nil {
 			return errors.New("migration control install marker has an invalid fence digest")
 		}
+		if len(record.Evidence) != 0 {
+			if err := validateMigrationFenceEvidence(record.Evidence); err != nil {
+				return err
+			}
+		}
 	} else if record.FenceSHA256 != "" {
 		return errors.New("migration control clear marker has a fence digest")
+	} else if len(record.Evidence) != 0 {
+		return errors.New("migration control clear marker carries owner evidence")
+	}
+	if record.Version == migrationControlEvidenceVersion && (record.Operation != migrationFenceCommandInstall || len(record.Evidence) == 0) {
+		return errors.New("migration control evidence marker lacks install owner evidence")
+	}
+	if record.Version == migrationControlVersion && len(record.Evidence) != 0 {
+		return errors.New("migration control v1 marker carries owner evidence")
 	}
 	if record.PayloadSHA256 != "" {
 		if len(record.PayloadSHA256) != sha256.Size*2 {
@@ -501,15 +549,19 @@ func (a *Authority) migrationFenceControlMatches(command migrationFenceCommand, 
 	if command.Fence != nil {
 		wantMigrationID = command.Fence.MigrationID
 	}
-	if err != nil || record.Format != migrationControlFormat || record.Version != migrationControlVersion ||
+	wantVersion := migrationControlVersion
+	if len(command.Evidence) != 0 {
+		wantVersion = migrationControlEvidenceVersion
+	}
+	if err != nil || record.Format != migrationControlFormat || record.Version != wantVersion ||
 		record.Engine != engine.ID || record.EngineVersion != engine.Version || record.Operation != command.Operation || record.MigrationID != wantMigrationID {
 		return false, err
 	}
 	if command.Fence == nil {
-		return true, nil
+		return len(record.Evidence) == 0, nil
 	}
 	digest, err := migrationFenceDigest(*command.Fence)
-	return err == nil && record.FenceSHA256 == digest, err
+	return err == nil && record.FenceSHA256 == digest && bytes.Equal(record.Evidence, command.Evidence), err
 }
 
 func (a *Authority) replayOlderMigrationFenceCommand(command migrationFenceCommand) error {

@@ -2,6 +2,7 @@ package authority
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 )
 
@@ -47,6 +48,17 @@ func migrationFenceIdentityEqual(a, b MigrationFence) bool {
 // closed. The method takes no Authority gate across the two durable commands:
 // each one performs its own quorum barrier.
 func (a *Authority) FenceAndBeginMigrationOperation(ctx context.Context, template MigrationFence, token string) (MigrationOperation, error) {
+	return a.FenceAndBeginMigrationOperationWithEvidence(ctx, template, token, nil)
+}
+
+// FenceAndBeginMigrationOperationWithEvidence is the owner-barrier form of
+// FenceAndBeginMigrationOperation. The canonical evidence sampled inside the
+// caller's drain barrier is persisted in the same versioned consensus entry as
+// the fence and hold, so a lost Begin response can be resumed by reading the
+// durable record instead of re-sampling a retired serving generation.
+// A retry with the same token may upgrade an existing token-only hold to the
+// evidence-bearing shape; a different token or fence fails closed.
+func (a *Authority) FenceAndBeginMigrationOperationWithEvidence(ctx context.Context, template MigrationFence, token string, evidence json.RawMessage) (MigrationOperation, error) {
 	var zero MigrationOperation
 	if err := validateMigrationFenceTemplate(template); err != nil {
 		return zero, err
@@ -54,19 +66,20 @@ func (a *Authority) FenceAndBeginMigrationOperation(ctx context.Context, templat
 	if err := validateMigrationOperationToken(token); err != nil {
 		return zero, err
 	}
+	if len(evidence) != 0 {
+		if err := validateMigrationFenceEvidence(evidence); err != nil {
+			return zero, err
+		}
+	}
 	fence := template
 	if existing, ok := a.MigrationFence(); ok {
 		if !migrationFenceIdentityEqual(existing, template) {
 			return zero, fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
 		}
-		fence = existing
-		if fence.OperationToken != "" {
-			if fence.OperationToken != token {
-				return zero, ErrMigrationOperationHeld
-			}
-			return migrationOperationForFence(fence)
-		}
-		return a.BeginMigrationOperation(ctx, fence.MigrationID, token)
+		// The fence already owns its source cut. Begin (or upgrade an existing
+		// token with) the exact evidence-bearing hold through the fenced-cut
+		// barrier instead of re-sampling an inactive leader.
+		return a.beginMigrationOperation(ctx, existing.MigrationID, token, evidence)
 	}
 	status := a.Status()
 	if status.Role != Leader || !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
@@ -84,7 +97,7 @@ func (a *Authority) FenceAndBeginMigrationOperation(ctx context.Context, templat
 	}
 	// One versioned consensus entry installs the fence and its exact hold
 	// token together, so a crash cannot strand a fenced cut without a token.
-	if err := a.installMigrationFence(ctx, fence, token); err != nil {
+	if err := a.installMigrationFence(ctx, fence, token, evidence); err != nil {
 		return zero, err
 	}
 	current, ok := a.migrationFenceSnapshot()
