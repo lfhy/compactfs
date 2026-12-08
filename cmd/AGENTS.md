@@ -1,3 +1,5 @@
+2026-12-09 Meta 产品世代把复制删除围栏接入发布门禁：`metaServiceGeneration.Admit` 在 Authority Transact prepare 内返回确定 EBUSY，`AdmitSweep` 仅供 GC pruning；`RegisterPlacement` 的 store 在每次产品 activation 重装普通/sweep admission，文件名空间与动态 namespace 共享。真实单节点 weighted Authority 的阻塞 prepare 证明 begin 与发布同序；placement 索引标量/批次被拒且无半提交。三进程分区、在线 GC 接线与启动门禁仍 OPEN。见[记录](../docs/deletion-fence-publication-gate-20261209.md)。
+
 2026-12-07 Added explicit `started-rollback-end` finalization: it requires every target member in `quarantine_partial`, calls authenticated End inside the owner barrier, recovers token-absent response loss, and persists hold_ended/closed. See [record](../docs/migration-rollout-started-rollback-end-20261207.md).
 
 2026-12-07 Added explicit `started-rollback-quarantine` assembly: it requires active target proof/operation, submits only pending members to the manifest/inventory-bound quarantine adapter, and persists `quarantine_partial` without Authority End. See [record](../docs/migration-rollout-started-rollback-quarantine-20261207.md).

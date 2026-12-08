@@ -156,6 +156,7 @@ func (s *Store) publishBatchMode(ctx context.Context, publications []Publication
 		return nil, nil, err
 	}
 	defer s.endOperation()
+	admission := s.publicationAdmission()
 	owned := make([]Publication, len(publications))
 	keys := make([]string, len(publications))
 	for i, publication := range publications {
@@ -212,6 +213,11 @@ func (s *Store) publishBatchMode(ctx context.Context, publications []Publication
 			prepared++
 			if prepared != 1 {
 				return nil, errors.New("publication batch prepare repeated")
+			}
+			if admission != nil {
+				if err := admission(call); err != nil {
+					return nil, err
+				}
 			}
 			var payloads [][]byte
 			var planErr error

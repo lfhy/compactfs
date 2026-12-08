@@ -10,12 +10,14 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 )
 
@@ -317,5 +319,54 @@ func TestGCConservativelyKeepsOldVolumeCopiesAcrossMetadataRestart(t *testing.T)
 		if _, err := node.b.Stat(ctx, clusterdata.ObjectKey(before.Descriptor)); !errors.Is(err, backend.ErrNotFound) {
 			t.Fatalf("unrooted copy remains on %s: %v", id, err)
 		}
+	}
+}
+
+// Online GC must be able to prune its own placement rows while the replicated
+// deletion fence is active, but never through the ordinary publication gate.
+func TestGCPruneUsesSweepAdmissionUnderActiveDeletionFence(t *testing.T) {
+	top := newMaintenanceTopology(t, 3)
+	store := top.Open(t, filepath.Join(t.TempDir(), "placement.db"))
+	t.Cleanup(func() { _ = store.Close() })
+	ctx := context.Background()
+	payload := []byte("orphan bytes during fence")
+	if err := store.Put(ctx, "orphan", bytes.NewReader(payload), int64(len(payload))); err != nil {
+		t.Fatal(err)
+	}
+	var sequence atomic.Uint64
+	store.SetCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]byte, error)) error {
+		next, err := prepare(ctx, sequence.Load()+1)
+		if err != nil {
+			return err
+		}
+		return store.Apply(ctx, sequence.Add(1), next)
+	})
+	var ordinary, sweep atomic.Int64
+	store.SetAdmission(func(context.Context) error {
+		ordinary.Add(1)
+		return cm.ErrDeletionFenceActive
+	})
+	store.SetSweepAdmission(func(context.Context) error {
+		sweep.Add(1)
+		return nil
+	})
+	time.Sleep(3 * time.Millisecond)
+	report, err := store.GC(ctx, GCOptions{
+		Grace: time.Millisecond, MaxObjects: 100, PageSize: 2,
+		Freeze: func(_ context.Context, fn func() error) error { return fn() },
+		Roots:  func(context.Context) (GCRoots, error) { return GCRoots{Generation: "fenced-gc"}, nil },
+		Validate: func(context.Context, string) error {
+			return nil
+		},
+		Check: func(context.Context) error { return nil },
+	})
+	if err != nil || report.Deleted == 0 || report.RemovedPlacements == 0 {
+		t.Fatalf("sweep did not prune under the fence: report=%+v err=%v", report, err)
+	}
+	if ordinary.Load() != 0 || sweep.Load() == 0 {
+		t.Fatalf("ordinary/sweep admission calls=%d/%d", ordinary.Load(), sweep.Load())
+	}
+	if _, err := store.Lookup(ctx, "orphan"); !errors.Is(err, backend.ErrNotFound) {
+		t.Fatalf("orphan placement survived the sweep: %v", err)
 	}
 }

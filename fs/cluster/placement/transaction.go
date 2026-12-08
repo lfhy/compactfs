@@ -35,13 +35,74 @@ type indexMutation struct {
 // SetCommitter must be called before exposing the store or starting core.
 func (s *Store) SetCommitter(commit CommitFunc) { s.commit = commit }
 
+// AdmissionFunc is evaluated inside the Authority prepare callback, before
+// this store assigns or persists a mutation. It must return an error to refuse
+// the publication; the sweep variant is used only by online GC's own pruning
+// commit, which has to proceed while its replicated deletion fence is active.
+type AdmissionFunc func(context.Context) error
+
+// SetAdmission installs the publication gate used by every scalar and batch
+// mutation. It must be called before the store is exposed. Nil keeps the
+// original local/testing behavior.
+func (s *Store) SetAdmission(admit AdmissionFunc) {
+	s.admissionMu.Lock()
+	s.admission = admit
+	s.admissionMu.Unlock()
+}
+
+// SetSweepAdmission installs the gate for GC's own placement-pruning commit.
+// It normally checks the same generation but deliberately ignores the fence.
+func (s *Store) SetSweepAdmission(admit AdmissionFunc) {
+	s.admissionMu.Lock()
+	s.sweepAdmission = admit
+	s.admissionMu.Unlock()
+}
+
+func (s *Store) publicationAdmission() AdmissionFunc {
+	s.admissionMu.RLock()
+	admit := s.admission
+	s.admissionMu.RUnlock()
+	return admit
+}
+
+func (s *Store) pruningAdmission() AdmissionFunc {
+	s.admissionMu.RLock()
+	admit := s.sweepAdmission
+	if admit == nil {
+		// Fail closed: a fence-aware store that forgot to install the sweep
+		// admission keeps the ordinary publication gate.
+		admit = s.admission
+	}
+	s.admissionMu.RUnlock()
+	return admit
+}
+
 // commitPrepare brackets every production CommitFunc invocation. Authority
 // applies synchronously from inside these callbacks; the operation gate uses
 // this counter to admit that Apply without weakening replacement exclusion.
 func (s *Store) commitPrepare(ctx context.Context, prepare func(context.Context, uint64) ([]byte, error)) error {
+	return s.commitAdmitted(ctx, prepare, s.publicationAdmission())
+}
+
+// commitPrepareSweep is the only commit path allowed to pass an active
+// replicated deletion fence. It still applies the sweep admission so a stale
+// Meta generation cannot delete placement records after losing ownership.
+func (s *Store) commitPrepareSweep(ctx context.Context, prepare func(context.Context, uint64) ([]byte, error)) error {
+	return s.commitAdmitted(ctx, prepare, s.pruningAdmission())
+}
+
+func (s *Store) commitAdmitted(ctx context.Context, prepare func(context.Context, uint64) ([]byte, error), admit AdmissionFunc) error {
 	s.operationMu.beginCommit()
 	defer s.operationMu.endCommit()
-	return s.commit(ctx, prepare)
+	guarded := func(call context.Context, sequence uint64) ([]byte, error) {
+		if admit != nil {
+			if err := admit(call); err != nil {
+				return nil, err
+			}
+		}
+		return prepare(call, sequence)
+	}
+	return s.commit(ctx, guarded)
 }
 
 func (s *Store) lockApply(ctx context.Context) error {

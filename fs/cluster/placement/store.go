@@ -108,6 +108,9 @@ type storeState struct {
 	commit           CommitFunc
 	batchCommit      BatchCommitFunc
 	batchProofCommit BatchWithProofCommitFunc
+	admissionMu      sync.RWMutex
+	admission        AdmissionFunc
+	sweepAdmission   AdmissionFunc
 	identity         string
 	identityMu       sync.RWMutex
 	identityPinned   bool

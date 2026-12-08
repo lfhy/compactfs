@@ -42,6 +42,7 @@ const (
 var (
 	errDeletionFenceCommand  = errors.New("invalid deletion fence control command")
 	ErrDeletionFenced        = errors.New("a different deletion fence is already active")
+	ErrDeletionFenceActive   = errors.New("deletion fence is active")
 	ErrDeletionFenceNotFound = errors.New("deletion fence is not active")
 	ErrDeletionFenceMismatch = errors.New("deletion fence identity differs")
 	deletionFenceBucket      = []byte("authority-deletion-fence-v1")
@@ -251,6 +252,12 @@ func (a *Authority) BeginDeletionFence(ctx context.Context, minAge time.Duration
 	if minAge < 0 || minAge > maxDeletionFenceMinAge {
 		return zero, fmt.Errorf("%w: minimum age is out of range", errDeletionFenceCommand)
 	}
+	// Hold the Authority gate across the proposal so no Transact can prepare
+	// between this fence's ordered commit and its own commit.
+	if err := a.acquire(ctx); err != nil {
+		return zero, err
+	}
+	defer a.release()
 	status := a.Status()
 	if status.Role != Leader || !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
 		return zero, fmt.Errorf("%w: deletion fence begin requires an active stable leader cut", ErrNotReady)
@@ -289,6 +296,10 @@ func (a *Authority) BeginDeletionFence(ctx context.Context, minAge time.Duration
 // EndDeletionFence clears exactly the named fence. Ending an already-cleared
 // fence with the same identity is idempotent; any other state fails closed.
 func (a *Authority) EndDeletionFence(ctx context.Context, id string, epoch uint64) error {
+	if err := a.acquire(ctx); err != nil {
+		return err
+	}
+	defer a.release()
 	status := a.Status()
 	if status.Role != Leader || !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
 		return fmt.Errorf("%w: deletion fence end requires an active stable leader cut", ErrNotReady)

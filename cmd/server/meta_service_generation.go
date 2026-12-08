@@ -14,6 +14,7 @@ import (
 type metaGenerationAuthority interface {
 	Status() cm.Status
 	ViewBarrier(context.Context, func(cm.Status) error) error
+	DeletionFenceState() (cm.DeletionFence, bool)
 }
 
 // metaServiceGeneration is immutable and belongs to one opened Files runtime.
@@ -45,6 +46,25 @@ func (g metaServiceGeneration) Gate(ctx context.Context) error {
 // including direct mapping and create-with-lease. Status does not acquire the
 // Authority gate; Check/ViewBarrier would recurse.
 func (g metaServiceGeneration) Admit(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := g.AdmitSweep(ctx); err != nil {
+		return err
+	}
+	if fence, active := g.authority.DeletionFenceState(); active {
+		// The replicated fence is checked in the same Transact prepare that
+		// orders this commit. A publish ordered after the begin can never pass.
+		return fmt.Errorf("%w: %w: %s epoch %d",
+			syscall.EBUSY, cm.ErrDeletionFenceActive, fence.ID, fence.Epoch)
+	}
+	return nil
+}
+
+// AdmitSweep is the generation-only admission for the GC pruning commit that
+// runs while this Meta owns the replicated deletion fence. It must not ignore
+// the activation check: a fenced old leader is still not allowed to delete.
+func (g metaServiceGeneration) AdmitSweep(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}

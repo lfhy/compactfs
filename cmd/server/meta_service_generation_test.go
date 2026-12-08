@@ -18,6 +18,8 @@ type testMetaGenerationAuthority struct {
 	views       int
 	statusReads int
 	onView      func()
+	fence       cm.DeletionFence
+	fenced      bool
 }
 
 func (a *testMetaGenerationAuthority) Status() cm.Status {
@@ -34,6 +36,10 @@ func (a *testMetaGenerationAuthority) ViewBarrier(ctx context.Context, fn func(c
 		a.onView()
 	}
 	return fn(a.status)
+}
+
+func (a *testMetaGenerationAuthority) DeletionFenceState() (cm.DeletionFence, bool) {
+	return a.fence, a.fenced
 }
 
 func testMetaServingStatus() cm.Status {
@@ -71,6 +77,40 @@ func TestMetaServiceGenerationBindsGateAndNativeAdmission(t *testing.T) {
 	cancel()
 	if err := generation.Admit(cancelled); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled native admission: %v", err)
+	}
+}
+
+func TestMetaServiceGenerationRejectsActiveDeletionFence(t *testing.T) {
+	a := &testMetaGenerationAuthority{status: testMetaServingStatus()}
+	generation := metaServiceGeneration{authority: a, expected: a.status}
+	if err := generation.Admit(t.Context()); err != nil {
+		t.Fatalf("unfenced admission: %v", err)
+	}
+	a.fence = cm.DeletionFence{Epoch: 2, ID: "0123456789abcdef0123456789abcdef"}
+	a.fenced = true
+	err := generation.Admit(t.Context())
+	if !errors.Is(err, syscall.EBUSY) || !errors.Is(err, cm.ErrDeletionFenceActive) {
+		t.Fatalf("fenced admission must be a definite EBUSY: %v", err)
+	}
+	// The sweep admission is the only path allowed through an active fence.
+	// It still refuses a stale generation so an old leader cannot prune.
+	if err := generation.AdmitSweep(t.Context()); err != nil {
+		t.Fatalf("sweep admission lost the active generation: %v", err)
+	}
+	stale := a.status
+	stale.Activation++
+	staleGeneration := metaServiceGeneration{authority: &testMetaGenerationAuthority{status: stale}, expected: a.status}
+	if err := staleGeneration.AdmitSweep(t.Context()); !errors.Is(err, syscall.ESTALE) {
+		t.Fatalf("sweep admission accepted a stale generation: %v", err)
+	}
+	// Health/quorum Gate is not a publication: an active fence must not turn
+	// the leader unhealthy, it must only refuse commits.
+	if err := generation.Gate(t.Context()); err != nil {
+		t.Fatalf("fence changed quorum health gate: %v", err)
+	}
+	a.fenced = false
+	if err := generation.Admit(t.Context()); err != nil {
+		t.Fatalf("admission after clearing the fence: %v", err)
 	}
 }
 

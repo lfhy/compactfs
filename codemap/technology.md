@@ -1,4 +1,6 @@
-2026-12-09 删除围栏进入快照：CPFSAIM1 v4 / CPFSAUS1 v5 可选携带 `deletion_fence`，旧版本可读且禁止该字段；`InstallSnapshotBase`、`RestoreLocalSnapshot`、HashiCorp equal-index 与 `replaceRaftCut` 在同一持久事务写围栏，恢复不清除本地活动围栏、冲突 fail closed。准入与 GC 接线仍未打开。见[记录](../docs/authority-deletion-fence-control-20261209.md)。
+2026-12-09 删除围栏提交点门禁 (W3)：`metaServiceGeneration.Admit` 在 Authority Transact prepare 内读取复制围栏并返回确定 EBUSY；`Begin`/`End` 持有 Authority gate 保证在途 prepare 先于 begin；placement 索引发布经 `Store.SetAdmission` 在同一 prepare 内被拒，GC prune 使用 generation-only `SetSweepAdmission`（缺失 fail closed）。`Gate` 健康检查不读围栏。真实单节点 weighted Authority 阻塞 prepare 证明顺序、拒绝、精确 end 恢复；三进程分区、`Store.GC` 接线与 `--maintenance-gc` 仍 OPEN。见[记录](../docs/deletion-fence-publication-gate-20261209.md)。
+
+2026-12-09 删除围栏进入快照：CPFSAIM1 v4 / CPFSAUS1 v5 可选携带 `deletion_fence`，旧版本可读且禁止该字段；`InstallSnapshotBase`、`RestoreLocalSnapshot`、HashiCorp equal-index 与 `replaceRaftCut` 在同一持久事务写围栏，恢复不清除本地活动围栏、冲突 fail closed。W3 已接入准入；GC 接线仍未打开。见[记录](../docs/authority-deletion-fence-control-20261209.md)。
 
 2026-12-09 Authority 新增 replication-only 删除围栏控制记录 `compactfs-authority-deletion-fence` v1：`begin`/`end` 不消耗应用 sequence，weighted batch 与 HashiCorp FSM 在同一 Apply 校验并持久化 engine/index/term/payload 摘要，epoch 单调、重放幂等、错配 fail closed；活动围栏下 `captureAppliedImage` 拒绝快照，直到 CPFSAIM1/CPFSAUS1 带版本化围栏字段。准入、GC 接线与 `--maintenance-gc` 仍未打开。见[记录](../docs/authority-deletion-fence-control-20261209.md)。
 

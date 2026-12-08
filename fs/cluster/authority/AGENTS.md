@@ -1,4 +1,8 @@
+2026-12-09 删除围栏的提案顺序：`BeginDeletionFence`/`EndDeletionFence` 现在在拿到 Authority gate 后才读取稳定 cut 并提交控制记录，直到返回前都不释放。这样一条已经进入 Transact prepare、尚未提案的发布必然先完成；begin 返回后的发布在 prepare 内检查 `DeletionFenceState` 得到 `EBUSY`。真实单节点 weighted Authority 测试把一条 prepare 停在 payload 返回前，验证 begin 等待该发布、随后发布被拒、精确 end 后恢复；`AdmitSweep` 与 health `Gate` 不受影响。三进程分区/跨机仍 OPEN。见[记录](../../../docs/deletion-fence-publication-gate-20261209.md)。
+
 2026-12-09 删除围栏进入快照：CPFSAIM1 v4、CPFSAUS1 v5 可选携带 `deletion_fence`，v1–v3/v1–v4 保持可读且禁止该字段；恢复在 `InstallSnapshotBase`、`RestoreLocalSnapshot`、HashiCorp equal-index 与 `replaceRaftCut` 的同一事务内写 bucket，且从不清除本地活动围栏，镜像冲突 fail closed。捕获侧临时禁止快照的安全闸已移除。真实 active weighted 节点捕获 v5 → 新目录 base install → 重开读回同一围栏；版本绑定负向与 race 通过，authority 全包 136.039s。`Admit` 与 `Store.GC` 仍未接线。
+
+
 
 2026-12-09 新增 replication-only 删除围栏控制记录 `compactfs-authority-deletion-fence` v1：begin/end 经 weighted 与 HashiCorp FSM 同一 Apply 落盘到 `authority-deletion-fence-v1` bucket，记录绑定 engine/index/term/payload 摘要，epoch 单调、begin/end 幂等与错配 fail closed；`DeletionFenceState()` 暴露本地已应用状态。活动围栏下快照捕获显式拒绝，避免在 versioned image 落地前压掉 begin。尚未接 `Admit`、快照字段与 `Store.GC`，`--maintenance-gc` 仍拒绝启动。测试 codec/状态机/损坏记录/weighted dispatch/真实单节点 HashiCorp 生命周期通过，race 通过，authority 全包 137.934s。跨机/掉电未验证。见 [记录](../../../docs/authority-deletion-fence-control-20261209.md)。
 

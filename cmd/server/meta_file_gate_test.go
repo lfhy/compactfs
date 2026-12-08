@@ -103,6 +103,10 @@ func (a *metaFileGateProofAuthority) Status() cm.Status {
 	return a.status
 }
 
+func (a *metaFileGateProofAuthority) DeletionFenceState() (cm.DeletionFence, bool) {
+	return cm.DeletionFence{}, false
+}
+
 func (a *metaFileGateProofAuthority) ViewBarrier(ctx context.Context, check func(cm.Status) error) error {
 	n := a.views.Add(1)
 	if err := check(a.Status()); err != nil {

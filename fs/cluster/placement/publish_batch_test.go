@@ -597,3 +597,55 @@ func TestPublishBatchStoredCanonicalWinsOverStalePreparedCodec(t *testing.T) {
 		t.Fatalf("stored canonical ignored: %v %v", out, err)
 	}
 }
+
+// A replicated deletion fence must be evaluated by the same prepare callback
+// that orders the placement commit. Checking before the Authority gate would
+// let a fence begin land between the check and the proposal.
+func TestPublicationAdmissionRunsInsideCommitPrepare(t *testing.T) {
+	top := newTopology(t, 3)
+	s := openVolumeStore(t, top, 8, 1)
+	var inPrepare atomic.Bool
+	var prepares atomic.Int64
+	s.SetCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]byte, error)) error {
+		inPrepare.Store(true)
+		defer inPrepare.Store(false)
+		prepares.Add(1)
+		_, err := prepare(ctx, 1)
+		return err
+	})
+	s.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) error {
+		inPrepare.Store(true)
+		defer inPrepare.Store(false)
+		prepares.Add(1)
+		_, err := prepare(ctx, 1)
+		return err
+	})
+	// Volume creation during Prepare is itself a publication commit, so reserve
+	// the batch plan before the fence is installed.
+	publication := preparePublication(t, s, top, "admission-batch", []byte("admitted batch bytes"))
+	baseline := prepares.Load()
+	s.SetAdmission(func(context.Context) error {
+		if !inPrepare.Load() {
+			t.Error("placement admission ran outside the Authority prepare")
+		}
+		return clustermeta.ErrDeletionFenceActive
+	})
+
+	if err := s.mutation(t.Context(), indexMutation{Version: 1, Key: "admission-locked", Delete: true}); !errors.Is(err, clustermeta.ErrDeletionFenceActive) {
+		t.Fatalf("scalar mutation bypassed the fence: %v", err)
+	}
+	if _, err := s.Lookup(t.Context(), "admission-locked"); !errors.Is(err, backend.ErrNotFound) {
+		t.Fatalf("refused scalar mutation left a record: %v", err)
+	}
+
+	if _, err := s.PublishBatch(t.Context(), []Publication{publication}); !errors.Is(err, clustermeta.ErrDeletionFenceActive) {
+		t.Fatalf("batch publication bypassed the fence: %v", err)
+	}
+	if _, err := s.Lookup(t.Context(), "admission-batch"); !errors.Is(err, backend.ErrNotFound) {
+		t.Fatalf("refused batch publication left a record: %v", err)
+	}
+	if prepares.Load()-baseline != 2 {
+		t.Fatalf("admission was not evaluated once per refused commit: %d", prepares.Load()-baseline)
+	}
+	assertPublicationLocksFree(t, s)
+}

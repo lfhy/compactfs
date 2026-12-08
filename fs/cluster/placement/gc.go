@@ -344,7 +344,7 @@ func (s *Store) gcPrune(ctx context.Context, entry maintenanceEntry) error {
 		return json.Marshal(indexMutation{Version: 1, Identity: identity, Key: entry.key, Delete: true, Expected: fingerprint(entry.record)})
 	}
 	if s.commit != nil {
-		return s.commitPrepare(ctx, prepare)
+		return s.commitPrepareSweep(ctx, prepare)
 	}
 	data, err := prepare(ctx, 0)
 	if err != nil {

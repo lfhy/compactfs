@@ -612,6 +612,12 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			scope := metaNamespaceScope(authority, v, leases, authorityCfg.Weighted)
 			scope.servingAdmission = serving.Check
 			scope.batchIssuer = authorityBatchIssuerAtGeneration(authority.ViewBarrier, generation.check, tickets, rawIssuer, rawBatch)
+			// Placement index publication is a filesystem metadata commit too:
+			// gate it with the same generation and replicated deletion fence as
+			// direct publication. GC's own pruning commit uses the sweep path and
+			// still checks the activation-bound generation.
+			store.SetAdmission(clusterstore.AdmissionFunc(scope.directCommitAdmission))
+			store.SetSweepAdmission(generation.AdmitSweep)
 			generationGate := metaServingAdmission(serving.Check, generation.Gate)
 			fileGate := generationGate
 			if authorityCfg.Weighted {
