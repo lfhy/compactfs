@@ -224,6 +224,59 @@ func TestMetaDeletionFenceReplicatesAcrossProcesses(t *testing.T) {
 		}
 		return result
 	}
+	endFence := func(endpoint, id string, epoch uint64) cm.DeletionFenceAdminResult {
+		t.Helper()
+		rpc := adminRPC(endpoint)
+		defer rpc.Close()
+		var result cm.DeletionFenceAdminResult
+		callCtx, stop := context.WithTimeout(ctx, 10*time.Second)
+		defer stop()
+		if err := rpc.Call(callCtx, cm.MethodDeletionFenceEnd, cm.DeletionFenceEndRequest{ID: id, Epoch: epoch}, &result); err != nil {
+			t.Fatalf("deletion fence end %s: %v", endpoint, err)
+		}
+		return result
+	}
+	attemptPublication := func(endpoint, name string) error {
+		t.Helper()
+		blocked := make(chan error, 1)
+		go func() {
+			client, err := clusterfs.Dial(ctx, clusterfs.ClientConfig{
+				Server: endpoint, DataRoute: "direct", HTTPClient: clientHTTP,
+				ClusterID: identity.ClusterID, NodeID: identity.MetaNodeID,
+				AccessKeyID: identity.AccessKeyID, SecretAccessKey: identity.SecretAccessKey,
+			})
+			if err != nil {
+				blocked <- err
+				return
+			}
+			defer client.Close()
+			writeCtx, stop := context.WithTimeout(ctx, 2*time.Second)
+			file, err := client.CreateData(writeCtx, 1, name, 0)
+			if err != nil {
+				stop()
+				blocked <- err
+				return
+			}
+			payload := metaRestartPayload(name, 4<<10)
+			_, err = file.WriteAt(writeCtx, payload, 0)
+			if err == nil {
+				err = file.Sync(writeCtx, true)
+			}
+			closeErr := file.Close(writeCtx)
+			stop()
+			if err == nil {
+				err = closeErr
+			}
+			blocked <- err
+		}()
+		select {
+		case err := <-blocked:
+			return err
+		case <-time.After(5 * time.Second):
+			t.Fatal("publication attempt did not finish within the bounded window")
+			return nil
+		}
+	}
 	for _, endpoint := range metaURLs {
 		if result := status(endpoint); result.Fence != nil {
 			t.Fatalf("unexpected fence before GC at %s: %+v", endpoint, result.Fence)
@@ -301,44 +354,76 @@ func TestMetaDeletionFenceReplicatesAcrossProcesses(t *testing.T) {
 	// The held sweep must stop a new publication. The write may fail at the
 	// lease/Authority prepare with EBUSY or wait on the placement operation
 	// gate until its own deadline; both prove it did not commit.
-	blocked := make(chan error, 1)
-	go func() {
-		client, err := clusterfs.Dial(ctx, clusterfs.ClientConfig{
-			Server: metaURLs[leader.index], DataRoute: "direct", HTTPClient: clientHTTP,
-			ClusterID: identity.ClusterID, NodeID: identity.MetaNodeID,
-			AccessKeyID: identity.AccessKeyID, SecretAccessKey: identity.SecretAccessKey,
-		})
-		if err != nil {
-			blocked <- err
-			return
-		}
-		defer client.Close()
-		writeCtx, stop := context.WithTimeout(ctx, 2*time.Second)
-		file, err := client.CreateData(writeCtx, 1, "fence-blocked.bin", 0)
-		stop()
-		if err == nil {
-			_ = file.Close(context.WithoutCancel(ctx))
-		}
-		blocked <- err
-	}()
-	select {
-	case err := <-blocked:
-		if err == nil {
-			t.Fatal("a new publication succeeded while the deletion fence was active")
-		}
+	if err := attemptPublication(metaURLs[leader.index], "fence-blocked.bin"); err == nil {
+		t.Fatal("a new publication succeeded while the deletion fence was active")
+	} else {
 		t.Logf("publication refused during fence: %v", err)
-	case <-time.After(5 * time.Second):
-		t.Fatal("publication did not fail within the bounded window")
 	}
 
+	// Isolate the leader that owns the running GC. SIGSTOP is used because its
+	// outbound heartbeats bypass the per-endpoint relay. Resume the paused Data
+	// first so the remaining quorum can become Ready, but the GC goroutine stays
+	// frozen inside the stopped leader, so the replicated fence cannot end yet.
+	oldLeader := leader.index
+	if err := metaProcesses[oldLeader].cmd.Process.Signal(syscall.SIGSTOP); err != nil {
+		t.Fatalf("pause old leader meta-%d: %v", oldLeader+1, err)
+	}
+	oldLeaderStopped := true
+	resumeLeader := func() {
+		if !oldLeaderStopped {
+			return
+		}
+		oldLeaderStopped = false
+		if err := metaProcesses[oldLeader].cmd.Process.Signal(syscall.SIGCONT); err != nil {
+			t.Errorf("resume old leader meta-%d: %v", oldLeader+1, err)
+		}
+	}
+	defer resumeLeader()
 	resumeData()
+	newLeader := waitMetaRuntimeLeaderExcept(t, ctx, metaAddresses, metaProcesses, clientHTTP, oldLeader)
+	waitMetaRestartProcessHealth(t, ctx, metaURLs[newLeader.index], metaProcesses[newLeader.index])
+	for {
+		result := status(metaURLs[newLeader.index])
+		if result.Fence != nil && result.Fence.ID == active.ID && result.Fence.Epoch == active.Epoch {
+			break
+		}
+		if time.Now().After(deadline.Add(15 * time.Second)) {
+			t.Fatalf("replacement leader meta-%d did not observe fence %s/%d: %+v", newLeader.index+1, active.ID, active.Epoch, result.Fence)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Logf("replacement leader meta-%d observes the same fence", newLeader.index+1)
+	if err := attemptPublication(metaURLs[newLeader.index], "fence-replacement-blocked.bin"); err == nil {
+		t.Fatal("a publication succeeded through the replacement leader while the fence was active")
+	} else {
+		t.Logf("replacement leader refused publication during fence: %v", err)
+	}
+
+	// Rejoin the old leader and require it to catch up to the replacement's
+	// applied cut. It owns the original GC goroutine, which will now fail to End
+	// because it is no longer leader; the fence must stay applied for the
+	// operator instead of being silently cleared by a stale process.
+	resumeLeader()
+	want := newLeader.status
+	if current, err := readMetaRuntimeStatus(ctx, metaURLs[newLeader.index], clientHTTP); err == nil {
+		want = current
+	}
+	rejoined := waitMetaRuntimeFollowerApplied(t, ctx, metaURLs[oldLeader], metaProcesses[oldLeader], want, clientHTTP)
+	if rejoined.Role == cm.Leader {
+		t.Fatalf("old leader meta-%d still reports leader after rejoining the replacement's term %d", oldLeader+1, rejoined.Term)
+	}
+	if result := status(metaURLs[oldLeader]); result.Fence == nil || result.Fence.ID != active.ID || result.Fence.Epoch != active.Epoch {
+		t.Fatalf("rejoined old leader did not retain fence %s/%d: %+v", active.ID, active.Epoch, result.Fence)
+	}
 	select {
 	case err := <-gcDone:
-		if err != nil {
-			t.Fatalf("online GC after relay restore: %v", err)
-		}
-	case <-time.After(30 * time.Second):
-		t.Fatal("online GC did not finish after restoring Data relays")
+		t.Logf("original GC ended after leader loss (expected to report the active fence): %v", err)
+	case <-time.After(10 * time.Second):
+		t.Logf("original GC goroutine remains parked after leader loss")
+	}
+
+	if result := endFence(metaURLs[newLeader.index], active.ID, active.Epoch); result.Fence != nil {
+		t.Fatalf("operator end returned an active fence: %+v", result.Fence)
 	}
 	for _, endpoint := range metaURLs {
 		for {
@@ -346,14 +431,14 @@ func TestMetaDeletionFenceReplicatesAcrossProcesses(t *testing.T) {
 			if result.Fence == nil {
 				break
 			}
-			if time.Now().After(deadline.Add(20 * time.Second)) {
+			if time.Now().After(deadline.Add(25 * time.Second)) {
 				t.Fatalf("fence remained active at %s: %+v", endpoint, result.Fence)
 			}
 			time.Sleep(20 * time.Millisecond)
 		}
 	}
 	after := metaRestartPayload("publication after exact end", 64<<10)
-	client = dial(metaURLs[leader.index])
+	client = dial(metaURLs[newLeader.index])
 	writeMetaRestartFile(t, ctx, client, "fence-after.bin", after)
 	readMetaRestartFile(t, ctx, client, "fence-after.bin", after)
 	if err := client.Close(); err != nil {
