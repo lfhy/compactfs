@@ -17,10 +17,15 @@ import (
 const (
 	migrationFenceCommandFormat  = "compactfs-authority-migration-fence-command"
 	migrationFenceCommandVersion = uint32(1)
-	migrationFenceCommandInstall = "install"
-	migrationFenceCommandClear   = "clear"
-	migrationControlFormat       = "compactfs-authority-migration-control"
-	migrationControlVersion      = uint32(1)
+	// migrationFenceCommandHoldVersion is an additive command shape: a fresh
+	// install may carry the exact operation hold token so the fence and the
+	// token become durable in one consensus entry. Version 1 records remain
+	// valid and unchanged; a v1 reader fails closed on the v2 shape.
+	migrationFenceCommandHoldVersion = uint32(2)
+	migrationFenceCommandInstall     = "install"
+	migrationFenceCommandClear       = "clear"
+	migrationControlFormat           = "compactfs-authority-migration-control"
+	migrationControlVersion          = uint32(1)
 )
 
 var (
@@ -280,8 +285,11 @@ func decodeMigrationFenceCommand(data []byte) (command migrationFenceCommand, re
 }
 
 func validateMigrationFenceCommand(command migrationFenceCommand) error {
-	if command.Format != migrationFenceCommandFormat || command.Version != migrationFenceCommandVersion {
+	if command.Format != migrationFenceCommandFormat || (command.Version != migrationFenceCommandVersion && command.Version != migrationFenceCommandHoldVersion) {
 		return fmt.Errorf("%w: unsupported format or version", errMigrationFenceCommand)
+	}
+	if command.Version == migrationFenceCommandHoldVersion && (command.Operation != migrationFenceCommandInstall || command.Fence == nil || command.HoldToken == "" || command.Fence.OperationToken != command.HoldToken) {
+		return fmt.Errorf("%w: version 2 requires an install carrying the same hold token", errMigrationFenceCommand)
 	}
 	switch command.Operation {
 	case migrationFenceCommandInstall:
@@ -354,7 +362,12 @@ func (a *Authority) applyMigrationFenceCommand(ctx context.Context, command migr
 				return fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
 			}
 			if current == nil && command.Fence.OperationToken != "" {
-				return ErrMigrationOperationNotFound
+				// Only the versioned atomic install+hold shape may create a
+				// fresh fence with a token; the legacy shape still requires an
+				// existing fence before a hold can be added.
+				if command.Version != migrationFenceCommandHoldVersion || command.HoldToken != command.Fence.OperationToken {
+					return ErrMigrationOperationNotFound
+				}
 			}
 			if command.Fence.OperationToken == "" && command.HoldToken != "" && (current == nil || current.OperationToken != command.HoldToken) {
 				return ErrMigrationOperationNotFound
@@ -551,7 +564,10 @@ func (a *Authority) replayOlderMigrationFenceCommand(command migrationFenceComma
 	}
 	if command.Operation == migrationFenceCommandInstall {
 		current, ok := a.migrationFenceSnapshot()
-		if !ok || current != *command.Fence {
+		// The durable fence may have advanced to a later hold transition or
+		// back to a token-less fence after End. The base identity proves this
+		// older install (now possibly an atomic install+hold) is present.
+		if !ok || !migrationFenceBaseEqual(current, *command.Fence) {
 			return fmt.Errorf("%w: older migration fence install is not durably present", ErrRaftFSMReplay)
 		}
 	} else if _, ok := a.migrationFenceSnapshot(); ok {

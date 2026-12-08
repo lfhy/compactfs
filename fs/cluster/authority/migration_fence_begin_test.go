@@ -2,9 +2,12 @@ package authority
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"testing"
+
+	bolt "go.etcd.io/bbolt"
 )
 
 func TestFenceAndBeginMigrationOperationInstallsAtOneStableCut(t *testing.T) {
@@ -43,6 +46,23 @@ func TestFenceAndBeginMigrationOperationInstallsAtOneStableCut(t *testing.T) {
 	}
 	if err := ValidateMigrationOperationBeginResult(migrationAdminResult(a), operation); err != nil {
 		t.Fatalf("live begin response validation: %v", err)
+	}
+	// The durable control marker must have been produced from one versioned
+	// install+hold command, not from an install followed by a separate Begin.
+	var marker migrationFenceControlRecord
+	if err := a.db.View(func(tx *bolt.Tx) error {
+		return json.Unmarshal(tx.Bucket(migrationControlBucket).Get(migrationControlKey), &marker)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	atomic := migrationFenceCommand{Format: migrationFenceCommandFormat, Version: migrationFenceCommandHoldVersion,
+		Operation: migrationFenceCommandInstall, Fence: &fence, HoldToken: token}
+	atomicRaw, err := encodeMigrationFenceCommand(atomic)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if marker.PayloadSHA256 != migrationFencePayloadDigest(atomicRaw) {
+		t.Fatalf("fence+begin was not applied as one atomic command: marker=%+v", marker)
 	}
 
 	retried, err := a.FenceAndBeginMigrationOperation(ctx, template, token)

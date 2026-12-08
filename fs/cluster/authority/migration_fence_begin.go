@@ -60,26 +60,38 @@ func (a *Authority) FenceAndBeginMigrationOperation(ctx context.Context, templat
 			return zero, fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
 		}
 		fence = existing
-	} else {
-		status := a.Status()
-		if status.Role != Leader || !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
-			return zero, fmt.Errorf("%w: fenced operation begin requires an active stable leader cut", ErrNotReady)
+		if fence.OperationToken != "" {
+			if fence.OperationToken != token {
+				return zero, ErrMigrationOperationHeld
+			}
+			return migrationOperationForFence(fence)
 		}
-		engine, err := consensusEngineFromStatus(status)
-		if err != nil {
-			return zero, err
-		}
-		fence.Source = MigrationCut{
-			Engine: engine.ID, EngineVersion: engine.Version,
-			ClusterID: status.ClusterID, NodeID: status.NodeID, Incarnation: status.Incarnation,
-			Epoch: status.Epoch, Last: status.Last, Committed: status.Committed, Applied: status.Applied,
-			HeadHash: status.HeadHash,
-		}
-		if err := a.InstallMigrationFence(ctx, fence); err != nil {
-			return zero, err
-		}
+		return a.BeginMigrationOperation(ctx, fence.MigrationID, token)
 	}
-	return a.BeginMigrationOperation(ctx, fence.MigrationID, token)
+	status := a.Status()
+	if status.Role != Leader || !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
+		return zero, fmt.Errorf("%w: fenced operation begin requires an active stable leader cut", ErrNotReady)
+	}
+	engine, err := consensusEngineFromStatus(status)
+	if err != nil {
+		return zero, err
+	}
+	fence.Source = MigrationCut{
+		Engine: engine.ID, EngineVersion: engine.Version,
+		ClusterID: status.ClusterID, NodeID: status.NodeID, Incarnation: status.Incarnation,
+		Epoch: status.Epoch, Last: status.Last, Committed: status.Committed, Applied: status.Applied,
+		HeadHash: status.HeadHash,
+	}
+	// One versioned consensus entry installs the fence and its exact hold
+	// token together, so a crash cannot strand a fenced cut without a token.
+	if err := a.installMigrationFence(ctx, fence, token); err != nil {
+		return zero, err
+	}
+	current, ok := a.migrationFenceSnapshot()
+	if !ok || current.OperationToken != token {
+		return zero, fmt.Errorf("%w: atomic fence hold did not publish the requested token", ErrIndeterminate)
+	}
+	return migrationOperationForFence(current)
 }
 
 // NewMigrationFenceTemplate returns the immutable identity of a target-owned

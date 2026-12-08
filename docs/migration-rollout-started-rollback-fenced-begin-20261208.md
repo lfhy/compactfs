@@ -68,12 +68,35 @@ evidence (byte-identical, no-replace)
 先 proof 后 checkpoint：中途崩溃只会留下“有 proof、无 owner_drained checkpoint”，恢复路径按
 fail closed 拒绝，不会出现“checkpoint 引用了不存在的 proof”。
 
+## fence 与 Begin 合并为单条共识命令
+
+旧实现先 `InstallMigrationFence` 再 `BeginMigrationOperation`，两条 consensus command 之间存在
+“fence 已持久、token 尚未持久”的窗口。现在新增 versioned command shape：
+
+- `migrationFenceCommand` v1 保持原语义；v2 只允许 `install` 且 `Fence.OperationToken == HoldToken`；
+- FSM 只在 v2 下允许 `current == nil && Fence.OperationToken != ""`，v1 仍返回
+  `ErrMigrationOperationNotFound`；
+- `FenceAndBeginMigrationOperation` 在无 fence 时走 `installMigrationFence(..., holdToken)`，
+  一次 proposal 同时发布 source cut 与 token；`End` 后的旧 v2 命令重放按 base identity 判定，
+  不再因 token 已被移除而拒绝。
+
+测试：
+
+- `TestFenceAndBeginMigrationOperationInstallsAtOneStableCut` 断言 control marker 的
+  `PayloadSHA256` 正是 v2 原子命令的摘要（不是两条命令）；
+- `TestMigrationFenceAtomicInstallHoldIsVersionedAndReplaySafe` 断言 v1 原子形状被 FSM 拒绝、
+  v2 同时发布 fence+token、End 后旧 v2 记录仍可重放。
+
+该提交记录的是命令格式扩展：新节点读写 v1/v2，旧节点遇到 v2 会显式拒绝，因此 started-rollback
+要求全部 voter 已升级；v1 记录与卷/元数据格式未改变。
+
 ## 未闭合项（不得当作已完成）
 
-- fence 与 Begin 仍是 Authority 内两条 consensus command（`InstallMigrationFence`、
-  `BeginMigrationOperation`）。进程在两者之间被 SIGKILL 会留下“fence 已安装、无 token”
-  窗口；serving generation 已退役后重试 owner Begin 仍可能失败。需要单条 Raft command 或
-  restart-safe 的 fence-aware operation recovery。
+- “fence 无 token”窗口已被 v2 原子命令关闭；但仍有“fence+token 已提交、Begin 响应/evidence
+  丢失”的窗口：Meta 进程未崩溃时 serving generation 已被 fence 退役，重试无法再进
+  `Files.Quiesce` 采样 evidence。下一步需要把 barrier evidence 与 install+hold 一起持久化
+  （control record 或专用 durable 字段，带 bounded canonical 校验），使响应丢失的重试
+  不需要活跃 generation。
 - target stop→quarantine→End 的完整真实生命周期未覆盖：当前 monolithic target/Authority
   fixture 停止全部 target 会同时移除 End 需要的 Authority quorum。
 - 同宿主 loopback、单机多进程；不是跨物理机、掉电或正式性能资格。

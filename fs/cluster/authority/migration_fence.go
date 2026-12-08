@@ -169,6 +169,23 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 	if fence.OperationToken != "" {
 		return fmt.Errorf("%w: operation tokens are managed by BeginMigrationOperation", ErrMigrationMismatch)
 	}
+	return a.installMigrationFence(ctx, fence, "")
+}
+
+// installMigrationFence shares the complete fence admission path. A non-empty
+// holdToken installs the freshly sampled fence and its exact operation token in
+// one versioned consensus entry, so a crash cannot leave a durable fence with
+// no operation token. No caller-visible token transition is inferred here.
+func (a *Authority) installMigrationFence(ctx context.Context, fence MigrationFence, holdToken string) error {
+	if holdToken != "" {
+		if err := validateMigrationOperationToken(holdToken); err != nil {
+			return err
+		}
+		if fence.OperationToken != "" && fence.OperationToken != holdToken {
+			return fmt.Errorf("%w: hold token differs from fence token", ErrMigrationMismatch)
+		}
+		fence.OperationToken = holdToken
+	}
 	if err := fence.validate(); err != nil {
 		return err
 	}
@@ -211,7 +228,7 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 		if !migrationFenceBaseEqual(current, fence) {
 			return fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
 		}
-		if current.OperationToken != "" {
+		if current.OperationToken != "" && current.OperationToken != holdToken {
 			return ErrMigrationOperationHeld
 		}
 	}
@@ -283,6 +300,20 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 			return errors.Join(ErrNotReady, fmt.Errorf("HashiCorp voter capability gate: %w", err))
 		}
 	}
+	if holdToken != "" {
+		// An atomic install+hold is also an operation hold, so it must pass
+		// the operation capability set as well as the fence capability set.
+		if err := a.migrationOperationCapabilityBarrier(ctx, status); err != nil {
+			return err
+		}
+		status = a.Status()
+		if status.Role != Leader || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
+			return fmt.Errorf("%w: migration hold source changed during capability barrier", ErrNotReady)
+		}
+		if !migrationFenceForCut(fence, status) {
+			return fmt.Errorf("%w: fence source cut changed during operation capability barrier", ErrMigrationMismatch)
+		}
+	}
 	engine, err := consensusEngineFromStatus(status)
 	if err != nil {
 		return err
@@ -303,8 +334,12 @@ func (a *Authority) InstallMigrationFence(ctx context.Context, fence MigrationFe
 		hashicorp.activeTerm.Store(0)
 		hashicorp.suspended.Store(true)
 	}
-	command := migrationFenceCommand{Format: migrationFenceCommandFormat, Version: migrationFenceCommandVersion,
-		Operation: migrationFenceCommandInstall, Fence: &fence}
+	version := migrationFenceCommandVersion
+	if holdToken != "" {
+		version = migrationFenceCommandHoldVersion
+	}
+	command := migrationFenceCommand{Format: migrationFenceCommandFormat, Version: version,
+		Operation: migrationFenceCommandInstall, Fence: &fence, HoldToken: holdToken}
 	if current, ok := a.migrationFenceSnapshot(); ok && current == fence {
 		matched, err := a.migrationFenceControlMatches(command, engine)
 		if err != nil {
