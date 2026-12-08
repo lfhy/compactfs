@@ -79,3 +79,20 @@ cpfs server migration-rollout started-rollback-end \
 - 同宿主 loopback；跨物理机、物理掉电、正式性能仍 OPEN。
 - 控制复制 manifest 仍是同宿主文件产物，不构成跨机传输证据。
 
+
+## 追加：quarantine 也绑定到控制复制集群（同一提交内的同族修复）
+
+`started-rollback-quarantine` 原本还要求 `runtime.authority.endpoint` 上的
+“原 Authority”处于活动状态。但 target-proof 已经把全部 target 进程停掉，
+原端点不可能再应答，所以这条链在真实拓扑下不可达。现在 quarantine 与 End
+共用 `resolveControlBoundAuthority`：
+
+- 同一个 `--started-rollback-control-manifest` 加 `control_members` 输入；
+- 同样的 manifest×proof×operation×target 离线绑定与“每个成员恰好打开
+  manifest 记录的复制根”门禁；
+- 同样的唯一 ready leader 解析与精确 hold 校验；
+- quarantine 随后只移动/校验停止的原根，控制副本不受影响，End 再读取
+  同一 manifest。
+
+负向测试证明：缺失或多余的 `control_members` 会在任何 RPC 之前失败。既有
+不带 manifest 的旧路径保持不变。

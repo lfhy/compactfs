@@ -735,16 +735,6 @@ func (c *migrationRolloutCommand) prepareStartedRollbackQuarantine(ctx context.C
 	if err != nil {
 		return fmt.Errorf("started-rollback target manifest: %w", err)
 	}
-	authorityRPC, err := loadStartedRollbackAdminRPC(runtime.Authority.AdminConfig)
-	if err != nil {
-		return fmt.Errorf("started-rollback Authority admin config: %w", err)
-	}
-	if err := validateStartedRollbackRPCCluster(authorityRPC, targetManifest.ClusterID, "Authority"); err != nil {
-		return err
-	}
-	if err := validateStartedRollbackAuthorityServiceEndpoint(runtime.Authority.Endpoint, c.authorityService); err != nil {
-		return err
-	}
 	checkpoint, err := clusterruntime.LoadMigrationStartedRollbackCheckpoint(conf.ExpandUser(c.startedRollbackCheckpoint))
 	if err != nil {
 		return fmt.Errorf("started-rollback-checkpoint: %w", err)
@@ -763,10 +753,29 @@ func (c *migrationRolloutCommand) prepareStartedRollbackQuarantine(ctx context.C
 	if checkpoint.ProofKind != "target_stop" || checkpoint.ProofSHA256 != targetDigest {
 		return errors.New("started-rollback target proof does not match quarantine checkpoint")
 	}
-	authority := clusterruntime.MigrationAuthorityOperationRPC{Endpoint: runtime.Authority.Endpoint, RPC: authorityRPC}
-	status, err := authority.Status(ctx)
-	if err != nil {
-		return fmt.Errorf("started-rollback Authority status: %w", err)
+	var authority clusterruntime.MigrationAuthorityOperationRPC
+	var status cm.MigrationAdminResult
+	if strings.TrimSpace(c.startedRollbackControlManifest) != "" {
+		authority, status, err = c.resolveControlBoundAuthority(ctx, runtime, targetProof, operation, targetManifest)
+		if err != nil {
+			return err
+		}
+	} else {
+		authorityRPC, err := loadStartedRollbackAdminRPC(runtime.Authority.AdminConfig)
+		if err != nil {
+			return fmt.Errorf("started-rollback Authority admin config: %w", err)
+		}
+		if err := validateStartedRollbackRPCCluster(authorityRPC, targetManifest.ClusterID, "Authority"); err != nil {
+			return err
+		}
+		if err := validateStartedRollbackAuthorityServiceEndpoint(runtime.Authority.Endpoint, c.authorityService); err != nil {
+			return err
+		}
+		authority = clusterruntime.MigrationAuthorityOperationRPC{Endpoint: runtime.Authority.Endpoint, RPC: authorityRPC}
+		status, err = authority.Status(ctx)
+		if err != nil {
+			return fmt.Errorf("started-rollback Authority status: %w", err)
+		}
 	}
 	if status.Operation == nil {
 		return errors.New("started-rollback-quarantine requires an active Authority operation")
@@ -863,34 +872,10 @@ func (c *migrationRolloutCommand) prepareStartedRollbackEnd(ctx context.Context,
 	var authority clusterruntime.MigrationAuthorityOperationRPC
 	var status cm.MigrationAdminResult
 	if strings.TrimSpace(c.startedRollbackControlManifest) != "" {
-		manifest, err := clusterruntime.LoadMigrationStartedRollbackControlManifest(conf.ExpandUser(c.startedRollbackControlManifest))
-		if err != nil {
-			return fmt.Errorf("started-rollback control manifest: %w", err)
-		}
-		if err := clusterruntime.ValidateStartedRollbackControlManifestForEnd(manifest, targetProof, operation, targetManifest); err != nil {
-			return fmt.Errorf("started-rollback control manifest: %w", err)
-		}
-		controlMembers, err := bindStartedRollbackControlMembers(runtime, manifest)
+		authority, status, err = c.resolveControlBoundAuthority(ctx, runtime, targetProof, operation, targetManifest)
 		if err != nil {
 			return err
 		}
-		configs := make(map[string]cluster.RPCClientConfig, len(controlMembers))
-		for memberID, member := range controlMembers {
-			config, err := loadStartedRollbackAdminRPC(member.AdminConfig)
-			if err != nil {
-				return fmt.Errorf("started-rollback control member %q admin config: %w", memberID, err)
-			}
-			if err := validateStartedRollbackRPCCluster(config, targetManifest.ClusterID, "control "+memberID); err != nil {
-				return err
-			}
-			configs[memberID] = config
-		}
-		leaderID, leader, leaderStatus, err := resolveStartedRollbackControlLeader(ctx, controlMembers, operation, targetManifest.ClusterID, c.timeout, controlMemberStatusReader(configs))
-		if err != nil {
-			return err
-		}
-		authority = clusterruntime.MigrationAuthorityOperationRPC{Endpoint: leader.Endpoint, RPC: configs[leaderID]}
-		status = leaderStatus
 	} else {
 		authorityRPC, err := loadStartedRollbackAdminRPC(runtime.Authority.AdminConfig)
 		if err != nil {

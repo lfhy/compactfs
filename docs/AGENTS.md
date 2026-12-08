@@ -1,3 +1,6 @@
+2026-12-08 Updated [started-rollback-control-end-binding-20261208.md](started-rollback-control-end-binding-20261208.md) with the quarantine half: `started-rollback-quarantine` now shares `resolveControlBoundAuthority` with End, so it runs on the copied control-only leader after target-proof has stopped every target, using the same manifest×proof×operation×target binding and exact-copy runtime check. Legacy manifest-free path unchanged; full target-stop→proof→control→quarantine→End→`closed` rehearsal, cross-host and power loss remain OPEN.
+
+
 2026-12-08 Added [started-rollback-control-end-binding-20261208.md](started-rollback-control-end-binding-20261208.md): `started-rollback-end` now accepts the control-copy manifest plus an optional `control_members` runtime block, binds manifest/proof/operation/target offline (identity, target digest, recomputed proof digest, post-stop inventory, member set), requires exactly the recorded copies, resolves the single ready HashiCorp leader holding the exact operation with agreed term/leader/cluster, and runs the exact End there. Unit gates cover drift and leader-selection negatives; the real three-process control-only test asserts product resolution (meta-2, term=3, PASS 3.87s). The real target-stop RPC→proof→control→quarantine→End→`closed` CLI chain, cross-host and power loss remain OPEN.
 
 

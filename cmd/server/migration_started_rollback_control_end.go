@@ -16,6 +16,7 @@ import (
 	"time"
 
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
@@ -194,4 +195,41 @@ func controlMemberStatusReader(configs map[string]cluster.RPCClientConfig) start
 		}
 		return clusterruntime.MigrationAuthorityOperationRPC{Endpoint: member.Endpoint, RPC: config}.Status(ctx)
 	}
+}
+
+// resolveControlBoundAuthority loads the retained control manifest, binds the
+// runtime's control members to it, validates every member's admin credential
+// and resolves the single ready leader that still carries the exact held
+// operation. Quarantine and End share it so both offline-preserving steps run
+// on the same copied cluster instead of a stopped original endpoint.
+func (c *migrationRolloutCommand) resolveControlBoundAuthority(ctx context.Context, runtime startedRollbackRuntimeDescriptor, targetProof clusterruntime.MigrationStartedRollbackProof, operation cm.MigrationOperation, targetManifest cm.HashiCorpTargetManifest) (clusterruntime.MigrationAuthorityOperationRPC, cm.MigrationAdminResult, error) {
+	var authority clusterruntime.MigrationAuthorityOperationRPC
+	var status cm.MigrationAdminResult
+	manifest, err := clusterruntime.LoadMigrationStartedRollbackControlManifest(conf.ExpandUser(c.startedRollbackControlManifest))
+	if err != nil {
+		return authority, status, fmt.Errorf("started-rollback control manifest: %w", err)
+	}
+	controlMembers, err := bindStartedRollbackControlMembers(runtime, manifest)
+	if err != nil {
+		return authority, status, err
+	}
+	if err := clusterruntime.ValidateStartedRollbackControlManifestForEnd(manifest, targetProof, operation, targetManifest); err != nil {
+		return authority, status, fmt.Errorf("started-rollback control manifest: %w", err)
+	}
+	configs := make(map[string]cluster.RPCClientConfig, len(controlMembers))
+	for memberID, member := range controlMembers {
+		config, err := loadStartedRollbackAdminRPC(member.AdminConfig)
+		if err != nil {
+			return authority, status, fmt.Errorf("started-rollback control member %q admin config: %w", memberID, err)
+		}
+		if err := validateStartedRollbackRPCCluster(config, targetManifest.ClusterID, "control "+memberID); err != nil {
+			return authority, status, err
+		}
+		configs[memberID] = config
+	}
+	leaderID, leader, leaderStatus, err := resolveStartedRollbackControlLeader(ctx, controlMembers, operation, targetManifest.ClusterID, c.timeout, controlMemberStatusReader(configs))
+	if err != nil {
+		return authority, status, err
+	}
+	return clusterruntime.MigrationAuthorityOperationRPC{Endpoint: leader.Endpoint, RPC: configs[leaderID]}, leaderStatus, nil
 }
