@@ -51,15 +51,17 @@ func freezeWithDeletionFence(authority *cm.Authority, minAge time.Duration, quie
 	}
 }
 
-// endDeletionFenceWithRetry only retries the transient unstable-cut refusal.
-// A mismatch, a lost leader or a closed Authority remains a hard failure: the
-// operator must inspect the original fence rather than let a stale process
-// release it.
+// endDeletionFenceWithRetry only retries the transient changing-cut refusal.
+// A mismatch, a lost leader, a deactivated Authority or a closed journal
+// remains a hard failure: the operator must inspect the original fence rather
+// than let a stale process release it. Treating every ErrNotReady as transient
+// would keep this goroutine (and the RPC handler that owns it) alive for the
+// whole cleanup deadline after the Meta has already lost leadership.
 func endDeletionFenceWithRetry(ctx context.Context, authority *cm.Authority, fence cm.DeletionFence) error {
 	delay := 10 * time.Millisecond
 	for {
 		err := authority.EndDeletionFence(ctx, fence.ID, fence.Epoch)
-		if err == nil || !errors.Is(err, cm.ErrNotReady) {
+		if err == nil || !errors.Is(err, cm.ErrUnstableCut) {
 			return err
 		}
 		timer := time.NewTimer(delay)

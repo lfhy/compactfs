@@ -133,3 +133,39 @@ func TestFreezeWithDeletionFenceEndsAfterQuiesceFailure(t *testing.T) {
 		t.Fatal("quiesce failure left the fence active")
 	}
 }
+
+// TestDeletionFenceEndDoesNotRetryAfterLeaderLoss pins the cleanup budget.
+// A replica that lost the leader role cannot propose the end; treating that
+// state as a transient cut keeps the GC RPC handler alive for the full cleanup
+// deadline and serializes graceful shutdown behind it.
+func TestDeletionFenceEndDoesNotRetryAfterLeaderLoss(t *testing.T) {
+	f := newMetaGateNetwork(t)
+	leader, follower := f.nodes["a"], f.nodes["b"]
+	if leader.Status().Role != cm.Leader || follower.Status().Role == cm.Leader {
+		t.Fatalf("unexpected roles leader=%s follower=%s", leader.Status().Role, follower.Status().Role)
+	}
+	fence, err := leader.BeginDeletionFence(f.ctx, time.Minute)
+	if err != nil {
+		t.Fatalf("begin fence: %v", err)
+	}
+	endCtx, stop := context.WithTimeout(f.ctx, 5*time.Second)
+	defer stop()
+	start := time.Now()
+	err = endDeletionFenceWithRetry(endCtx, follower, fence)
+	elapsed := time.Since(start)
+	if !errors.Is(err, cm.ErrNotLeader) {
+		t.Fatalf("follower end err = %v, want ErrNotLeader", err)
+	}
+	if elapsed > time.Second {
+		t.Fatalf("follower end retried for %v instead of failing closed", elapsed)
+	}
+	if current, ok := leader.DeletionFenceState(); !ok || current.ID != fence.ID || current.Epoch != fence.Epoch {
+		t.Fatalf("follower end released the leader fence: %+v active=%t", current, ok)
+	}
+	if err := leader.EndDeletionFence(f.ctx, fence.ID, fence.Epoch); err != nil {
+		t.Fatalf("leader exact end: %v", err)
+	}
+	if _, ok := leader.DeletionFenceState(); ok {
+		t.Fatal("leader exact end did not clear the fence")
+	}
+}

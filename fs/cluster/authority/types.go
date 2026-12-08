@@ -41,6 +41,7 @@ const (
 var (
 	ErrNotLeader     = errors.New("metadata authority is not the active leader")
 	ErrNotReady      = errors.New("metadata authority requires recovery and activation")
+	ErrUnstableCut   = errors.New("metadata authority cut is not yet stable")
 	ErrIndeterminate = errors.New("metadata commit outcome is indeterminate; recovery required")
 	ErrDiverged      = errors.New("metadata authority histories diverged")
 	ErrSequence      = errors.New("invalid metadata authority sequence")

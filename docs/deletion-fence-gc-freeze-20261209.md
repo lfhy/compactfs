@@ -33,8 +33,11 @@ freeze := freezeWithDeletionFence(authority, minAge, files.Quiesce)
 - `minAge` 使用 `--maintenance-gc-grace` 的生效值；0 映射为生产默认 24h。请求级
   grace 只能加长，不能短于围栏声明。
 - End 使用独立于 GC 请求 context 的有界 30s context；请求被取消时仍尝试清除围栏。
-- End 只对 `ErrNotReady`（cut 暂不稳定）做 10ms→250ms 有界重试；`not leader`、
-  围栏 mismatch、closed Authority 立即失败，绝不自动改写/清除别人的围栏。
+- End 只对 `ErrUnstableCut`（cut 暂不稳定）做 10ms→250ms 有界重试；`not leader`
+  （`ErrNotLeader`）、未激活、围栏 mismatch、closed Authority 立即失败，绝不自动
+  改写/清除别人的围栏。2026-12-09 之前此处把所有 `ErrNotReady` 当可重试，导致
+  leader 丢失后关停被串行阻塞到清理 deadline；分类修复见
+  [记录](deletion-fence-end-classification-20261209.md)。
 - End 最终失败时返回错误，明确写出 fence ID/epoch “remains active; writes stay
   frozen until an explicit operator end”。没有 TTL、没有进程内 mutex 兜底。
 - 没有复制 Authority scope 的旧 Meta 路径不再拿 `Files.Quiesce` 冒充 GC Freeze；

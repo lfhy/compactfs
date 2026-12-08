@@ -321,8 +321,19 @@ func (a *Authority) EndDeletionFence(ctx context.Context, id string, epoch uint6
 	}
 	defer a.release()
 	status := a.Status()
-	if status.Role != Leader || !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
-		return fmt.Errorf("%w: deletion fence end requires an active stable leader cut", ErrNotReady)
+	// A role loss, deactivation or pending consensus transition is not a
+	// retryable cut blip: this instance cannot propose the end and a bounded
+	// retry loop must fail closed instead of holding shutdown or the GC
+	// goroutine for its whole deadline. Only a changing applied cut is
+	// reported as ErrUnstableCut so callers can wait for it to settle.
+	if status.Role != Leader {
+		return fmt.Errorf("%w: deletion fence end requires the current leader", ErrNotLeader)
+	}
+	if !status.Active || !status.Ready {
+		return fmt.Errorf("%w: deletion fence end requires an activated leader", ErrNotReady)
+	}
+	if status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
+		return fmt.Errorf("%w: deletion fence end requires a stable applied cut", ErrUnstableCut)
 	}
 	command := deletionFenceCommand{Format: deletionFenceFormat, Version: deletionFenceVersion,
 		Operation: deletionFenceCommandEnd, ID: id, Epoch: epoch}
