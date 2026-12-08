@@ -87,11 +87,14 @@ func migrationTransitionCanonical(raw []byte, value any) error {
 
 func migrationTransitionAbsolute(path string) (string, error) {
 	if strings.TrimSpace(path) == "" || !utf8.ValidString(path) || strings.IndexByte(path, 0) >= 0 {
-		return "", ErrMigrationRollout
+		return "", fmt.Errorf("%w: initialization transition path %q is empty or invalid", ErrMigrationRollout, path)
 	}
 	absolute, err := filepath.Abs(filepath.Clean(path))
-	if err != nil || absolute == string(filepath.Separator) {
-		return "", ErrMigrationRollout
+	if err != nil {
+		return "", fmt.Errorf("%w: initialization transition path %q cannot be made absolute: %v", ErrMigrationRollout, path, err)
+	}
+	if absolute == string(filepath.Separator) {
+		return "", fmt.Errorf("%w: initialization transition path %q resolves to the filesystem root", ErrMigrationRollout, path)
 	}
 	if err := validateMigrationRolloutPath("initialization transition", absolute); err != nil {
 		return "", err
@@ -120,12 +123,23 @@ func ownMigrationInitializationTransitionConfig(cfg *MigrationRolloutConfig) err
 		own.Endpoints[id] = endpoint
 	}
 	cfg.HashiCorpInitializationTransition = &own
-	for _, field := range []*string{&cfg.StatePath, &cfg.AuthoritySourceDirectory, &cfg.NativeManifestPath, &cfg.NativeDestinationDirectory, &cfg.NativeQuarantineDirectory, &cfg.NativeDrainEvidencePath, &cfg.HashiCorpTargetManifestPath, &cfg.HashiCorpTargetInventoryPath, &cfg.HashiCorpConversionReceiptPath, &cfg.HashiCorpFirstStartRestoreBundlePath, &cfg.HashiCorpFirstStartSeedInventoryPath, &cfg.HashiCorpSourceMembershipEvidencePath, &cfg.HashiCorpTargetQuarantineDirectory, &own.SourceImageDirectory, &own.ActivationIntentPath, &own.ProofPath, &own.ServingReleasePlanPath} {
-		normalized, err := migrationTransitionAbsolute(*field)
+	required := []struct {
+		name string
+		path *string
+	}{
+		{"state", &cfg.StatePath}, {"authority_source", &cfg.AuthoritySourceDirectory}, {"native_manifest", &cfg.NativeManifestPath},
+		{"native_destination", &cfg.NativeDestinationDirectory}, {"native_quarantine", &cfg.NativeQuarantineDirectory}, {"native_drain_evidence", &cfg.NativeDrainEvidencePath},
+		{"target_manifest", &cfg.HashiCorpTargetManifestPath}, {"target_inventory", &cfg.HashiCorpTargetInventoryPath}, {"conversion_receipt", &cfg.HashiCorpConversionReceiptPath},
+		{"first_start_restore_bundle", &cfg.HashiCorpFirstStartRestoreBundlePath}, {"first_start_seed_inventory", &cfg.HashiCorpFirstStartSeedInventoryPath},
+		{"source_membership_evidence", &cfg.HashiCorpSourceMembershipEvidencePath}, {"target_quarantine", &cfg.HashiCorpTargetQuarantineDirectory},
+		{"initialization_source_image", &own.SourceImageDirectory}, {"activation_intent", &own.ActivationIntentPath}, {"proof", &own.ProofPath}, {"serving_release_plan", &own.ServingReleasePlanPath},
+	}
+	for _, field := range required {
+		normalized, err := migrationTransitionAbsolute(*field.path)
 		if err != nil {
-			return err
+			return fmt.Errorf("required %s: %w", field.name, err)
 		}
-		*field = normalized
+		*field.path = normalized
 	}
 	for _, field := range []*string{&cfg.AuthorityDestinationDirectory, &cfg.AuthorityQuarantineDirectory, &cfg.MetaQuiesceEvidencePath, &cfg.AuthQuiesceEvidencePath, &cfg.HashiCorpTargetRollbackInventoryPath, &cfg.HashiCorpSourceCapturePath, &cfg.HashiCorpPreStartPlanPath, &cfg.HashiCorpPreStartCheckpointPath, &cfg.HashiCorpMaterializationCheckpointPath} {
 		if *field == "" {
@@ -145,11 +159,11 @@ func ownMigrationInitializationTransitionConfig(cfg *MigrationRolloutConfig) err
 		owned := make(map[string]string, len(*field))
 		for id, path := range *field {
 			if id == "" || !utf8.ValidString(id) {
-				return ErrMigrationRollout
+				return fmt.Errorf("%w: initialization map contains an empty or invalid member id", ErrMigrationRollout)
 			}
 			normalized, err := migrationTransitionAbsolute(path)
 			if err != nil {
-				return err
+				return fmt.Errorf("member %q path: %w", id, err)
 			}
 			owned[id] = normalized
 		}
@@ -172,7 +186,7 @@ func ownMigrationInitializationTransitionConfig(cfg *MigrationRolloutConfig) err
 		return fmt.Errorf("%w: initialization RPC requires a 64MiB message limit", ErrMigrationRollout)
 	}
 	if len(own.Endpoints) != len(target.Members) {
-		return ErrMigrationRollout
+		return fmt.Errorf("%w: initialization endpoints (%d) differ from target members (%d)", ErrMigrationRollout, len(own.Endpoints), len(target.Members))
 	}
 	for _, paths := range []map[string]string{cfg.HashiCorpAuthorityDestinationDirectories, cfg.HashiCorpAuthorityQuarantineDirectories, cfg.HashiCorpTargetStateDirectories} {
 		if len(paths) != len(target.Members) {
@@ -180,7 +194,7 @@ func ownMigrationInitializationTransitionConfig(cfg *MigrationRolloutConfig) err
 		}
 		for _, member := range target.Members {
 			if paths[member.NodeID] == "" {
-				return ErrMigrationRollout
+				return fmt.Errorf("%w: initialization roots lack member %q", ErrMigrationRollout, member.NodeID)
 			}
 		}
 	}
@@ -193,7 +207,7 @@ func ownMigrationInitializationTransitionConfig(cfg *MigrationRolloutConfig) err
 	for _, member := range target.Members {
 		endpoint, ok := own.Endpoints[member.NodeID]
 		if !ok {
-			return ErrMigrationRollout
+			return fmt.Errorf("%w: initialization endpoints lack member %q", ErrMigrationRollout, member.NodeID)
 		}
 		u, err := url.Parse(endpoint)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Hostname() == "" || u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.RawFragment != "" || u.Opaque != "" || u.RawPath != "" || (u.Path != "" && u.Path != "/") || strings.TrimSpace(endpoint) != endpoint {
@@ -216,7 +230,13 @@ func validateMigrationInitializationTransitionPaths(cfg MigrationRolloutConfig) 
 	if c == nil {
 		return nil
 	}
-	outputs := []string{c.ActivationIntentPath, c.ProofPath, migrationActivationReadbackPath(c.ProofPath), c.ServingReleasePlanPath, cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)}
+	outputs := []struct{ field, path string }{
+		{"activation_intent", c.ActivationIntentPath},
+		{"proof", c.ProofPath},
+		{"activation_readback", migrationActivationReadbackPath(c.ProofPath)},
+		{"serving_release_plan", c.ServingReleasePlanPath},
+		{"serving_release_complete", cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)},
+	}
 	servingComplete := cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)
 	support := []string{cfg.StatePath, cfg.StatePath + ".lock", cfg.MetaQuiesceEvidencePath, cfg.AuthQuiesceEvidencePath, cfg.NativeDrainEvidencePath, cfg.NativeManifestPath, cfg.HashiCorpTargetManifestPath, cfg.HashiCorpTargetInventoryPath, cfg.HashiCorpTargetRollbackInventoryPath, cfg.HashiCorpConversionReceiptPath, cfg.HashiCorpFirstStartRestoreBundlePath, cfg.HashiCorpFirstStartSeedInventoryPath, cfg.HashiCorpSourceMembershipEvidencePath, cfg.HashiCorpSourceCapturePath, cfg.HashiCorpPreStartPlanPath, cfg.HashiCorpPreStartCheckpointPath, cfg.HashiCorpMaterializationCheckpointPath}
 	markerIndex := -1
@@ -253,16 +273,17 @@ func validateMigrationInitializationTransitionPaths(cfg MigrationRolloutConfig) 
 			}
 		}
 	}
-	for i, path := range outputs {
+	for i, output := range outputs {
+		path := output.path
 		if migrationTransitionOverlap(path, c.SourceImageDirectory) {
-			return ErrMigrationRollout
+			return fmt.Errorf("%w: initialization output %q overlaps the source image", ErrMigrationRollout, path)
 		}
 		if _, err := migrationTransitionAbsolute(path); err != nil {
-			return err
+			return fmt.Errorf("initialization output %q: %w", output.field, err)
 		}
 		for _, other := range outputs[:i] {
-			if migrationTransitionOverlap(path, other) && !((path == c.ServingReleasePlanPath && other == servingComplete) || (path == servingComplete && other == c.ServingReleasePlanPath)) {
-				return ErrMigrationRollout
+			if migrationTransitionOverlap(path, other.path) && !((path == c.ServingReleasePlanPath && other.path == servingComplete) || (path == servingComplete && other.path == c.ServingReleasePlanPath)) {
+				return fmt.Errorf("%w: initialization output %q aliases another output", ErrMigrationRollout, path)
 			}
 		}
 		for _, other := range append(append([]string{}, support...), directories...) {
@@ -280,7 +301,7 @@ func validateMigrationInitializationTransitionPaths(cfg MigrationRolloutConfig) 
 	}
 	for _, path := range directories {
 		if migrationTransitionOverlap(c.SourceImageDirectory, path) {
-			return ErrMigrationRollout
+			return fmt.Errorf("%w: initialization source image overlaps protected path %q", ErrMigrationRollout, path)
 		}
 	}
 	if err := validateMigrationRolloutPath("initialization source image", c.SourceImageDirectory); err != nil {
@@ -288,7 +309,7 @@ func validateMigrationInitializationTransitionPaths(cfg MigrationRolloutConfig) 
 	}
 	for _, path := range support {
 		if migrationTransitionOverlap(c.SourceImageDirectory, path) {
-			return ErrMigrationRollout
+			return fmt.Errorf("%w: initialization source image overlaps managed directory %q", ErrMigrationRollout, path)
 		}
 	}
 	return nil
