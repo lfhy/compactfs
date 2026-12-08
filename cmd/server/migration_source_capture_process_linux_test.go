@@ -444,7 +444,11 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 	for i := len(nodes) - 1; i >= 0; i-- {
 		nodes[i].stop(t)
 	}
-	stoppedManifest, err := cm.PlanAuthorityMigrationTo(filepath.Join(stateDir, "authority"), fresh.Authority.Destination.Engine, time.Now().UTC())
+	stoppedAt, err := time.Parse(time.RFC3339, fresh.Authority.CreatedAt)
+	if err != nil {
+		t.Fatalf("parse captured Authority created_at for the exact offline plan: %v", err)
+	}
+	stoppedManifest, err := cm.PlanAuthorityMigrationTo(filepath.Join(stateDir, "authority"), fresh.Authority.Destination.Engine, stoppedAt)
 	if err != nil {
 		t.Fatalf("publish stopped source Authority migration manifest: %v", err)
 	}
@@ -510,6 +514,149 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 	if err != nil || inspected.ReceiptSHA256 != conversion.ReceiptSHA256 || inspected.NativeMigrationID != conversion.NativeMigrationID {
 		t.Fatalf("conversion inspect drifted from the real captured source: %+v err=%v", inspected, err)
 	}
+	targetImage, err := cm.DecodeAuthoritySnapshotImage(fresh.SourceImage)
+	if err != nil {
+		t.Fatalf("decode captured source image for target start: %v", err)
+	}
+	targetRoots := map[string]string{}
+	targetStates := map[string]string{}
+	for _, id := range targetIDs {
+		targetRoots[id] = filepath.Join(root, id, "authority")
+		targetStates[id] = filepath.Join(targetRoots[id], "hashicorp")
+	}
+	if err := cm.PrepareHashiCorpAuthorityRootSet(filepath.Join(stateDir, "authority"), target, targetRoots, filepath.Join(root, "target-root-quarantine")); err != nil {
+		t.Fatalf("materialize target Authority roots from the captured source: %v", err)
+	}
+	seedInventory := filepath.Join(root, "target-seed-inventory.json")
+	seed, err := cm.PrepareHashiCorpAuthoritySeed(cm.HashiCorpAuthoritySeedSpec{
+		Authority: fresh.Authority, Target: target, SourceDirectory: filepath.Join(stateDir, "authority"),
+		SourceFenceID: fresh.SourceFenceID, SourceMembershipPath: membershipPath, ConversionReceiptPath: conversionSpec.Receipt,
+		ImageDir: conversionSpec.ImageDirectory, Destinations: targetStates, Quarantine: filepath.Join(root, "target-seed-quarantine"), Inventory: seedInventory,
+	})
+	if err != nil {
+		t.Fatalf("seed real HashiCorp target roots from the captured receipt: %v", err)
+	}
+	seedSHA, err := cm.HashiCorpAuthoritySeedInventorySHA256(target, seed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conversionReceipt, err := cm.LoadAuthorityConversionReceipt(conversionSpec.Receipt)
+	if err != nil {
+		t.Fatalf("load the real conversion receipt for target materialization: %v", err)
+	}
+	holdAt := time.Now().UTC()
+	targetSidecars := map[string]cm.HashiCorpFirstStartRestore{}
+	for _, id := range targetIDs {
+		sidecar, err := cm.BuildHashiCorpFirstStartRestore(fresh.Authority, target, conversionReceipt, seed, id, holdAt)
+		if err != nil {
+			t.Fatalf("build first-start restore sidecar for %s: %v", id, err)
+		}
+		if err := cm.PublishHashiCorpFirstStartRestore(cm.HashiCorpFirstStartRestorePath(targetRoots[id]), sidecar); err != nil {
+			t.Fatalf("publish first-start restore sidecar for %s: %v", id, err)
+		}
+		targetSidecars[id] = sidecar
+	}
+	bundle, err := cm.BuildHashiCorpFirstStartRestoreBundle(fresh.Authority, target, conversionReceipt, seed, targetSidecars, holdAt)
+	if err != nil {
+		t.Fatalf("build first-start restore bundle: %v", err)
+	}
+	bundlePath := filepath.Join(root, "target-restore-bundle.json")
+	if err := cm.PublishHashiCorpFirstStartRestoreBundle(bundlePath, bundle); err != nil {
+		t.Fatalf("publish first-start restore bundle: %v", err)
+	}
+	bundleRaw, err := cm.MarshalHashiCorpFirstStartRestoreBundle(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bundleSum := sha256.Sum256(bundleRaw)
+	hold, err := cm.BuildHashiCorpFirstStartActivationHoldWithServingHistory(fenced.Fence.MigrationID, fresh.Authority, target, hex.EncodeToString(bundleSum[:]), seedSHA, holdAt, "meta")
+	if err != nil {
+		t.Fatalf("build target activation hold: %v", err)
+	}
+	for _, id := range targetIDs {
+		if err := cm.PublishHashiCorpFirstStartActivationHold(targetRoots[id], hold); err != nil {
+			t.Fatalf("publish target activation hold for %s: %v", id, err)
+		}
+		if err := cm.PublishHashiCorpFirstStartServingHold(targetRoots[id], id, "meta"); err != nil {
+			t.Fatalf("publish target serving hold for %s: %v", id, err)
+		}
+	}
+	targetMetaURLs := make([]string, len(targetIDs))
+	targetHTTP := make([]string, len(targetIDs))
+	for i := range targetIDs {
+		targetHTTP[i] = backupFreeAddress(t)
+		targetMetaURLs[i] = "http://" + targetHTTP[i]
+	}
+	targetDataIDs := []string{"target-data-1", "target-data-2", "target-data-3"}
+	targetIdentity := cluster.Config{
+		Version: cluster.ProtocolVersion, Role: "meta", ClusterID: cfg.ClusterID, Incarnation: cfg.Incarnation, AuthEpoch: cfg.AuthEpoch,
+		NodeID: cfg.MetaNodeID, MetaNodeID: cfg.MetaNodeID, MetaServer: targetMetaURLs[0], MetaServers: targetMetaURLs,
+		Namespaces: map[string]string{"": ""}, Identities: map[string]cluster.Identity{}, NodeKeys: map[string]cluster.NodeKeys{}, DataNodeIDs: targetDataIDs,
+	}
+	targetIdentity.Identities["client"] = cluster.Identity{Principal: "client", Roles: []string{"client"}, SecretAccessKey: strings.Repeat("c", 32)}
+	targetIdentity.Identities["admin-ak"] = cluster.Identity{Principal: "operator", Roles: []string{"admin"}, SecretAccessKey: strings.Repeat("a", 32)}
+	for i, id := range targetDataIDs {
+		targetIdentity.Identities[id] = cluster.Identity{Principal: id, Roles: []string{"node"}, SecretAccessKey: strings.Repeat(fmt.Sprint(i+4), 32)}
+		targetIdentity.NodeKeys[id] = cluster.NodeKeys{TokenKey: strings.Repeat(fmt.Sprint(i+1), 32), SecretKey: strings.Repeat(fmt.Sprint(i+4), 32), ReceiptKey: strings.Repeat(fmt.Sprint(i+7), 32)}
+	}
+	for i, id := range targetIDs {
+		targetIdentity.Identities["replica-"+id] = cluster.Identity{Principal: id, Roles: []string{"meta"}, SecretAccessKey: strings.Repeat(fmt.Sprint(i+1), 32)}
+	}
+	raftMembers := make([]cluster.HashicorpConsensusMember, 0, len(targetMembers))
+	consensusMembers := make([]cluster.ConsensusMember, 0, len(targetMembers))
+	for i, member := range targetMembers {
+		raftMembers = append(raftMembers, cluster.HashicorpConsensusMember{ID: member.NodeID, Address: member.Address})
+		consensusMembers = append(consensusMembers, cluster.ConsensusMember{ID: member.NodeID, Endpoint: targetMetaURLs[i], Weight: 1, Priority: 100})
+	}
+	targetTOML := filepath.Join(root, "target-empty.toml")
+	if err := os.WriteFile(targetTOML, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	gatewayURL := "http://" + backupFreeAddress(t)
+	targetSpecs := make([]metaFirstStartServingSpec, 0, len(targetIDs))
+	targetNodes := make([]*metaFirstStartServingProcess, 0, len(targetIDs))
+	for i, id := range targetIDs {
+		nativeRoot := filepath.Join(root, id, "native")
+		if _, err := clusterruntime.ExecuteNativeMigration(nativeManifestPath, nativeRoot); err != nil {
+			t.Fatalf("materialize native target root for %s: %v", id, err)
+		}
+		metaCfg := targetIdentity
+		metaCfg.ReplicaID, metaCfg.ReplicaAccessKeyID = id, "replica-"+id
+		metaCfg.ReplicaSecretAccessKey = metaCfg.Identities[metaCfg.ReplicaAccessKeyID].SecretAccessKey
+		metaCfg.Consensus = &cluster.ConsensusConfig{Version: 1, GroupID: target.GroupID, Generation: target.Generation, Engine: "hashicorp-raft", Members: consensusMembers,
+			Hashicorp: &cluster.HashicorpConsensusConfig{GroupID: target.GroupID, Generation: target.Generation, Bind: targetMembers[i].Address, Advertise: targetMembers[i].Address,
+				Members: raftMembers, CAFile: targetTLS.caFile, CertificateFile: targetTLS.certFiles[i], PrivateKeyFile: targetTLS.keyFiles[i], ServerName: "127.0.0.1", PeerCertificates: targetTLS.pins}}
+		configPath := filepath.Join(root, id+".json")
+		raw, err := json.Marshal(metaCfg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(configPath, raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		args := []string{"meta", "-c", targetTOML, "--cluster-config", configPath, "--listen", targetHTTP[i], "--advertise", targetMetaURLs[i],
+			"--metadata", filepath.Join(nativeRoot, "namespace.db"), "--metadata-engine", "bbolt", "--cluster-index", filepath.Join(nativeRoot, "placement.db"),
+			"--authority-directory", targetRoots[id], "--cache", "", "--writeback=false", "--metadata-backup=false", "--codec", "raw", "--worker-mode", "local",
+			"--chunk-size", "64KiB", "--sync-mode", "backend", "--maintenance-interval", "0", "--external-auth=false", "--gw", gatewayURL}
+		spec := metaFirstStartServingSpec{Config: metaCfg, Args: args, Label: id, Advertise: targetMetaURLs[i], Ports: []string{targetHTTP[i], targetMembers[i].Address}}
+		targetSpecs = append(targetSpecs, spec)
+		targetNodes = append(targetNodes, startMetaFirstStartServingProcess(t, root, spec))
+	}
+	targetClient := &http.Client{Transport: metaRestartTransport(), Timeout: 500 * time.Millisecond}
+	t.Cleanup(targetClient.CloseIdleConnections)
+	targetLeader, targetStatus := waitMetaFirstStartServingLeader(t, targetClient, targetNodes, targetImage.Last, false, 0)
+	if targetLeader < 0 || targetLeader >= len(targetNodes) {
+		t.Fatal("real target HashiCorp cluster did not elect a leader from the captured receipt")
+	}
+	assertMetaFirstStartServingHeld(t, targetClient, targetNodes, targetLeader, targetIdentity)
+	holdSHA, err := cm.HashiCorpFirstStartActivationHoldSHA256(hold)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report["target_leader"], report["target_leader_node"], report["target_leader_term"], report["target_held"] = targetLeader, targetIDs[targetLeader], targetStatus.Term, true
+	report["target_roots"], report["target_seed_inventory"] = targetRoots, seedInventory
+	report["target_restore_bundle"], report["target_activation_hold_sha256"] = bundlePath, holdSHA
+	report["target_native_roots_materialized"] = len(targetIDs)
 	metaSourceCaptureWriteJSON(t, filepath.Join(root, "fresh-fence-rpc-result.json"), fenced)
 	finalCapture = &fresh
 	sourceDirectory = filepath.Join(root, cfg.ReplicaID, "authority")
