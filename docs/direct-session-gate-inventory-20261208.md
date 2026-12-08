@@ -20,10 +20,13 @@ Authority/lease/fencing 提供。目的是回答“剩余全局门禁到底缺�
    在快照后重验 session/handle/writeEpoch、prepared window 使用独立 CAS、
    `direct.publish_commit` 发布后仍在原事务内校验 durable lease、post-commit
    proof 只允许省掉重复 Sync 而不省掉提交。
-4. 仍未闭合的是**证据边界**：没有一条真实多进程 leader 变更用例同时持有
-   `session.close` 和 in-flight direct 提交；现有跨进程净证据集中在 writer
-   lease/stale writer 与 Auth/Meta Authority，而不是 Files 的 session 表。
-   该项需要在同宿主真实进程（最好 netns/veth）里补，仍不能外推跨物理机。
+4. 2026-12-08 补充：同宿主真实进程证据已补上。3 Meta + 3 Data 产品 ELF 在
+   veth-down 与 iptables DROP 两种真实隔离下换主后，旧 session/handle 的
+   `direct.begin`、`direct.commit`、`direct.publish_commit` 全部返回
+   `EBADF`；旧 session 的 `session.close` 幂等成功但不改 mapping，重新
+   open 得到新 handle 后 begin/abort 成功。仍未闭合：崩溃换主后“对象已发布、
+   mapping 未提交”的 orphan 由 retention GC 实际删除的证据（当前只证明 lease
+   清空、mapping 不复活、旧对象不可见）。跨物理机与掉电保持 OPEN。
 
 ## 逐条台账
 
@@ -37,8 +40,10 @@ Authority/lease/fencing 提供。目的是回答“剩余全局门禁到底缺�
 - 失败语义：未知 session、principal 不符、已 closing 或 epoch 不匹配均拒绝；
   写路径返回 `EBADF`/`ESTALE`，由客户端重新 open。
 - 现有测试：`plan_epoch_test.go`、`close_wait_rpc_test.go`、
-  `session_close_cancel_rpc_test.go`、`read_pin_lifecycle_test.go`。
-- 剩余：真实换主后旧 session id 被新 leader 拒绝的进程级断言。
+  `session_close_cancel_rpc_test.go`、`read_pin_lifecycle_test.go`，
+  以及 2026-12-08 的 `TestMetaHashiCorpNetworkIsolationNetNS` /
+  `TestMetaHashiCorpIptablesNetworkIsolationNetNS` 旧 session 断言。
+- 剩余：跨物理机、掉电。同宿主换主已闭合 scoped。
 
 ### 2. session.close / expiry drain
 
@@ -51,9 +56,9 @@ Authority/lease/fencing 提供。目的是回答“剩余全局门禁到底缺�
   durable lease TTL/abort 和 orphan 回收处理。
 - 失败语义：drain 失败保留 session/所有权供重试；不把失败 close 当成成功。
 - 现有测试：`session_expire_test.go`、`session_close_cancel_rpc_test.go`、
-  `close_wait_rpc_test.go`。
-- 剩余：进程崩溃后“未完成 close + 已发布对象”的恢复边界已有 lease/orphan
-  机制，但没有把它和真实 leader 切换放进同一条多进程用例。
+  `close_wait_rpc_test.go`；同宿主换主用例断言旧 session close 幂等成功、
+  mapping 不变、durable lease 清空。
+- 剩余：进程崩溃后 orphan 的 retention GC 实际删除证据；同宿主换主已闭合 scoped。
 
 ### 3. direct begin / append 的准入
 
@@ -79,9 +84,11 @@ Authority/lease/fencing 提供。目的是回答“剩余全局门禁到底缺�
   回执先验证）、canonical ref 的 immutability。
 - 失败语义：receipt 缺失/不匹配、对象已存在但 descriptor 不一致、批次超限均
   fail closed；未知结果不重放。
-- 现有测试：`direct_publish_batch_*`、`direct_publish_commit_test.go`。
-- 剩余：对象已发布但 mapping 未提交的 orphan 在真实换主后的回收证据（机制已有，
-  跨进程未合并到本台账用例）。
+- 现有测试：`direct_publish_batch_*`、`direct_publish_commit_test.go`；
+  同宿主换主用例证明旧对象未被任何 mapping 引用、旧 plan 无法 commit、
+  durable lease 被 fence。
+- 剩余：对象已发布但 mapping 未提交的 orphan 在崩溃换主后由 retention GC
+  实际删除的证据（机制已有，同宿主用例只到 lease/mapping 边界）。
 
 ### 5. mapping commit 的 CAS 与服务代次
 
@@ -153,11 +160,13 @@ Authority/lease/fencing 提供。目的是回答“剩余全局门禁到底缺�
 
 ## 下一步（按优先级）
 
-1. 补一条同宿主真实进程用例：old leader 被 FenceAll/新 term 取代后，持有旧
-   session/handle 的 `direct.begin`、`direct.publish_commit`、`session.close`
-   全部 fail closed；新 leader 对旧 session id 返回 `EBADF`，客户端重新 open
-   后同一路径成功。证据只写同宿主产品进程。
-2. 在同一用例里检查“对象已发布、mapping 未提交”的 orphan 在 lease 过期/abort
-   后被回收，且不会让旧 mapping 复活。
+1. 已闭合 scoped（2026-12-08）：同宿主真实进程、veth-down 与 iptables DROP
+   两种换主下，旧 session/handle 的 begin/commit/publish_commit 全部 `EBADF`，
+   close 幂等且不改 mapping，重新 open 后成功。见
+   `TestMetaHashiCorpNetworkIsolationNetNS` 与
+   `TestMetaHashiCorpIptablesNetworkIsolationNetNS` 的
+   `assertOldSessionFenced`。
+2. 仍未闭合：崩溃换主后“对象已发布、mapping 未提交”的 orphan 由 retention GC
+   实际删除；当前只证明 lease 清空、mapping 不复活和旧对象不可见。
 3. 跨物理机与掉电继续保持 OPEN；本台账不改变确认边界、卷格式或 lease/RF3
    语义。

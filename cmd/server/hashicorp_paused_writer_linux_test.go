@@ -341,3 +341,67 @@ func (p *hashicorpPausedWriter) assertReplacement(t *testing.T, ctx context.Cont
 	}
 	t.Logf("paused writer fenced before expiry: old_fence=%d replacement_fence=%d expires=%s now=%s; old commit ESTALE and replacement mapping readback verified", p.record.Fence, r.Fence, p.record.Expires, time.Now())
 }
+
+// assertOldSessionFenced sends the old writer's session and handle to the
+// replacement leader. The new process never saw that session, so every
+// handle- or lease-bound mutation must fail closed while close stays an
+// idempotent orphan-lease revocation that cannot publish a mapping. Reusing
+// the same session id with a fresh open is allowed because it carries the same
+// authenticated principal and receives a new handle; the old handle, plan and
+// object remain invalid. This is same-host real-process evidence only.
+func (p *hashicorpPausedWriter) assertOldSessionFenced(t *testing.T, ctx context.Context, endpoint string) {
+	t.Helper()
+	rpc := p.dial(t, ctx, endpoint, p.identity)
+	old := p.record
+	client := p.filesClient(t, ctx, endpoint)
+	entry, err := client.Lookup(ctx, 1, p.name)
+	if err != nil {
+		t.Fatalf("lookup before old-session probes: %v", err)
+	}
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, beginErr := hashicorpWriterCall(ctx, rpc, "direct.begin", hashicorpWriterRequest{Session: old.SessionID, Handle: old.HandleID, Offset: old.Start, Size: old.End - old.Start})
+	if !errors.Is(beginErr, syscall.EBADF) {
+		t.Fatalf("replacement leader accepted an old handle begin: %v", beginErr)
+	}
+	_, commitErr := hashicorpWriterCall(ctx, rpc, "direct.commit", hashicorpWriterRequest{Session: old.SessionID, Handle: old.HandleID, Lease: old.ID, LeaseEpoch: old.Epoch, LeaseFence: old.Fence, Reference: p.published})
+	if commitErr == nil {
+		t.Fatal("replacement leader committed an old published plan")
+	}
+	_, publishCommitErr := hashicorpWriterCall(ctx, rpc, "direct.publish_commit", hashicorpWriterRequest{Session: old.SessionID, Handle: old.HandleID, Lease: old.ID, LeaseEpoch: old.Epoch, LeaseFence: old.Fence, ObjectID: p.published.Hash, Reference: p.published})
+	if publishCommitErr == nil {
+		t.Fatal("replacement leader publish-committed an old published plan")
+	}
+	for attempt := 0; attempt < 2; attempt++ {
+		if _, err := hashicorpWriterCall(ctx, rpc, "session.close", hashicorpWriterRequest{Session: old.SessionID}); err != nil {
+			t.Fatalf("replacement session.close attempt %d on unknown session: %v", attempt+1, err)
+		}
+	}
+	after := p.list(t, ctx, endpoint, old.SessionID)
+	p.evidence(t, "old-session-fenced.json", map[string]any{"old_session": old.SessionID, "old_handle": old.HandleID, "old_lease": old.ID, "old_object": p.published.Hash, "begin_err": fmt.Sprint(beginErr), "commit_err": fmt.Sprint(commitErr), "publish_commit_err": fmt.Sprint(publishCommitErr), "leases": after})
+	if len(after.Leases) != 0 {
+		t.Fatalf("old session retained durable leases on the replacement leader: %+v", after)
+	}
+	client = p.filesClient(t, ctx, endpoint)
+	if current, err := client.Lookup(ctx, 1, p.name); err != nil || current.Inode != p.inode || current.Size != entry.Size || !current.ModTime.Equal(entry.ModTime) || len(current.Chunks) != len(entry.Chunks) {
+		t.Fatalf("old-session probes changed the namespace mapping: before=%+v after=%+v err=%v", entry, current, err)
+	}
+	readMetaRestartFile(t, ctx, client, p.name, p.baseline)
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// A reconnect carrying the same principal but a fresh open is accepted and
+	// returns a new handle; the old handle stays invalid. Abort the probe plan
+	// so the replacement writer still owns the exact range for assertReplacement.
+	freshRPC, fresh := p.openWriter(t, ctx, endpoint)
+	fresh.Size = old.End - old.Start
+	plan, err := hashicorpWriterCall(ctx, freshRPC, "direct.begin", fresh)
+	if err != nil || plan.Direct == nil || plan.Direct.ID == old.ID || plan.Direct.ID == "" {
+		t.Fatalf("fresh open after leader change did not begin a new plan: reply=%+v err=%v", plan, err)
+	}
+	if _, err := hashicorpWriterCall(ctx, freshRPC, "direct.abort", hashicorpWriterRequest{Session: fresh.Session, Handle: fresh.Handle, Lease: plan.Direct.ID}); err != nil {
+		t.Fatalf("abort fresh probe plan: %v", err)
+	}
+	t.Logf("old session rejected by replacement leader: begin=%v commit=%v publish_commit=%v leases=%d; fresh handle began and aborted plan %s", beginErr, commitErr, publishCommitErr, len(after.Leases), plan.Direct.ID)
+}

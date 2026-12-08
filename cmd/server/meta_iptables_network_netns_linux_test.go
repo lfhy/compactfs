@@ -342,6 +342,7 @@ func TestMetaHashiCorpIptablesNetworkIsolationNetNS(t *testing.T) {
 	// The product health endpoint requires the actual Files service, a current
 	// quorum check and healthy Data; only then take one fresh durable List.
 	waitMetaRestartProcessHealth(t, fenceCtx, "http://"+addresses[newLeader.index], metaProcesses[newLeader.index])
+	paused.assertOldSessionFenced(t, fenceCtx, "http://"+addresses[newLeader.index])
 	paused.assertReplacement(t, fenceCtx, "http://"+addresses[newLeader.index])
 	newLeader.status, err = readMetaRuntimeStatus(ctx, "http://"+addresses[newLeader.index], clientHTTP)
 	if err != nil {
