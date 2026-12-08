@@ -288,11 +288,22 @@ func (a *Array) downloadPart(ctx context.Context, r *arrayRecord, pos, index int
 	return f, nil
 }
 
-func (a *Array) decode(ctx context.Context, r *arrayRecord) (_ *arrayFile, err error) {
+func (a *Array) decode(ctx context.Context, r *arrayRecord) (*arrayFile, error) {
+	return a.decodeSkipping(ctx, r, nil)
+}
+
+// decodeSkipping reconstructs an object while treating explicitly declared
+// unavailable members as erasures. A mirror layout reads the surviving side; a
+// parity layout reconstructs the skipped shard. A skipped member is never read,
+// so a truly unreadable tree cannot abort a tolerant rebuild.
+func (a *Array) decodeSkipping(ctx context.Context, r *arrayRecord, skip map[string]struct{}) (_ *arrayFile, err error) {
 	indices := a.members(r.key)
 	if a.parity == 0 {
 		var failures []error
 		for pos, index := range indices {
+			if a.repairMemberSkipped(index, skip) {
+				continue
+			}
 			f, readErr := a.downloadPart(ctx, r, pos, index)
 			if readErr == nil {
 				if f.sum != r.digest {
@@ -310,6 +321,9 @@ func (a *Array) decode(ctx context.Context, r *arrayRecord) (_ *arrayFile, err e
 	// Healthy reads fetch data shards only. Parity traffic is required only
 	// when a data shard is missing/corrupt.
 	_ = a.parallel(indices[:a.data], func(pos, index int) error {
+		if a.repairMemberSkipped(index, skip) {
+			return nil
+		}
 		var err error
 		files[pos], err = a.downloadPart(ctx, r, pos, index)
 		return err
@@ -322,6 +336,9 @@ func (a *Array) decode(ctx context.Context, r *arrayRecord) (_ *arrayFile, err e
 	}
 	if good < a.data {
 		_ = a.parallel(indices[a.data:], func(pos, index int) error {
+			if a.repairMemberSkipped(index, skip) {
+				return nil
+			}
 			var err error
 			files[a.data+pos], err = a.downloadPart(ctx, r, a.data+pos, index)
 			return err

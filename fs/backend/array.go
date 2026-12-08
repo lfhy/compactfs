@@ -399,6 +399,14 @@ func mutationStripe(lockKey string) chan struct{} {
 }
 
 func (a *Array) beginMutation(ctx context.Context, key string, wait bool) (*arrayMutationLock, error) {
+	return a.beginMutationSkipping(ctx, key, wait, nil)
+}
+
+// beginMutationSkipping is the rebuild form of beginMutation: an
+// operator-declared unavailable member is not a candidate for the persistent
+// owner marker, so a truly unreadable tree cannot wedge the repair. An object
+// whose every member is skipped still fails closed.
+func (a *Array) beginMutationSkipping(ctx context.Context, key string, wait bool, skip map[string]struct{}) (*arrayMutationLock, error) {
 	lockKey := arrayMutationLockKey(a.fingerprint, key)
 	stripe := mutationStripe(lockKey)
 	select {
@@ -411,7 +419,11 @@ func (a *Array) beginMutation(ctx context.Context, key string, wait bool) (*arra
 			// persistent owner marker already exists. Otherwise wait for the
 			// unrelated stripe holder instead of reporting a false ErrArrayBusy.
 			indices := a.members(key)
-			_, markerErr := a.options.Members[indices[0]].Backend.Stat(ctx, lockKey)
+			index := a.readableMutationMember(indices, skip)
+			if index < 0 {
+				return nil, fmt.Errorf("%w: no readable member for object %q", ErrArrayUnavailable, key)
+			}
+			_, markerErr := a.options.Members[index].Backend.Stat(ctx, lockKey)
 			if markerErr == nil || !errors.Is(markerErr, ErrNotFound) {
 				return nil, fmt.Errorf("%w: logical object %q is already being modified", ErrArrayBusy, key)
 			}
@@ -424,7 +436,11 @@ func (a *Array) beginMutation(ctx context.Context, key string, wait bool) (*arra
 	}
 
 	indices := a.members(key)
-	index := indices[0]
+	index := a.readableMutationMember(indices, skip)
+	if index < 0 {
+		<-stripe
+		return nil, fmt.Errorf("%w: no readable member for object %q", ErrArrayUnavailable, key)
+	}
 	store, ok := a.options.Members[index].Backend.(ImmutableOwnerStore)
 	if !ok {
 		<-stripe
@@ -440,6 +456,17 @@ func (a *Array) beginMutation(ctx context.Context, key string, wait bool) (*arra
 		return nil, fmt.Errorf("%w: acquire mutation lock: %w", ErrArrayUnavailable, err)
 	}
 	return &arrayMutationLock{store: store, key: lockKey, lease: lease, stripe: stripe}, nil
+}
+
+// readableMutationMember returns the first member that is not explicitly
+// declared unavailable, or -1 when the whole object is skipped.
+func (a *Array) readableMutationMember(indices []int, skip map[string]struct{}) int {
+	for _, index := range indices {
+		if !a.repairMemberSkipped(index, skip) {
+			return index
+		}
+	}
+	return -1
 }
 
 // InspectMutationLock reads the exact persistent marker that would make a
@@ -699,7 +726,7 @@ func (a *Array) checkMember(ctx context.Context, index int) error {
 // it fails closed instead of erasing an ambiguous generation.
 // Missing/corrupt members still permit degraded reads from agreeing copies.
 func (a *Array) readRecord(ctx context.Context, key string) (*arrayRecord, error) {
-	return a.readRecordMode(ctx, key, false)
+	return a.readRecordModeSkipping(ctx, key, false, nil)
 }
 
 // readRecordForMutation is stricter than a degraded read. A commit-record read
@@ -709,10 +736,20 @@ func (a *Array) readRecord(ctx context.Context, key string) (*arrayRecord, error
 // is readable or an operator explicitly selects a recovery copy. ErrNotFound is
 // still absence of a record, not an unknown representation.
 func (a *Array) readRecordForMutation(ctx context.Context, key string) (*arrayRecord, error) {
-	return a.readRecordMode(ctx, key, true)
+	return a.readRecordModeSkipping(ctx, key, true, nil)
 }
 
+// readRecordMode keeps the previous two-argument form for callers and tests
+// that do not run under a declared-unavailable rebuild.
 func (a *Array) readRecordMode(ctx context.Context, key string, strict bool) (*arrayRecord, error) {
+	return a.readRecordModeSkipping(ctx, key, strict, nil)
+}
+
+// readRecordModeSkipping ignores a member explicitly declared unavailable by
+// the operator: a hard read error there is expected and must not wedge a
+// tolerant rebuild. Every non-skipped member keeps the existing strict
+// divergence/read-error semantics, so an undeclared failure stays fail closed.
+func (a *Array) readRecordModeSkipping(ctx context.Context, key string, strict bool, skip map[string]struct{}) (*arrayRecord, error) {
 	var failures []error
 	var selected *arrayRecord
 	var selectedData []byte
@@ -720,6 +757,9 @@ func (a *Array) readRecordMode(ctx context.Context, key string, strict bool) (*a
 	var selectedMember int
 	var tombstoneMember int
 	for _, index := range a.members(key) {
+		if a.repairMemberSkipped(index, skip) {
+			continue
+		}
 		r, err := a.options.Members[index].Backend.Get(ctx, arrayRecordKey(key))
 		if err != nil {
 			if !errors.Is(err, ErrNotFound) {
@@ -1065,12 +1105,12 @@ func (a *Array) repairWithSkip(ctx context.Context, key string, skip map[string]
 	mu := a.lock(key)
 	mu.Lock()
 	defer mu.Unlock()
-	mutation, err := a.beginMutation(ctx, key, false)
+	mutation, err := a.beginMutationSkipping(ctx, key, false, skip)
 	if err != nil {
 		return err
 	}
 	defer func() { retErr = errors.Join(retErr, mutation.release(ctx)) }()
-	record, err := a.readRecordForMutation(ctx, key)
+	record, err := a.readRecordModeSkipping(ctx, key, true, skip)
 	if err != nil {
 		return err
 	}
@@ -1089,7 +1129,7 @@ func (a *Array) repairWithSkip(ctx context.Context, key string, skip map[string]
 		}
 		return ErrNotFound
 	}
-	source, err := a.decode(ctx, record)
+	source, err := a.decodeSkipping(ctx, record, skip)
 	if err != nil {
 		return err
 	}
