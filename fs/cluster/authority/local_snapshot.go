@@ -29,13 +29,16 @@ const (
 	// localSnapshotDeletionFenceVersion adds the replicated deletion-fence
 	// record. Versions 2-4 remain readable and must not carry it.
 	localSnapshotDeletionFenceVersion = 5
-	localSnapshotLegacyVersion        = 1
-	localSnapshotHeaderMax            = 64 << 10
-	localSnapshotMagic                = "CPFSAUS1"
-	localSnapshotMaxDomains           = 64
-	localSnapshotEntryFrameMax        = 4
-	localSnapshotMaxEntryBytes        = 64 << 20
-	localSnapshotFormat               = "compactfs-authority-local-snapshot"
+	// localSnapshotServingDrainVersion adds the active per-member serving
+	// drains. Versions 2-5 remain readable and must not carry them.
+	localSnapshotServingDrainVersion = 6
+	localSnapshotLegacyVersion       = 1
+	localSnapshotHeaderMax           = 64 << 10
+	localSnapshotMagic               = "CPFSAUS1"
+	localSnapshotMaxDomains          = 64
+	localSnapshotEntryFrameMax       = 4
+	localSnapshotMaxEntryBytes       = 64 << 20
+	localSnapshotFormat              = "compactfs-authority-local-snapshot"
 )
 
 // SnapshotDomain is one domain's opaque native state at an Authority applied
@@ -128,6 +131,7 @@ type localSnapshotHeader struct {
 	Fence             *MigrationFence             `json:"fence,omitempty"`
 	FenceControl      *SnapshotFenceControl       `json:"fence_control,omitempty"`
 	DeletionFence     *DeletionFence              `json:"deletion_fence,omitempty"`
+	ServingDrains     map[string]*ServingDrain    `json:"serving_drains,omitempty"`
 	Checksum          string                      `json:"checksum"`
 }
 
@@ -357,6 +361,15 @@ func (a *Authority) captureAppliedImage(ctx context.Context, status Status) (enc
 	if current, ok := a.DeletionFenceState(); ok {
 		deletionFence = cloneDeletionFence(&current)
 	}
+	var servingDrains map[string]*ServingDrain
+	if active := a.ServingDrains(); len(active) != 0 {
+		servingDrains = make(map[string]*ServingDrain, len(active))
+		for node, drain := range active {
+			copy := drain
+			copy.Evidence = append(json.RawMessage(nil), drain.Evidence...)
+			servingDrains[node] = &copy
+		}
+	}
 	var fence *MigrationFence
 	var fenceControl *SnapshotFenceControl
 	if current, ok := a.migrationFenceSnapshot(); ok {
@@ -415,7 +428,7 @@ func (a *Authority) captureAppliedImage(ctx context.Context, status Status) (enc
 		Last: status.Last, Committed: status.Committed, Applied: status.Applied, HeadHash: status.HeadHash,
 		DomainApplied: cloneDomainApplied(status.DomainApplied), Journal: journal, Domains: images,
 		Fence: fence, FenceControl: fenceControl,
-		DeletionFence: deletionFence,
+		DeletionFence: deletionFence, ServingDrains: servingDrains,
 	}
 	domainSections, domainStream, err := encodeSnapshotDomains(images)
 	if err != nil {
@@ -491,6 +504,9 @@ func encodeWeightedLocalSnapshotSections(sections encodedAuthoritySnapshotImage,
 	if image.DeletionFence != nil {
 		version = localSnapshotDeletionFenceVersion
 	}
+	if len(image.ServingDrains) != 0 {
+		version = localSnapshotServingDrainVersion
+	}
 	header := localSnapshotHeader{
 		Format: localSnapshotFormat, Version: version,
 		ClusterID: image.ClusterID, NodeID: meta.NodeID, PeerNodeID: meta.PeerNodeID,
@@ -502,6 +518,7 @@ func encodeWeightedLocalSnapshotSections(sections encodedAuthoritySnapshotImage,
 		Domains: domains, DomainBytes: sections.DomainBytes,
 		Fence: cloneMigrationFence(image.Fence), FenceControl: cloneSnapshotFenceControl(image.FenceControl),
 		DeletionFence: cloneDeletionFence(image.DeletionFence),
+		ServingDrains: cloneServingDrains(image.ServingDrains),
 	}
 	header.Checksum = localSnapshotChecksum(header)
 	body, err := json.Marshal(header)
@@ -554,20 +571,26 @@ func decodeLocalSnapshot(payload []byte) (localSnapshotHeader, []SnapshotDomain,
 	if err := json.Unmarshal(payload[12:end], &header); err != nil {
 		return header, nil, nil, err
 	}
-	if header.Format != localSnapshotFormat || (header.Version != localSnapshotVersion && header.Version != localSnapshotFenceVersion &&
-		header.Version != localSnapshotEvidenceVersion && header.Version != localSnapshotDeletionFenceVersion &&
-		header.Version != localSnapshotLegacyVersion) ||
+	if header.Format != localSnapshotFormat || (header.Version != localSnapshotServingDrainVersion && header.Version != localSnapshotDeletionFenceVersion &&
+		header.Version != localSnapshotVersion && header.Version != localSnapshotFenceVersion &&
+		header.Version != localSnapshotEvidenceVersion && header.Version != localSnapshotLegacyVersion) ||
 		header.Checksum == "" || header.Checksum != localSnapshotChecksum(header) {
 		return header, nil, nil, errors.New("unsupported or corrupt authority snapshot header")
 	}
-	if header.Version != localSnapshotDeletionFenceVersion && header.DeletionFence != nil {
+	if header.Version != localSnapshotServingDrainVersion && len(header.ServingDrains) != 0 {
+		return header, nil, nil, errors.New("CPFSAUS1 below v6 carries unsupported serving drain metadata")
+	}
+	if header.Version == localSnapshotServingDrainVersion && len(header.ServingDrains) == 0 {
+		return header, nil, nil, errors.New("CPFSAUS1 v6 lacks serving drain metadata")
+	}
+	if header.Version != localSnapshotDeletionFenceVersion && header.Version != localSnapshotServingDrainVersion && header.DeletionFence != nil {
 		return header, nil, nil, errors.New("CPFSAUS1 below v5 carries unsupported deletion fence metadata")
 	}
 	if header.Version == localSnapshotDeletionFenceVersion && header.DeletionFence == nil {
 		return header, nil, nil, errors.New("CPFSAUS1 v5 lacks deletion fence metadata")
 	}
-	if header.Version == localSnapshotDeletionFenceVersion && header.Fence != nil && header.FenceControl == nil {
-		return header, nil, nil, errors.New("CPFSAUS1 v5 migration fence lacks its control marker")
+	if (header.Version == localSnapshotDeletionFenceVersion || header.Version == localSnapshotServingDrainVersion) && header.Fence != nil && header.FenceControl == nil {
+		return header, nil, nil, errors.New("CPFSAUS1 v5+ migration fence lacks its control marker")
 	}
 	if header.Version == localSnapshotVersion && (header.Fence != nil || header.FenceControl != nil) {
 		return header, nil, nil, errors.New("CPFSAUS1 v2 carries unsupported migration fence metadata")
@@ -647,6 +670,7 @@ func authoritySnapshotImageFromLocal(header localSnapshotHeader, journal []Entry
 		Journal: cloneSnapshotEntries(journal), Domains: cloneSnapshotDomains(domains),
 		Fence: cloneMigrationFence(header.Fence), FenceControl: cloneSnapshotFenceControl(header.FenceControl),
 		DeletionFence: cloneDeletionFence(header.DeletionFence),
+		ServingDrains: cloneServingDrains(header.ServingDrains),
 	}
 }
 
@@ -743,6 +767,9 @@ func (a *Authority) RestoreLocalSnapshot(ctx context.Context, snapshot raft.Snap
 	}
 	if err := a.persistSnapshotDeletionFence(header.DeletionFence); err != nil {
 		return fmt.Errorf("restore deletion fence: %w", err)
+	}
+	if err := a.persistSnapshotServingDrains(header.ServingDrains); err != nil {
+		return fmt.Errorf("restore serving drains: %w", err)
 	}
 	return nil
 }

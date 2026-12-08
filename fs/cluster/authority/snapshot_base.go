@@ -296,7 +296,10 @@ func prepareSnapshotBaseDatabase(ctx context.Context, cfg Config, image Authorit
 		if err := putState(tx, status); err != nil {
 			return err
 		}
-		return putDeletionFenceTx(tx, image.DeletionFence)
+		if err := putDeletionFenceTx(tx, image.DeletionFence); err != nil {
+			return err
+		}
+		return putServingDrainsTx(tx, image.ServingDrains)
 	})
 	if err == nil {
 		err = db.Sync()

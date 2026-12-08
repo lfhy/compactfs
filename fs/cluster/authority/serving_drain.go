@@ -1,0 +1,777 @@
+package authority
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"regexp"
+	"time"
+	"unicode/utf8"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+	bolt "go.etcd.io/bbolt"
+)
+
+// A serving drain is the replicated record that one member's serving
+// generation has been retired at an exact Authority cut. It is deliberately
+// separate from the migration fence: ending a migration resumes the same
+// engine, while a serving drain is a per-member stop that must survive process
+// exit and may only be cleared by an exact operator end.
+//
+// The record is keyed by NodeID so a rolling restart can retire several
+// members without one drain preempting another. Epoch is monotonic per node.
+// The record does not itself stop a process; the product assembly must sample
+// the local owner barrier and refuse activation while its NodeID has an active
+// record. Until that assembly lands, this file is the replication-only control
+// record and every snapshot retains the exact set of active drains.
+const (
+	servingDrainFormat  = "compactfs-authority-serving-drain"
+	servingDrainVersion = uint32(1)
+
+	servingDrainCommandBegin = "begin"
+	servingDrainCommandEnd   = "end"
+
+	servingDrainRecordFormat  = "compactfs-authority-serving-drain-record"
+	servingDrainRecordVersion = uint32(1)
+
+	servingDrainKeyMax = 256
+)
+
+var (
+	errServingDrainCommand  = errors.New("invalid serving drain control command")
+	ErrServingDrained       = errors.New("the member already has an active serving drain")
+	ErrServingDrainNotFound = errors.New("serving drain is not active")
+	ErrServingDrainMismatch = errors.New("serving drain identity differs")
+	servingDrainBucket      = []byte("authority-serving-drain-v1")
+	servingDrainIDPattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
+	servingDrainActiveKey   = []byte("active/")
+	servingDrainLastKey     = []byte("last/")
+)
+
+// ServingDrain binds one member's retiring serving generation to the Authority
+// cut that observed it. Evidence is the canonical owner-barrier proof sampled
+// at the same cut; it is optional only so a pure administrative stop of an
+// already-inactive member remains expressible. A product drain always supplies
+// it, and the supervisor proof must be built from the durable record.
+type ServingDrain struct {
+	Format  string `json:"format"`
+	Version uint32 `json:"version"`
+	// Epoch is monotonically increasing per NodeID across begin/end cycles.
+	Epoch   uint64    `json:"epoch"`
+	ID      string    `json:"id"`
+	NodeID  string    `json:"node_id"`
+	Started time.Time `json:"started"`
+	// Generation identity sampled from the stable leader cut.
+	Incarnation    string `json:"incarnation"`
+	ConsensusEpoch uint64 `json:"consensus_epoch"`
+	Term           uint64 `json:"term,omitempty"`
+	Activation     uint64 `json:"activation"`
+	Applied        uint64 `json:"applied"`
+	HeadHash       string `json:"head_hash,omitempty"`
+	// Evidence is the canonical local quiesce/backend-drain proof, when the
+	// caller sampled one inside its owner barrier.
+	Evidence json.RawMessage `json:"evidence,omitempty"`
+}
+
+func validateServingDrainKey(value, name string) error {
+	if value == "" || len(value) > servingDrainKeyMax || !utf8.ValidString(value) {
+		return fmt.Errorf("%w: %s must be a nonempty UTF-8 value of at most %d bytes", errServingDrainCommand, name, servingDrainKeyMax)
+	}
+	for _, r := range value {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("%w: %s contains a control character", errServingDrainCommand, name)
+		}
+	}
+	return nil
+}
+
+func (d ServingDrain) validate() error {
+	if d.Format != servingDrainFormat || d.Version != servingDrainVersion {
+		return fmt.Errorf("%w: unsupported format or version", errServingDrainCommand)
+	}
+	if d.Epoch == 0 || !servingDrainIDPattern.MatchString(d.ID) {
+		return fmt.Errorf("%w: drain requires epoch and id", errServingDrainCommand)
+	}
+	if err := validateServingDrainKey(d.NodeID, "node id"); err != nil {
+		return err
+	}
+	if err := validateServingDrainKey(d.Incarnation, "incarnation"); err != nil {
+		return err
+	}
+	if d.ConsensusEpoch == 0 || d.Activation == 0 {
+		return fmt.Errorf("%w: drain requires a consensus epoch and serving activation", errServingDrainCommand)
+	}
+	if d.Started.IsZero() || d.Started.Location() != time.UTC {
+		return fmt.Errorf("%w: drain start must be recorded in UTC", errServingDrainCommand)
+	}
+	if len(d.Evidence) != 0 {
+		if err := validateMigrationFenceEvidence(d.Evidence); err != nil {
+			return fmt.Errorf("%w: drain evidence: %v", errServingDrainCommand, err)
+		}
+	}
+	return nil
+}
+
+type servingDrainCommand struct {
+	Format    string        `json:"format"`
+	Version   uint32        `json:"version"`
+	Operation string        `json:"operation"`
+	Drain     *ServingDrain `json:"drain,omitempty"`
+	NodeID    string        `json:"node_id,omitempty"`
+	ID        string        `json:"id,omitempty"`
+	Epoch     uint64        `json:"epoch,omitempty"`
+}
+
+type servingDrainControlMetadata struct {
+	Index         uint64
+	Term          uint64
+	PayloadSHA256 string
+}
+
+type servingDrainRecord struct {
+	Format        string        `json:"format"`
+	Version       uint32        `json:"version"`
+	Engine        EngineID      `json:"engine"`
+	EngineVersion uint32        `json:"engine_version"`
+	Operation     string        `json:"operation"`
+	Drain         *ServingDrain `json:"drain,omitempty"`
+	NodeID        string        `json:"node_id,omitempty"`
+	ID            string        `json:"id,omitempty"`
+	Epoch         uint64        `json:"epoch,omitempty"`
+	Index         uint64        `json:"index"`
+	Term          uint64        `json:"term"`
+	PayloadSHA256 string        `json:"payload_sha256,omitempty"`
+}
+
+func validateServingDrainCommand(command servingDrainCommand) error {
+	if command.Format != servingDrainFormat || command.Version != servingDrainVersion {
+		return fmt.Errorf("%w: unsupported format or version", errServingDrainCommand)
+	}
+	switch command.Operation {
+	case servingDrainCommandBegin:
+		if command.Drain == nil || command.NodeID != "" || command.ID != "" || command.Epoch != 0 {
+			return fmt.Errorf("%w: begin requires only a drain", errServingDrainCommand)
+		}
+		return command.Drain.validate()
+	case servingDrainCommandEnd:
+		if command.Drain != nil || command.ID == "" || command.Epoch == 0 {
+			return fmt.Errorf("%w: end requires the exact node, id and epoch", errServingDrainCommand)
+		}
+		if err := validateServingDrainKey(command.NodeID, "node id"); err != nil {
+			return err
+		}
+		if !servingDrainIDPattern.MatchString(command.ID) {
+			return fmt.Errorf("%w: invalid drain id", errServingDrainCommand)
+		}
+		return nil
+	default:
+		return fmt.Errorf("%w: unknown operation %q", errServingDrainCommand, command.Operation)
+	}
+}
+
+func encodeServingDrainCommand(command servingDrainCommand) ([]byte, error) {
+	if err := validateServingDrainCommand(command); err != nil {
+		return nil, err
+	}
+	return json.Marshal(command)
+}
+
+// decodeServingDrainCommand returns recognized=true when the JSON carries this
+// command's format marker. A malformed recognized command is an error; callers
+// must not fall back to treating it as a journal Entry.
+func decodeServingDrainCommand(data []byte) (command servingDrainCommand, recognized bool, err error) {
+	fields, err := inspectCommandJSONObject(data)
+	if err != nil {
+		return command, false, err
+	}
+	var marker struct {
+		Format string `json:"format"`
+	}
+	if err := json.Unmarshal(data, &marker); err != nil {
+		return command, false, fmt.Errorf("%w: decode marker: %v", errServingDrainCommand, err)
+	}
+	if marker.Format != servingDrainFormat {
+		return command, false, nil
+	}
+	for key := range fields {
+		switch key {
+		case "format", "version", "operation", "drain", "node_id", "id", "epoch":
+		default:
+			return command, true, fmt.Errorf("%w: unknown field %q", errServingDrainCommand, key)
+		}
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&command); err != nil {
+		return command, true, fmt.Errorf("%w: decode: %v", errServingDrainCommand, err)
+	}
+	if err := decoder.Decode(&struct{}{}); err == nil {
+		return command, true, fmt.Errorf("%w: trailing JSON", errServingDrainCommand)
+	} else if !errors.Is(err, io.EOF) {
+		return command, true, fmt.Errorf("%w: trailing data: %v", errServingDrainCommand, err)
+	}
+	if err := validateServingDrainCommand(command); err != nil {
+		return command, true, err
+	}
+	canonical, err := json.Marshal(command)
+	if err != nil || !bytes.Equal(data, canonical) {
+		return command, true, fmt.Errorf("%w: noncanonical JSON", errServingDrainCommand)
+	}
+	return command, true, nil
+}
+
+func decodeDurableServingDrainRecord(raw []byte, record *servingDrainRecord) error {
+	if len(raw) == 0 {
+		return errors.New("empty serving drain record")
+	}
+	if err := rejectDuplicateJSONKeys(raw); err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(record); err != nil {
+		return err
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("serving drain record has trailing data")
+	}
+	canonical, err := json.Marshal(record)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return errors.New("serving drain record is not canonical JSON")
+	}
+	if record.Format != servingDrainRecordFormat || record.Version != servingDrainRecordVersion ||
+		record.Index == 0 || record.Term == 0 || record.EngineVersion == 0 {
+		return errors.New("serving drain record identity is invalid")
+	}
+	if err := validatePlayableEngine(consensusEngine{ID: record.Engine, Version: record.EngineVersion}); err != nil {
+		return err
+	}
+	switch record.Operation {
+	case servingDrainCommandBegin:
+		if record.Drain == nil || record.NodeID != "" || record.ID != "" || record.Epoch != 0 {
+			return errors.New("serving drain begin record is malformed")
+		}
+		return record.Drain.validate()
+	case servingDrainCommandEnd:
+		if record.Drain != nil || record.NodeID == "" || record.ID == "" || record.Epoch == 0 {
+			return errors.New("serving drain end record is malformed")
+		}
+		return nil
+	default:
+		return errors.New("serving drain record operation is invalid")
+	}
+}
+
+// ServingDrains returns the active drain records applied by this process. The
+// result is a copy and is a local view, not a linearized read; activation and
+// operator paths that need ordering must read the applied consensus state.
+func (a *Authority) ServingDrains() map[string]ServingDrain {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if len(a.servingDrains) == 0 {
+		return nil
+	}
+	out := make(map[string]ServingDrain, len(a.servingDrains))
+	for node, drain := range a.servingDrains {
+		out[node] = *drain
+	}
+	return out
+}
+
+// ServingDrain returns one active drain by member NodeID.
+func (a *Authority) ServingDrain(nodeID string) (ServingDrain, bool) {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	if a.servingDrains == nil || a.servingDrains[nodeID] == nil {
+		return ServingDrain{}, false
+	}
+	return *a.servingDrains[nodeID], true
+}
+
+// BeginServingDrain records the local active leader's serving generation as
+// drained at this stable cut. It is intentionally leader-self only: a follower
+// cannot atomically sample its owner barrier and propose this record without a
+// forwarding protocol, so refusing here is the fail-closed shape. Retrying a
+// lost request returns the already-applied drain together with
+// ErrServingDrained; callers must re-read rather than invent a second epoch.
+func (a *Authority) BeginServingDrain(ctx context.Context, evidence json.RawMessage) (ServingDrain, error) {
+	var zero ServingDrain
+	if len(evidence) != 0 {
+		if err := validateMigrationFenceEvidence(evidence); err != nil {
+			return zero, fmt.Errorf("%w: serving drain evidence: %v", errServingDrainCommand, err)
+		}
+	}
+	if err := a.acquire(ctx); err != nil {
+		return zero, err
+	}
+	defer a.release()
+	status := a.Status()
+	if status.Role != Leader || !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
+		return zero, fmt.Errorf("%w: serving drain begin requires an active stable leader cut", ErrNotReady)
+	}
+	if current, ok := a.ServingDrain(status.NodeID); ok {
+		return current, ErrServingDrained
+	}
+	if _, err := consensusEngineFromStatus(status); err != nil {
+		return zero, err
+	}
+	last, err := a.lastServingDrainEpoch(status.NodeID)
+	if err != nil {
+		return zero, err
+	}
+	id, err := cluster.NewSecret()
+	if err != nil {
+		return zero, err
+	}
+	if !servingDrainIDPattern.MatchString(id) {
+		return zero, errors.New("generated serving drain id is not canonical")
+	}
+	drain := ServingDrain{
+		Format: servingDrainFormat, Version: servingDrainVersion,
+		Epoch: last + 1, ID: id, NodeID: status.NodeID, Started: time.Now().UTC(),
+		Incarnation: status.Incarnation, ConsensusEpoch: status.Epoch, Term: status.Term,
+		Activation: status.Activation, Applied: status.Applied, HeadHash: status.HeadHash,
+		Evidence: append(json.RawMessage(nil), evidence...),
+	}
+	command := servingDrainCommand{Format: servingDrainFormat, Version: servingDrainVersion,
+		Operation: servingDrainCommandBegin, Drain: &drain}
+	if err := a.proposeServingDrainCommand(ctx, command, status.Applied, status.HeadHash); err != nil {
+		return zero, err
+	}
+	current, ok := a.ServingDrain(status.NodeID)
+	if !ok || current.ID != drain.ID || current.Epoch != drain.Epoch {
+		return zero, fmt.Errorf("%w: serving drain begin did not publish the requested epoch", ErrIndeterminate)
+	}
+	return current, nil
+}
+
+// EndServingDrain clears exactly the named drain for one member. The caller may
+// be any current leader so an operator can release a drained member after its
+// process has stopped. Repeating the exact end is idempotent.
+func (a *Authority) EndServingDrain(ctx context.Context, nodeID, id string, epoch uint64) error {
+	if err := validateServingDrainKey(nodeID, "node id"); err != nil {
+		return err
+	}
+	if !servingDrainIDPattern.MatchString(id) || epoch == 0 {
+		return fmt.Errorf("%w: invalid serving drain end identity", errServingDrainCommand)
+	}
+	if err := a.acquire(ctx); err != nil {
+		return err
+	}
+	defer a.release()
+	status := a.Status()
+	if status.Role != Leader {
+		return fmt.Errorf("%w: serving drain end requires the current leader", ErrNotLeader)
+	}
+	if !status.Active || !status.Ready {
+		return fmt.Errorf("%w: serving drain end requires an activated leader", ErrNotReady)
+	}
+	if status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
+		return fmt.Errorf("%w: serving drain end requires a stable applied cut", ErrUnstableCut)
+	}
+	command := servingDrainCommand{Format: servingDrainFormat, Version: servingDrainVersion,
+		Operation: servingDrainCommandEnd, NodeID: nodeID, ID: id, Epoch: epoch}
+	if err := validateServingDrainCommand(command); err != nil {
+		return err
+	}
+	if current, ok := a.ServingDrain(nodeID); ok {
+		if current.ID != id || current.Epoch != epoch {
+			return fmt.Errorf("%w: active epoch %d id differs for %q", ErrServingDrainMismatch, current.Epoch, nodeID)
+		}
+	} else {
+		last, err := a.lastServingDrainRecord(nodeID)
+		if err != nil {
+			return err
+		}
+		if last.Operation != servingDrainCommandEnd || last.NodeID != nodeID || last.ID != id || last.Epoch != epoch {
+			return ErrServingDrainNotFound
+		}
+		return nil
+	}
+	if err := a.proposeServingDrainCommand(ctx, command, status.Applied, status.HeadHash); err != nil {
+		return err
+	}
+	if current, ok := a.ServingDrain(nodeID); ok && current.ID == id && current.Epoch == epoch {
+		return fmt.Errorf("%w: serving drain end did not clear the record", ErrIndeterminate)
+	}
+	return nil
+}
+
+func servingDrainActiveNodeKey(nodeID string) []byte {
+	key := make([]byte, 0, len(servingDrainActiveKey)+len(nodeID))
+	key = append(key, servingDrainActiveKey...)
+	return append(key, nodeID...)
+}
+
+func servingDrainLastNodeKey(nodeID string) []byte {
+	key := make([]byte, 0, len(servingDrainLastKey)+len(nodeID))
+	key = append(key, servingDrainLastKey...)
+	return append(key, nodeID...)
+}
+
+func (a *Authority) lastServingDrainRecord(nodeID string) (servingDrainRecord, error) {
+	var record servingDrainRecord
+	err := a.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(servingDrainBucket)
+		if bucket == nil {
+			return nil
+		}
+		raw := bucket.Get(servingDrainLastNodeKey(nodeID))
+		if len(raw) == 0 {
+			return nil
+		}
+		return decodeDurableServingDrainRecord(raw, &record)
+	})
+	return record, err
+}
+
+func (a *Authority) lastServingDrainEpoch(nodeID string) (uint64, error) {
+	if current, ok := a.ServingDrain(nodeID); ok {
+		return current.Epoch, nil
+	}
+	last, err := a.lastServingDrainRecord(nodeID)
+	if err != nil {
+		return 0, err
+	}
+	if last.Drain != nil {
+		return last.Drain.Epoch, nil
+	}
+	return last.Epoch, nil
+}
+
+func loadServingDrains(bucket *bolt.Bucket) (map[string]*ServingDrain, error) {
+	if bucket == nil {
+		return nil, nil
+	}
+	cursor := bucket.Cursor()
+	out := make(map[string]*ServingDrain)
+	for key, raw := cursor.Seek(servingDrainActiveKey); key != nil && bytes.HasPrefix(key, servingDrainActiveKey); key, raw = cursor.Next() {
+		if len(raw) == 0 {
+			return nil, errors.New("empty serving drain record")
+		}
+		var drain ServingDrain
+		if err := decodeDurableServingDrain(raw, &drain); err != nil {
+			return nil, err
+		}
+		node := string(key[len(servingDrainActiveKey):])
+		if node != drain.NodeID {
+			return nil, fmt.Errorf("%w: bucket key %q differs from drain node %q", ErrServingDrainMismatch, node, drain.NodeID)
+		}
+		copy := drain
+		out[node] = &copy
+	}
+	if len(out) == 0 {
+		return nil, nil
+	}
+	return out, nil
+}
+
+func decodeDurableServingDrain(raw []byte, drain *ServingDrain) error {
+	if len(raw) == 0 {
+		return errors.New("empty serving drain")
+	}
+	if err := rejectDuplicateJSONKeys(raw); err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(drain); err != nil {
+		return err
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("serving drain has trailing data")
+	}
+	canonical, err := json.Marshal(drain)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return errors.New("serving drain is not canonical JSON")
+	}
+	return drain.validate()
+}
+
+// applyServingDrainCommand atomically updates the durable drain bucket. Every
+// consensus member invokes this callback; the caller supplies the transaction
+// hook that persists its raft watermark in the same commit.
+func (a *Authority) applyServingDrainCommand(ctx context.Context, command servingDrainCommand, metadata servingDrainControlMetadata, hook func(*bolt.Tx) error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := validateServingDrainCommand(command); err != nil {
+		return err
+	}
+	status := a.journalStatusApply()
+	engine, err := consensusEngineFromStatus(status)
+	if err != nil {
+		return err
+	}
+	record := servingDrainRecord{
+		Format: servingDrainRecordFormat, Version: servingDrainRecordVersion,
+		Engine: engine.ID, EngineVersion: engine.Version,
+		Operation: command.Operation, Index: metadata.Index, Term: metadata.Term,
+		PayloadSHA256: metadata.PayloadSHA256,
+	}
+	if command.Drain != nil {
+		copy := *command.Drain
+		record.Drain = &copy
+	}
+	record.NodeID, record.ID, record.Epoch = command.NodeID, command.ID, command.Epoch
+	if command.Drain != nil {
+		record.NodeID = ""
+	}
+	recordRaw, err := json.Marshal(record)
+	if err != nil {
+		return err
+	}
+	var next map[string]*ServingDrain
+	err = a.db.Update(func(tx *bolt.Tx) error {
+		bucket, err := tx.CreateBucketIfNotExists(servingDrainBucket)
+		if err != nil {
+			return err
+		}
+		current, err := loadServingDrains(bucket)
+		if err != nil {
+			return err
+		}
+		if current == nil {
+			current = make(map[string]*ServingDrain)
+		}
+		next = cloneServingDrains(current)
+		if next == nil {
+			next = make(map[string]*ServingDrain)
+		}
+		var last servingDrainRecord
+		if raw := bucket.Get(servingDrainLastNodeKey(commandNodeID(command))); len(raw) != 0 {
+			if err := decodeDurableServingDrainRecord(raw, &last); err != nil {
+				return err
+			}
+		}
+		node := commandNodeID(command)
+		switch command.Operation {
+		case servingDrainCommandBegin:
+			drain := *command.Drain
+			if existing := next[node]; existing != nil {
+				if existing.ID == drain.ID && existing.Epoch == drain.Epoch {
+					break
+				}
+				return fmt.Errorf("%w: epoch %d is active for %q", ErrServingDrained, existing.Epoch, node)
+			}
+			lastEpoch := last.Epoch
+			if last.Drain != nil {
+				lastEpoch = last.Drain.Epoch
+			}
+			if drain.Epoch <= lastEpoch {
+				return fmt.Errorf("%w: drain epoch must advance", ErrServingDrainMismatch)
+			}
+			raw, err := json.Marshal(&drain)
+			if err != nil {
+				return err
+			}
+			if err := bucket.Put(servingDrainActiveNodeKey(node), raw); err != nil {
+				return err
+			}
+			copy := drain
+			next[node] = &copy
+		case servingDrainCommandEnd:
+			if next[node] == nil {
+				if last.Operation == servingDrainCommandEnd && last.NodeID == node && last.ID == command.ID && last.Epoch == command.Epoch {
+					break
+				}
+				return ErrServingDrainNotFound
+			}
+			if next[node].ID != command.ID || next[node].Epoch != command.Epoch {
+				return fmt.Errorf("%w: active epoch %d id differs for %q", ErrServingDrainMismatch, next[node].Epoch, node)
+			}
+			if err := bucket.Delete(servingDrainActiveNodeKey(node)); err != nil {
+				return err
+			}
+			delete(next, node)
+		}
+		if err := bucket.Put(servingDrainLastNodeKey(node), recordRaw); err != nil {
+			return err
+		}
+		if hook != nil {
+			return hook(tx)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.servingDrains = next
+	a.mu.Unlock()
+	return nil
+}
+
+func commandNodeID(command servingDrainCommand) string {
+	if command.Drain != nil {
+		return command.Drain.NodeID
+	}
+	return command.NodeID
+}
+
+func cloneServingDrains(in map[string]*ServingDrain) map[string]*ServingDrain {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(map[string]*ServingDrain, len(in))
+	for node, drain := range in {
+		if drain == nil {
+			continue
+		}
+		copy := *drain
+		copy.Evidence = append(json.RawMessage(nil), drain.Evidence...)
+		out[node] = &copy
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
+}
+
+// putServingDrainsTx replaces the complete active-drain set carried by a
+// snapshot. Last-per-node epoch records are deliberately retained: they are not
+// rewritten by an older image and a stale local active entry cannot survive
+// because the restored cut plus its retained tail is the only authority state.
+func putServingDrainsTx(tx *bolt.Tx, drains map[string]*ServingDrain) error {
+	bucket, err := tx.CreateBucketIfNotExists(servingDrainBucket)
+	if err != nil {
+		return err
+	}
+	var keys [][]byte
+	cursor := bucket.Cursor()
+	for key, _ := cursor.Seek(servingDrainActiveKey); key != nil && bytes.HasPrefix(key, servingDrainActiveKey); key, _ = cursor.Next() {
+		keys = append(keys, append([]byte(nil), key...))
+	}
+	for _, key := range keys {
+		if err := bucket.Delete(key); err != nil {
+			return err
+		}
+	}
+	for node, drain := range drains {
+		if drain == nil || drain.NodeID != node {
+			return fmt.Errorf("%w: snapshot drain key differs from its node", ErrServingDrainMismatch)
+		}
+		if err := drain.validate(); err != nil {
+			return err
+		}
+		raw, err := json.Marshal(drain)
+		if err != nil {
+			return err
+		}
+		if err := bucket.Put(servingDrainActiveNodeKey(node), raw); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// persistSnapshotServingDrains installs the exact active set carried by a
+// restored image. The retained tail replay is what re-validates any command
+// above the image cut; this function never invents an end record.
+func (a *Authority) persistSnapshotServingDrains(drains map[string]*ServingDrain) error {
+	err := a.db.Update(func(tx *bolt.Tx) error { return putServingDrainsTx(tx, drains) })
+	if err != nil {
+		return err
+	}
+	a.mu.Lock()
+	a.servingDrains = cloneServingDrains(drains)
+	a.mu.Unlock()
+	return nil
+}
+
+func (a *Authority) replayOlderServingDrainCommand(command servingDrainCommand) error {
+	node := commandNodeID(command)
+	last, err := a.lastServingDrainRecord(node)
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrRaftFSMReplay, err)
+	}
+	switch command.Operation {
+	case servingDrainCommandBegin:
+		current, ok := a.ServingDrain(node)
+		if !ok || command.Drain == nil || current.ID != command.Drain.ID || current.Epoch != command.Drain.Epoch {
+			return fmt.Errorf("%w: older serving drain begin is not durably present", ErrRaftFSMReplay)
+		}
+		return nil
+	case servingDrainCommandEnd:
+		if _, ok := a.ServingDrain(node); ok {
+			return fmt.Errorf("%w: older serving drain end did not remain cleared", ErrRaftFSMReplay)
+		}
+		if last.Operation != servingDrainCommandEnd || last.NodeID != node || last.ID != command.ID || last.Epoch != command.Epoch {
+			return fmt.Errorf("%w: older serving drain end differs", ErrRaftFSMReplay)
+		}
+		return nil
+	default:
+		return fmt.Errorf("%w: unknown serving drain operation", ErrRaftFSMReplay)
+	}
+}
+
+// proposeServingDrainCommand submits the control record through the active
+// consensus engine. It bypasses ordinary application admission on purpose: the
+// record must be installable while the serving generation is still active and
+// must remain clearable after that generation retired.
+func (a *Authority) proposeServingDrainCommand(ctx context.Context, command servingDrainCommand, expectedApplied uint64, expectedHead string) error {
+	data, err := encodeServingDrainCommand(command)
+	if err != nil {
+		return err
+	}
+	if len(data) > a.cfg.MaxEntryBytes {
+		return ErrCommandTooLarge
+	}
+	if a.cfg.Weighted {
+		r, err := a.weightedRuntime()
+		if err != nil {
+			return err
+		}
+		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+		defer stop()
+		v := r.engine.Status()
+		if v.Role != "leader" || !v.Ready || v.Error != "" {
+			return ErrNotLeader
+		}
+		if err := r.engine.ReadBarrier(call); err != nil {
+			return errors.Join(ErrIndeterminate, authorityRaftError(err))
+		}
+		v = r.engine.Status()
+		if v.Role != "leader" || !v.Ready || v.Error != "" {
+			return ErrNotLeader
+		}
+		proof, err := r.engine.ProposeInTermProof(call, v.Term, data)
+		if err != nil {
+			return errors.Join(ErrIndeterminate, authorityRaftError(err))
+		}
+		if proof.Role != "leader" || proof.Term != v.Term || !proof.Ready {
+			return ErrIndeterminate
+		}
+		return nil
+	}
+	if a.cfg.Hashicorp != nil {
+		r, err := a.hashicorpRuntime()
+		if err != nil {
+			return err
+		}
+		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+		defer stop()
+		if err := r.node.VerifyLeader(call); err != nil {
+			return mapHashicorpLeadershipError(err)
+		}
+		now := r.node.Status()
+		if now.State != "Leader" || now.Term == 0 || !now.Ready {
+			return ErrNotLeader
+		}
+		proposal, err := r.node.ProposeInTerm(call, now.Term, data)
+		if err != nil {
+			return mapHashicorpProposalError(err)
+		}
+		result, ok := proposal.Response.(RaftApplyResult)
+		if !ok || result.Index != proposal.Index || result.Term != now.Term || result.Sequence != expectedApplied || result.HeadHash != expectedHead {
+			err = fmt.Errorf("%w: serving drain proposal index=%d term=%d result=%T %+v", ErrDiverged, proposal.Index, proposal.Term, proposal.Response, proposal.Response)
+			r.poison(err)
+			return errors.Join(ErrIndeterminate, err)
+		}
+		return nil
+	}
+	return fmt.Errorf("%w: serving drain requires a consensus engine", ErrNotReady)
+}

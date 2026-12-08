@@ -61,6 +61,7 @@ type Authority struct {
 	migrationFence        *MigrationFence
 	migrationFencePending atomic.Bool
 	deletionFence         *DeletionFence
+	servingDrains         map[string]*ServingDrain
 	closed                bool
 	raft                  *authorityRaft
 	hashicorp             *authorityHashiCorpRaft
@@ -161,6 +162,13 @@ func Open(cfg Config) (*Authority, error) {
 			return err
 		}
 		if a.deletionFence, err = loadDeletionFence(deletionFence); err != nil {
+			return err
+		}
+		servingDrains, err := tx.CreateBucketIfNotExists(servingDrainBucket)
+		if err != nil {
+			return err
+		}
+		if a.servingDrains, err = loadServingDrains(servingDrains); err != nil {
 			return err
 		}
 		data := state.Get(stateKey)

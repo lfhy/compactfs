@@ -180,6 +180,23 @@ func (a *Authority) applyRaftLog(ctx context.Context, log *raft.Log) (result any
 			}
 			return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: status.Applied, HeadHash: status.HeadHash}
 		}
+		if command, recognized, err := decodeServingDrainCommand(log.Data); recognized {
+			if err != nil {
+				return err
+			}
+			status := a.journalStatusApply()
+			watermark := raftFSMWatermark{
+				Format: raftFSMWatermarkFormat, Version: raftFSMWatermarkVersion,
+				Index: log.Index, Term: log.Term, Kind: kind, PayloadSHA256: payloadSHA,
+				Sequence: status.Applied, HeadHash: status.HeadHash,
+			}
+			if err := a.applyServingDrainCommand(ctx, command, servingDrainControlMetadata{Index: log.Index, Term: log.Term, PayloadSHA256: payloadSHA}, func(tx *bolt.Tx) error {
+				return putRaftWatermark(tx, watermark)
+			}); err != nil {
+				return err
+			}
+			return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: status.Applied, HeadHash: status.HeadHash}
+		}
 		entry, err := DecodeCommand(log.Data, a.cfg.MaxEntryBytes)
 		if err != nil {
 			return err
@@ -258,6 +275,15 @@ func (a *Authority) replayOlderRaftLog(log *raft.Log, watermark raftFSMWatermark
 				return err
 			}
 			if err := a.replayOlderDeletionFenceCommand(command); err != nil {
+				return err
+			}
+			return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: watermark.Sequence, HeadHash: watermark.HeadHash, Duplicate: true}
+		}
+		if command, recognized, err := decodeServingDrainCommand(log.Data); recognized {
+			if err != nil {
+				return err
+			}
+			if err := a.replayOlderServingDrainCommand(command); err != nil {
 				return err
 			}
 			return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: watermark.Sequence, HeadHash: watermark.HeadHash, Duplicate: true}
@@ -489,6 +515,9 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 		if err := a.persistSnapshotDeletionFence(image.DeletionFence); err != nil {
 			return fmt.Errorf("restore equal-index deletion fence: %w", err)
 		}
+		if err := a.persistSnapshotServingDrains(image.ServingDrains); err != nil {
+			return fmt.Errorf("restore equal-index serving drains: %w", err)
+		}
 		return nil
 	}
 	if a.cfg.ControlOnly {
@@ -574,7 +603,7 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 	watermark.PayloadSHA256 = hex.EncodeToString(payloadSum[:])
 	// Fence control ownership and the explicit migration target were checked
 	// before any native participant was restored.
-	if err := a.replaceRaftCut(restored, image.Journal, watermark, image.Fence, image.FenceControl, image.DeletionFence); err != nil {
+	if err := a.replaceRaftCut(restored, image.Journal, watermark, image.Fence, image.FenceControl, image.DeletionFence, image.ServingDrains); err != nil {
 		return err
 	}
 	return nil
@@ -625,7 +654,7 @@ func equalDomainWatermarks(left, right map[string]uint64) bool {
 	return true
 }
 
-func (a *Authority) replaceRaftCut(status Status, journal []Entry, watermark raftFSMWatermark, fence *MigrationFence, control *SnapshotFenceControl, deletionFence *DeletionFence) error {
+func (a *Authority) replaceRaftCut(status Status, journal []Entry, watermark raftFSMWatermark, fence *MigrationFence, control *SnapshotFenceControl, deletionFence *DeletionFence, servingDrains map[string]*ServingDrain) error {
 	persisted := a.persistentState(status)
 	err := a.db.Update(func(tx *bolt.Tx) error {
 		entries := tx.Bucket(entriesBucket)
@@ -653,6 +682,9 @@ func (a *Authority) replaceRaftCut(status Status, journal []Entry, watermark raf
 		if err := putDeletionFenceTx(tx, deletionFence); err != nil {
 			return err
 		}
+		if err := putServingDrainsTx(tx, servingDrains); err != nil {
+			return err
+		}
 		return putRaftWatermark(tx, watermark)
 	})
 	if err != nil {
@@ -668,6 +700,7 @@ func (a *Authority) replaceRaftCut(status Status, journal []Entry, watermark raf
 		copy := *deletionFence
 		a.deletionFence = &copy
 	}
+	a.servingDrains = cloneServingDrains(servingDrains)
 	if fence != nil {
 		if h := a.hashicorp; h != nil {
 			h.suspended.Store(true)

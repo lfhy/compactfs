@@ -20,11 +20,13 @@ const (
 	// SnapshotImageVersion is the current standalone image version. Version 2
 	// added the migration fence and its control marker; version 3 may also carry
 	// the canonical owner evidence of an atomic fence/hold; version 4 may also
-	// carry a replicated deletion-fence record.
-	SnapshotImageVersion         = 4
-	snapshotImageFenceVersion    = 2
-	snapshotImageEvidenceVersion = 3
-	snapshotImageLegacyVersion   = 1
+	// carry a replicated deletion-fence record; version 5 may also carry the
+	// active per-member serving drain records.
+	SnapshotImageVersion              = 5
+	snapshotImageDeletionFenceVersion = 4
+	snapshotImageFenceVersion         = 2
+	snapshotImageEvidenceVersion      = 3
+	snapshotImageLegacyVersion        = 1
 	// SnapshotImageFormat identifies the standalone engine-neutral image.
 	SnapshotImageFormat = "compactfs-authority-snapshot-image"
 
@@ -70,8 +72,11 @@ type AuthoritySnapshotImage struct {
 	Fence        *MigrationFence       `json:"fence,omitempty"`
 	FenceControl *SnapshotFenceControl `json:"fence_control,omitempty"`
 	// DeletionFence is the replicated publication-freeze record active at this
-	// cut. It is independent of the migration fence and only present in v4.
+	// cut. It is independent of the migration fence and only present in v4+.
 	DeletionFence *DeletionFence `json:"deletion_fence,omitempty"`
+	// ServingDrains is the exact set of active per-member serving drains at
+	// this cut. It is only present in v5 and may not be empty there.
+	ServingDrains map[string]*ServingDrain `json:"serving_drains,omitempty"`
 }
 
 // SnapshotFenceControl is the validated, engine-neutral form of the durable
@@ -103,27 +108,28 @@ type snapshotDomainSection struct {
 }
 
 type snapshotImageHeader struct {
-	Format            string                  `json:"format"`
-	Version           int                     `json:"version"`
-	AuthorityVersion  int                     `json:"authority_version"`
-	ClusterID         string                  `json:"cluster_id"`
-	SourceNodeID      string                  `json:"source_node_id"`
-	SourceIncarnation string                  `json:"source_incarnation"`
-	SourceEpoch       uint64                  `json:"source_epoch"`
-	Last              uint64                  `json:"last"`
-	Committed         uint64                  `json:"committed"`
-	Applied           uint64                  `json:"applied"`
-	HeadHash          string                  `json:"head_hash"`
-	DomainApplied     map[string]uint64       `json:"domain_applied,omitempty"`
-	JournalEntries    int64                   `json:"journal_entries"`
-	JournalBytes      int64                   `json:"journal_bytes"`
-	JournalChecksum   string                  `json:"journal_checksum"`
-	Domains           []snapshotDomainSection `json:"domains"`
-	DomainBytes       int64                   `json:"domain_bytes"`
-	Fence             *MigrationFence         `json:"fence,omitempty"`
-	FenceControl      *SnapshotFenceControl   `json:"fence_control,omitempty"`
-	DeletionFence     *DeletionFence          `json:"deletion_fence,omitempty"`
-	Checksum          string                  `json:"checksum"`
+	Format            string                   `json:"format"`
+	Version           int                      `json:"version"`
+	AuthorityVersion  int                      `json:"authority_version"`
+	ClusterID         string                   `json:"cluster_id"`
+	SourceNodeID      string                   `json:"source_node_id"`
+	SourceIncarnation string                   `json:"source_incarnation"`
+	SourceEpoch       uint64                   `json:"source_epoch"`
+	Last              uint64                   `json:"last"`
+	Committed         uint64                   `json:"committed"`
+	Applied           uint64                   `json:"applied"`
+	HeadHash          string                   `json:"head_hash"`
+	DomainApplied     map[string]uint64        `json:"domain_applied,omitempty"`
+	JournalEntries    int64                    `json:"journal_entries"`
+	JournalBytes      int64                    `json:"journal_bytes"`
+	JournalChecksum   string                   `json:"journal_checksum"`
+	Domains           []snapshotDomainSection  `json:"domains"`
+	DomainBytes       int64                    `json:"domain_bytes"`
+	Fence             *MigrationFence          `json:"fence,omitempty"`
+	FenceControl      *SnapshotFenceControl    `json:"fence_control,omitempty"`
+	DeletionFence     *DeletionFence           `json:"deletion_fence,omitempty"`
+	ServingDrains     map[string]*ServingDrain `json:"serving_drains,omitempty"`
+	Checksum          string                   `json:"checksum"`
 }
 
 type encodedAuthoritySnapshotImage struct {
@@ -199,6 +205,14 @@ func ValidateAuthoritySnapshotImage(image AuthoritySnapshotImage) error {
 	if image.DeletionFence != nil {
 		if err := image.DeletionFence.validate(); err != nil {
 			return fmt.Errorf("authority snapshot deletion fence: %w", err)
+		}
+	}
+	for node, drain := range image.ServingDrains {
+		if drain == nil || drain.NodeID != node {
+			return errors.New("authority snapshot serving drain key differs from its node")
+		}
+		if err := drain.validate(); err != nil {
+			return fmt.Errorf("authority snapshot serving drain %q: %w", node, err)
 		}
 	}
 	return nil
@@ -564,6 +578,9 @@ func snapshotImageHeaderFromSections(sections encodedAuthoritySnapshotImage) sna
 		version = snapshotImageEvidenceVersion
 	}
 	if sections.Image.DeletionFence != nil {
+		version = snapshotImageDeletionFenceVersion
+	}
+	if len(sections.Image.ServingDrains) != 0 {
 		version = SnapshotImageVersion
 	}
 	return snapshotImageHeader{
@@ -576,6 +593,7 @@ func snapshotImageHeaderFromSections(sections encodedAuthoritySnapshotImage) sna
 		Domains: append([]snapshotDomainSection(nil), sections.Domains...), DomainBytes: sections.DomainBytes,
 		Fence: cloneMigrationFence(sections.Image.Fence), FenceControl: cloneSnapshotFenceControl(sections.Image.FenceControl),
 		DeletionFence: cloneDeletionFence(sections.Image.DeletionFence),
+		ServingDrains: cloneServingDrains(sections.Image.ServingDrains),
 	}
 }
 
@@ -699,15 +717,21 @@ func DecodeAuthoritySnapshotImage(payload []byte) (AuthoritySnapshotImage, error
 	if err != nil {
 		return zero, err
 	}
-	if header.Format != SnapshotImageFormat || (header.Version != SnapshotImageVersion && header.Version != snapshotImageEvidenceVersion &&
+	if header.Format != SnapshotImageFormat || (header.Version != SnapshotImageVersion && header.Version != snapshotImageDeletionFenceVersion && header.Version != snapshotImageEvidenceVersion &&
 		header.Version != snapshotImageFenceVersion && header.Version != snapshotImageLegacyVersion) ||
 		header.Checksum == "" || header.Checksum != snapshotImageChecksum(header) {
 		return zero, errors.New("unsupported or corrupt authority snapshot image header")
 	}
-	if header.Version != SnapshotImageVersion && header.DeletionFence != nil {
+	if header.Version != SnapshotImageVersion && len(header.ServingDrains) != 0 {
+		return zero, errors.New("CPFSAIM1 below v5 carries unsupported serving drain metadata")
+	}
+	if header.Version == SnapshotImageVersion && len(header.ServingDrains) == 0 {
+		return zero, errors.New("CPFSAIM1 v5 lacks serving drain metadata")
+	}
+	if header.Version != SnapshotImageVersion && header.Version != snapshotImageDeletionFenceVersion && header.DeletionFence != nil {
 		return zero, errors.New("CPFSAIM1 below v4 carries unsupported deletion fence metadata")
 	}
-	if header.Version == SnapshotImageVersion && header.DeletionFence == nil {
+	if header.Version == snapshotImageDeletionFenceVersion && header.DeletionFence == nil {
 		return zero, errors.New("CPFSAIM1 v4 lacks deletion fence metadata")
 	}
 	if header.Version == snapshotImageLegacyVersion && (header.Fence != nil || header.FenceControl != nil) {
@@ -722,8 +746,8 @@ func DecodeAuthoritySnapshotImage(payload []byte) (AuthoritySnapshotImage, error
 	if header.Version == snapshotImageEvidenceVersion && (header.Fence == nil || header.FenceControl == nil || len(header.FenceControl.Evidence) == 0) {
 		return zero, errors.New("CPFSAIM1 v3 lacks migration fence owner evidence")
 	}
-	if header.Version == SnapshotImageVersion && header.Fence != nil && header.FenceControl == nil {
-		return zero, errors.New("CPFSAIM1 v4 migration fence lacks its control marker")
+	if (header.Version == SnapshotImageVersion || header.Version == snapshotImageDeletionFenceVersion) && header.Fence != nil && header.FenceControl == nil {
+		return zero, errors.New("CPFSAIM1 v4+ migration fence lacks its control marker")
 	}
 	if len(header.Domains) == 0 || len(header.Domains) > snapshotImageMaxDomains ||
 		header.JournalEntries <= 0 || header.JournalBytes <= 0 || header.JournalChecksum == "" ||
@@ -762,12 +786,14 @@ func DecodeAuthoritySnapshotImage(payload []byte) (AuthoritySnapshotImage, error
 		DomainApplied: cloneDomainApplied(header.DomainApplied), Journal: journal, Domains: domains,
 		Fence: cloneMigrationFence(header.Fence), FenceControl: cloneSnapshotFenceControl(header.FenceControl),
 		DeletionFence: cloneDeletionFence(header.DeletionFence),
+		ServingDrains: cloneServingDrains(header.ServingDrains),
 	}
 	if err := ValidateAuthoritySnapshotImage(image); err != nil {
 		return zero, err
 	}
 	if header.Version == snapshotImageLegacyVersion || header.Version == snapshotImageFenceVersion ||
-		header.Version == snapshotImageEvidenceVersion || header.Version == SnapshotImageVersion {
+		header.Version == snapshotImageEvidenceVersion || header.Version == snapshotImageDeletionFenceVersion ||
+		header.Version == SnapshotImageVersion {
 		canonical, err := EncodeAuthoritySnapshotImage(image)
 		if err != nil {
 			return zero, err
