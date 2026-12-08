@@ -219,7 +219,7 @@ func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, i
 					for _, index := range leased {
 						results[index].Outcome = WholeFileCloseUnknown
 					}
-					return results, fmt.Errorf("whole-file batch item %d did not prepare", leased[position])
+					return results, fmt.Errorf("whole-file batch item %d did not prepare (status=%s errno=%d)", leased[position], prepared.BeginPrepareStatus, prepared.Errno)
 				}
 			}
 		}

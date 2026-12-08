@@ -166,6 +166,26 @@ func newConsensusFixtureAtRoot(t testing.TB, root string, fresh, cdc, batch, all
 
 // nativeRange independently opts into the production placement->namespace
 // Authority journal grouping. All original constructors retain old prefixes.
+// cdcConsensusFixtureTimeout bounds the in-process fixture's request context.
+// Benchmarks may raise it for a deliberately saturated concurrency cell; tests
+// keep the default so a stuck fixture still fails promptly.
+var cdcConsensusFixtureTimeout = 30 * time.Second
+
+// cdcConsensusDataConcurrency overrides the fixture's Data operation slots.
+// Zero keeps the production default so ordinary tests exercise it; the
+// concurrent whole-file matrix raises it deliberately so Data capacity is not
+// the measured variable.
+var cdcConsensusDataConcurrency int
+
+// cdcConsensusLeaseCapacity overrides the fixture writer-lease bound. The
+// ordinary fixture keeps 64 to fail fast; the concurrent whole-file matrix uses
+// the production 4096 so the matrix measures lanes, not the test shortcut.
+var cdcConsensusLeaseCapacity = 64
+
+// cdcConsensusMaxPlans raises the fixture Files plan budget for a matrix that
+// deliberately exceeds the production default of 64 live plans.
+var cdcConsensusMaxPlans int
+
 func newConsensusFixtureAtRootWithNativeRange(t testing.TB, root string, fresh, cdc, batch, allowNamespace, nativeBatch, nativeRange bool, hooks cdcConsensusNodeHooks, configureServer func(*ServerConfig)) *cdcConsensusFixture {
 	t.Helper()
 	if nativeRange && !nativeBatch {
@@ -185,7 +205,7 @@ func newConsensusFixtureAtRootWithNativeRange(t testing.TB, root string, fresh, 
 			}
 		}
 	}
-	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), cdcConsensusFixtureTimeout)
 	f := &cdcConsensusFixture{ctx: ctx, cancel: cancel, nodes: map[string]*cdcConsensusNode{},
 		links: map[string]*cdcConsensusLink{}, rpcs: map[string]*cluster.RPCServer{},
 		servers: map[string]*httptest.Server{}, data: map[string]*clusterdata.Server{}, local: map[string]*backend.Local{},
@@ -347,7 +367,7 @@ func newConsensusFixtureAtRootWithNativeRange(t testing.TB, root string, fresh, 
 					t.Fatal(err)
 				}
 			}
-			n.leases, err = writerlease.New(n.a, 64)
+			n.leases, err = writerlease.New(n.a, cdcConsensusLeaseCapacity)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -463,7 +483,7 @@ func (f *cdcConsensusFixture) makeData(t testing.TB, cfg *ServerConfig, root str
 		}
 		f.local[id] = local
 		key := cfg.DataKeys[id]
-		server, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: id, StorageIncarnation: "disk", Backend: local,
+		server, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: id, StorageIncarnation: "disk", Backend: local, MaxConcurrent: cdcConsensusDataConcurrency,
 			StagingDir: filepath.Join(root, id, "staging"), MaintenancePath: filepath.Join(root, id, "inventory.db"),
 			Guard: func(_ context.Context, fn func() error) error { return fn() },
 			Authorize: func(r *http.Request, op clusterdata.Operation, tr clusterdata.Transfer) error {

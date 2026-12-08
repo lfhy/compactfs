@@ -1,0 +1,186 @@
+package files
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"sort"
+	"sync"
+	"testing"
+	"time"
+)
+
+// BenchmarkDirectWholeFileConcurrentWriteLanes extends the matched
+// scalar/K=8 whole-file A/B to concurrent writers. Every writer runs its own
+// sequence of distinct files through the same three-voter fixture (real bbolt
+// authority/native/placement/meta and three backend.Local Data trees). Scalar
+// files and K=8 batches assert the combined/durable_closed outcome, so a
+// capability fallback cannot be measured as a batch. Fixture limits are raised
+// to Data slots 128, lease capacity 4096 and Files MaxPlans 1024 so the matrix
+// measures the lanes instead of the fixture's defaults; production defaults and
+// the resulting 8-writer boundary are recorded in the 2026-12-08 matrix report.
+// The 32-writer K=8 cell is opt-in (CPFS_WHOLEFILE_BENCH_OVERLOAD=1) because it
+// exceeds the fixture's per-request budget and has no throughput claim.
+// Reported ns/file and files/s are aggregate control-plane numbers on one host;
+// they are not an RPC or cross-host or formal performance qualification.
+func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
+	root := os.Getenv("CPFS_WHOLEFILE_BENCH_ROOT")
+	if root == "" {
+		b.Skip("CPFS_WHOLEFILE_BENCH_ROOT must name an isolated disk root")
+	}
+	for _, writers := range []int{1, 8, 32} {
+		for _, k := range []int{1, 8} {
+			b.Run(fmt.Sprintf("writers=%d-files=%d", writers, k), func(b *testing.B) {
+				if writers*k >= 256 && os.Getenv("CPFS_WHOLEFILE_BENCH_OVERLOAD") != "1" {
+					b.Skip("overloaded cell: set CPFS_WHOLEFILE_BENCH_OVERLOAD=1 to observe the recorded failure")
+				}
+				previousConcurrency := cdcConsensusDataConcurrency
+				cdcConsensusDataConcurrency = 128
+				defer func() { cdcConsensusDataConcurrency = previousConcurrency }()
+				previousLeases := cdcConsensusLeaseCapacity
+				cdcConsensusLeaseCapacity = 4096
+				defer func() { cdcConsensusLeaseCapacity = previousLeases }()
+				previousPlans := cdcConsensusMaxPlans
+				cdcConsensusMaxPlans = 1024
+				defer func() { cdcConsensusMaxPlans = previousPlans }()
+				if writers*k >= 256 {
+					previous := cdcConsensusFixtureTimeout
+					cdcConsensusFixtureTimeout = 4 * time.Minute
+					defer func() { cdcConsensusFixtureTimeout = previous }()
+				}
+				dir, err := os.MkdirTemp(root, fmt.Sprintf("writers-%d-files-%d-", writers, k))
+				if err != nil {
+					b.Fatalf("create isolated fixture root: %v", err)
+				}
+				b.Cleanup(func() { _ = os.RemoveAll(dir) })
+				f := newConsensusFixtureAtRoot(b, dir, true, false, true, true, false, cdcConsensusNodeHooks{}, func(cfg *ServerConfig) {
+					if cdcConsensusMaxPlans > 0 {
+						cfg.MaxPlans = cdcConsensusMaxPlans
+					}
+				})
+				var leader *cdcConsensusNode
+				for _, node := range f.nodes {
+					if node.a.Status().Role == "leader" {
+						leader = node
+						break
+					}
+				}
+				if leader == nil || leader.nativeNamespace == nil {
+					b.Fatal("consensus fixture has no active native leader")
+				}
+				client, _ := newWholeFileClient(b, f.files, false, nil)
+				ctx := f.ctx
+				if k == 1 && !client.HasWholeFileClose() {
+					b.Fatal("whole-file close capability unavailable")
+				}
+				if k > 1 && !client.HasWholeFileCloseBatch() {
+					b.Fatal("whole-file close batch capability unavailable")
+				}
+				ops := b.N
+				files := writers * ops * k
+				if files > 100000 {
+					b.Fatalf("matrix would create %d files, above the 100000 safety cap", files)
+				}
+				latencies := make([]time.Duration, writers*ops)
+				lastInode := make([]uint64, writers)
+				lastBody := make([][]byte, writers)
+				var mu sync.Mutex
+				var failures []error
+				record := func(err error) {
+					mu.Lock()
+					failures = append(failures, err)
+					mu.Unlock()
+				}
+				commitsBefore, syncsBefore := leader.nativeNamespace.CommitCount(), leader.nativeNamespace.syncs.Load()
+				b.ReportAllocs()
+				b.ResetTimer()
+				start := time.Now()
+				var wg sync.WaitGroup
+				for w := 0; w < writers; w++ {
+					wg.Add(1)
+					go func(w int) {
+						defer wg.Done()
+						for i := 0; i < ops; i++ {
+							started := time.Now()
+							if k == 1 {
+								body := bytes.Repeat([]byte("x"), 4096)
+								copy(body, fmt.Sprintf("w-%02d-scalar-%07d", w, i))
+								result, err := client.CreateDataWriteClose(ctx, 1, fmt.Sprintf("w-%02d-scalar-%07d.bin", w, i), body)
+								if err != nil {
+									record(fmt.Errorf("writer %d scalar %d: %w", w, i, err))
+									return
+								}
+								if !result.Closed || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathCombined {
+									record(fmt.Errorf("writer %d scalar %d not durably closed: %+v", w, i, result))
+									return
+								}
+								lastInode[w] = result.Entry.Inode
+								lastBody[w] = body
+								latencies[w*ops+i] = time.Since(started)
+								continue
+							}
+							items := make([]WholeFileWriteItem, k)
+							for j := range items {
+								itemBody := bytes.Repeat([]byte("x"), 4096)
+								copy(itemBody, fmt.Sprintf("w-%02d-batch-%07d-%07d", w, i, j))
+								items[j] = WholeFileWriteItem{Name: fmt.Sprintf("w-%02d-batch-%07d-%07d.bin", w, i, j), Body: itemBody}
+							}
+							results, err := client.CreateDataWriteCloseBatch(ctx, 1, items)
+							if err != nil {
+								record(fmt.Errorf("writer %d batch %d: %w", w, i, err))
+								return
+							}
+							if len(results) != k {
+								record(fmt.Errorf("writer %d batch %d returned %d results, want %d", w, i, len(results), k))
+								return
+							}
+							for j, result := range results {
+								if !result.Closed || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathCombined {
+									record(fmt.Errorf("writer %d batch %d/%d not durably closed: %+v", w, i, j, result))
+									return
+								}
+							}
+							lastInode[w] = results[len(results)-1].Entry.Inode
+							lastBody[w] = items[len(items)-1].Body
+							latencies[w*ops+i] = time.Duration(int64(time.Since(started)) / int64(k))
+						}
+					}(w)
+				}
+				wg.Wait()
+				elapsed := time.Since(start)
+				b.StopTimer()
+				if len(failures) != 0 {
+					b.Fatalf("%d whole-file lanes failed, first: %v", len(failures), failures[0])
+				}
+				sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
+				p50 := latencies[(len(latencies)-1)/2]
+				p99 := latencies[len(latencies)-1-(len(latencies)-1)/100]
+				commits := leader.nativeNamespace.CommitCount() - commitsBefore
+				syncs := leader.nativeNamespace.syncs.Load() - syncsBefore
+				b.ReportMetric(float64(elapsed.Nanoseconds())/float64(files), "ns/file")
+				b.ReportMetric(float64(files)/elapsed.Seconds(), "files/s")
+				b.ReportMetric(float64(commits)/float64(files), "meta-commits/file")
+				b.ReportMetric(float64(syncs)/float64(files), "meta-syncs/file")
+				b.ReportMetric(float64(p50.Nanoseconds()), "p50-ns")
+				b.ReportMetric(float64(p99.Nanoseconds()), "p99-ns")
+				if commits == 0 {
+					b.Fatal("leader native engine reported no commits")
+				}
+				// Read back one file from every writer so a lost lane cannot hide
+				// behind aggregate counters.
+				for w := 0; w < writers; w++ {
+					opened, err := client.OpenData(ctx, lastInode[w])
+					if err != nil {
+						b.Fatalf("open writer %d inode %d: %v", w, lastInode[w], err)
+					}
+					want := lastBody[w]
+					got := make([]byte, len(want))
+					n, err := opened.ReadAt(ctx, got, 0)
+					if err != nil || n != len(want) || !bytes.Equal(got, want) {
+						b.Fatalf("writer %d readback inode %d n=%d err=%v equal=%t", w, lastInode[w], n, err, bytes.Equal(got, want))
+					}
+				}
+			})
+		}
+	}
+}
