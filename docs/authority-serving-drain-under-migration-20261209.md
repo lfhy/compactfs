@@ -80,10 +80,47 @@ admin 角色的 CLI 配置在 dial 前就拒绝。
   `go vet ./...`、`CGO_ENABLED=0 GOWORK=off go build -trimpath -o bin/compactfs .`
   全部通过。
 
+## 真实三进程生命周期
+
+`TestMetaServingDrainUnderMigrationHoldExternalProcessLifecycle`（`cmd/server`）
+把 hold-aware drain 接到真实产品进程上：三个 weighted Meta（priority
+100/60/0）+ 三个 RF3 Data，全部是真实 `compactfs` 二进制，经本进程拥有的
+loopback relay 运行在 disk4 隔离根。
+
+1. 先写入并读回 baseline，再用 started-rollback 同一 owner-barrier RPC
+   `BeginWithFence` 安装 operator fence+hold；三个 Meta 都应用同一 fence 并
+   退役 serving，普通 `drain begin` 仍被拒绝，hold-aware `begin` 记录 drain，
+   fence 下的发布被 `EBUSY` 拒绝。
+2. SIGKILL drained leader `meta-1`，`meta-2` 在 term 2 成为 fenced leader；
+   `meta-1` 从同一 durable roots 重启，重新应用 fence+hold+exact drain。
+3. 在删除 replacement 之前，测试显式等待重启成员复制到 replacement 的
+   `Last/Committed/Applied`。这不是等待宽松：priority-0 voter 可能持有最新
+   tail 但永不竞选，若此时杀掉 leader，选举会被正确拒绝且没有 leader。
+   本步的旧版只等 `VotingReady`，会在该窗口超时失败；诊断输出现在包含
+   `last/committed`。
+4. SIGKILL replacement，drained `meta-1` 在 term 3 当选；`/healthz` 保持 503，
+   Files 不发布。exact `server drain end` 只清除该成员记录，migration
+   fence、operation token、`Active=false` 全部保留。
+5. 在 replacement 仍停机时调用 `MigrationAuthorityOperationRPC.End`：all-voter
+   `migration-operation-hold/v1` capability barrier 必须 fail closed
+   （`unavailable: metadata authority requires recovery and activation`），hold
+   原样保留。随后从同一 roots 重启该成员，确认它复制到 term 3 的
+   `Last/Applied`。
+6. 再次 End operation 成功，返回 exact token-free fence；`server
+   migration-fence clear --migration-id` 精确清除 fence。drained 成员
+   `Active=true`、`/healthz` 200，重新发布 Files；新写入的
+   `hold-after-clear.bin` 与 fence 前 baseline 都完整读回。
+
+`-count=3` PASS 5.11/4.91/4.78s（包 14.811s）；其中一轮由 `meta-2` 赢得重启后
+的合法选举，生命周期同样完成。focused race PASS 6.060s。
+
+这是同宿主真实多进程 + 真实 Raft/FSM/Data 的证据，不是 external supervisor、
+跨物理机、掉电、24h 保留或正式性能资格。
+
 ## 仍 OPEN
 
-- 真实三进程 supervisor 编排：begin（hold 下）→ stop/restart → replacement
-  status → rollback/clear fence → exact End → reactivation → write/read。
-- started-rollback 组合门禁、>3 成员编排、follower drain 转发、cross-host、
-  物理掉电、24h 与正式性能。
+- external supervisor 编排（由独立管理器执行 stop/restart，而不是测试进程）。
+- started-rollback `>3` 成员编排、follower drain 转发、rollback 期间 target
+  quarantine/End 与 Meta drain 的统一协议。
+- cross-host、物理掉电、24h 与正式性能。
 
