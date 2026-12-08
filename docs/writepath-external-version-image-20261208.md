@@ -56,6 +56,23 @@ entry 编成 canonical JSON 再 SHA-256；分配画像里 `core.ExternalVersion`
 3/3 正向。分配同步下降：1,120,815–1,192,236 B/op → 936,185–966,289 B/op
 （约 −18%），allocs/op 2,478–2,482 → 2,463–2,468。
 
+### 磁盘 Data 变体（同窗口、同一对二进制）
+
+```text
+<binary> ... -test.bench 'DirectFixedRawWriteMissDisk$' -test.benchtime=1s
+CPFS_DIRECT_DISK_ROOT=<disk4 isolated dir>
+```
+
+| 轮次 | old | new | 配对差 |
+|---|---|---|---|
+| 1 | 3.508 ms/op | 3.273 ms/op | −6.70% |
+| 2 | 3.626 ms/op | 3.373 ms/op | −7.00% |
+| 3 | 3.496 ms/op | 3.267 ms/op | −6.55% |
+| 中位 | 3.508 ms/op | 3.273 ms/op | −6.70% |
+
+3/3 正向；B/op 1.03–1.07 MB → 0.86–0.90 MB。落盘份额本身不随改动变化，所以相对
+收益按分母变大而收窄到约 −6.7%，方向与量级都保留。
+
 ## 范围与边界
 
 - 这个 micro 的 Data 副本是 `backend.NewMemory()`、RPC 走 loopback、元数据落本地
