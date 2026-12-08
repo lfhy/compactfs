@@ -18,7 +18,7 @@ func TestBoltConcurrentSynchronousUpdatesShareCommits(t *testing.T) {
 	}
 	defer e.Close()
 	const writers, ops = 32, 20
-	before := e.commitSeq.Load()
+	before := e.CommitCount()
 	var wg sync.WaitGroup
 	errs := make(chan error, writers)
 	for w := 0; w < writers; w++ {
@@ -41,7 +41,7 @@ func TestBoltConcurrentSynchronousUpdatesShareCommits(t *testing.T) {
 	for err := range errs {
 		t.Fatal(err)
 	}
-	commits := e.commitSeq.Load() - before
+	commits := e.CommitCount() - before
 	total := uint64(writers * ops)
 	t.Logf("synchronous updates=%d commits=%d (%.3f commits/write)", total, commits, float64(commits)/float64(total))
 	if commits == 0 || commits >= total {

@@ -4,8 +4,9 @@
 
 在同一个三 voter、真实 bbolt Authority/native/placement/meta、三副本
 `backend.Local` Data 的 fixture 上，整文件 K=8 batch 通道把每文件耗时从
-14.278 ms 降到 5.050 ms（中位），文件吞吐从 70.04 提升到 198.0 files/s，
-比值 2.83x。三轮交替运行（scalar→batch→scalar→batch→scalar→batch）方向一致。
+14.127 ms 降到 5.179 ms（中位），文件吞吐从 70.78 提升到 193.1 files/s，
+比值 2.73x。三轮交替运行（scalar→batch→scalar→batch→scalar→batch）方向一致；
+leader native/meta 引擎从每文件 2 commits + 3 syncs 降到每 8 文件 2 commits + 3 syncs。
 
 这是同宿主、HTTP loopback、进程内 Raft link 的控制面/本地落盘证据；不是跨机、
 掉电或正式性能资格。没有修改产品代码、Sync、RF3、Lease/Fencing、确认边界或卷格式。
@@ -48,10 +49,21 @@ CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/files -run '^$' \
 
 | 轮次 | scalar ms/file | scalar files/s | batch ms/file | batch files/s | 比值 |
 |---|---:|---:|---:|---:|---:|
-| 1 | 14.214 | 70.36 | 5.017 | 199.3 | 2.833x |
-| 2 | 14.278 | 70.04 | 5.050 | 198.0 | 2.827x |
-| 3 | 14.375 | 69.57 | 5.148 | 194.2 | 2.792x |
-| 中位 | 14.278 | 70.04 | 5.050 | 198.0 | 2.827x |
+| 1 | 14.744 | 67.82 | 5.179 | 193.1 | 2.847x |
+| 2 | 14.127 | 70.78 | 5.257 | 190.2 | 2.687x |
+| 3 | 13.712 | 72.93 | 5.064 | 197.5 | 2.708x |
+| 中位 | 14.127 | 70.78 | 5.179 | 193.1 | 2.728x |
+
+活动 leader 的 native/meta 引擎计数（`BoltEngine.CommitCount` 与
+fixture 的 Sync 计数）：
+
+| lane | meta commits/file | meta syncs/file | 每 8 文件实际次数 |
+|---|---:|---:|---:|
+| scalar | 2.000 | 3.000 | 16 commits / 24 syncs |
+| batch K=8 | 0.250 | 0.375 | 2 commits / 3 syncs |
+
+即 batch 通道把每批两段有序范围（create+writerlease、placement+mapping）
+和对应的 Sync 边界精确摊销到 8 个文件；不是靠跳过提交或同步。
 
 分配（每文件，batch 总量除以 8）：
 
@@ -66,8 +78,10 @@ CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/files -run '^$' \
   placement+namespace mapping batch。每文件仍有独立 begin/prepare、三次 RF3 PUT、
   fresh core Sync/Close，所以“确认即持久”、Lease/Fencing、CAS 和副本数不变。
 - 收益来自把两段共识/Raft/bbolt 提交摊销到 8 个文件，而不是关闭或弱化任何同步。
-- 本次只测吞吐/延迟与分配；没有测量 bbolt commit/object 计数，
-  也没有把该结果外推为 32-writer 或生产集群吞吐。
+- 每文件仍有独立 begin/prepare、三次 RF3 PUT、fresh core Sync/Close；
+  commit/sync 计数只统计 leader 的 native/meta bbolt 引擎，不含 placement.db、
+  raft.db 或三副本 Data fsync。
+- 没有把该结果外推为 32-writer 或生产集群吞吐。
 - 同宿主 loopback、进程内 Raft link、单个 XFS/NVMe 数据根；
   跨物理机、物理掉电、正式性能矩阵、长时间稳态仍为 OPEN。
 

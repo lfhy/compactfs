@@ -462,6 +462,16 @@ func (e *BoltEngine) Sync(ctx context.Context) error {
 	return nil
 }
 
+// CommitCount reports the number of successful bbolt transactions committed
+// since OpenBolt. It is a read-only diagnostic counter and does not change
+// grouping, durability or the Sync boundary.
+func (e *BoltEngine) CommitCount() uint64 {
+	if e == nil {
+		return 0
+	}
+	return e.commitSeq.Load()
+}
+
 func (e *BoltEngine) Close() error {
 	if e.cancel != nil {
 		e.cancel()

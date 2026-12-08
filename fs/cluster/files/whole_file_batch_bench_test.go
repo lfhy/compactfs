@@ -28,6 +28,16 @@ func BenchmarkDirectWholeFileWriteLanes(b *testing.B) {
 			}
 			b.Cleanup(func() { _ = os.RemoveAll(dir) })
 			f := newConsensusFixtureAtRoot(b, dir, true, false, true, true, false, cdcConsensusNodeHooks{}, nil)
+			var leader *cdcConsensusNode
+			for _, node := range f.nodes {
+				if node.a.Status().Role == "leader" {
+					leader = node
+					break
+				}
+			}
+			if leader == nil || leader.nativeNamespace == nil {
+				b.Fatal("consensus fixture has no active native leader")
+			}
 			client, _ := newWholeFileClient(b, f.files, false, nil)
 			ctx := f.ctx
 			if k == 1 && !client.HasWholeFileClose() {
@@ -39,6 +49,7 @@ func BenchmarkDirectWholeFileWriteLanes(b *testing.B) {
 			b.ReportAllocs()
 			var last WholeFileCloseResult
 			var lastBody []byte
+			commitsBefore, syncsBefore := leader.nativeNamespace.CommitCount(), leader.nativeNamespace.syncs.Load()
 			start := time.Now()
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
@@ -80,8 +91,15 @@ func BenchmarkDirectWholeFileWriteLanes(b *testing.B) {
 			b.StopTimer()
 			elapsed := time.Since(start)
 			files := b.N * k
+			commits := leader.nativeNamespace.CommitCount() - commitsBefore
+			syncs := leader.nativeNamespace.syncs.Load() - syncsBefore
 			b.ReportMetric(float64(elapsed.Nanoseconds())/float64(files), "ns/file")
 			b.ReportMetric(float64(files)/elapsed.Seconds(), "files/s")
+			b.ReportMetric(float64(commits)/float64(files), "meta-commits/file")
+			b.ReportMetric(float64(syncs)/float64(files), "meta-syncs/file")
+			if commits == 0 {
+				b.Fatal("leader native engine reported no commits")
+			}
 			file, err := client.OpenData(ctx, last.Entry.Inode)
 			if err != nil {
 				b.Fatalf("open last whole-file write: %v", err)
