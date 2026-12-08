@@ -57,6 +57,7 @@ type Command struct {
 	dataRequestTimeout                                                                                           time.Duration
 	maintenanceGC                                                                                                bool
 	allowRaftWALCompaction                                                                                       bool
+	authorityControlOnly                                                                                         bool
 	dataWeight                                                                                                   float64
 	dataDraining                                                                                                 bool
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
@@ -380,6 +381,9 @@ func (c *Command) Run(...string) (result error) {
 	if c.action == "data" {
 		return c.runData(ctx, cfg)
 	}
+	if c.authorityControlOnly {
+		return c.runMetaAuthorityControl(ctx, cfg, c.authorityPath())
+	}
 	if c.eventual.enabled() {
 		if _, err := c.eventual.HomeConfig(cfg); err != nil {
 			return err
@@ -411,6 +415,7 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 		if c.action == "meta" {
 			c.eventual = bindEventualMetaFlags(flags)
 			flags.BoolConfigVar(&c.allowRaftWALCompaction, "allow-raft-wal-compaction", "meta.raft", "allow_wal_compaction", false, "显式允许 admin Raft WAL 前缀回收；默认关闭，不自动触发")
+			flags.BoolConfigVar(&c.authorityControlOnly, "authority-control-only", "meta.authority", "control_only", false, "只启动已持有迁移 fence+operation 的 Authority 控制面，供 stopped-target rollback 恢复；默认关闭，不打开 Files/store/lease")
 			clusterruntime.BindConsensusOverrideFlags(flags, "meta", &c.consensusOverride)
 		}
 		flags.StringConfigVar(&c.dataVolumeBytesText, "data-volume-bytes", "meta.data_volume", "bytes", "32MiB", "每个逻辑DataVolume的编码对象容量上限")
