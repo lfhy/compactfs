@@ -298,6 +298,44 @@ func (a *Authority) ServingDrain(nodeID string) (ServingDrain, bool) {
 // lost request returns the already-applied drain together with
 // ErrServingDrained; callers must re-read rather than invent a second epoch.
 func (a *Authority) BeginServingDrain(ctx context.Context, evidence json.RawMessage) (ServingDrain, error) {
+	return a.beginServingDrain(ctx, nil, evidence)
+}
+
+// BeginServingDrainUnderMigration records a drain for the contacted leader
+// after an operator-held migration fence has retired its serving generation.
+// The ordinary active-leader lane stays closed while a member is fenced; this
+// lane instead requires the exact applied hold (migration id, operation token
+// and fence digest) and an inactive, already retired serving generation. That
+// lets a supervisor record the drain it performs before the stop, and keeps the
+// drain durable across the rollback until the operator ends the exact record.
+// It never reactivates serving and never bypasses the fence.
+func (a *Authority) BeginServingDrainUnderMigration(ctx context.Context, operation MigrationOperation, evidence json.RawMessage) (ServingDrain, error) {
+	return a.beginServingDrain(ctx, &operation, evidence)
+}
+
+// requireAppliedMigrationHold proves that the caller names the currently
+// applied operator hold. It reads the FSM-applied fence and validates the
+// token, migration id and fence digest that were committed in the same entry as
+// the retired serving generation; it never synthesizes a hold from status or
+// from a local-only record.
+func (a *Authority) requireAppliedMigrationHold(operation MigrationOperation) error {
+	if !migrationIDPattern.MatchString(operation.MigrationID) {
+		return fmt.Errorf("%w: invalid migration id", ErrMigrationMismatch)
+	}
+	if err := validateMigrationOperationToken(operation.Token); err != nil {
+		return err
+	}
+	fence, ok := a.migrationFenceSnapshot()
+	if !ok || fence.MigrationID != operation.MigrationID || fence.OperationToken != operation.Token {
+		return ErrMigrationOperationNotFound
+	}
+	if err := validateMigrationOperationFenceDigest(fence, operation); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (a *Authority) beginServingDrain(ctx context.Context, under *MigrationOperation, evidence json.RawMessage) (ServingDrain, error) {
 	var zero ServingDrain
 	if len(evidence) != 0 {
 		if err := validateMigrationFenceEvidence(evidence); err != nil {
@@ -308,9 +346,26 @@ func (a *Authority) BeginServingDrain(ctx context.Context, evidence json.RawMess
 		return zero, err
 	}
 	defer a.release()
+	if under != nil {
+		if err := a.requireAppliedMigrationHold(*under); err != nil {
+			return zero, fmt.Errorf("%w: serving drain under migration", err)
+		}
+	}
 	status := a.Status()
-	if status.Role != Leader || !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
+	if status.Role != Leader || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
 		return zero, fmt.Errorf("%w: serving drain begin requires an active stable leader cut", ErrNotReady)
+	}
+	if under == nil {
+		if !status.Active {
+			return zero, fmt.Errorf("%w: serving drain begin requires an active stable leader cut", ErrNotReady)
+		}
+	} else {
+		// The applied migration fence already retired this serving generation.
+		// Requiring an inactive member keeps this lane from acting as an
+		// ordinary active-leader bypass; the hold token is still mandatory.
+		if status.Active || status.Activation == 0 {
+			return zero, fmt.Errorf("%w: serving drain under migration requires a retired serving generation", ErrNotReady)
+		}
 	}
 	if current, ok := a.ServingDrain(status.NodeID); ok {
 		return current, ErrServingDrained
