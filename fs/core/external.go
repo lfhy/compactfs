@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"reflect"
 	"sort"
 	"sync"
 	"syscall"
@@ -47,6 +48,19 @@ func ExternalVersion(e meta.Entry) string {
 		Xattrs []xattr
 	}{e, refs, xattrs})
 	return chunk.Hash(b)
+}
+
+// sameExternalVersionImage reports whether e still carries version. When the
+// caller retained the owned entry image that produced that version
+// (snapshotVersion == version and snapshot), structural equality proves the
+// answer without re-encoding the whole inode, whose cost grows with the chunk
+// count. Any difference, such as a changed Nlink that ExternalVersion ignores,
+// falls back to the canonical hash so the accepted set is never widened.
+func sameExternalVersionImage(e meta.Entry, version, snapshotVersion string, snapshot meta.Entry) bool {
+	if version != "" && snapshotVersion == version && reflect.DeepEqual(e, snapshot) {
+		return true
+	}
+	return ExternalVersion(e) == version
 }
 
 // ExternalSnapshot drains local mutable data before exposing immutable refs.
@@ -99,6 +113,7 @@ func (f *File) ExternalSnapshotForDirectWithVersion(ctx context.Context) (meta.E
 	f.directSnapshotGeneration = f.h.dirtyGeneration.Load()
 	version := ExternalVersion(entry)
 	f.directSnapshotVersion = version
+	f.directSnapshotEntry = entry
 	f.directSnapshotValid = true
 	return entry, version, nil
 }
@@ -134,6 +149,7 @@ func (f *File) ExternalSnapshotForDirectCreatedWithVersion(ctx context.Context) 
 	version := ExternalVersion(entry)
 	f.directSnapshotGeneration = createdGeneration
 	f.directSnapshotVersion = version
+	f.directSnapshotEntry = entry
 	f.directSnapshotValid = true
 	return entry, version, true, nil
 }
@@ -159,7 +175,7 @@ func (f *File) CommitExternal(ctx context.Context, version string, size int64, p
 // mutation admission callback. An admitted transaction can finish after the
 // deadline; a transaction waiting for admission cannot use an expired plan.
 func (f *File) CommitExternalBefore(ctx context.Context, version string, size int64, patches []ExternalChunk, expires time.Time) (meta.Entry, error) {
-	return f.commitExternal(ctx, size, patches, expires, nil, false, version, func(e meta.Entry) bool {
+	return f.commitExternal(ctx, size, patches, expires, nil, false, version, true, func(e meta.Entry) bool {
 		return ExternalVersion(e) == version
 	})
 }
@@ -167,7 +183,7 @@ func (f *File) CommitExternalBefore(ctx context.Context, version string, size in
 // CommitExternalBeforeAdmitted adds an ownership check evaluated inside the
 // strict metadata engine's common authority gate.
 func (f *File) CommitExternalBeforeAdmitted(ctx context.Context, version string, size int64, patches []ExternalChunk, expires time.Time, admit meta.CommitAdmission) (meta.Entry, error) {
-	return f.commitExternal(ctx, size, patches, expires, admit, false, version, func(e meta.Entry) bool {
+	return f.commitExternal(ctx, size, patches, expires, admit, false, version, true, func(e meta.Entry) bool {
 		return ExternalVersion(e) == version
 	})
 }
@@ -176,7 +192,7 @@ func (f *File) CommitExternalBeforeAdmitted(ctx context.Context, version string,
 // ExternalSnapshotForDirect. If the generation or version changed, it falls
 // back to the generic independent pre-drain rather than skipping durability.
 func (f *File) CommitExternalDirectBeforeAdmitted(ctx context.Context, version string, size int64, patches []ExternalChunk, expires time.Time, admit meta.CommitAdmission) (meta.Entry, error) {
-	return f.commitExternal(ctx, size, patches, expires, admit, true, version, func(e meta.Entry) bool {
+	return f.commitExternal(ctx, size, patches, expires, admit, true, version, true, func(e meta.Entry) bool {
 		return ExternalVersion(e) == version
 	})
 }
@@ -207,7 +223,7 @@ func (f *File) commitExternalWindow(ctx context.Context, version string, size in
 		patch.Ref.RawSize != min(cs, size-int64(patch.Index)*cs) {
 		return meta.Entry{}, syscall.EINVAL
 	}
-	return f.commitExternal(ctx, size, []ExternalChunk{patch}, expires, admit, direct, version, func(e meta.Entry) bool {
+	return f.commitExternal(ctx, size, []ExternalChunk{patch}, expires, admit, direct, version, false, func(e meta.Entry) bool {
 		if e.Size != size {
 			return false
 		}
@@ -237,6 +253,10 @@ type PreparedExternalCommit struct {
 	expires  time.Time
 	version  string
 	admit    meta.CommitAdmission
+	// snapshot is the owned entry image that produced version. It is cleared
+	// with the plan so a long-lived handle never retains a full chunk list.
+	snapshotVersion string
+	snapshot        meta.Entry
 
 	mu   sync.Mutex
 	done bool
@@ -291,7 +311,9 @@ func (f *File) PrepareExternalDirectAdmitted(ctx context.Context, version string
 		f.directSnapshotVersion == version &&
 		f.directSnapshotGeneration == f.h.dirtyGeneration.Load() &&
 		f.h.syncSatisfied(true)
+	snapshotVersion, snapshot := f.directSnapshotVersion, f.directSnapshotEntry
 	f.directSnapshotValid = false
+	f.directSnapshotEntry = meta.Entry{}
 	if !drain {
 		f.h.invalidateDurability()
 		if err := f.sync(ctx, true); err != nil {
@@ -322,7 +344,7 @@ func (f *File) PrepareExternalDirectAdmitted(ctx context.Context, version string
 		}
 	} else {
 		// EOF-extending publication keeps the scalar whole-inode version CAS.
-		if ExternalVersion(current) != version {
+		if !sameExternalVersionImage(current, version, snapshotVersion, snapshot) {
 			release()
 			return nil, errors.New("external file version conflict")
 		}
@@ -349,6 +371,7 @@ func (f *File) PrepareExternalDirectAdmitted(ctx context.Context, version string
 	return &PreparedExternalCommit{
 		file: f, fs: fs, preparer: preparer, size: size, previous: previous,
 		index: index, window: window, expires: expires, version: version, admit: admit,
+		snapshotVersion: snapshotVersion, snapshot: snapshot,
 	}, nil
 }
 
@@ -416,7 +439,7 @@ func (p *PreparedExternalCommit) BindWindow(ctx context.Context, reference chunk
 				return errors.New("external file version conflict")
 			}
 		} else {
-			if ExternalVersion(*e) != p.version {
+			if !sameExternalVersionImage(*e, p.version, p.snapshotVersion, p.snapshot) {
 				return errors.New("external file version conflict")
 			}
 			if p.size < e.Size {
@@ -569,7 +592,7 @@ func (p *PreparedExternalCommit) abortLocked() {
 	p.file.mu.Unlock()
 }
 
-func (f *File) commitExternal(ctx context.Context, size int64, patches []ExternalChunk, expires time.Time, admit meta.CommitAdmission, direct bool, version string, matches func(meta.Entry) bool) (meta.Entry, error) {
+func (f *File) commitExternal(ctx context.Context, size int64, patches []ExternalChunk, expires time.Time, admit meta.CommitAdmission, direct bool, version string, versionMatch bool, matches func(meta.Entry) bool) (meta.Entry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.closed {
@@ -593,7 +616,15 @@ func (f *File) commitExternal(ctx context.Context, size int64, patches []Externa
 		f.directSnapshotVersion == version &&
 		f.directSnapshotGeneration == f.h.dirtyGeneration.Load() &&
 		f.h.syncSatisfied(true)
+	snapshotVersion, snapshot := f.directSnapshotVersion, f.directSnapshotEntry
 	f.directSnapshotValid = false
+	f.directSnapshotEntry = meta.Entry{}
+	// The retained image is only an accelerator for the version comparison; the
+	// canonical hash still runs whenever it does not match exactly.
+	match := matches
+	if versionMatch && direct && version != "" {
+		match = func(e meta.Entry) bool { return sameExternalVersionImage(e, version, snapshotVersion, snapshot) }
+	}
 	if !useDirectSnapshot {
 		f.h.invalidateDurability()
 		if err := f.sync(ctx, true); err != nil {
@@ -610,7 +641,7 @@ func (f *File) commitExternal(ctx context.Context, size int64, patches []Externa
 	if err != nil {
 		return meta.Entry{}, err
 	}
-	if !matches(current) {
+	if !match(current) {
 		return meta.Entry{}, errors.New("external file version conflict")
 	}
 	if size < current.Size {
@@ -646,7 +677,7 @@ func (f *File) commitExternal(ctx context.Context, size int64, patches []Externa
 			if !expires.IsZero() && !time.Now().Before(expires) {
 				return syscall.ESTALE
 			}
-			if !matches(*e) {
+			if !match(*e) {
 				return errors.New("external file version conflict")
 			}
 			count := int((size + int64(fs.ChunkSize()) - 1) / int64(fs.ChunkSize()))

@@ -16,6 +16,53 @@ import (
 )
 
 func TestExternalWritePreservesBackendAndJournalPreimages(t *testing.T) {
+
+	// A structural match against the retained snapshot image is proof of an
+	// equal version only while the hash agrees; any difference must fall back to
+	// the canonical encoding instead of being accepted or rejected early.
+	t.Run("version-image", func(t *testing.T) {
+		ref := chunk.Ref{Hash: strings.Repeat("a", 64), Codec: "raw", RawSize: 4096, StoredSize: 4096, EncodedHash: strings.Repeat("b", 64)}
+		entry := meta.Entry{Inode: 7, Parent: 1, Name: "f", Kind: meta.KindFile, Mode: 0o644, Size: 4096,
+			ModTime: time.Unix(10, 20).UTC(), ChangeTime: time.Unix(10, 20).UTC(), Chunks: []chunk.Ref{ref},
+			Xattrs: map[string][]byte{"user.a": {1, 2}}}
+		version := ExternalVersion(entry)
+		if !sameExternalVersionImage(entry, version, version, entry) {
+			t.Fatal("exact retained image was not accepted")
+		}
+		if !sameExternalVersionImage(entry, version, "", meta.Entry{}) {
+			t.Fatal("hash fallback rejected the exact entry")
+		}
+		// Nlink is deliberately outside ExternalVersion, so a structural
+		// difference must still be accepted through the canonical hash.
+		linked := entry
+		linked.Nlink = 2
+		if !sameExternalVersionImage(linked, version, version, entry) {
+			t.Fatal("Nlink-only difference did not fall back to the version hash")
+		}
+		for name, changed := range map[string]meta.Entry{
+			"chunk": func() meta.Entry {
+				next := entry
+				next.Chunks = []chunk.Ref{ref}
+				next.Chunks[0].Hash = strings.Repeat("c", 64)
+				return next
+			}(),
+			"xattr": func() meta.Entry {
+				next := entry
+				next.Xattrs = map[string][]byte{"user.a": {1, 2, 3}}
+				return next
+			}(),
+			"mtime": func() meta.Entry {
+				next := entry
+				next.ModTime = next.ModTime.Add(time.Second)
+				return next
+			}(),
+		} {
+			if sameExternalVersionImage(changed, version, version, entry) {
+				t.Fatalf("%s change was accepted against the retained image", name)
+			}
+		}
+	})
+
 	for _, mode := range []string{"backend", "journal"} {
 		for _, staged := range []bool{false, true} {
 			if mode == "journal" && !staged {

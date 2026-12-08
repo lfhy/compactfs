@@ -41,8 +41,10 @@ func (f *File) DirectBatchItem(version string, size int64, previous chunk.Ref, i
 
 type externalDirectBatchEntry struct {
 	ExternalDirectBatchItem
-	fs    *FileSystem
-	order int
+	fs              *FileSystem
+	order           int
+	snapshotVersion string
+	snapshot        meta.Entry
 }
 
 // PreparedExternalCommitBatch owns K core file gates, one namespace mutation
@@ -139,7 +141,9 @@ func PrepareExternalDirectBatchAdmitted(ctx context.Context, items []ExternalDir
 			entry.File.directSnapshotVersion == entry.Version &&
 			entry.File.directSnapshotGeneration == entry.File.h.dirtyGeneration.Load() &&
 			entry.File.h.syncSatisfied(true)
+		entry.snapshotVersion, entry.snapshot = entry.File.directSnapshotVersion, entry.File.directSnapshotEntry
 		entry.File.directSnapshotValid = false
+		entry.File.directSnapshotEntry = meta.Entry{}
 		if !drain {
 			entry.File.h.invalidateDurability()
 			if err := entry.File.sync(ctx, true); err != nil {
@@ -166,7 +170,7 @@ func PrepareExternalDirectBatchAdmitted(ctx context.Context, items []ExternalDir
 				return nil, errors.New("external file version conflict")
 			}
 		} else {
-			if ExternalVersion(current) != entry.Version {
+			if !sameExternalVersionImage(current, entry.Version, entry.snapshotVersion, entry.snapshot) {
 				release()
 				return nil, errors.New("external file version conflict")
 			}
@@ -270,7 +274,7 @@ func (p *PreparedExternalCommitBatch) BindWindows(ctx context.Context, refs []ch
 						return errors.New("external file version conflict")
 					}
 				} else {
-					if ExternalVersion(*e) != entry.Version {
+					if !sameExternalVersionImage(*e, entry.Version, entry.snapshotVersion, entry.snapshot) {
 						return errors.New("external file version conflict")
 					}
 					if entry.Size < e.Size {

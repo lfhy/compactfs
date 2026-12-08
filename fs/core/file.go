@@ -25,6 +25,11 @@ type File struct {
 	directSnapshotGeneration uint64
 	directSnapshotVersion    string
 	directSnapshotValid      bool
+	// directSnapshotEntry is the owned entry image that produced
+	// directSnapshotVersion (Namespace.Get already returns a deep copy). A
+	// structural match proves the version without re-encoding the whole inode,
+	// which costs time proportional to the chunk count on every commit.
+	directSnapshotEntry meta.Entry
 }
 
 func (f *FileSystem) ChunkSize() int { return f.splitter.Size }
