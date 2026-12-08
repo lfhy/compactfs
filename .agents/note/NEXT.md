@@ -1,4 +1,6 @@
 2026-12-07 Next: continue the served-started-rollback lifecycle against real product processes. End now recovers the durable Authority-End-before-local-checkpoint crash window, requires the exact target-proof member set at `quarantine_partial`/`hold_ended`/`closed`, and validates a terminal `closed` checkpoint locally against retained proof plus durable state before credentials or Authority access. Do not synthesize artifacts or promote same-host fixtures to cross-host/power-loss evidence.
+2026-12-08 Next: continue the HashiCorp production hand-off from the now-passing real Auth/Meta state-8 activation readback lane. Do not treat the same-host business-after-partial-grant recovery as cross-host, power-loss, complete operator drain, production conversion or formal performance evidence; next execute the complete real started-rollback lifecycle and write-path/RAID-EC gates against real processes.
+
 
 2026-12-07 Next: continue the served-started-rollback lifecycle against real product processes. Owner and target checkpoint terminal retries are now local; do not synthesize artifacts or promote same-host fixtures to cross-host/power-loss evidence.
 

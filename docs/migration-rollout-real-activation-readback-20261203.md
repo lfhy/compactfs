@@ -1,4 +1,11 @@
-# Real first-start activation conflicts with coordinator readback — OPEN
+# Real first-start activation conflicts with coordinator readback — resolved scoped
+
+Status: the original defect below is **closed scoped** for the same-host
+three-process lane. See
+[`migration-rollout-activation-readback-continuation-20261208.md`](migration-rollout-activation-readback-continuation-20261208.md)
+for the implemented exact-before-grant / monotonic-after-grant contract and real
+Auth/Meta reruns. Cross-host, physical power loss, complete operator drain and
+formal performance remain OPEN.
 
 The public coordinator rejects its own authorized real activation transition. This is now an actual counterexample, not only a source inference. No production fix is implemented in this record.
 

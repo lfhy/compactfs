@@ -127,12 +127,12 @@ func (r *MigrationRollout) stepHashiCorpInitializationTransition(ctx context.Con
 		if err := r.validateHashiCorpMaterializationBeforeTargetReadback(*state, chain.Authority); err != nil {
 			return false, err
 		}
-		_, readbackDigest, err := r.inspectHashiCorpTargetReadback(*state)
-		if err != nil {
+		// The activation proof is the authorized logical application cut. The
+		// original completed inventory remains the immutable identity/bootstrap/
+		// snapshot baseline; recomputation binds the current status cut and raw
+		// Raft-store progress to the exact persisted proof before any grant.
+		if err := r.validateActivationReadbackEvidence(ctx, *state, chain); err != nil {
 			return false, err
-		}
-		if readbackDigest != chain.Intent.CompletedInventorySHA256 {
-			return false, fmt.Errorf("%w: HashiCorp target readback changed before serving release", ErrMigrationRolloutProof)
 		}
 		var result cm.HashiCorpFirstStartServingReleaseResult
 		if ops.ResumeServingWithMemberCheck != nil {
@@ -170,7 +170,7 @@ func (r *MigrationRollout) stepHashiCorpInitializationTransition(ctx context.Con
 		return false, ErrMigrationRolloutState
 	}
 	if tr.Evidence == nil {
-		for _, path := range []string{c.ActivationIntentPath, c.ProofPath, c.ServingReleasePlanPath, cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)} {
+		for _, path := range []string{c.ActivationIntentPath, c.ProofPath, migrationActivationReadbackPath(c.ProofPath), c.ServingReleasePlanPath, cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)} {
 			exists, err := migrationTransitionFileExists(path)
 			if err != nil {
 				return false, err
@@ -229,7 +229,7 @@ func (r *MigrationRollout) stepHashiCorpInitializationTransition(ctx context.Con
 		}
 	}
 	if !tr.ActivationReleased {
-		for _, path := range []string{c.ProofPath, c.ServingReleasePlanPath, cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)} {
+		for _, path := range []string{c.ProofPath, migrationActivationReadbackPath(c.ProofPath), c.ServingReleasePlanPath, cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)} {
 			exists, err := migrationTransitionFileExists(path)
 			if err != nil {
 				return false, err
@@ -313,6 +313,9 @@ func (r *MigrationRollout) stepHashiCorpInitializationTransition(ctx context.Con
 		if err := writeMigrationInitializationTransitionState(ctx, ops, r.cfg.StatePath, *state); err != nil {
 			return false, err
 		}
+	}
+	if err := r.ensureActivationReadbackEvidence(ctx, *state, chain, !planExists, ops); err != nil {
+		return false, err
 	}
 	if planExists {
 		if err := r.loadInitializationTransitionPlan(ctx, *state, &chain, false); err != nil {
@@ -797,7 +800,7 @@ func (r *MigrationRollout) validateInitializationTransitionStatus(ctx context.Co
 	}
 	tr := state.HashiCorpInitializationTransition
 	c := r.cfg.HashiCorpInitializationTransition
-	for _, path := range []string{c.ProofPath, c.ServingReleasePlanPath, cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)} {
+	for _, path := range []string{c.ProofPath, migrationActivationReadbackPath(c.ProofPath), c.ServingReleasePlanPath, cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)} {
 		visible, err := migrationTransitionFileExists(path)
 		if err != nil {
 			return err

@@ -216,7 +216,7 @@ func validateMigrationInitializationTransitionPaths(cfg MigrationRolloutConfig) 
 	if c == nil {
 		return nil
 	}
-	outputs := []string{c.ActivationIntentPath, c.ProofPath, c.ServingReleasePlanPath, cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)}
+	outputs := []string{c.ActivationIntentPath, c.ProofPath, migrationActivationReadbackPath(c.ProofPath), c.ServingReleasePlanPath, cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)}
 	servingComplete := cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)
 	support := []string{cfg.StatePath, cfg.StatePath + ".lock", cfg.MetaQuiesceEvidencePath, cfg.AuthQuiesceEvidencePath, cfg.NativeDrainEvidencePath, cfg.NativeManifestPath, cfg.HashiCorpTargetManifestPath, cfg.HashiCorpTargetInventoryPath, cfg.HashiCorpTargetRollbackInventoryPath, cfg.HashiCorpConversionReceiptPath, cfg.HashiCorpFirstStartRestoreBundlePath, cfg.HashiCorpFirstStartSeedInventoryPath, cfg.HashiCorpSourceMembershipEvidencePath, cfg.HashiCorpSourceCapturePath, cfg.HashiCorpPreStartPlanPath, cfg.HashiCorpPreStartCheckpointPath, cfg.HashiCorpMaterializationCheckpointPath}
 	markerIndex := -1
@@ -548,7 +548,7 @@ func (r *MigrationRollout) rejectPreexistingInitializationTransition() error {
 		return nil
 	}
 	c := r.cfg.HashiCorpInitializationTransition
-	for _, path := range []string{c.ActivationIntentPath, c.ProofPath, c.ServingReleasePlanPath, cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)} {
+	for _, path := range []string{c.ActivationIntentPath, c.ProofPath, migrationActivationReadbackPath(c.ProofPath), c.ServingReleasePlanPath, cm.HashiCorpFirstStartServingReleaseCompletePath(c.ServingReleasePlanPath)} {
 		if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
 			if err != nil {
 				return err
