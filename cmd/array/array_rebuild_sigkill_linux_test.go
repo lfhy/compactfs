@@ -84,7 +84,7 @@ func arrayRebuildReadState(t *testing.T, directory string) (arrayRebuildStateFil
 	if err := json.Unmarshal(raw, &state); err != nil {
 		return arrayRebuildStateFile{}, err
 	}
-	if state.Format != "compactfs-array-rebuild-state" || state.Version != 1 {
+	if state.Format != "compactfs-array-rebuild-state" || (state.Version != 1 && state.Version != 2) {
 		return arrayRebuildStateFile{}, fmt.Errorf("unexpected rebuild state header: %+v", state)
 	}
 	return state, nil

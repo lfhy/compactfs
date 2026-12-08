@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -193,7 +194,7 @@ func TestArrayRebuildRejectsForeignOrUnknownState(t *testing.T) {
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		t.Fatal(err)
 	}
-	decoded["version"] = float64(2)
+	decoded["version"] = float64(arrayRebuildStateVersion + 1)
 	raw, err = json.Marshal(decoded)
 	if err != nil {
 		t.Fatal(err)
@@ -206,6 +207,118 @@ func TestArrayRebuildRejectsForeignOrUnknownState(t *testing.T) {
 	}
 	if _, err := a.RunRebuild(ctx, ArrayRebuildOptions{StateDirectory: stateDir}); err == nil || !strings.Contains(err.Error(), "version") {
 		t.Fatalf("rebuild accepted an unknown state version: %v", err)
+	}
+}
+
+func TestArrayRebuildReadsV1StateAndMigratesOnResume(t *testing.T) {
+	ctx := context.Background()
+	a, _ := testArray(t, "raid5", 4, 0, 0, 0)
+	options := ArrayRebuildOptions{StateDirectory: filepath.Join(t.TempDir(), "state")}
+	path, err := a.rebuildStatePath(options, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	v1 := map[string]any{
+		"format": arrayRebuildStateFormat, "version": float64(arrayRebuildStateVersionV1),
+		"array": a.StorageIdentity(), "level": a.options.Level, "state": arrayRebuildFailed,
+		"started_at": now, "updated_at": now, "total": 0, "processed": 0, "repaired": 0,
+		"failed": 1, "last_error": "prior failure",
+	}
+	raw, err := json.Marshal(v1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status, err := a.ReadRebuildStatus(options)
+	if err != nil {
+		t.Fatalf("read v1 state: %v", err)
+	}
+	if status.Version != arrayRebuildStateVersionV1 || status.State != arrayRebuildFailed || len(status.UnavailableMembers) != 0 || len(status.PendingRepairs) != 0 {
+		t.Fatalf("unexpected v1 status: %+v", status)
+	}
+	resumed, err := a.RunRebuild(ctx, options)
+	if err != nil {
+		t.Fatalf("resume v1 state: %v", err)
+	}
+	if resumed.Version != arrayRebuildStateVersion || resumed.State != arrayRebuildComplete || len(resumed.UnavailableMembers) != 0 || len(resumed.PendingRepairs) != 0 {
+		t.Fatalf("v1 resume did not publish current state: %+v", resumed)
+	}
+	raw, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var persisted arrayRebuildState
+	if err := json.Unmarshal(raw, &persisted); err != nil {
+		t.Fatal(err)
+	}
+	if persisted.Version != arrayRebuildStateVersion || persisted.State != arrayRebuildComplete {
+		t.Fatalf("v1 state did not migrate on disk: %+v", persisted)
+	}
+}
+
+func TestArrayRebuildStateV2PersistsAvailabilityEvidence(t *testing.T) {
+	a, _ := testArray(t, "ec", 6, 0, 4, 2)
+	options := ArrayRebuildOptions{StateDirectory: filepath.Join(t.TempDir(), "state")}
+	path, err := a.rebuildStatePath(options, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	state := arrayRebuildState{
+		Format: arrayRebuildStateFormat, Version: arrayRebuildStateVersion,
+		Array: a.StorageIdentity(), Level: a.options.Level, State: arrayRebuildFailed,
+		StartedAt: now, UpdatedAt: now, Total: 2, Processed: 1, Repaired: 0, Failed: 1,
+		Cursor: "chunks/a", LastError: "declared member unavailable",
+		UnavailableMembers: []string{"member-b", "member-a"},
+		PendingRepairs: []arrayRebuildPendingRepair{
+			{Key: "chunks/z", Members: []string{"member-b", "member-a"}},
+			{Key: "chunks/a", Members: []string{"member-b"}},
+		},
+	}
+	if err := publishArrayRebuildState(path, state); err != nil {
+		t.Fatalf("publish v2 state: %v", err)
+	}
+	status, err := a.ReadRebuildStatus(options)
+	if err != nil {
+		t.Fatalf("read v2 state: %v", err)
+	}
+	if status.Version != arrayRebuildStateVersion || !reflect.DeepEqual(status.UnavailableMembers, []string{"member-a", "member-b"}) {
+		t.Fatalf("unexpected v2 availability evidence: %+v", status)
+	}
+	if len(status.PendingRepairs) != 2 || status.PendingRepairs[0].Key != "chunks/a" || status.PendingRepairs[1].Key != "chunks/z" || !reflect.DeepEqual(status.PendingRepairs[1].Members, []string{"member-a", "member-b"}) {
+		t.Fatalf("unexpected v2 pending repairs: %+v", status.PendingRepairs)
+	}
+}
+
+func TestArrayRebuildRejectsV2EvidenceInV1State(t *testing.T) {
+	a, _ := testArray(t, "raid5", 4, 0, 0, 0)
+	options := ArrayRebuildOptions{StateDirectory: filepath.Join(t.TempDir(), "state")}
+	path, err := a.rebuildStatePath(options, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339Nano)
+	raw := fmt.Sprintf(`{"format":%q,"version":1,"array":%q,"level":%q,"state":"failed","started_at":%q,"updated_at":%q,"total":0,"processed":0,"repaired":0,"failed":1,"unavailable_members":["member-a"]}`,
+		arrayRebuildStateFormat, a.StorageIdentity(), a.options.Level, now, now)
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.ReadRebuildStatus(options); err == nil || !strings.Contains(err.Error(), "v1") {
+		t.Fatalf("v1 state with v2 evidence err=%v", err)
+	}
+}
+
+func TestArrayRebuildRejectsUnavailableMembersUntilImplemented(t *testing.T) {
+	ctx := context.Background()
+	a, _ := testArray(t, "ec", 6, 0, 4, 2)
+	if _, err := a.RunRebuild(ctx, ArrayRebuildOptions{
+		StateDirectory:     filepath.Join(t.TempDir(), "state"),
+		UnavailableMembers: []string{a.options.Members[0].ID},
+	}); err == nil || !strings.Contains(err.Error(), "not implemented") {
+		t.Fatalf("unavailable-member rebuild err=%v", err)
 	}
 }
 

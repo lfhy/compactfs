@@ -19,8 +19,9 @@ import (
 )
 
 const (
-	arrayRebuildStateFormat  = "compactfs-array-rebuild-state"
-	arrayRebuildStateVersion = uint32(1)
+	arrayRebuildStateFormat    = "compactfs-array-rebuild-state"
+	arrayRebuildStateVersion   = uint32(2)
+	arrayRebuildStateVersionV1 = uint32(1)
 
 	arrayRebuildIdle       = "idle"
 	arrayRebuildRebuilding = "rebuilding"
@@ -40,6 +41,11 @@ type ArrayRebuildOptions struct {
 	// Without it, a completed state is returned unchanged and a rebuilding or
 	// failed state resumes after its durable cursor.
 	Restart bool
+	// UnavailableMembers lists member IDs explicitly declared unreadable by the
+	// operator. A tolerant rebuild may skip writes and record pending repairs for
+	// exactly these members; any other read error remains fail closed. The list
+	// is persisted in version-2 state so a resumed run keeps the same policy.
+	UnavailableMembers []string
 }
 
 // ArrayRebuildStatus is the durable, operator-visible progress of one array
@@ -48,35 +54,48 @@ type ArrayRebuildOptions struct {
 // first object it could not repair and keeps Cursor on the previous success, so
 // a retry starts with that object instead of silently skipping it.
 type ArrayRebuildStatus struct {
-	Format    string `json:"format"`
-	Version   uint32 `json:"version"`
-	Array     string `json:"array"`
-	Level     string `json:"level"`
-	State     string `json:"state"`
-	StartedAt string `json:"started_at,omitempty"`
-	UpdatedAt string `json:"updated_at,omitempty"`
-	Total     int    `json:"total"`
-	Processed int    `json:"processed"`
-	Repaired  int    `json:"repaired"`
-	Failed    int    `json:"failed"`
-	Cursor    string `json:"cursor,omitempty"`
-	LastError string `json:"last_error,omitempty"`
+	Format             string                      `json:"format"`
+	Version            uint32                      `json:"version"`
+	Array              string                      `json:"array"`
+	Level              string                      `json:"level"`
+	State              string                      `json:"state"`
+	StartedAt          string                      `json:"started_at,omitempty"`
+	UpdatedAt          string                      `json:"updated_at,omitempty"`
+	Total              int                         `json:"total"`
+	Processed          int                         `json:"processed"`
+	Repaired           int                         `json:"repaired"`
+	Failed             int                         `json:"failed"`
+	Cursor             string                      `json:"cursor,omitempty"`
+	LastError          string                      `json:"last_error,omitempty"`
+	UnavailableMembers []string                    `json:"unavailable_members,omitempty"`
+	PendingRepairs     []arrayRebuildPendingRepair `json:"pending_repairs,omitempty"`
 }
 
 type arrayRebuildState struct {
-	Format    string `json:"format"`
-	Version   uint32 `json:"version"`
-	Array     string `json:"array"`
-	Level     string `json:"level"`
-	State     string `json:"state"`
-	StartedAt string `json:"started_at,omitempty"`
-	UpdatedAt string `json:"updated_at,omitempty"`
-	Total     int    `json:"total"`
-	Processed int    `json:"processed"`
-	Repaired  int    `json:"repaired"`
-	Failed    int    `json:"failed"`
-	Cursor    string `json:"cursor,omitempty"`
-	LastError string `json:"last_error,omitempty"`
+	Format             string                      `json:"format"`
+	Version            uint32                      `json:"version"`
+	Array              string                      `json:"array"`
+	Level              string                      `json:"level"`
+	State              string                      `json:"state"`
+	StartedAt          string                      `json:"started_at,omitempty"`
+	UpdatedAt          string                      `json:"updated_at,omitempty"`
+	Total              int                         `json:"total"`
+	Processed          int                         `json:"processed"`
+	Repaired           int                         `json:"repaired"`
+	Failed             int                         `json:"failed"`
+	Cursor             string                      `json:"cursor,omitempty"`
+	LastError          string                      `json:"last_error,omitempty"`
+	UnavailableMembers []string                    `json:"unavailable_members,omitempty"`
+	PendingRepairs     []arrayRebuildPendingRepair `json:"pending_repairs,omitempty"`
+}
+
+// arrayRebuildPendingRepair records that a key's available replicas were
+// rewritten while the listed members were explicitly declared unavailable. A
+// later run without those declarations must revisit the key so the pending
+// members converge on the exact same commit record and parts.
+type arrayRebuildPendingRepair struct {
+	Key     string   `json:"key"`
+	Members []string `json:"members"`
 }
 
 // arrayRebuildStepHook is a package-private test seam. It runs before each
@@ -175,6 +194,9 @@ func (a *Array) RunRebuild(ctx context.Context, options ArrayRebuildOptions) (Ar
 	if err := ctx.Err(); err != nil {
 		return zero, err
 	}
+	if len(options.UnavailableMembers) > 0 {
+		return zero, errors.New("array rebuild with operator-declared unavailable members is not implemented")
+	}
 	path, err := a.rebuildStatePath(options, true)
 	if err != nil {
 		return zero, err
@@ -190,10 +212,15 @@ func (a *Array) RunRebuild(ctx context.Context, options ArrayRebuildOptions) (Ar
 		return zero, err
 	}
 	now := time.Now().UTC()
+	unavailable, err := normalizeArrayRebuildMemberIDs(options.UnavailableMembers)
+	if err != nil {
+		return zero, err
+	}
 	state := arrayRebuildState{
 		Format: arrayRebuildStateFormat, Version: arrayRebuildStateVersion,
 		Array: identity, Level: level, State: arrayRebuildRebuilding,
 		StartedAt: now.Format(time.RFC3339Nano), UpdatedAt: now.Format(time.RFC3339Nano),
+		UnavailableMembers: unavailable,
 	}
 	if exists {
 		if previous.State == arrayRebuildComplete && !options.Restart {
@@ -205,6 +232,7 @@ func (a *Array) RunRebuild(ctx context.Context, options ArrayRebuildOptions) (Ar
 				state.StartedAt = state.UpdatedAt
 			}
 			state.Cursor = previous.Cursor
+			state.PendingRepairs = append(state.PendingRepairs, previous.PendingRepairs...)
 		}
 	}
 
@@ -365,6 +393,19 @@ func countArrayRebuildKeysThrough(keys []string, cursor string) int {
 }
 
 func publishArrayRebuildState(path string, state arrayRebuildState) error {
+	if state.Version != arrayRebuildStateVersion {
+		return errors.New("array rebuild state publication requires the current version")
+	}
+	unavailable, err := normalizeArrayRebuildMemberIDs(state.UnavailableMembers)
+	if err != nil {
+		return err
+	}
+	state.UnavailableMembers = unavailable
+	pending, err := normalizeArrayRebuildPendingRepairs(state.PendingRepairs)
+	if err != nil {
+		return err
+	}
+	state.PendingRepairs = pending
 	if err := state.validate(); err != nil {
 		return err
 	}
@@ -428,8 +469,20 @@ func loadArrayRebuildState(path, identity, level string) (arrayRebuildState, boo
 }
 
 func (s arrayRebuildState) validate() error {
-	if s.Format != arrayRebuildStateFormat || s.Version != arrayRebuildStateVersion {
+	if s.Format != arrayRebuildStateFormat || (s.Version != arrayRebuildStateVersion && s.Version != arrayRebuildStateVersionV1) {
 		return errors.New("array rebuild state format or version is not supported")
+	}
+	if s.Version == arrayRebuildStateVersionV1 {
+		if len(s.UnavailableMembers) != 0 || len(s.PendingRepairs) != 0 {
+			return errors.New("array rebuild state v1 cannot carry v2 availability evidence")
+		}
+	} else {
+		if err := validateArrayRebuildMemberIDs(s.UnavailableMembers); err != nil {
+			return fmt.Errorf("array rebuild unavailable members: %w", err)
+		}
+		if err := validateArrayRebuildPendingRepairs(s.PendingRepairs); err != nil {
+			return fmt.Errorf("array rebuild pending repairs: %w", err)
+		}
 	}
 	if strings.TrimSpace(s.Array) == "" || strings.TrimSpace(s.Level) == "" {
 		return errors.New("array rebuild state is missing its array identity or layout")
@@ -462,5 +515,76 @@ func (s arrayRebuildState) status() ArrayRebuildStatus {
 		State: s.State, StartedAt: s.StartedAt, UpdatedAt: s.UpdatedAt,
 		Total: s.Total, Processed: s.Processed, Repaired: s.Repaired,
 		Failed: s.Failed, Cursor: s.Cursor, LastError: s.LastError,
+		UnavailableMembers: append([]string(nil), s.UnavailableMembers...),
+		PendingRepairs:     append([]arrayRebuildPendingRepair(nil), s.PendingRepairs...),
 	}
+}
+
+func normalizeArrayRebuildMemberIDs(ids []string) ([]string, error) {
+	seen := make(map[string]struct{}, len(ids))
+	result := make([]string, 0, len(ids))
+	for _, id := range ids {
+		trimmed := strings.TrimSpace(id)
+		if trimmed == "" || trimmed != id {
+			return nil, errors.New("unavailable member ID must be nonempty and canonical")
+		}
+		if _, duplicate := seen[trimmed]; duplicate {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		result = append(result, trimmed)
+	}
+	sort.Strings(result)
+	return result, nil
+}
+
+func validateArrayRebuildMemberIDs(ids []string) error {
+	for index, id := range ids {
+		if strings.TrimSpace(id) == "" || id != strings.TrimSpace(id) {
+			return errors.New("unavailable member ID is empty or noncanonical")
+		}
+		if index > 0 && id <= ids[index-1] {
+			return errors.New("unavailable members are not sorted and unique")
+		}
+	}
+	return nil
+}
+
+func normalizeArrayRebuildPendingRepairs(entries []arrayRebuildPendingRepair) ([]arrayRebuildPendingRepair, error) {
+	result := make([]arrayRebuildPendingRepair, 0, len(entries))
+	seen := make(map[string]struct{}, len(entries))
+	for _, entry := range entries {
+		if strings.TrimSpace(entry.Key) == "" || entry.Key != strings.TrimSpace(entry.Key) {
+			return nil, errors.New("pending repair key must be nonempty and canonical")
+		}
+		if _, duplicate := seen[entry.Key]; duplicate {
+			return nil, fmt.Errorf("pending repair key %q is duplicated", entry.Key)
+		}
+		seen[entry.Key] = struct{}{}
+		members, err := normalizeArrayRebuildMemberIDs(entry.Members)
+		if err != nil {
+			return nil, fmt.Errorf("pending repair %q: %w", entry.Key, err)
+		}
+		result = append(result, arrayRebuildPendingRepair{Key: entry.Key, Members: members})
+	}
+	sort.Slice(result, func(i, j int) bool { return result[i].Key < result[j].Key })
+	return result, nil
+}
+
+func validateArrayRebuildPendingRepairs(entries []arrayRebuildPendingRepair) error {
+	for index, entry := range entries {
+		if strings.TrimSpace(entry.Key) == "" || entry.Key != strings.TrimSpace(entry.Key) {
+			return errors.New("pending repair key is empty or noncanonical")
+		}
+		if index > 0 && entry.Key <= entries[index-1].Key {
+			return errors.New("pending repairs are not sorted and unique by key")
+		}
+		if len(entry.Members) == 0 {
+			return fmt.Errorf("pending repair %q has no unavailable members", entry.Key)
+		}
+		if err := validateArrayRebuildMemberIDs(entry.Members); err != nil {
+			return fmt.Errorf("pending repair %q: %w", entry.Key, err)
+		}
+	}
+	return nil
 }
