@@ -200,6 +200,93 @@ func TestRollbackAuthorityMigrationRejectsStartedThreeMemberSeededTarget(t *test
 	}
 	t.Logf("three-member seeded target refused legacy rollback on all %d members at sequence %d", len(ids), commit.Result.Sequence)
 
+	// The legacy per-directory rollback is not the only offline entry point.
+	// Run the operator-facing root-set rollback through the real product ELF
+	// against the same started roots. It must reject the whole set before the
+	// first rename, leaving every authority.db and Raft store byte-identical.
+	t.Run("product-cli-root-set-rollback", func(t *testing.T) {
+		binary := os.Getenv("CPFS_PRODUCT_BINARY")
+		if binary == "" {
+			t.Skip("set CPFS_PRODUCT_BINARY to an already built current compactfs ELF")
+		}
+		binary, err := filepath.Abs(binary)
+		if err != nil {
+			t.Fatal(err)
+		}
+		info, err := os.Stat(binary)
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+			t.Fatalf("product binary is not an executable regular file: %s %v", binary, err)
+		}
+		targetPath := filepath.Join(root, "root-set-cli-target.json")
+		if err := PublishHashiCorpTargetManifest(targetPath, target); err != nil {
+			t.Fatal(err)
+		}
+		destinationPath := filepath.Join(root, "root-set-cli-destinations.json")
+		destinationRaw, err := json.Marshal(memberRoots)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(destinationPath, destinationRaw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		quarantines := make(map[string]string, len(ids))
+		for _, id := range ids {
+			quarantines[id] = filepath.Join(root, "root-set-cli-quarantine", id)
+		}
+		quarantinePath := filepath.Join(root, "root-set-cli-quarantines.json")
+		quarantineRaw, err := json.Marshal(quarantines)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(quarantinePath, quarantineRaw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		emptyConfig := filepath.Join(root, "root-set-cli-empty.toml")
+		if err := os.WriteFile(emptyConfig, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		before := make(map[string][2]string, len(ids))
+		for _, id := range ids {
+			before[id] = [2]string{
+				testFileSHA256(t, filepath.Join(memberRoots[id], authorityDatabaseFileName)),
+				testFileSHA256(t, filepath.Join(memberDirectories[id], hashicorpStoreFileName)),
+			}
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
+		defer cancel()
+		command := exec.CommandContext(ctx, binary,
+			"server", "migration-authority-root-set", "rollback",
+			"-c", emptyConfig,
+			"--source", sourceDirectory,
+			"--target-manifest", targetPath,
+			"--destination-dirs", destinationPath,
+			"--quarantine-dirs", quarantinePath,
+		)
+		output, runErr := command.CombinedOutput()
+		if ctx.Err() != nil {
+			t.Fatalf("product root-set rollback did not finish: %v\n%s", ctx.Err(), output)
+		}
+		if runErr == nil {
+			t.Fatalf("product root-set rollback quarantined a started target\n%s", output)
+		}
+		if !strings.Contains(string(output), "fresh Authority root contains authority.db") {
+			t.Fatalf("product root-set rollback failed without the started-root preflight: %v\n%s", runErr, output)
+		}
+		for _, id := range ids {
+			if _, err := os.Lstat(quarantines[id]); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("%s product rollback created quarantine %s: %v", id, quarantines[id], err)
+			}
+			after := [2]string{
+				testFileSHA256(t, filepath.Join(memberRoots[id], authorityDatabaseFileName)),
+				testFileSHA256(t, filepath.Join(memberDirectories[id], hashicorpStoreFileName)),
+			}
+			if after != before[id] {
+				t.Fatalf("%s product rollback changed durable evidence: before=%v after=%v", id, before[id], after)
+			}
+		}
+		t.Logf("product root-set rollback refused the started three-member target before quarantine")
+	})
+
 	// A clean stop must not be a one-way door: the same durable member roots
 	// restart, re-elect and catch up the post-cut entry. This is the normal
 	// operator restart path after the rollback refusal above.
