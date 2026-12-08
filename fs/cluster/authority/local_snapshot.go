@@ -349,6 +349,13 @@ func (a *Authority) captureLocalSnapshot(ctx context.Context, meta raft.Snapshot
 // Authority prefix. Callers must hold a stable cut: either the Raft apply lock
 // for a local snapshot or the consensus engine's serialized snapshot boundary.
 func (a *Authority) captureAppliedImage(ctx context.Context, status Status) (encodedAuthoritySnapshotImage, error) {
+	if a.deletionFenceActive() {
+		// A replication-only fence record cannot yet be represented in a
+		// versioned snapshot header. Capturing now would compact its begin out of
+		// the log and could revive a member with writes unfenced, so refuse until
+		// the versioned image lands.
+		return encodedAuthoritySnapshotImage{}, errors.New("authority snapshot cannot capture an active deletion fence before versioned fence images")
+	}
 	var fence *MigrationFence
 	var fenceControl *SnapshotFenceControl
 	if current, ok := a.migrationFenceSnapshot(); ok {

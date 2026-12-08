@@ -1,0 +1,301 @@
+package authority
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"testing"
+	"time"
+
+	weightedraft "github.com/lfhy/compactfs/utils/raft"
+	bolt "go.etcd.io/bbolt"
+)
+
+func testDeletionFence() DeletionFence {
+	return DeletionFence{
+		Format: deletionFenceFormat, Version: deletionFenceVersion,
+		Epoch: 1, ID: "0123456789abcdef0123456789abcdef", OwnerActivation: 7,
+		MinAge: time.Hour, Started: time.Now().UTC().Truncate(time.Millisecond),
+	}
+}
+
+func TestDeletionFenceCommandCodecIsCanonicalAndStrict(t *testing.T) {
+	fence := testDeletionFence()
+	begin := deletionFenceCommand{Format: deletionFenceFormat, Version: deletionFenceVersion,
+		Operation: deletionFenceCommandBegin, Fence: &fence}
+	raw, err := encodeDeletionFenceCommand(begin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, recognized, err := decodeDeletionFenceCommand(raw)
+	if err != nil || !recognized || decoded.Operation != deletionFenceCommandBegin || decoded.Fence == nil || *decoded.Fence != fence {
+		t.Fatalf("decode begin recognized=%t command=%+v err=%v", recognized, decoded, err)
+	}
+	end := deletionFenceCommand{Format: deletionFenceFormat, Version: deletionFenceVersion,
+		Operation: deletionFenceCommandEnd, ID: fence.ID, Epoch: fence.Epoch}
+	endRaw, err := encodeDeletionFenceCommand(end)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if decoded, recognized, err := decodeDeletionFenceCommand(endRaw); err != nil || !recognized ||
+		decoded.Operation != deletionFenceCommandEnd || decoded.ID != fence.ID || decoded.Epoch != fence.Epoch {
+		t.Fatalf("decode end recognized=%t command=%+v err=%v", recognized, decoded, err)
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &object); err != nil {
+		t.Fatal(err)
+	}
+	object["unknown"] = json.RawMessage(`true`)
+	unknown, err := json.Marshal(object)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, recognized, err := decodeDeletionFenceCommand(unknown); !recognized || err == nil {
+		t.Fatalf("unknown field accepted recognized=%t err=%v", recognized, err)
+	}
+	if _, recognized, err := decodeDeletionFenceCommand(append(endRaw, []byte(" ")...)); !recognized || err == nil {
+		t.Fatalf("noncanonical trailing whitespace accepted recognized=%t err=%v", recognized, err)
+	}
+	if _, _, err := decodeDeletionFenceCommand(bytes.Replace(endRaw,
+		[]byte(`"operation":"end"`), []byte(`"operation":"end","operation":"end"`), 1)); err == nil {
+		t.Fatal("duplicate operation accepted")
+	}
+	// A begin without a fence and an end that carries one must both fail.
+	bad := deletionFenceCommand{Format: deletionFenceFormat, Version: deletionFenceVersion, Operation: deletionFenceCommandBegin}
+	if _, err := encodeDeletionFenceCommand(bad); err == nil {
+		t.Fatal("begin without a fence accepted")
+	}
+	bad = end
+	bad.Fence = &fence
+	if _, err := encodeDeletionFenceCommand(bad); err == nil {
+		t.Fatal("end carrying a fence accepted")
+	}
+	badFence := fence
+	badFence.MinAge = maxDeletionFenceMinAge + time.Second
+	if _, err := encodeDeletionFenceCommand(deletionFenceCommand{Format: deletionFenceFormat, Version: deletionFenceVersion,
+		Operation: deletionFenceCommandBegin, Fence: &badFence}); err == nil {
+		t.Fatal("out-of-range minimum age accepted")
+	}
+	badFence = fence
+	badFence.Started = fence.Started.In(time.FixedZone("plus8", 8*3600))
+	if _, err := encodeDeletionFenceCommand(deletionFenceCommand{Format: deletionFenceFormat, Version: deletionFenceVersion,
+		Operation: deletionFenceCommandBegin, Fence: &badFence}); err == nil {
+		t.Fatal("non-UTC start accepted")
+	}
+	badFence = fence
+	badFence.Epoch = 0
+	if _, err := encodeDeletionFenceCommand(deletionFenceCommand{Format: deletionFenceFormat, Version: deletionFenceVersion,
+		Operation: deletionFenceCommandBegin, Fence: &badFence}); err == nil {
+		t.Fatal("zero epoch accepted")
+	}
+}
+
+func deletionFenceApplyFixture(t *testing.T) (*Authority, Config, string) {
+	t.Helper()
+	directory := filepath.Join(t.TempDir(), "authority")
+	cfg := hashicorpMarkerConfig(t, directory)
+	a, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.Close() })
+	return a, cfg, directory
+}
+
+func applyTestDeletionFence(t *testing.T, a *Authority, command deletionFenceCommand, index uint64) error {
+	t.Helper()
+	raw, err := encodeDeletionFenceCommand(command)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a.applyDeletionFenceCommand(context.Background(), command,
+		deletionFenceControlMetadata{Index: index, Term: 1, PayloadSHA256: migrationFencePayloadDigest(raw)}, nil)
+}
+
+func TestDeletionFenceApplyStateMachine(t *testing.T) {
+	a, cfg, directory := deletionFenceApplyFixture(t)
+	fence := testDeletionFence()
+	begin := deletionFenceCommand{Format: deletionFenceFormat, Version: deletionFenceVersion,
+		Operation: deletionFenceCommandBegin, Fence: &fence}
+	if err := applyTestDeletionFence(t, a, begin, 1); err != nil {
+		t.Fatal(err)
+	}
+	current, ok := a.DeletionFenceState()
+	if !ok || current != fence {
+		t.Fatalf("unexpected applied fence %+v ok=%t", current, ok)
+	}
+	// Replaying the exact same begin is an idempotent no-op.
+	if err := applyTestDeletionFence(t, a, begin, 2); err != nil {
+		t.Fatalf("idempotent begin replay: %v", err)
+	}
+	// A distinct active fence must never preempt the current one.
+	other := fence
+	other.ID = "fedcba9876543210fedcba9876543210"
+	other.Epoch = 2
+	if err := applyTestDeletionFence(t, a, deletionFenceCommand{Format: deletionFenceFormat, Version: deletionFenceVersion,
+		Operation: deletionFenceCommandBegin, Fence: &other}, 3); !errors.Is(err, ErrDeletionFenced) {
+		t.Fatalf("second fence error = %v", err)
+	}
+	// End must name the exact active identity.
+	wrong := deletionFenceCommand{Format: deletionFenceFormat, Version: deletionFenceVersion,
+		Operation: deletionFenceCommandEnd, ID: other.ID, Epoch: other.Epoch}
+	if err := applyTestDeletionFence(t, a, wrong, 4); !errors.Is(err, ErrDeletionFenceMismatch) {
+		t.Fatalf("mismatched end error = %v", err)
+	}
+	end := deletionFenceCommand{Format: deletionFenceFormat, Version: deletionFenceVersion,
+		Operation: deletionFenceCommandEnd, ID: fence.ID, Epoch: fence.Epoch}
+	if err := applyTestDeletionFence(t, a, end, 5); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.DeletionFenceState(); ok {
+		t.Fatal("fence remained active after end")
+	}
+	// Ending again with the same identity is idempotent; a stale identity is not.
+	if err := applyTestDeletionFence(t, a, end, 6); err != nil {
+		t.Fatalf("idempotent end replay: %v", err)
+	}
+	stale := end
+	stale.ID = "fedcba9876543210fedcba9876543210"
+	if err := applyTestDeletionFence(t, a, stale, 7); !errors.Is(err, ErrDeletionFenceNotFound) {
+		t.Fatalf("stale end error = %v", err)
+	}
+	// The next begin must advance the epoch across a cleared fence.
+	next := fence
+	next.ID = "1234567890abcdef1234567890abcdef"
+	next.Epoch = 2
+	if err := applyTestDeletionFence(t, a, deletionFenceCommand{Format: deletionFenceFormat, Version: deletionFenceVersion,
+		Operation: deletionFenceCommandBegin, Fence: &next}, 8); err != nil {
+		t.Fatal(err)
+	}
+	if epoch, err := a.lastDeletionFenceEpoch(); err != nil || epoch != 2 {
+		t.Fatalf("last epoch = %d err=%v", epoch, err)
+	}
+	// The fence is durable: a fresh Open of the same directory sees it.
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	loaded, ok := reopened.DeletionFenceState()
+	if !ok || loaded != next {
+		t.Fatalf("reopened fence %+v ok=%t, directory %s", loaded, ok, directory)
+	}
+}
+
+func TestDeletionFenceCorruptDurableRecordFailsClosed(t *testing.T) {
+	a, _, _ := deletionFenceApplyFixture(t)
+	fence := testDeletionFence()
+	begin := deletionFenceCommand{Format: deletionFenceFormat, Version: deletionFenceVersion,
+		Operation: deletionFenceCommandBegin, Fence: &fence}
+	if err := applyTestDeletionFence(t, a, begin, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.db.Update(func(tx *bolt.Tx) error {
+		return tx.Bucket(deletionFenceBucket).Put(deletionFenceCurrentKey, []byte(`{"format":"compactfs-authority-deletion-fence-record"}`))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var loadErr error
+	if err := a.db.View(func(tx *bolt.Tx) error {
+		_, loadErr = loadDeletionFence(tx.Bucket(deletionFenceBucket))
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if loadErr == nil {
+		t.Fatal("truncated durable fence record accepted")
+	}
+}
+
+// TestDeletionFenceWeightedBatchDispatch pins the production-default weighted
+// dispatcher: the control record is recognized before an ordinary journal
+// entry is decoded, so it never consumes an application sequence.
+func TestDeletionFenceWeightedBatchDispatch(t *testing.T) {
+	a := openApplyTestAuthority(t, t.TempDir())
+	fence := testDeletionFence()
+	raw, err := encodeDeletionFenceCommand(deletionFenceCommand{Format: deletionFenceFormat,
+		Version: deletionFenceVersion, Operation: deletionFenceCommandBegin, Fence: &fence})
+	if err != nil {
+		t.Fatal(err)
+	}
+	done, err := a.applyWeightedBatch(context.Background(), []weightedraft.Entry{{Index: 1, Term: 1, Data: raw}})
+	if err != nil || done != 1 {
+		t.Fatalf("weighted dispatch done=%d err=%v", done, err)
+	}
+	current, ok := a.DeletionFenceState()
+	if !ok || current != fence {
+		t.Fatalf("weighted dispatch fence %+v ok=%t", current, ok)
+	}
+	if status := a.Status(); status.Last != 0 || status.Applied != 0 {
+		t.Fatalf("control record consumed an application sequence: %+v", status)
+	}
+	end, err := encodeDeletionFenceCommand(deletionFenceCommand{Format: deletionFenceFormat,
+		Version: deletionFenceVersion, Operation: deletionFenceCommandEnd, ID: fence.ID, Epoch: fence.Epoch})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if done, err = a.applyWeightedBatch(context.Background(), []weightedraft.Entry{{Index: 2, Term: 1, Data: end}}); err != nil || done != 1 {
+		t.Fatalf("weighted end done=%d err=%v", done, err)
+	}
+	if _, ok := a.DeletionFenceState(); ok {
+		t.Fatal("weighted end left the fence active")
+	}
+}
+
+// TestDeletionFenceHashiCorpConsensusLifecycle runs the real single-node
+// HashiCorp engine path: propose, apply, admit refusal on snapshot capture,
+// then end.
+func TestDeletionFenceHashiCorpConsensusLifecycle(t *testing.T) {
+	if testing.Short() {
+		t.Skip("starts a real HashiCorp Raft node")
+	}
+	directory := filepath.Join(t.TempDir(), "authority")
+	a := migrationFenceFixture(t, directory)
+	defer a.Close()
+	ctx := context.Background()
+	if _, err := a.Transact(ctx, "domain", func(context.Context, uint64) ([]byte, error) {
+		return []byte("applied"), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	fence, err := a.BeginDeletionFence(ctx, 30*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fence.Epoch != 1 || fence.OwnerActivation == 0 || fence.MinAge != 30*time.Minute {
+		t.Fatalf("unexpected applied fence %+v", fence)
+	}
+	if _, err := a.BeginDeletionFence(ctx, time.Minute); !errors.Is(err, ErrDeletionFenced) {
+		t.Fatalf("second begin error = %v", err)
+	}
+	if _, err := a.CaptureAuthoritySnapshotImage(ctx); err == nil {
+		t.Fatal("snapshot captured with an active deletion fence")
+	}
+	if err := a.EndDeletionFence(ctx, fence.ID, fence.Epoch); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := a.DeletionFenceState(); ok {
+		t.Fatal("fence remained active after end")
+	}
+	if err := a.EndDeletionFence(ctx, fence.ID, fence.Epoch); err != nil {
+		t.Fatalf("idempotent end: %v", err)
+	}
+	next, err := a.BeginDeletionFence(ctx, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next.Epoch != fence.Epoch+1 {
+		t.Fatalf("epoch did not advance: %+v", next)
+	}
+	if err := a.EndDeletionFence(ctx, next.ID, next.Epoch); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.CaptureAuthoritySnapshotImage(ctx); err != nil {
+		t.Fatalf("snapshot after clearing the fence: %v", err)
+	}
+}

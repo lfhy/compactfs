@@ -184,6 +184,20 @@ func (a *Authority) applyWeightedBatch(ctx context.Context, commands []raft.Entr
 			}
 			continue
 		}
+		if command, recognized, err := decodeDeletionFenceCommand(commands[done].Data); recognized {
+			if err != nil {
+				return done, err
+			}
+			entry := commands[done]
+			if err := a.applyDeletionFenceCommand(ctx, command, deletionFenceControlMetadata{Index: entry.Index, Term: entry.Term, PayloadSHA256: migrationFencePayloadDigest(entry.Data)}, nil); err != nil {
+				return done, err
+			}
+			done++
+			if done == len(commands) {
+				return done, nil
+			}
+			continue
+		}
 		first, err := a.decodeWeightedEntry(commands[done].Data)
 		if err != nil {
 			return done, err

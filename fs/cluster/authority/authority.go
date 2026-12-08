@@ -60,6 +60,7 @@ type Authority struct {
 	restartSet            bool
 	migrationFence        *MigrationFence
 	migrationFencePending atomic.Bool
+	deletionFence         *DeletionFence
 	closed                bool
 	raft                  *authorityRaft
 	hashicorp             *authorityHashiCorpRaft
@@ -154,6 +155,13 @@ func Open(cfg Config) (*Authority, error) {
 			}
 			copy := fence
 			a.migrationFence = &copy
+		}
+		deletionFence, err := tx.CreateBucketIfNotExists(deletionFenceBucket)
+		if err != nil {
+			return err
+		}
+		if a.deletionFence, err = loadDeletionFence(deletionFence); err != nil {
+			return err
 		}
 		data := state.Get(stateKey)
 		if data == nil {

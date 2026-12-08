@@ -163,6 +163,23 @@ func (a *Authority) applyRaftLog(ctx context.Context, log *raft.Log) (result any
 			}
 			return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: status.Applied, HeadHash: status.HeadHash}
 		}
+		if command, recognized, err := decodeDeletionFenceCommand(log.Data); recognized {
+			if err != nil {
+				return err
+			}
+			status := a.journalStatusApply()
+			watermark := raftFSMWatermark{
+				Format: raftFSMWatermarkFormat, Version: raftFSMWatermarkVersion,
+				Index: log.Index, Term: log.Term, Kind: kind, PayloadSHA256: payloadSHA,
+				Sequence: status.Applied, HeadHash: status.HeadHash,
+			}
+			if err := a.applyDeletionFenceCommand(ctx, command, deletionFenceControlMetadata{Index: log.Index, Term: log.Term, PayloadSHA256: payloadSHA}, func(tx *bolt.Tx) error {
+				return putRaftWatermark(tx, watermark)
+			}); err != nil {
+				return err
+			}
+			return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: status.Applied, HeadHash: status.HeadHash}
+		}
 		entry, err := DecodeCommand(log.Data, a.cfg.MaxEntryBytes)
 		if err != nil {
 			return err
@@ -232,6 +249,15 @@ func (a *Authority) replayOlderRaftLog(log *raft.Log, watermark raftFSMWatermark
 				}
 			}
 			if err := a.replayOlderMigrationFenceCommand(command); err != nil {
+				return err
+			}
+			return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: watermark.Sequence, HeadHash: watermark.HeadHash, Duplicate: true}
+		}
+		if command, recognized, err := decodeDeletionFenceCommand(log.Data); recognized {
+			if err != nil {
+				return err
+			}
+			if err := a.replayOlderDeletionFenceCommand(command); err != nil {
 				return err
 			}
 			return RaftApplyResult{Index: log.Index, Term: log.Term, Sequence: watermark.Sequence, HeadHash: watermark.HeadHash, Duplicate: true}

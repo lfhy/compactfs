@@ -1,3 +1,5 @@
+2026-12-09 Authority 新增 replication-only 删除围栏控制记录 `compactfs-authority-deletion-fence` v1：`begin`/`end` 不消耗应用 sequence，weighted batch 与 HashiCorp FSM 在同一 Apply 校验并持久化 engine/index/term/payload 摘要，epoch 单调、重放幂等、错配 fail closed；活动围栏下 `captureAppliedImage` 拒绝快照，直到 CPFSAIM1/CPFSAUS1 带版本化围栏字段。准入、GC 接线与 `--maintenance-gc` 仍未打开。见[记录](../docs/authority-deletion-fence-control-20261209.md)。
+
 2026-12-07 HashiCorp started-rollback runtime exposes explicit ParallelStop/ParallelComplete switches. Both are bounded at four workers and preserve the target-owned stopped-marker and shared-inventory durability boundaries; no global lock or TTL is used.
 
 2026-12-07 The weighted backup/restore fixture uses product HTTP health and Authority status as a startup barrier: all Data leases must be live, then one Meta leader term remains stable for 50ms before the first mutation. This is test orchestration, not a distributed lock or performance result. See [record](../docs/raft-backup-readiness-20261207.md).
