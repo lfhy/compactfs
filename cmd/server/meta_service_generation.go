@@ -80,8 +80,12 @@ type metaPublishedFiles struct {
 func metaFilesHealth(active *atomic.Pointer[metaPublishedFiles], ready func() error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		published := active.Load()
-		if published == nil || published.files == nil || published.gate == nil || published.gate(r.Context()) != nil {
-			http.Error(w, "Meta quorum leader unavailable", http.StatusServiceUnavailable)
+		if published == nil || published.files == nil || published.gate == nil {
+			http.Error(w, "Meta Files service is not published", http.StatusServiceUnavailable)
+			return
+		}
+		if err := published.gate(r.Context()); err != nil {
+			http.Error(w, "Meta quorum leader unavailable: "+err.Error(), http.StatusServiceUnavailable)
 			return
 		}
 		if err := ready(); err != nil {

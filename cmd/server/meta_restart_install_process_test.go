@@ -573,12 +573,13 @@ func waitMetaRuntimeLeader(t *testing.T, ctx context.Context, addresses []string
 			status := census.statuses[i]
 			health, healthErr := client.Get("http://" + addresses[i] + "/healthz")
 			if healthErr == nil {
+				body, _ := io.ReadAll(io.LimitReader(health.Body, 4096))
 				_ = health.Body.Close()
 				if health.StatusCode == http.StatusOK && metaRuntimeLeaderCensusConsistent(census, true) {
 					logMetaRuntimeLeaderCensus(t, census)
 					return metaRuntimeLeader{index: i, endpoint: "http://" + addresses[i], status: status}
 				}
-				last = fmt.Sprintf("index=%d active but health=%d or census not converged", i, health.StatusCode)
+				last = fmt.Sprintf("index=%d active but health=%d or census not converged: %s", i, health.StatusCode, strings.TrimSpace(string(body)))
 			} else {
 				last = fmt.Sprintf("index=%d active but health error=%v", i, healthErr)
 			}

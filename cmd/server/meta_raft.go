@@ -514,6 +514,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	var serviceRetiring bool
 	var leaseFenceTerm uint64
 	var leaseFenceActivation uint64
+	var activationRetry time.Time
 	var retirementRetry time.Time
 	closeServices := func() error {
 		if serviceRegistered {
@@ -583,7 +584,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 				}
 			}
 		}
-		if services == nil && serviceGate == nil && v.Active {
+		if services == nil && serviceGate == nil && v.Active && !time.Now().Before(activationRetry) {
 			serviceCtx, stop := context.WithCancel(life)
 			generation := metaServiceGeneration{authority: authority, expected: v}
 			if leaseFenceTerm != v.Term || leaseFenceActivation != v.Activation {
@@ -594,18 +595,13 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 					if life.Err() != nil {
 						return nil
 					}
+					fmt.Fprintf(os.Stderr, "compactfs Meta activation lease fence failed; retrying: %v\n", err)
+					activationRetry = time.Now().Add(time.Second)
 					continue
 				}
 				leaseFenceTerm, leaseFenceActivation = v.Term, v.Activation
 			}
 			c.storage = c.storage.WithoutMetadataBackup()
-			if err := store.BindAuthorityIdentity(serviceCtx); err != nil {
-				stop()
-				if life.Err() != nil {
-					return nil
-				}
-				continue
-			}
 			scope := metaNamespaceScope(authority, v, leases, authorityCfg.Weighted)
 			scope.servingAdmission = serving.Check
 			scope.batchIssuer = authorityBatchIssuerAtGeneration(authority.ViewBarrier, generation.check, tickets, rawIssuer, rawBatch)
@@ -613,8 +609,20 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			// gate it with the same generation and replicated deletion fence as
 			// direct publication. GC's own pruning commit uses the sweep path and
 			// still checks the activation-bound generation.
-			store.SetAdmission(clusterstore.AdmissionFunc(scope.directCommitAdmission))
-			store.SetSweepAdmission(generation.AdmitSweep)
+			//
+			// BindAuthorityIdentity is itself such a commit and must run under
+			// the new generation's admission. Installing the gate afterwards
+			// would leave every re-elected former leader stuck on the retired
+			// term/activation forever.
+			if err := activateMetaPlacementIdentity(serviceCtx, store, scope, generation); err != nil {
+				stop()
+				if life.Err() != nil {
+					return nil
+				}
+				fmt.Fprintf(os.Stderr, "compactfs Meta activation identity binding failed; retrying: %v\n", err)
+				activationRetry = time.Now().Add(time.Second)
+				continue
+			}
 			generationGate := metaServingAdmission(serving.Check, generation.Gate)
 			fileGate := generationGate
 			if authorityCfg.Weighted {
@@ -688,6 +696,16 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		case <-ticker.C:
 		}
 	}
+}
+
+// activateMetaPlacementIdentity publishes a fresh generation's placement
+// admission before binding the leader identity. The binding is an ordinary
+// placement commit, so a gate installed afterwards would reject it with the
+// retired term/activation and wedge every re-election of the same node.
+func activateMetaPlacementIdentity(ctx context.Context, store *clusterstore.Store, scope namespaceAuthorityScope, generation metaServiceGeneration) error {
+	store.SetAdmission(clusterstore.AdmissionFunc(scope.directCommitAdmission))
+	store.SetSweepAdmission(generation.AdmitSweep)
+	return store.BindAuthorityIdentity(ctx)
 }
 
 // closeMetaFileRuntime joins the generation's independent view worker before
