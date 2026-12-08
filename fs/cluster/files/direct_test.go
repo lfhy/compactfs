@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -30,7 +31,7 @@ type directFixture struct {
 	fail         *atomic.Bool
 	calls        *atomic.Int64
 	core         *core.FileSystem
-	dataBackends map[string]*backend.Memory
+	dataBackends map[string]backend.Backend
 	dataAuth     map[string]*directDataAuth
 }
 
@@ -43,6 +44,35 @@ func newDirectFixtureConfigured(t testing.TB, cdc bool, configure func(*ServerCo
 }
 
 func newDirectFixtureConfigs(t testing.TB, cdc bool, configure func(*ServerConfig), configureStore func(*clusterstore.Config), names ...string) *directFixture {
+	return newDirectFixtureWithData(t, cdc, configure, configureStore, nil, names...)
+}
+
+// newDirectDiskFixture keeps the same control plane as the ordinary fixture but
+// stores every Data replica through backend.Local under root, so a benchmark can
+// separate durability (file create, fsync, rename, directory fsync) from the
+// in-memory control-plane cost. It refuses an unset root so a run cannot
+// silently place write data on a tmpfs.
+func newDirectDiskFixture(t testing.TB, root string, cdc bool, names ...string) *directFixture {
+	t.Helper()
+	if root == "" {
+		t.Fatal("local Data fixture requires an explicit disk root")
+	}
+	return newDirectFixtureWithData(t, cdc, nil, nil, func(tb testing.TB, node string) backend.Backend {
+		tb.Helper()
+		dir, err := os.MkdirTemp(root, "data-"+node+"-")
+		if err != nil {
+			tb.Fatalf("create local Data root for %s: %v", node, err)
+		}
+		tb.Cleanup(func() { _ = os.RemoveAll(dir) })
+		local, err := backend.NewLocal(dir)
+		if err != nil {
+			tb.Fatalf("open local Data backend for %s: %v", node, err)
+		}
+		return local
+	}, names...)
+}
+
+func newDirectFixtureWithData(t testing.TB, cdc bool, configure func(*ServerConfig), configureStore func(*clusterstore.Config), dataStore func(testing.TB, string) backend.Backend, names ...string) *directFixture {
 	t.Helper()
 	ctx := context.Background()
 	keys := map[string]cluster.NodeKeys{}
@@ -56,12 +86,15 @@ func newDirectFixtureConfigs(t testing.TB, cdc bool, configure func(*ServerConfi
 	var members []clusterstore.Member
 	fail := &atomic.Bool{}
 	calls := &atomic.Int64{}
-	dataBackends := make(map[string]*backend.Memory)
+	dataBackends := make(map[string]backend.Backend)
 	dataAuth := make(map[string]*directDataAuth)
 	for i := 0; i < 3; i++ {
 		id := fmt.Sprint("d", i)
 		k := keys[id]
-		objects := backend.NewMemory()
+		var objects backend.Backend = backend.NewMemory()
+		if dataStore != nil {
+			objects = dataStore(t, id)
+		}
 		dataBackends[id] = objects
 		auth := &directDataAuth{}
 		auth.base = func(r *http.Request, op clusterdata.Operation, tr clusterdata.Transfer) error {

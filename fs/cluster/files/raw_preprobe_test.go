@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
+	"os"
 	"reflect"
 	"sync"
 	"testing"
@@ -176,9 +177,26 @@ func TestDirectFixedRawDedupUsesPrepareCanonicalRef(t *testing.T) {
 // remain complete RF3 direct commits; the benchmark keeps traversal, encoding,
 // publication and metadata durability in the timed path.
 func BenchmarkDirectFixedRawWriteMiss(b *testing.B) {
-	for _, size := range []int{1 << 10, 4 << 10} {
+	benchmarkDirectFixedRawWrite(b, []int{1 << 10, 4 << 10}, func(tb testing.TB) *directFixture { return newDirectFixture(tb, false, "raw") })
+}
+
+// BenchmarkDirectFixedRawWriteMissDisk is the same control plane with every
+// Data replica on a real local directory (create, fsync, rename, directory
+// fsync). Subtracting the in-memory variant in the same host window is the only
+// supported way to size the durability share of a direct write; it is not a
+// three-host or power-loss measurement.
+func BenchmarkDirectFixedRawWriteMissDisk(b *testing.B) {
+	root := os.Getenv("CPFS_DIRECT_DISK_ROOT")
+	if root == "" {
+		b.Skip("set CPFS_DIRECT_DISK_ROOT to an isolated directory on the intended data disk")
+	}
+	benchmarkDirectFixedRawWrite(b, []int{4 << 10}, func(tb testing.TB) *directFixture { return newDirectDiskFixture(tb, root, false, "raw") })
+}
+
+func benchmarkDirectFixedRawWrite(b *testing.B, sizes []int, fixture func(testing.TB) *directFixture) {
+	for _, size := range sizes {
 		b.Run(fmt.Sprintf("bytes=%d", size), func(b *testing.B) {
-			f := newDirectFixture(b, false, "raw")
+			f := fixture(b)
 			ctx := context.Background()
 			file, err := f.client.CreateData(ctx, 1, "raw-write-miss", 0600)
 			if err != nil {
