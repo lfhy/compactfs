@@ -4,8 +4,11 @@ package clusterruntime
 // target Authority roots. They exist because opening a target root through
 // --authority-control-only starts HashiCorp Raft and rewrites its state; the
 // stopped originals must stay untouched until quarantine has verified the
-// post-stop inventory. This file only copies and records exactly that state.
-// It never starts Raft, opens a store, or releases an operation.
+// post-stop inventory. The copy must include the Authority journal and
+// target manifest beside `hashicorp/`, because control-only startup reopens
+// the durable fence/operation from that journal before it serves anything.
+// This file only copies and records exactly that state. It never starts Raft,
+// opens a store, or releases an operation.
 
 import (
 	"bytes"
@@ -28,7 +31,7 @@ import (
 
 const (
 	startedRollbackControlFormat        = "compactfs-migration-started-rollback-control"
-	startedRollbackControlVersion       = uint32(1)
+	startedRollbackControlVersion       = uint32(2)
 	startedRollbackControlManifestLimit = 1 << 20
 )
 
@@ -39,6 +42,11 @@ type MigrationStartedRollbackControlMember struct {
 	MemberID    string `json:"member_id"`
 	Source      string `json:"source"`
 	Destination string `json:"destination"`
+	// ControlRoot is the copied Authority root opened by the control-only
+	// process. Destination must equal ControlRoot/hashicorp, the exact
+	// byte-copy of the proved target state that also lives under Source's
+	// Authority root.
+	ControlRoot string `json:"control_root"`
 }
 
 // MigrationStartedRollbackControlManifest is the canonical record published
@@ -93,12 +101,82 @@ func validateStartedRollbackControlManifest(manifest MigrationStartedRollbackCon
 	}
 	previous := ""
 	for _, member := range manifest.Members {
-		if member.MemberID == "" || member.MemberID <= previous || !filepath.IsAbs(member.Source) || !filepath.IsAbs(member.Destination) {
+		if member.MemberID == "" || member.MemberID <= previous || !filepath.IsAbs(member.Source) || !filepath.IsAbs(member.Destination) || !filepath.IsAbs(member.ControlRoot) {
 			return fmt.Errorf("%w: started rollback control members are not sorted absolute entries", ErrMigrationRolloutState)
+		}
+		if member.Destination != filepath.Join(member.ControlRoot, "hashicorp") {
+			return fmt.Errorf("%w: started rollback control member %q destination is not the copied Authority hashicorp state", ErrMigrationRolloutState, member.MemberID)
 		}
 		previous = member.MemberID
 	}
 	return nil
+}
+
+// validateStartedRollbackControlRoots binds each target member to its stopped
+// Authority root and to the new control Authority root that will hold an exact
+// copy. Roots must be absolute, symlink-free and disjoint across members so a
+// copy can never land inside another member's stopped bytes. Control roots may
+// already exist for a retry; an existing different tree is rejected by the copy
+// step itself.
+func validateStartedRollbackControlRoots(target cm.HashiCorpTargetManifest, sourceRoots, controlRoots map[string]string) (map[string]string, map[string]string, error) {
+	if len(sourceRoots) != len(target.Members) || len(controlRoots) != len(target.Members) {
+		return nil, nil, fmt.Errorf("%w: control copy root maps do not match target members", ErrMigrationRolloutState)
+	}
+	sources := make(map[string]string, len(target.Members))
+	controls := make(map[string]string, len(target.Members))
+	for _, member := range target.Members {
+		source, ok := sourceRoots[member.NodeID]
+		if !ok || strings.TrimSpace(source) == "" {
+			return nil, nil, fmt.Errorf("%w: control copy is missing the stopped Authority root for %q", ErrMigrationRolloutState, member.NodeID)
+		}
+		control, ok := controlRoots[member.NodeID]
+		if !ok || strings.TrimSpace(control) == "" {
+			return nil, nil, fmt.Errorf("%w: control copy is missing the control Authority root for %q", ErrMigrationRolloutState, member.NodeID)
+		}
+		for name, path := range map[string]string{"source": source, "control": control} {
+			absolute, err := filepath.Abs(path)
+			if err != nil || absolute != filepath.Clean(path) {
+				return nil, nil, fmt.Errorf("%w: control copy %s root for %q is not an absolute clean path", ErrMigrationRolloutState, name, member.NodeID)
+			}
+			if err := validateMigrationRolloutPath("control copy "+name+" root", absolute); err != nil {
+				return nil, nil, err
+			}
+		}
+		if info, err := os.Lstat(source); err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+			return nil, nil, fmt.Errorf("%w: stopped Authority root for %q is not a regular directory", ErrMigrationRolloutState, member.NodeID)
+		}
+		if info, err := os.Lstat(control); err == nil {
+			if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
+				return nil, nil, fmt.Errorf("%w: control Authority root for %q is not a regular directory", ErrMigrationRolloutState, member.NodeID)
+			}
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return nil, nil, err
+		}
+		sources[member.NodeID] = source
+		controls[member.NodeID] = control
+	}
+	for memberID, source := range sources {
+		for otherID, control := range controls {
+			if pathsOverlapEither(source, control) {
+				return nil, nil, fmt.Errorf("%w: control copy root for %q overlaps stopped Authority root %q", ErrMigrationRolloutState, otherID, memberID)
+			}
+		}
+	}
+	for memberID, source := range sources {
+		for otherID, other := range sources {
+			if memberID != otherID && pathsOverlapEither(source, other) {
+				return nil, nil, fmt.Errorf("%w: stopped Authority roots %q and %q overlap", ErrMigrationRolloutState, memberID, otherID)
+			}
+		}
+	}
+	for memberID, control := range controls {
+		for otherID, other := range controls {
+			if memberID != otherID && pathsOverlapEither(control, other) {
+				return nil, nil, fmt.Errorf("%w: control Authority roots %q and %q overlap", ErrMigrationRolloutState, memberID, otherID)
+			}
+		}
+	}
+	return sources, controls, nil
 }
 
 // EncodeMigrationStartedRollbackControlManifest returns canonical JSON.
@@ -191,7 +269,8 @@ type StartedRollbackControlCopyConfig struct {
 	NativeMigrationID       string
 	TargetProofSHA256       string
 	SourceDirectories       map[string]string
-	ControlDirectories      map[string]string
+	SourceRoots             map[string]string
+	ControlRoots            map[string]string
 	ExpectedInventorySHA256 string
 	ManifestPath            string
 	Now                     func() time.Time
@@ -238,12 +317,18 @@ func PrepareStartedRollbackControlCopies(ctx context.Context, cfg StartedRollbac
 	if err != nil {
 		return manifest, fmt.Errorf("%w: control copy sources: %v", ErrMigrationRolloutState, err)
 	}
-	controls, err := cm.ValidateHashiCorpStateDirectories(cfg.Target, cfg.ControlDirectories, false)
+	sourceRoots, controlRoots, err := validateStartedRollbackControlRoots(cfg.Target, cfg.SourceRoots, cfg.ControlRoots)
 	if err != nil {
-		return manifest, fmt.Errorf("%w: control copy destinations: %v", ErrMigrationRolloutState, err)
+		return manifest, err
 	}
-	if err := cm.ValidateHashiCorpStateDirectoryOverlap(sources, controls); err != nil {
-		return manifest, fmt.Errorf("%w: control copy paths: %v", ErrMigrationRolloutState, err)
+	for _, member := range cfg.Target.Members {
+		if sources[member.NodeID] != filepath.Join(sourceRoots[member.NodeID], "hashicorp") {
+			return manifest, fmt.Errorf("%w: control copy source %q is not the Authority hashicorp state", ErrMigrationRolloutState, member.NodeID)
+		}
+	}
+	controls := make(map[string]string, len(controlRoots))
+	for memberID, root := range controlRoots {
+		controls[memberID] = filepath.Join(root, "hashicorp")
 	}
 	if err := validateMigrationRolloutPath("control copy manifest", cfg.ManifestPath); err != nil {
 		return manifest, fmt.Errorf("%w: %v", ErrMigrationRolloutState, err)
@@ -271,11 +356,11 @@ func PrepareStartedRollbackControlCopies(ctx context.Context, cfg StartedRollbac
 			return manifest, err
 		}
 		source, destination := sources[member.NodeID], controls[member.NodeID]
-		if err := copyStartedRollbackControlRoot(ctx, source, destination); err != nil {
+		if err := copyStartedRollbackControlRoot(ctx, sourceRoots[member.NodeID], controlRoots[member.NodeID]); err != nil {
 			return manifest, fmt.Errorf("%w: copy control root for %q: %v", ErrMigrationRolloutState, member.NodeID, err)
 		}
 		members = append(members, MigrationStartedRollbackControlMember{
-			MemberID: member.NodeID, Source: source, Destination: destination,
+			MemberID: member.NodeID, Source: source, Destination: destination, ControlRoot: controlRoots[member.NodeID],
 		})
 	}
 	sort.Slice(members, func(i, j int) bool { return members[i].MemberID < members[j].MemberID })

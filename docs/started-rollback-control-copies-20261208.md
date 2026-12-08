@@ -67,8 +67,30 @@ cmd/server control CLI validation + target_stopped ordering PASS
 覆盖：复制后控制根 digest 与原根一致、原根不变、重试返回同一 manifest
 digest、源漂移/错误 inventory/路径重叠/目标已存在不同字节均 fail closed。
 
+## 2026-12-08 修订：控制复制必须保留整个 Authority 根（manifest v2）
+
+初版（manifest v1）只复制 `<AuthorityRoot>/hashicorp` 子目录。准备真实全链时
+发现 control-only 进程在 Raft 启动之前就要从 Authority 根重开 durable journal 与
+target manifest（`authority.db`、`hashicorp-target.json`），只复制 `hashicorp`
+会让复制根无法重开 fence/hold。因此：
+
+- 复制单元改为整个停机的 Authority 根；
+- manifest 版本升为 2，新增 `control_root`，并强制
+  `destination == filepath.Join(control_root, "hashicorp")`；
+- 复制配置的 `ControlDirectories` 由 `SourceRoots` + `ControlRoots` 取代；
+  校验要求两个 map 与 target 成员集精确相等、绝对且无 symlink、源根必须是
+  目录、控制根若已存在也必须是目录，成员间和源/控制间不得重叠；
+- `started-rollback-control` 从 `--hashicorp-authority-destination-dirs` 读取源根；
+  End 的 runtime `directory` 与 `control_root` 比对；
+- 复制后仍 Inspect 每个复制根的 `hashicorp` 状态，聚合 digest 必须等于
+  target proof 的 post-stop inventory digest。整根保留证明复制时刻的字节保真，
+  绑定 proof 的仍是 HashiCorp 状态 digest。
+
+v1 manifest 明确不兼容：它缺少 Authority 根，无法恢复 control-only 进程。
+已有 v1 复制根不得改写原停机根来“补全”；必须从未被修改的原根重新复制。
+复制根本身可保留或重建，指向它们的 v1 manifest 需重新生成。
+
 未覆盖：真实 target-stop RPC → completion 的产品全链（本命令只消费已存在的
 completion/proof）、三进程 control cluster 与本命令的联合演练、跨机、掉电、
-正式性能。下一步是 `started-rollback-end` 接受 multi-endpoint control runtime
-并以当前 leader 执行 exact End。
+正式性能。
 

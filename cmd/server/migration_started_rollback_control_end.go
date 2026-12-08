@@ -34,7 +34,7 @@ type startedRollbackControlStatusReader func(context.Context, string, startedRol
 func bindStartedRollbackControlMembers(runtime startedRollbackRuntimeDescriptor, manifest clusterruntime.MigrationStartedRollbackControlManifest) (map[string]startedRollbackControlMemberDescriptor, error) {
 	expected := make(map[string]string, len(manifest.Members))
 	for _, member := range manifest.Members {
-		expected[member.MemberID] = member.Destination
+		expected[member.MemberID] = member.ControlRoot
 	}
 	if len(runtime.ControlMembers) != len(expected) {
 		return nil, fmt.Errorf("started-rollback-end control runtime has %d members, control manifest has %d", len(runtime.ControlMembers), len(expected))

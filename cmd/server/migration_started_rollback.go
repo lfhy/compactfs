@@ -702,6 +702,10 @@ func (c *migrationRolloutCommand) prepareStartedRollbackControl(ctx context.Cont
 	if err != nil {
 		return fmt.Errorf("hashicorp-target-state-dirs: %w", err)
 	}
+	sourceRoots, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpAuthorityDestinationDirs))
+	if err != nil {
+		return fmt.Errorf("hashicorp-authority-destination-dirs: %w", err)
+	}
 	controls, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.startedRollbackControlDirs))
 	if err != nil {
 		return fmt.Errorf("started-rollback-control-dirs: %w", err)
@@ -709,7 +713,7 @@ func (c *migrationRolloutCommand) prepareStartedRollbackControl(ctx context.Cont
 	manifest, err := clusterruntime.PrepareStartedRollbackControlCopies(ctx, clusterruntime.StartedRollbackControlCopyConfig{
 		Target: targetManifest, MigrationID: targetProof.MigrationID, AuthorityMigrationID: targetProof.AuthorityMigrationID,
 		NativeMigrationID: targetProof.NativeMigrationID, TargetProofSHA256: targetProofDigest,
-		SourceDirectories: sources, ControlDirectories: controls,
+		SourceDirectories: sources, SourceRoots: sourceRoots, ControlRoots: controls,
 		ExpectedInventorySHA256: targetProof.Target.PostStopInventorySHA256,
 		ManifestPath:            conf.ExpandUser(c.startedRollbackControlManifest),
 	})

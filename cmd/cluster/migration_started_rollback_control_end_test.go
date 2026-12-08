@@ -17,6 +17,7 @@ func startedRollbackControlEndFixture(t *testing.T) (MigrationStartedRollbackCon
 	t.Helper()
 	cfg, target, digest := startedRollbackControlFixture(t)
 	root := t.TempDir()
+	sourceRoots, sources := startedRollbackControlSourceRoots(t, cfg, target)
 	controls := make(map[string]string, len(target.Members))
 	for _, member := range target.Members {
 		controls[member.NodeID] = filepath.Join(root, "control", member.NodeID)
@@ -25,7 +26,7 @@ func startedRollbackControlEndFixture(t *testing.T) (MigrationStartedRollbackCon
 		Target: target, MigrationID: target.MigrationID,
 		AuthorityMigrationID: strings.Repeat("2", 32), NativeMigrationID: strings.Repeat("3", 32),
 		TargetProofSHA256: strings.Repeat("4", 64),
-		SourceDirectories: cfg.HashiCorpTargetStateDirectories, ControlDirectories: controls,
+		SourceDirectories: sources, SourceRoots: sourceRoots, ControlRoots: controls,
 		ExpectedInventorySHA256: digest, ManifestPath: filepath.Join(root, "control-manifest.json"),
 		Now: func() time.Time { return time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC) },
 	})

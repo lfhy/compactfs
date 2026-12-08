@@ -178,13 +178,13 @@ func TestBindStartedRollbackControlMembersRequiresExactCopies(t *testing.T) {
 func controlManifestFixture(t *testing.T, root string) clusterruntime.MigrationStartedRollbackControlManifest {
 	t.Helper()
 	return clusterruntime.MigrationStartedRollbackControlManifest{
-		Format: "compactfs-migration-started-rollback-control", FormatVersion: 1,
+		Format: "compactfs-migration-started-rollback-control", FormatVersion: 2,
 		MigrationID: strings.Repeat("1", 32), AuthorityMigrationID: strings.Repeat("2", 32), NativeMigrationID: strings.Repeat("3", 32),
 		TargetDigest: strings.Repeat("4", 64), TargetProofSHA256: strings.Repeat("5", 64), InventorySHA256: strings.Repeat("6", 64),
 		CreatedAt: "2026-12-08T10:00:00Z",
 		Members: []clusterruntime.MigrationStartedRollbackControlMember{
-			{MemberID: "node-a", Source: "/srv/src/node-a", Destination: filepath.Join(root, "node-a")},
-			{MemberID: "node-b", Source: "/srv/src/node-b", Destination: filepath.Join(root, "node-b")},
+			{MemberID: "node-a", Source: "/srv/src/node-a", ControlRoot: filepath.Join(root, "node-a"), Destination: filepath.Join(root, "node-a", "hashicorp")},
+			{MemberID: "node-b", Source: "/srv/src/node-b", ControlRoot: filepath.Join(root, "node-b"), Destination: filepath.Join(root, "node-b", "hashicorp")},
 		},
 	}
 }
