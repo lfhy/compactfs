@@ -46,6 +46,29 @@ BenchmarkDirectFixedRawWriteMissDisk/bytes=4096-96  405   3156588 ns/op   2519 a
 3. 因此顺序必须是：先削减控制面固定成本，再评估落盘合并；先做 group commit 会把
    复杂度押在只占 1/4 的段落上。
 
+## 分配画像（同 HEAD，内存变体 398 op）
+
+`go test -bench 'DirectFixedRawWriteMiss/bytes=4096$' -memprofile` 在 disk4 记录：
+1,018,484 B/op、2,486 allocs/op。`alloc_space` 前几名：
+
+| 站点 | flat | cum |
+|---|---|---|
+| `fs/meta.cloneEntry` | 12.46% | 12.46% |
+| `encoding/json.Marshal` | 12.29% | 23.34% |
+| `bytes.growSlice` | 10.06% | 10.06% |
+| `core.ExternalVersion` | 7.33% | 26.96% |
+| `io.ReadAll` | 5.46% | 5.46% |
+| `fs/meta.(*Namespace).Modify` | 1.57% | 17.57% |
+
+因此下一刀不是“少做一次 fsync”，而是：
+
+1. 降低每次提交的 `ExternalVersion` 次数（当前至少三次全量 entry 编码 + SHA-256）；
+2. 评估 `ExternalVersion` 自身的临时对象（`refs`、`xattrs`、manifest 拷贝、
+   `json.Marshal` 缓冲），任何替换必须产出**逐字节相同**的版本串，否则会造成滚动升级
+   期间的版本误判；
+3. `cloneEntry` 与 `Namespace.Modify` 的隔离拷贝是正确性要求，只能在证明调用方
+   不共享可变切片后缩减，不能为了分配数去掉。
+
 ## 验证
 
 - `gofmt` 无输出；`go test ./fs/cluster/files` 112.679s PASS；
