@@ -1,0 +1,102 @@
+{
+  "schema": 1,
+  "kind": "compactfs-raid-ec-current-head-acceptance",
+  "date": "2026-12-09",
+  "run_root": "/srv/compactfs-xfs/disk4/raid-ec-ec2981a3-RAHhMedQ",
+  "binding": {
+    "source_commit": "ec2981a341af60044b23a9d415a6e8b5d62da675",
+    "source_tree": "12e7982a9f28ae1f566bf983c2eff213d38cff06",
+    "source_clean_before": true,
+    "source_clean_after": true,
+    "source_head_unchanged": true,
+    "source_tree_unchanged": true,
+    "source_files_stable": true,
+    "product_binary_sha256": "322684aa7c05399531231418ccdeb471e9e070207bc46a5322fb97b7c3e70b6b",
+    "helper_sha256": "cecf59fa8271ab10a49d794c0c9f0b66c80b9f515ffbebb9cd0010dfb0b88fa8",
+    "helper_source_sha256": "aa1b68d11e37385d8d094c309867869db01cd31bf67666d3840fb3a64e901375",
+    "orchestrator_sha256": "2dd9ba9c72a159a152a4fd2504b4f39e60c53ad0610959d020f844093fc018ea"
+  },
+  "result": {
+    "status": "pass",
+    "matrix_validation_ok": true,
+    "matrix_validation_errors": [],
+    "levels": [
+      "raid0",
+      "raid1",
+      "raid5",
+      "raid6",
+      "raid10",
+      "raid50",
+      "raid60",
+      "ec"
+    ],
+    "logical_objects": 86,
+    "logical_bytes": 117747172,
+    "all_final_sha256_verify": true,
+    "partial_stripe_in_place_shared_update": false,
+    "expected_false_checks": {
+      "partial_stripe_in_place_shared_update": [
+        "raid0",
+        "raid1",
+        "raid5",
+        "raid6",
+        "raid10",
+        "raid50",
+        "raid60",
+        "ec"
+      ],
+      "raid0_unsupported_checks": [
+        "degraded_read_after_loss",
+        "redundancy_readback_all_objects",
+        "successful_delete_no_primary_fallback_resurrection",
+        "write_during_replacement_repair"
+      ]
+    }
+  },
+  "fuse_ec": {
+    "objects": 4,
+    "bytes": 14680086,
+    "remount_sha_matches": true,
+    "unmounted_verify_ok": true
+  },
+  "timing": {
+    "started_utc": "2026-12-08T17:00:09.221344Z",
+    "finished_utc": "2026-12-08T17:00:31.168569Z",
+    "wall_seconds_observed": 21.947225
+  },
+  "artifacts": {
+    "report_sha256": "7c3df4427e44bd19f08bc22c813e14018fb83c18ce141c2384c014f16ed8ff44",
+    "events_sha256": "6b6a0f6b40eebeb7f60284e13722e8373b8886fa29e55a33ce8371f23211bfee",
+    "cap1m_report_sha256": "7f954837686cd780ffbe2f7891e0efbfc68984e3f7a3b668d16aa7f9d4d50f08",
+    "data_retained_as_evidence": true
+  },
+  "cleanup": {
+    "owned_processes": 0,
+    "mounts": 0,
+    "active_cap1m_processes": 0,
+    "background_children_terminated": 0
+  },
+  "host": {
+    "uname": "Linux pve30.ihep.ac.cn 6.12.0-211.73.1.el10_2.x86_64 #1 SMP PREEMPT_DYNAMIC Mon Nov  2 12:34:27 EST 2026 x86_64 GNU/Linux",
+    "logical_cpus": 96,
+    "filesystem": "xfs",
+    "source_device": "/dev/nvme0n1"
+  },
+  "tests": {
+    "go_backend_focused": "PASS 0.319s at e8cfcf52",
+    "go_backend_package": "PASS 12.522s at e8cfcf52",
+    "go_cmd_array": "PASS 2.293s at e8cfcf52",
+    "go_backend_focused_race": "PASS 1.331s at e8cfcf52"
+  },
+  "limitations": [
+    "functional/fault matrix only; no throughput or cross-host performance claim",
+    "failed-write unacknowledged payload is observable during member loss; preventing it requires product-level generation/fencing",
+    "compression/dedup matrix only covers RAID5 and EC; no full dedup reference-count/GC matrix",
+    "single-member repair coverage; no simultaneous double-member or multi-group rebuild",
+    "Local same-host members; no physical disk/controller/power-loss/torn-write or S3 conditional proof",
+    "metadata backup interaction is disabled in this matrix",
+    "FUSE/direct overlap only covers EC with four objects",
+    "physical hot-swap/EIO/torn-write, sustained throughput during rebuild and formal performance remain OPEN"
+  ]
+}
+
