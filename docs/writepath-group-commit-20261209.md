@@ -57,11 +57,44 @@
 聚焦 `-count=3` PASS 4.656s，`CGO_ENABLED=1` race PASS 2.818s，authority 全包
 PASS 139.435s。
 
+## 实测（2026-12-09，8 并发 writer，真实 fixture）
+
+`fs/cluster/files/whole_file_batch_concurrency_bench_test.go` 新增可选
+`CPFS_WHOLEFILE_BENCH_GROUP_COMMIT=1`（可配 `..._GROUP_WINDOW`），在同一个
+三 voter fixture（真实 bbolt、三棵 `backend.Local` Data 树）上对同一 leader 打开
+coalescer，并报告 `proposals/file`/`entries/file`。数据只写
+`/srv/compactfs-xfs/disk4/mw-group-commit-20261209`，fixture 自删。
+
+`writers=8-files=1`、`-benchtime=64x -count=2`：
+
+| lane | files/s | ns/file | proposals/file | entries/file |
+|---|---:|---:|---:|---:|
+| 基线（无 group commit） | 83.99 / 87.16 | 11.91 / 11.47 ms | 3.006 | 5.006 |
+| window=250µs | 79.22 / 80.86 | 12.62 / 12.37 ms | 3.006 | 5.006 |
+| window=3ms | 56.29（首轮） | 17.76 ms | 3.006 | 5.006 |
+
+结论（负面，但必须如实记录）：
+
+1. `proposals/file` 在所有 lane 都是 3.006，**没有任何合并**。窗口从 250µs 拉到
+   3ms 也一样，只增加延迟。
+2. 原因是序列化发生在 Authority 之下：`fs/meta/prepared_create.go` 的
+   `Namespace.mutationMu` 从 `BeginPreparedCreate` 一直持有到 create 计划
+   Publish/Abort，整段 create+lease Authority range 都在这个全局 namespace
+   mutation 里，所以同一时刻最多只有一个 caller 能到达 collector。
+3. 即使能合并，收益也很小：每条命令仍有自己的 journal entry、`DomainApplied` 与
+   native Sync（8 writer 实测 `meta-syncs/file` 始终为 3.000），proposal 合并只
+   省掉约 0.3ms/range 的固定开销。
+
+因此本 capability 保持**默认关闭**，不作为性能修复交付。真正的下一步是解除
+`mutationMu` 对 prepare→publish 窗口的全局串行（按 name/inode 预留 + Authority
+CAS 冲突重试），或在有崩溃前缀证明的前提下减少每命令持久化边界；两者都不能
+靠 TTL、进程内锁或关闭 Sync 换吞吐。见 `NEXT.md` 与后续计划记录。
+
 ## 仍 OPEN
 
 - 产品接线：`cmd/server` 还没有在 weighted Meta 打开该 capability；本步只有库
   能力与真实共识测试。
-- 8/32 并发 writer × K=8 的 proposal/Tx 归因与吞吐 A/B 尚未在本 capability 上重跑，
-  因此没有新的性能数字。
+- 8/32 并发 writer × K=8 的 proposal/Tx 归因与吞吐 A/B 已在上面的 8-writer
+  scalar lane 记录为“无合并、无收益”；K=8 与 32-writer 未重跑。
 - HashiCorp 引擎、跨物理机、物理掉电、24h retention 与正式性能资格不变，仍 OPEN。
 

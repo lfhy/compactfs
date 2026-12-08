@@ -87,6 +87,20 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 				if k > 1 && !client.HasWholeFileCloseBatch() {
 					b.Fatal("whole-file close batch capability unavailable")
 				}
+				if os.Getenv("CPFS_WHOLEFILE_BENCH_GROUP_COMMIT") != "" {
+					window := 250 * time.Microsecond
+					if raw := os.Getenv("CPFS_WHOLEFILE_BENCH_GROUP_WINDOW"); raw != "" {
+						parsed, err := time.ParseDuration(raw)
+						if err != nil {
+							b.Fatalf("group window: %v", err)
+						}
+						window = parsed
+					}
+					if err := leader.a.EnableGroupCommit(window, 32); err != nil {
+						b.Fatalf("enable group commit: %v", err)
+					}
+					b.Logf("group commit enabled window=%s", window)
+				}
 				ops := b.N
 				files := writers * ops * k
 				if files > 100000 {
@@ -103,6 +117,7 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 					mu.Unlock()
 				}
 				commitsBefore, syncsBefore := leader.nativeNamespace.CommitCount(), leader.nativeNamespace.syncs.Load()
+				proposalsBefore, entriesBefore := leader.a.ProposalCount()
 				b.ReportAllocs()
 				b.ResetTimer()
 				start := time.Now()
@@ -174,6 +189,9 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 				b.ReportMetric(float64(syncs)/float64(files), "meta-syncs/file")
 				b.ReportMetric(float64(p50.Nanoseconds()), "p50-ns")
 				b.ReportMetric(float64(p99.Nanoseconds()), "p99-ns")
+				proposalCalls, proposalEntries := leader.a.ProposalCount()
+				b.ReportMetric(float64(proposalCalls-proposalsBefore)/float64(files), "proposals/file")
+				b.ReportMetric(float64(proposalEntries-entriesBefore)/float64(files), "entries/file")
 				if commits == 0 {
 					b.Fatal("leader native engine reported no commits")
 				}
