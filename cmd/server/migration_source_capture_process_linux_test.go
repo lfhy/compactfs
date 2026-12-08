@@ -468,16 +468,58 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 	if nativeManifest.MigrationID != fenced.Fence.NativeMigrationID || nativeManifest.Source != wantCut || len(nativeManifest.Domains) != len(previewDomains) {
 		t.Fatalf("stopped native plan did not reproduce the fence identity: fence=%s plan=%s", fenced.Fence.NativeMigrationID, nativeManifest.MigrationID)
 	}
+	membershipPath := filepath.Join(root, "fresh-membership.json")
+	if err := cm.PublishWeightedSourceMembershipEvidence(membershipPath, fresh.Authority, fresh.Membership); err != nil {
+		t.Fatalf("publish captured source membership: %v", err)
+	}
+	targetIDs := []string{"target-meta-1", "target-meta-2", "target-meta-3"}
+	targetTLS := writeMetaHashiCorpTLS(t, filepath.Join(root, "target-tls"), targetIDs)
+	targetMembers := make([]cm.HashiCorpTargetMember, 0, len(targetIDs))
+	for _, id := range targetIDs {
+		targetMembers = append(targetMembers, cm.HashiCorpTargetMember{
+			NodeID: id, Address: backupFreeAddress(t), PeerNodeID: "raft:" + id,
+			Incarnation: cfg.Incarnation, Epoch: cfg.AuthEpoch, CertificateFingerprint: targetTLS.pins[id],
+		})
+	}
+	target, err := cm.NewHashiCorpTargetManifest(fresh.Authority, cfg.ClusterID, "meta-source-capture-target", 2, cfg.AuthEpoch, targetMembers, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("build real target manifest for the captured source: %v", err)
+	}
+	targetPath := filepath.Join(root, "target-manifest.json")
+	if err := cm.PublishHashiCorpTargetManifest(targetPath, target); err != nil {
+		t.Fatalf("publish target manifest: %v", err)
+	}
+	conversionSpec := clusterruntime.AuthorityConversionSpec{
+		AuthoritySource: filepath.Join(stateDir, "authority"), SourceCapture: filepath.Join(root, "fresh-capture.json"),
+		SourceMembership: membershipPath, NativeManifest: nativeManifestPath, TargetManifest: targetPath,
+		ImageDirectory: filepath.Join(root, "conversion-image"), Receipt: filepath.Join(root, "conversion-receipt.json"),
+		Now: time.Now().UTC().Truncate(time.Second),
+	}
+	if err := os.Mkdir(conversionSpec.ImageDirectory, 0o700); err != nil {
+		t.Fatalf("create conversion image directory: %v", err)
+	}
+	conversion, err := clusterruntime.PlanHashiCorpAuthorityConversion(conversionSpec)
+	if err != nil {
+		t.Fatalf("real captured source to conversion receipt: %v", err)
+	}
+	if conversion.NativeMigrationID != fenced.Fence.NativeMigrationID || conversion.SourceFenceID != fresh.SourceFenceID ||
+		conversion.AuthorityMigrationID != fresh.Authority.MigrationID || conversion.TargetDigest != target.TargetDigest {
+		t.Fatalf("conversion receipt did not bind the real source fence/native/target identity: %+v", conversion)
+	}
+	inspected, err := clusterruntime.VerifyHashiCorpAuthorityConversion(conversionSpec)
+	if err != nil || inspected.ReceiptSHA256 != conversion.ReceiptSHA256 || inspected.NativeMigrationID != conversion.NativeMigrationID {
+		t.Fatalf("conversion inspect drifted from the real captured source: %+v err=%v", inspected, err)
+	}
 	metaSourceCaptureWriteJSON(t, filepath.Join(root, "fresh-fence-rpc-result.json"), fenced)
 	finalCapture = &fresh
 	sourceDirectory = filepath.Join(root, cfg.ReplicaID, "authority")
 	metaSourceCaptureWriteJSON(t, filepath.Join(root, "fresh-authority.json"), fresh.Authority)
-	if err := cm.PublishWeightedSourceMembershipEvidence(filepath.Join(root, "fresh-membership.json"), fresh.Authority, fresh.Membership); err != nil {
-		t.Fatal(err)
-	}
 	report["source_authority_directory"] = sourceDirectory
 	report["fresh_authority_manifest_path"] = filepath.Join(root, "fresh-authority.json")
-	report["fresh_membership_path"] = filepath.Join(root, "fresh-membership.json")
+	report["fresh_membership_path"] = membershipPath
+	report["target_manifest_path"], report["target_digest"] = targetPath, target.TargetDigest
+	report["conversion_receipt_path"], report["conversion_receipt_sha256"] = conversionSpec.Receipt, conversion.ReceiptSHA256
+	report["conversion_receipt_bound_real_capture"] = true
 	report["cluster_id"], report["raft_group_id"] = cfg.ClusterID, cfg.Consensus.GroupID
 	report["old_capture_sha256"], report["fresh_capture_sha256"] = old.SHA256, fresh.SHA256
 	report["old_cut_rejected"], report["business_after_capture"], report["fresh_fence_installed"] = true, true, true
