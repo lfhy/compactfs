@@ -376,15 +376,28 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 	if err := ValidateAuthoritySnapshotImage(image); err != nil {
 		return err
 	}
-	if err := a.validateSnapshotFenceRestore(image.Fence, image.FenceControl, a.Status()); err != nil {
-		return err
-	}
 	if image.ClusterID != a.cfg.ClusterID || image.SourceEpoch != a.cfg.Epoch {
 		return fmt.Errorf("%w: image cluster=%q epoch=%d does not match cluster=%q epoch=%d",
 			ErrRaftFSMRestoreOrder, image.ClusterID, image.SourceEpoch, a.cfg.ClusterID, a.cfg.Epoch)
 	}
 	if meta.AppliedIndex == 0 || meta.AppliedTerm == 0 {
 		return fmt.Errorf("%w: snapshot has no applied index/term", ErrRaftFSMRestoreOrder)
+	}
+	previous, err := a.readRaftWatermark()
+	if err != nil {
+		return err
+	}
+	// During cold startup HashiCorp Raft can restore a snapshot captured before
+	// a later migration-fence control command. The image itself is still fully
+	// validated above; startupReplayContext below proves that the retained Raft
+	// tail advances the image's exact control state to the durable local
+	// terminal evidence. A runtime InstallSnapshot and an equal/newer startup
+	// snapshot keep the original strict local-fence comparison.
+	startupControlReplay := a.hashicorpStartupReplay() && meta.AppliedIndex < previous.Index
+	if !startupControlReplay {
+		if err := a.validateSnapshotFenceRestore(image.Fence, image.FenceControl, a.Status()); err != nil {
+			return err
+		}
 	}
 	a.raftApplyMu.Lock()
 	defer a.raftApplyMu.Unlock()
@@ -402,10 +415,6 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 	a.mu.RUnlock()
 	if closed {
 		return ErrClosed
-	}
-	previous, err := a.readRaftWatermark()
-	if err != nil {
-		return err
 	}
 	status := a.Status()
 	restoreCtx := ctx

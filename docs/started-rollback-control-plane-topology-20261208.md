@@ -2,6 +2,13 @@
 
 ## 结论
 
+> **2026-12-08 修订：** 下文 `--authority-control-only` 是当时选定的方案，但**尚未实现、
+> 也未采用为当前事实**。后续真实进程试验证明：停止全部 target 后可沿用相同 state roots
+> 重启现有三 Meta，durable fence 使运行态 inactive，而 Authority quorum 仍可完成
+> authenticated exact-token End。该窄边界见
+> [`started-rollback-restarted-fenced-end-20261208.md`](started-rollback-restarted-fenced-end-20261208.md)。
+> 完整 target-stop RPC→target-proof→quarantine→End 仍 OPEN；控制面专用模式保留为未来选项。
+
 `prepare → owner-proof` 已经绑定当前 HEAD（见
 [`migration-started-rollback-product-cb5a13b0-20261208.md`](migration-started-rollback-product-cb5a13b0-20261208.md)）。
 继续推进 `target-proof → quarantine → end` 的阻塞不是测试断言，而是**进程拓扑**：

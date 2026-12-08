@@ -1,3 +1,5 @@
+2026-12-08 Real restart/End rehearsal: after product started-rollback prepare, all Meta target processes can stop and restart from the same roots; the fenced quorum stays inactive and Files/serving RPCs are refused. Meta operation End now uses the exact durable Authority hold when the in-memory owner-drain registry has no operation, but only if no Files service is published and Authority is inactive; active-serving paths remain generation-bound. Product-ELF probe PASS 11.44s (term=5, cut=35). The test still stops by parent Run cancellation, not the target-stop RPC marker; target-proof/quarantine/End-to-`closed`, cross-host and power loss remain OPEN. See [record](../../docs/started-rollback-restarted-fenced-end-20261208.md).
+
 2026-12-08 `authority.migration.fence.begin` 在 serving generation 已退役
 （`ErrMigrationOwnerDrainGenerationNotFound`）时改走 `metaDurableFenceBegin`：模板 identity 校验后，从
 durable fence+hold 精确读回 fence、operation 与 byte-identical owner evidence；token-only hold 或

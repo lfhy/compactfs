@@ -44,6 +44,28 @@ func metaMigrationAdminResult(authority *cm.Authority, operation *cm.MigrationOp
 	return result
 }
 
+// metaDurableOperationEnd covers the restart boundary after a fenced serving
+// generation has retired. The in-memory owner-drain registry loses its exact
+// operation binding with the old process, but the Authority fence/hold is
+// durable. A direct End is allowed only while no Files service is published
+// and the Authority itself is inactive; it still uses the exact caller token
+// and the Authority's own consensus validation.
+func metaDurableOperationEnd(ctx context.Context, authority *cm.Authority, operation cm.MigrationOperation, files func() *clusterfs.Server) (cm.MigrationAdminResult, error) {
+	if authority == nil {
+		return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "authority migration service is unavailable")
+	}
+	if files != nil && files() != nil {
+		return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Meta filesystem service is published; owner drain End requires its generation")
+	}
+	if authority.Status().Active {
+		return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Authority is active; owner drain End requires its serving generation")
+	}
+	if err := authority.EndMigrationOperation(ctx, operation); err != nil {
+		return cm.MigrationAdminResult{}, metaOwnerDrainRPCError(err)
+	}
+	return metaMigrationAdminResult(authority, nil), nil
+}
+
 // newMetaMigrationAdminHandlerWithOwnerDrain keeps the legacy fence/capture
 // barrier route while routing durable operation Begin/End through the
 // generation registry when supplied. The registry owns old-generation
@@ -102,9 +124,12 @@ func newMetaMigrationAdminHandlerWithOwnerDrain(authority *cm.Authority, files f
 			End: func(ctx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
 				registry := ownerDrain()
 				if registry == nil {
-					return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Meta owner drain registry is unavailable")
+					return metaDurableOperationEnd(ctx, authority, operation, files)
 				}
 				result, err := registry.End(ctx, operation)
+				if errors.Is(err, clusterruntime.ErrMigrationOwnerDrainOperationNotFound) {
+					return metaDurableOperationEnd(ctx, authority, operation, files)
+				}
 				return result, metaOwnerDrainRPCError(err)
 			},
 			Proof: func(ctx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {

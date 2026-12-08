@@ -58,7 +58,7 @@ func registerStartupControlRuntimeDomain(t *testing.T, a *Authority, applied uin
 			d.base.restoreCalls++
 			current := d.base.applied
 			d.base.mu.Unlock()
-			if proof.Version != 1 || proof.Applied != current || proof.Applied <= image.Applied || len(proof.Entries) == 0 || string(image.Payload) != "startup-poison-domain" {
+			if proof.Version != 1 || proof.Applied != current || proof.Applied < image.Applied || string(image.Payload) != "startup-poison-domain" {
 				return fmt.Errorf("unexpected real startup proof: current=%d cut=%d proof=%+v", current, image.Applied, proof)
 			}
 			previous := image.Applied
@@ -71,13 +71,16 @@ func registerStartupControlRuntimeDomain(t *testing.T, a *Authority, applied uin
 			if previous != proof.Applied {
 				return errors.New("incomplete owned control-runtime domain tail")
 			}
-			original := append([]byte(nil), proof.Entries[0].Payload...)
-			if len(original) == 0 {
-				return errors.New("empty actual domain tail")
+			var original []byte
+			if len(proof.Entries) != 0 {
+				original = append([]byte(nil), proof.Entries[0].Payload...)
+				if len(original) == 0 {
+					return errors.New("empty actual domain tail")
+				}
+				proof.Entries[0].Payload[0] ^= 0xff
 			}
-			proof.Entries[0].Payload[0] ^= 0xff
 			again, present, err := SnapshotStartupReplay(ctx, image)
-			if err != nil || !present || !bytes.Equal(again.Entries[0].Payload, original) {
+			if err != nil || !present || (len(original) != 0 && !bytes.Equal(again.Entries[0].Payload, original)) {
 				return errors.New("startup proof payload aliases its owner")
 			}
 			if err := ctx.Err(); err != nil {
@@ -149,7 +152,7 @@ func readStartupControlRuntimeMarker(t *testing.T, a *Authority) migrationFenceC
 	return record
 }
 
-func newStartupControlRuntimeFixture(t *testing.T, ctx context.Context) *startupControlRuntimeFixture {
+func newStartupControlRuntimeFixture(t *testing.T, ctx context.Context, clearFence bool) *startupControlRuntimeFixture {
 	t.Helper()
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -204,18 +207,23 @@ func newStartupControlRuntimeFixture(t *testing.T, ctx context.Context) *startup
 		t.Fatal(err)
 	}
 	f.install = readStartupControlRuntimeMarker(t, f.authority)
-	if err = f.authority.ClearMigrationFence(ctx, fence.MigrationID); err != nil {
-		t.Fatal(err)
+	if clearFence {
+		if err = f.authority.ClearMigrationFence(ctx, fence.MigrationID); err != nil {
+			t.Fatal(err)
+		}
+		f.clear = readStartupControlRuntimeMarker(t, f.authority)
+		waitStartupControlRuntimeActive(t, ctx, f.authority)
+		if _, err = f.authority.Commit(ctx, "domain", []byte("after-clear")); err != nil {
+			t.Fatal(err)
+		}
+		f.status = waitStartupControlRuntimeActive(t, ctx, f.authority)
+	} else {
+		f.status = f.authority.Status()
 	}
-	f.clear = readStartupControlRuntimeMarker(t, f.authority)
-	waitStartupControlRuntimeActive(t, ctx, f.authority)
-	if _, err = f.authority.Commit(ctx, "domain", []byte("after-clear")); err != nil {
-		t.Fatal(err)
-	}
-	f.status = waitStartupControlRuntimeActive(t, ctx, f.authority)
 	wm, err := f.authority.readRaftWatermark()
-	if err != nil || f.status.Last != 2 || f.install.Operation != migrationFenceCommandInstall || f.clear.Operation != migrationFenceCommandClear ||
-		f.install.Index >= f.clear.Index || f.clear.Index >= wm.Index || wm.Sequence != f.status.Last {
+	if err != nil || f.install.Operation != migrationFenceCommandInstall ||
+		(clearFence && (f.status.Last != 2 || f.clear.Operation != migrationFenceCommandClear || f.install.Index >= f.clear.Index || f.clear.Index >= wm.Index)) ||
+		(!clearFence && (f.clear.Operation != "" || f.status.Last != 1 || f.status.Active || f.install.Index > wm.Index)) || wm.Sequence != f.status.Last {
 		t.Fatalf("fixture did not persist actual snapshot→install→clear→ordinary tail: status=%+v install=%+v clear=%+v wm=%+v err=%v", f.status, f.install, f.clear, wm, err)
 	}
 	f.close(t)
@@ -269,7 +277,7 @@ func startupControlRuntimeDurableBytes(t *testing.T, a *Authority) map[string]ma
 func TestSnapshotStartupControlRuntimeColdOpenRetainsVerifiedClear(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	f := newStartupControlRuntimeFixture(t, ctx)
+	f := newStartupControlRuntimeFixture(t, ctx, true)
 	a, domain := f.reopen(t)
 	before := startupControlRuntimeDurableBytes(t, a)
 	if err := a.StartHashiCorpRaft(ctx, func(context.Context, Status) error { return nil }); err != nil {
@@ -309,12 +317,38 @@ func TestSnapshotStartupControlRuntimeColdOpenRetainsVerifiedClear(t *testing.T)
 	}
 }
 
+func TestSnapshotStartupControlRuntimeRetainsActiveFenceFromStaleSnapshot(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	f := newStartupControlRuntimeFixture(t, ctx, false)
+	a, domain := f.reopen(t)
+	before := startupControlRuntimeDurableBytes(t, a)
+	if err := a.StartHashiCorpRaft(ctx, func(context.Context, Status) error { return nil }); err != nil {
+		t.Fatalf("cold startup rejected a stale snapshot followed by an active fence install: %v", err)
+	}
+	s := a.Status()
+	fence, fenced := a.MigrationFence()
+	if !fenced || s.Active || !equalHashiCorpApplicationCuts(hashicorpApplicationCut(s), hashicorpApplicationCut(f.status)) ||
+		fence.MigrationID != f.install.MigrationID || fence.Source.Last != f.status.Last {
+		t.Fatalf("cold startup did not retain the active fenced cut: status=%+v fence=%+v fenced=%v want=%+v", s, fence, fenced, f.status)
+	}
+	if after := startupControlRuntimeDurableBytes(t, a); !reflect.DeepEqual(before, after) {
+		t.Fatal("cold active-fence replay changed original journal/FSM/head/fence/control bytes")
+	}
+	if domain.scopes.Load() != 1 {
+		t.Fatalf("stale snapshot did not use the owned retained-tail proof: scopes=%d", domain.scopes.Load())
+	}
+	if _, err := a.Commit(ctx, "domain", []byte("must-stay-fenced")); err == nil {
+		t.Fatal("restarted active fence authorized a new application commit")
+	}
+}
+
 func TestSnapshotStartupControlRuntimeRejectsContradictoryDurableEvidence(t *testing.T) {
 	for _, name := range []string{"marker-index", "marker-term", "marker-payload", "marker-migration", "missing-install-log", "clear-as-noop", "foreign-install-log", "foreign-clear-log"} {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 			defer cancel()
-			f := newStartupControlRuntimeFixture(t, ctx)
+			f := newStartupControlRuntimeFixture(t, ctx, true)
 			if strings.HasPrefix(name, "marker-") {
 				db, err := bolt.Open(filepath.Join(f.cfg.Directory, filename), 0o600, &bolt.Options{Timeout: time.Second})
 				if err != nil {

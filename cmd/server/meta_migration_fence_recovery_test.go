@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
+	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 	"github.com/lfhy/compactfs/utils/raft"
 )
@@ -75,5 +77,34 @@ func TestMetaDurableFenceBeginResumesCommittedEvidence(t *testing.T) {
 	other.NativeMigrationID = strings.Repeat("4", 32)
 	if _, err := metaDurableFenceBegin(a, other, token); err == nil {
 		t.Fatal("different fence identity resumed a durable fence hold")
+	}
+	registry, err := clusterruntime.NewMigrationOwnerDrainRegistry(clusterruntime.MigrationOwnerDrainRegistryConfig{
+		Parent: t.Context(),
+		Begin: func(context.Context, string, string) (cm.MigrationAdminResult, error) {
+			return cm.MigrationAdminResult{}, clusterruntime.ErrMigrationOwnerDrainGenerationNotFound
+		},
+		End: func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error) {
+			return cm.MigrationAdminResult{}, clusterruntime.ErrMigrationOwnerDrainOperationNotFound
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer registry.Close()
+	handler := newMetaMigrationAdminHandlerWithOwnerDrain(a, nil, func() *clusterruntime.MigrationOwnerDrainRegistry { return registry })
+	endRaw, err := json.Marshal(cm.MigrationOperationEndRequest{Operation: operation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	endValue, err := handler(t.Context(), cluster.Principal{ID: "operator", Roles: []string{"admin"}}, cm.MethodMigrationOperationEnd, endRaw)
+	if err != nil {
+		t.Fatalf("inactive durable operation End after registry loss: %v", err)
+	}
+	endResult, ok := endValue.(cm.MigrationAdminResult)
+	if !ok || endResult.Fence == nil || endResult.Fence.OperationToken != "" || endResult.Operation != nil {
+		t.Fatalf("durable operation End result=%T %+v", endValue, endValue)
+	}
+	if status := a.Status(); status.Active {
+		t.Fatalf("durable operation End activated a fenced runtime: %+v", status)
 	}
 }
