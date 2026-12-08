@@ -79,9 +79,6 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	if cfg.Consensus == nil {
 		return errors.New("Meta consensus configuration required")
 	}
-	if c.maintenanceGC {
-		return errors.New("Raft online GC requires replicated deletion fencing; automatic repair and rebalance remain available")
-	}
 	registry, err := cluster.NewRegistry(c.lease)
 	if err != nil {
 		return err

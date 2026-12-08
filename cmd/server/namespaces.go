@@ -207,6 +207,10 @@ func (s *namespaceServices) reconcileCatalog(ctx context.Context, engine meta.En
 	return nil
 }
 
+func replicatedDeletionFenceAvailable(replicas []namespaceAuthorityScope) bool {
+	return len(replicas) != 0 && replicas[0].authority != nil
+}
+
 func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config, engine meta.Engine, store *clusterstore.Store, authority *cluster.Authority, registry *cluster.Registry, issuer cluster.Issuer, batchIssuer cluster.BatchIssuer, authenticate cluster.Authenticator, keys map[string]cluster.Identity, other cluster.RPCHandler, gate func(context.Context) error, leases *writerlease.Manager, requireLeases bool, replicas ...namespaceAuthorityScope) (_ *namespaceServices, err error) {
 	accounts, err := c.openAccounts(ctx, cfg)
 	if err != nil {
@@ -437,10 +441,13 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 		}
 		// GC must never run behind a process-local freeze. Only the replicated
 		// Authority can prove that every Meta observed the same publication stop.
+		if c.maintenanceGC && !replicatedDeletionFenceAvailable(replicas) {
+			return nil, errors.New("online GC requires the replicated deletion fence; this Meta has no Authority scope")
+		}
 		freeze := func(context.Context, func() error) error {
 			return errors.New("online GC requires the replicated deletion fence")
 		}
-		if len(replicas) != 0 && replicas[0].authority != nil {
+		if replicatedDeletionFenceAvailable(replicas) {
 			freeze = freezeWithDeletionFence(replicas[0].authority, c.maintenanceGCGrace, services.Files.Quiesce)
 		}
 		maintenance := maintenanceConfig{Store: store, Serial: serial, EnableGC: c.maintenanceGC, Report: func(operation string, _ any, err error) {

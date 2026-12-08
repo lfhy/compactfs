@@ -319,12 +319,10 @@ func TestMetaHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	crashed.assertOldSessionFenced(t, fenceCtx, "http://"+addresses[newLeader.index])
 	crashed.assertReplacement(t, fenceCtx, "http://"+addresses[newLeader.index])
 	// The crashed writer published an RF3 object and descriptor without a
-	// namespace mapping. Online GC is still fail-closed in the product: a Meta
-	// started with --maintenance-gc exits because the replicated deletion fence
-	// does not exist yet, so this timeline asserts the honest boundary instead of
-	// deleting orphan bytes out of band. The orphan must survive intact on every
+	// namespace mapping. This fixture starts Meta without --maintenance-gc, so
+	// its honest boundary is retention: the orphan must survive intact on every
 	// Data member, stay unreachable through the replacement, and never replace
-	// the committed replacement mapping.
+	// the committed replacement mapping. The online sweep is a separate gate.
 	var dataRoots []string
 	for i := range dataProcesses {
 		dataRoots = append(dataRoots, filepath.Join(root, fmt.Sprintf("data-%d", i+1)))
