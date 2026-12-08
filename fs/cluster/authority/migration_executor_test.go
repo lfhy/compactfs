@@ -766,6 +766,90 @@ func TestMigratedHashiCorpAuthorityBootstrapsFreshStaticGroup(t *testing.T) {
 	}
 }
 
+// TestRollbackAuthorityMigrationRejectsStartedHashiCorpDestination closes the
+// offline rollback window: once the prepared destination has bootstrapped
+// HashiCorp Raft and committed a post-cut entry, its authority database no
+// longer matches the source cut. Rollback must fail closed before creating a
+// quarantine directory, leaving the started destination intact.
+func TestRollbackAuthorityMigrationRejectsStartedHashiCorpDestination(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "source")
+	sourceCfg := hashicorpMarkerConfig(t, source)
+	sourceCfg.Engine = EnginePairedAuthority
+	sourceCfg.Hashicorp = nil
+	sourceCfg.Role = Leader
+	writeLegacyAuthorityDatabase(t, sourceCfg, "")
+	if err := writeEngineIdentity(source, engineIdentityFor(pairedConsensusEngine), nil); err != nil {
+		t.Fatal(err)
+	}
+	seedStableMigrationEntry(t, sourceCfg)
+	manifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 12, 8, 12, 0, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(root, "destination")
+	if _, err := ExecuteAuthorityMigration(source, destination, EngineHashiCorpRaft); err != nil {
+		t.Fatal(err)
+	}
+	cfg := hashicorpMarkerConfig(t, destination)
+	cfg.Role = Leader
+	a, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied := uint64(1)
+	if err := a.Register("domain", func(_ context.Context, sequence uint64, _ []byte) error {
+		applied = sequence
+		return nil
+	}); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if err := a.RegisterWatermark("domain", func(context.Context) (uint64, error) { return applied, nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if err := a.StartHashiCorpRaft(context.Background(), func(context.Context, Status) error { return nil }); err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for !a.Status().Active && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if status := a.Status(); !status.Active {
+		_ = a.Close()
+		t.Fatalf("migrated HashiCorp target did not activate: %+v", status)
+	}
+	result, err := a.Commit(context.Background(), "domain", []byte(`{"key":"started-before-rollback"}`))
+	if err != nil {
+		_ = a.Close()
+		t.Fatal(err)
+	}
+	if result.Sequence != manifest.Source.Applied+1 || applied != result.Sequence {
+		_ = a.Close()
+		t.Fatalf("post-cut result=%+v applied=%d source=%+v", result, applied, manifest.Source)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{hashicorpEngineMarkerFileName, hashicorpStoreFileName, hashicorpBootstrapFile} {
+		if _, err := os.Stat(filepath.Join(destination, hashicorpStateDirName, name)); err != nil {
+			t.Fatalf("started destination lacks HashiCorp state %s: %v", name, err)
+		}
+	}
+	quarantine := filepath.Join(root, "quarantine")
+	if _, err := RollbackAuthorityMigration(destination, quarantine); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("rollback accepted a started HashiCorp destination: %v", err)
+	}
+	if _, err := os.Lstat(quarantine); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed rollback created or mutated quarantine: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(destination, "authority.db")); err != nil {
+		t.Fatalf("failed rollback removed the started destination: %v", err)
+	}
+}
+
 func TestMigratedHashiCorpAuthorityRunsTargetRuntimePreflightBeforeOpen(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "source")
