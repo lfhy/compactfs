@@ -196,8 +196,12 @@ func TestPrepareCreateBatchAdmissionFailureReleasesWholeReservation(t *testing.T
 	if !reflect.DeepEqual(rolledBack, []string{"admit-a"}) || len(conserved) != 0 {
 		t.Fatalf("rollback=%v conserve=%v", rolledBack, conserved)
 	}
-	if got := ns.Snapshot().NextInode; got != before {
-		t.Fatalf("refusal advanced allocator %d -> %d", before, got)
+	// The batch reserved its whole inode range before admission ran. A refusal
+	// skips those numbers deliberately: a prospective inode that never reached
+	// the durable image is not reused by this process, matching the existing
+	// indeterminate-abandon policy and keeping the allocator monotonic.
+	if got := ns.Snapshot().NextInode; got != before+3 {
+		t.Fatalf("refusal allocator %d -> %d, want %d", before, got, before+3)
 	}
 	for _, name := range []string{"admit-a", "admit-b", "admit-c"} {
 		if _, err := ns.LookupAttr(1, name); !errors.Is(err, ErrNotFound) {
@@ -449,7 +453,7 @@ func TestPrepareCreateBatchIndeterminateSkipsEveryProspectiveInode(t *testing.T)
 }
 
 func TestPrepareCreateBatchSizeLimitAndGateContention(t *testing.T) {
-	ns, _, _ := newPreparedModificationFixture(t)
+	ns, _, file := newPreparedModificationFixture(t)
 	preparer, err := ns.BeginPreparedCreate(t.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -469,24 +473,35 @@ func TestPrepareCreateBatchSizeLimitAndGateContention(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	done := make(chan error, 1)
+	// Unrelated names proceed while the batch's ordered range is in flight; the
+	// short directory lock is released after the batch reserves its names.
+	if _, err := ns.Create(context.Background(), 1, "unrelated", KindFile, 0o600, 0, 0); err != nil {
+		t.Fatalf("unrelated create blocked by batch reservation: %v", err)
+	}
+	if _, err := ns.Create(context.Background(), 1, "held-a", KindFile, 0o600, 0, 0); !errors.Is(err, ErrExists) {
+		t.Fatalf("create ignored reserved batch name: %v", err)
+	}
+	structural := make(chan error, 1)
 	go func() {
-		_, err := ns.Create(context.Background(), 1, "waits-for-batch", KindFile, 0o600, 0, 0)
-		done <- err
+		_, err := ns.Link(context.Background(), file.Inode, 1, "waits-for-batch")
+		structural <- err
 	}()
 	select {
-	case err := <-done:
-		t.Fatalf("create bypassed batch reservation: %v", err)
+	case err := <-structural:
+		t.Fatalf("structural mutation bypassed batch reservation: %v", err)
 	case <-time.After(100 * time.Millisecond):
 	}
 	batch.Abort()
 	select {
-	case err := <-done:
+	case err := <-structural:
 		if err != nil {
-			t.Fatalf("create after batch abort: %v", err)
+			t.Fatalf("structural mutation after batch abort: %v", err)
 		}
 	case <-time.After(time.Second):
-		t.Fatal("batch abort did not release mutation gate")
+		t.Fatal("batch abort did not release the mutation gate")
+	}
+	if _, err := ns.Create(context.Background(), 1, "held-a", KindFile, 0o600, 0, 0); err != nil {
+		t.Fatalf("aborted batch name remained reserved: %v", err)
 	}
 }
 

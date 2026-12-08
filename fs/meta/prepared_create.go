@@ -7,9 +7,11 @@ import (
 )
 
 // CreatePreparer reserves the namespace mutation order before an ordered
-// Authority range is entered. Ordinary creates serialize with mutationMu, so a
-// caller planning a create and a dependent writer-lease acquire must reserve
-// this first; taking the Authority gate first would invert that order.
+// Authority range is entered. It takes the shared side of mutationMu so
+// unrelated creates proceed concurrently while structural mutations (rename,
+// unlink, chunk-manifest updates) still exclude the whole range. A caller
+// planning a create and a dependent writer-lease acquire must reserve this
+// first; taking the Authority gate first would invert that order.
 type CreatePreparer struct {
 	namespace *Namespace
 	// claimed makes PrepareSized one-shot before it releases p.mu for local
@@ -21,8 +23,9 @@ type CreatePreparer struct {
 	working  chan struct{}
 }
 
-// BeginPreparedCreate reserves the process-wide namespace mutation order. It
-// performs no I/O and contacts no engine.
+// BeginPreparedCreate takes the shared namespace mutation gate. The actual name
+// and inode reservation happens in PrepareSized under the short directory lock;
+// this call performs no I/O and contacts no engine.
 func (n *Namespace) BeginPreparedCreate(ctx context.Context) (*CreatePreparer, error) {
 	if n == nil || n.store == nil {
 		return nil, errors.New("metadata namespace is nil")
@@ -33,13 +36,13 @@ func (n *Namespace) BeginPreparedCreate(ctx context.Context) (*CreatePreparer, e
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	n.mutationMu.Lock()
+	n.mutationMu.RLock()
 	if err := n.recoveryErrLocked(); err != nil {
-		n.mutationMu.Unlock()
+		n.mutationMu.RUnlock()
 		return nil, err
 	}
 	if err := ctx.Err(); err != nil {
-		n.mutationMu.Unlock()
+		n.mutationMu.RUnlock()
 		return nil, err
 	}
 	return &CreatePreparer{namespace: n, working: make(chan struct{})}, nil
@@ -55,11 +58,12 @@ func (p *CreatePreparer) releaseOwned() {
 	}
 	p.released = true
 	p.mu.Unlock()
-	p.namespace.mutationMu.Unlock()
+	p.namespace.mutationMu.RUnlock()
 }
 
 // transferOwned marks the preparer consumed without releasing the reservation.
-// The returned PreparedCreate now owns the mutation and directory locks.
+// The returned PreparedCreate now owns the shared mutation read gate and the
+// name/inode reservation.
 func (p *CreatePreparer) transferOwned() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -88,7 +92,7 @@ func (p *CreatePreparer) Abort() {
 	}
 	p.released = true
 	p.mu.Unlock()
-	p.namespace.mutationMu.Unlock()
+	p.namespace.mutationMu.RUnlock()
 }
 
 // PrepareSized validates one new file name, allocates its prospective inode and
@@ -131,28 +135,44 @@ func (p *CreatePreparer) PrepareSized(ctx context.Context, parent uint64, name s
 	n := p.namespace
 	dirLock := &n.dirLocks[parent&255]
 	dirLock.Lock()
-	fail := func(err error) (*PreparedCreate, error) {
+	n.mu.Lock()
+	parentEntry, ok := n.snapshot.Entries[parent]
+	if !ok || n.snapshot.Orphans[parent] != "" {
+		n.mu.Unlock()
 		dirLock.Unlock()
+		p.releaseOwned()
+		return nil, ErrNotFound
+	}
+	if parentEntry.Kind != KindDirectory {
+		n.mu.Unlock()
+		dirLock.Unlock()
+		p.releaseOwned()
+		return nil, ErrNotDirectory
+	}
+	if _, exists := n.children[parent][name]; exists {
+		n.mu.Unlock()
+		dirLock.Unlock()
+		p.releaseOwned()
+		return nil, ErrExists
+	}
+	if _, pending := n.pendingCreates[parent][name]; pending {
+		n.mu.Unlock()
+		dirLock.Unlock()
+		p.releaseOwned()
+		return nil, ErrExists
+	}
+	// Reserve the name and inode before leaving the short directory critical
+	// section. The ordered Authority range can then run concurrently with
+	// unrelated creates while structural mutations still wait on mutationMu.
+	inode := n.reserveCreatesLocked(parent, []string{name}, 1)
+	parentEntry = cloneEntry(parentEntry)
+	n.mu.Unlock()
+	dirLock.Unlock()
+	fail := func(err error) (*PreparedCreate, error) {
+		n.releaseCreates(parent, []string{name})
 		p.releaseOwned()
 		return nil, err
 	}
-	n.mu.RLock()
-	parentEntry, ok := n.snapshot.Entries[parent]
-	if !ok || n.snapshot.Orphans[parent] != "" {
-		n.mu.RUnlock()
-		return fail(ErrNotFound)
-	}
-	if parentEntry.Kind != KindDirectory {
-		n.mu.RUnlock()
-		return fail(ErrNotDirectory)
-	}
-	if _, exists := n.children[parent][name]; exists {
-		n.mu.RUnlock()
-		return fail(ErrExists)
-	}
-	inode := n.snapshot.NextInode
-	parentEntry = cloneEntry(parentEntry)
-	n.mu.RUnlock()
 	stamp := n.NewWriteStamp()
 	entry := Entry{Inode: inode, Parent: parent, Name: name, Kind: KindFile, Mode: mode, UID: uid, GID: gid, ModTime: stamp.ModTime, AccessTime: stamp.ModTime, ChangeTime: stamp.ChangeTime, Size: size}
 	parentEntry.ModTime, parentEntry.ChangeTime = stamp.ModTime, stamp.ChangeTime
@@ -171,11 +191,12 @@ func (p *CreatePreparer) PrepareSized(ctx context.Context, parent uint64, name s
 	if len(payload) == 0 {
 		return fail(errors.New("prepared namespace create has an empty payload"))
 	}
-	// Ownership of mutationMu passes to the returned plan. The preparer's
-	// Abort remains a no-op and can never unlock the plan's gate.
+	// Ownership of the mutation read gate and the name/inode reservation passes
+	// to the returned plan. The preparer's Abort remains a no-op and can never
+	// release the plan's gate.
 	p.transferOwned()
 	return &PreparedCreate{
-		namespace: n, dirLock: dirLock, inode: inode, entry: cloneEntry(entry), parent: cloneEntry(parentEntry),
+		namespace: n, names: []string{name}, inode: inode, entry: cloneEntry(entry), parent: cloneEntry(parentEntry),
 		stamp: stamp, payload: payload,
 	}, nil
 }
@@ -184,7 +205,7 @@ func (p *CreatePreparer) PrepareSized(ctx context.Context, parent uint64, name s
 // range. It holds the mutation reservation until Publish or Abort.
 type PreparedCreate struct {
 	namespace *Namespace
-	dirLock   *sync.Mutex
+	names     []string
 	inode     uint64
 	entry     Entry
 	parent    Entry
@@ -286,15 +307,28 @@ func (p *PreparedCreate) Publish(sequence uint64) error {
 			n.snapshot.NextInode = p.inode + 1
 		}
 		n.publishEntryLocked(cloneEntry(p.entry))
-		n.publishEntryLocked(cloneEntry(p.parent))
+		// Concurrent creates may publish out of Authority-sequence order. Never
+		// move the shared parent's timestamps backwards; the durable image sees
+		// the ordered commands and this keeps RAM converged with it.
+		if current, ok := n.snapshot.Entries[p.parent.Inode]; ok {
+			if p.stamp.ModTime.After(current.ModTime) {
+				current.ModTime = p.stamp.ModTime
+			}
+			if p.stamp.ChangeTime.After(current.ChangeTime) {
+				current.ChangeTime = p.stamp.ChangeTime
+			}
+			n.publishEntryLocked(current)
+		} else {
+			n.publishEntryLocked(cloneEntry(p.parent))
+		}
 		n.acceptTimesLocked(p.inode, p.stamp, true, true)
 		n.acceptTimesLocked(p.parent.Inode, p.stamp, true, true)
 		n.addDentryLocked(Dentry{Parent: p.entry.Parent, Name: p.entry.Name, Inode: p.inode})
 		n.recordChangeLocked(true, Dentry{Parent: p.entry.Parent, Name: p.entry.Name, Inode: p.inode}, Dentry{}, p.entry.Parent, p.inode)
 		n.mu.Unlock()
 	}
-	p.dirLock.Unlock()
-	p.namespace.mutationMu.Unlock()
+	p.namespace.releaseCreates(p.entry.Parent, p.names)
+	p.namespace.mutationMu.RUnlock()
 	return err
 }
 
@@ -309,8 +343,8 @@ func (p *PreparedCreate) Abort() {
 	}
 	p.done = true
 	p.mu.Unlock()
-	p.dirLock.Unlock()
-	p.namespace.mutationMu.Unlock()
+	p.namespace.releaseCreates(p.entry.Parent, p.names)
+	p.namespace.mutationMu.RUnlock()
 }
 
 // AbandonIndeterminate releases reservations after the Authority accepted a
@@ -334,8 +368,8 @@ func (p *PreparedCreate) AbandonIndeterminate() {
 	}
 	p.namespace.mu.Unlock()
 	p.namespace.EnterRecovery()
-	p.dirLock.Unlock()
-	p.namespace.mutationMu.Unlock()
+	p.namespace.releaseCreates(p.entry.Parent, p.names)
+	p.namespace.mutationMu.RUnlock()
 }
 
 // FailClosed applies the namespace fail-stop even after a successful Publish.

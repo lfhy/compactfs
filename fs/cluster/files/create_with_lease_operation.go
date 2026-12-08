@@ -176,21 +176,23 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 		}
 	}
 	defer func() {
-		if failClosed {
-			// Install the service-wide request barrier before releasing the
-			// namespace reservation. Every later admission and every waiter
-			// already past Server.mu then observes fail-closed state.
-			s.enterCreateLeaseRecovery()
-			if released {
-				// A successful Publish followed by handle-install failure has a
-				// durable name but no returned owner. Preserve one authoritative
-				// namespace fail-stop instead of leaving the core image usable by
-				// direct callers after the client observes an error.
-				created.FailClosed()
-			}
-		}
+		// Release the namespace reservation before installing the service-wide
+		// barrier. A publish batch holds Server.mu and then takes the namespace
+		// mutation gate, so taking Server.mu from this path while still holding
+		// the create plan's shared gate closes an ABBA cycle. The released plan
+		// is already in the namespace's sticky recovery, so later namespace
+		// mutations fail closed either way.
 		if !released {
 			releaseCreated(failClosed)
+		} else if failClosed {
+			// A successful Publish followed by handle-install failure has a
+			// durable name but no returned owner. Preserve one authoritative
+			// namespace fail-stop instead of leaving the core image usable by
+			// direct callers after the client observes an error.
+			created.FailClosed()
+		}
+		if failClosed {
+			s.enterCreateLeaseRecovery()
 		}
 	}()
 	leases, ok := s.cfg.Leases.(preparedWriterLeases)
@@ -266,8 +268,8 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 		if errors.Is(err, clustermeta.ErrIndeterminate) || len(results) != 0 {
 			// A committer which returned any planned result has crossed the
 			// proposal boundary, even if it labels the error differently.
-			s.enterCreateLeaseRecovery()
 			releaseCreated(true)
+			s.enterCreateLeaseRecovery()
 			return nil, errors.Join(clustermeta.ErrIndeterminate, err)
 		}
 		// Authority guarantees this is a pre-index definite failure.
@@ -275,16 +277,16 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 		return failure(err), nil
 	}
 	if acquired == nil || first == 0 || len(results) != 2 || results[0].Sequence != first || results[1].Sequence != first+1 {
-		s.enterCreateLeaseRecovery()
 		releaseCreated(true)
+		s.enterCreateLeaseRecovery()
 		return nil, errors.Join(clustermeta.ErrIndeterminate, errors.New("create-with-lease returned an incomplete ordered prefix"))
 	}
 	record := acquired.Record()
 	if record.ID == "" || record.FileID != created.Inode() || record.NamespaceID != s.cfg.NamespaceID ||
 		record.WriterID != p.ID || record.SessionID != q.Session || record.HandleID != id ||
 		record.Start != 0 || record.End != q.Size || !time.Now().Before(record.Expires) {
-		s.enterCreateLeaseRecovery()
 		releaseCreated(true)
+		s.enterCreateLeaseRecovery()
 		return nil, errors.Join(clustermeta.ErrIndeterminate, errors.New("create-with-lease record differs from prepared command"))
 	}
 	coreFile, err := created.Publish(first)

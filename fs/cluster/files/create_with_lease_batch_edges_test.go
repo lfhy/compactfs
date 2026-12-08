@@ -370,7 +370,11 @@ func TestCreateDataWithLeaseBatchUnexpectedPlannerErrorDoesNotFallback(t *testin
 	if files, err := client.CreateDataWithLeaseBatch(f.ctx, 1, items); err == nil || files != nil || strings.Contains(err.Error(), "fallback") {
 		t.Fatalf("unexpected planner files=%v err=%v", files, err)
 	}
-	if calls.count("create_data_with_lease_batch") != 1 || calls.count("create_data_with_lease") != 0 || calls.count("create_data") != 0 || len(f.groupSnapshot()) != 0 || f.namespace.Snapshot().NextInode != before {
+	// The namespace reserved both prospective names and inodes before the
+	// planner refusal. A definite pre-proposal abort skips those inode numbers
+	// rather than rewinding a possibly shared allocator; no name, journal entry
+	// or fallback RPC may appear.
+	if calls.count("create_data_with_lease_batch") != 1 || calls.count("create_data_with_lease") != 0 || calls.count("create_data") != 0 || len(f.groupSnapshot()) != 0 || f.namespace.Snapshot().NextInode != before+uint64(len(items)) {
 		t.Fatalf("unexpected planner mutated or fell back: calls=%v ranges=%d inode=%d/%d", calls.methods, len(f.groupSnapshot()), f.namespace.Snapshot().NextInode, before)
 	}
 }

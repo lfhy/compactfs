@@ -2,7 +2,6 @@ package meta
 
 import (
 	"errors"
-	"sync"
 	"testing"
 	"time"
 )
@@ -15,11 +14,9 @@ func TestPrepareCreateBatchPublishPanicReleasesLocksAndEntersRecovery(t *testing
 	ns, _, _ := newPreparedModificationFixture(t)
 	batch := &PreparedCreateBatch{
 		namespace: ns,
-		dirLock:   &sync.Mutex{},
 		sequence:  9,
 	}
-	batch.dirLock.Lock()
-	ns.mutationMu.Lock()
+	ns.mutationMu.RLock()
 	err := batch.Publish(9)
 	if !errors.Is(err, ErrPreparedCreateBatchPanic) {
 		t.Fatalf("panic publish error=%v", err)
@@ -33,8 +30,6 @@ func TestPrepareCreateBatchPublishPanicReleasesLocksAndEntersRecovery(t *testing
 		ns.mutationMu.Unlock()
 		ns.mu.Lock()
 		ns.mu.Unlock()
-		batch.dirLock.Lock()
-		batch.dirLock.Unlock()
 		close(done)
 	}()
 	select {

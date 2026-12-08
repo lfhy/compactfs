@@ -302,7 +302,7 @@ func newConsensusFixtureAtRootWithNativeRange(t testing.TB, root string, fresh, 
 				t.Fatal(err)
 			}
 			n.store.SetCommitter(func(call context.Context, prepare func(context.Context, uint64) ([]byte, error)) error {
-				before, err := f.cut(n)
+				before, err := f.retryCut(n)
 				if err != nil {
 					return err
 				}
@@ -328,7 +328,7 @@ func newConsensusFixtureAtRootWithNativeRange(t testing.TB, root string, fresh, 
 			})
 			if batch {
 				n.store.SetBatchCommitter(func(call context.Context, prepare func(context.Context, uint64) ([]cm.DomainPayload, error)) error {
-					before, err := f.cut(n)
+					before, err := f.retryCut(n)
 					if err != nil {
 						return err
 					}
@@ -442,7 +442,7 @@ func newConsensusFixtureAtRootWithNativeRange(t testing.TB, root string, fresh, 
 					break
 				}
 			}
-			before, err := f.cut(node)
+			before, err := f.retryCut(node)
 			if err != nil {
 				return nil, err
 			}
@@ -571,7 +571,10 @@ func (f *cdcConsensusFixture) cut(leader *cdcConsensusNode) (cdcConsensusCut, er
 	state := leader.a.Status()
 	if err := f.wait(func() bool {
 		for _, n := range f.nodes {
-			if n.a.Status().Applied != state.Applied {
+			// Concurrent ranges can advance another member past the sampled
+			// target while this wait runs. Applied is monotonic, so "at least"
+			// is the stable condition; equality would never settle under load.
+			if n.a.Status().Applied < state.Applied {
 				return false
 			}
 		}
@@ -603,6 +606,26 @@ func (f *cdcConsensusFixture) cut(leader *cdcConsensusNode) (cdcConsensusCut, er
 	return cut, nil
 }
 
+// retryCut tolerates the raw page reads racing concurrent bbolt commits. The
+// group accounting is diagnostic, so a transient torn page must not turn an
+// already committed ordered range into an indeterminate client outcome.
+func (f *cdcConsensusFixture) retryCut(leader *cdcConsensusNode) (cdcConsensusCut, error) {
+	var lastErr error
+	for attempt := 0; attempt < 50; attempt++ {
+		cut, err := f.cut(leader)
+		if err == nil {
+			return cut, nil
+		}
+		lastErr = err
+		select {
+		case <-f.ctx.Done():
+			return cdcConsensusCut{}, lastErr
+		case <-time.After(2 * time.Millisecond):
+		}
+	}
+	return cdcConsensusCut{}, lastErr
+}
+
 func (f *cdcConsensusFixture) recordGroup(leader *cdcConsensusNode, before cdcConsensusCut, first uint64, payloads [][]byte) error {
 	last := first + uint64(len(payloads)) - 1
 	if err := f.wait(func() bool {
@@ -615,7 +638,7 @@ func (f *cdcConsensusFixture) recordGroup(leader *cdcConsensusNode, before cdcCo
 	}); err != nil {
 		return err
 	}
-	after, err := f.cut(leader)
+	after, err := f.retryCut(leader)
 	if err != nil {
 		return err
 	}

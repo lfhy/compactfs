@@ -673,6 +673,12 @@ type Namespace struct {
 	mu               sync.RWMutex
 	snapshot         Snapshot
 	children         map[uint64]map[string]uint64
+	// pendingCreates reserves prospective names whose ordered Authority range
+	// has not published yet. A prepared create releases the short directory
+	// lock after reserving here, so unrelated names proceed concurrently while
+	// a racing create of the same name still observes ErrExists. Inode numbers
+	// are reserved by advancing snapshot.NextInode under mu at the same point.
+	pendingCreates map[uint64]map[string]struct{}
 	// directoryAttrs is a bounded per-inode attribute view shared by every
 	// directory AVL node for that inode. Chunk and xattr payloads stay in the
 	// snapshot map and are never retained by this hot-path view.
@@ -709,6 +715,51 @@ func (n *Namespace) EnterRecovery() {
 // lease proof.
 func (n *Namespace) RecoveryRequired() bool {
 	return n != nil && n.recoveryRequired.Load()
+}
+
+// reserveCreatesLocked records every prospective name and advances the inode
+// allocator by count while the caller holds n.mu. The caller has already
+// checked children and pendingCreates for conflicts and the parent exists.
+func (n *Namespace) reserveCreatesLocked(parent uint64, names []string, count int) uint64 {
+	if n.pendingCreates == nil {
+		n.pendingCreates = make(map[uint64]map[string]struct{})
+	}
+	bucket := n.pendingCreates[parent]
+	if bucket == nil {
+		bucket = make(map[string]struct{}, len(names))
+		n.pendingCreates[parent] = bucket
+	}
+	for _, name := range names {
+		bucket[name] = struct{}{}
+	}
+	inode := n.snapshot.NextInode
+	n.snapshot.NextInode += uint64(count)
+	return inode
+}
+
+// releaseCreatesLocked drops the name reservations of one abandoned or
+// published plan. Reserved inode numbers stay skipped; the monotonic durable
+// high-water mark never regresses.
+func (n *Namespace) releaseCreatesLocked(parent uint64, names []string) {
+	bucket := n.pendingCreates[parent]
+	if bucket == nil {
+		return
+	}
+	for _, name := range names {
+		delete(bucket, name)
+	}
+	if len(bucket) == 0 {
+		delete(n.pendingCreates, parent)
+	}
+}
+
+func (n *Namespace) releaseCreates(parent uint64, names []string) {
+	if n == nil || len(names) == 0 {
+		return
+	}
+	n.mu.Lock()
+	n.releaseCreatesLocked(parent, names)
+	n.mu.Unlock()
 }
 
 // publishEntryLocked installs one complete inode image and keeps the bounded
@@ -1008,6 +1059,10 @@ func (n *Namespace) createSized(ctx context.Context, parent uint64, name string,
 		return Entry{}, ErrNotDirectory
 	}
 	if _, exists := n.children[parent][name]; exists {
+		n.mu.Unlock()
+		return Entry{}, ErrExists
+	}
+	if _, pending := n.pendingCreates[parent][name]; pending {
 		n.mu.Unlock()
 		return Entry{}, ErrExists
 	}

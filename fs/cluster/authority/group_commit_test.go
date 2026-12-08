@@ -178,3 +178,86 @@ func TestEnableGroupCommitRejectsNonWeightedAuthority(t *testing.T) {
 		t.Fatal("zero window accepted")
 	}
 }
+
+// Two callers planning the same state-reading domain must not share a range:
+// both prepares see the same applied state, and the first application would
+// invalidate the second plan. The later caller has to be refused before any of
+// its commands is encoded, while the earlier caller still commits normally.
+func TestGroupCommitRefusesSharedDomainBeforeProposal(t *testing.T) {
+	f := newPostCommitTestCluster(t)
+	a := f.nodes["a"].authority
+	firstCollected := make(chan struct{})
+	release := make(chan struct{})
+	a.groupFirstHook = func() {
+		close(firstCollected)
+		<-release
+	}
+	if err := a.EnableGroupCommit(20*time.Millisecond, 8); err != nil {
+		t.Fatal(err)
+	}
+	type answer struct {
+		results []Result
+		err     error
+	}
+	run := func() <-chan answer {
+		ch := make(chan answer, 1)
+		go func() {
+			results, err := a.TransactBatch(f.ctx, func(_ context.Context, seq uint64) ([]DomainPayload, error) {
+				return mixedBatchCommands(t, seq, "alpha"), nil
+			})
+			ch <- answer{results, err}
+		}()
+		return ch
+	}
+	calls, entries := a.ProposalCount()
+	first := run()
+	<-firstCollected
+	second := run()
+	waitGroupQueued(t, a.groupCommit())
+	close(release)
+	one, two := <-first, <-second
+	accepted, refused := one, two
+	if one.err != nil {
+		accepted, refused = two, one
+	}
+	if accepted.err != nil || len(accepted.results) != 1 {
+		t.Fatalf("accepted caller results=%+v err=%v; refused=%v", accepted.results, accepted.err, refused.err)
+	}
+	if !errors.Is(refused.err, ErrGroupCommitDomainConflict) || len(refused.results) != 0 {
+		t.Fatalf("shared-domain refusal results=%+v err=%v", refused.results, refused.err)
+	}
+	afterCalls, afterEntries := a.ProposalCount()
+	if afterCalls-calls != 1 || afterEntries-entries != 1 {
+		t.Fatalf("shared-domain batch proposals=%d entries=%d, want 1/1", afterCalls-calls, afterEntries-entries)
+	}
+}
+
+// A caller that passes domain validation but is refused later in planning (here
+// by the encoded byte limit) never contributes a command to the range, so it
+// must not reserve its domains against later callers. Reserving before the
+// caller's own encoding completes would turn one oversize plan into a spurious
+// shared-domain refusal for an unrelated, admissible caller.
+func TestTransactBatchFailedCallerDoesNotReserveDomain(t *testing.T) {
+	f := newPostCommitTestCluster(t)
+	a := f.nodes["a"].authority
+	f.transact(t, "alpha") // elect and prove the leader is ready
+	// A full MaxTransactBatchBytes payload is still within MaxEntryBytes, but
+	// exceeds the range bytes left after this caller's first command. The
+	// failure happens in planning after the domain pre-check, before either
+	// command is encoded or proposed.
+	oversize := make([]byte, MaxTransactBatchBytes)
+	out := a.transactBatchMany(f.ctx, []batchCaller{
+		{ctx: f.ctx, prepare: func(_ context.Context, seq uint64) ([]DomainPayload, error) {
+			return append(mixedBatchCommands(t, seq, "alpha"), DomainPayload{Domain: "alpha", Payload: oversize}), nil
+		}},
+		{ctx: f.ctx, prepare: func(_ context.Context, seq uint64) ([]DomainPayload, error) {
+			return mixedBatchCommands(t, seq, "alpha"), nil
+		}},
+	})
+	if out[0].err == nil || len(out[0].results) != 0 {
+		t.Fatalf("oversize caller was not refused before proposal: results=%+v err=%v", out[0].results, out[0].err)
+	}
+	if out[1].err != nil || len(out[1].results) != 1 {
+		t.Fatalf("same-domain caller after a refused oversize caller: results=%+v err=%v", out[1].results, out[1].err)
+	}
+}

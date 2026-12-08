@@ -130,6 +130,7 @@ func (a *Authority) transactBatchMany(ctx context.Context, callers []batchCaller
 	commands := make([][]byte, 0, MaxTransactBatchEntries)
 	entries := make([]Entry, 0, MaxTransactBatchEntries)
 	placements := make([]placement, 0, len(callers))
+	usedDomains := make(map[string]struct{}, MaxTransactBatchEntries)
 	for i := range callers {
 		c := &callers[i]
 		if c.prepare == nil {
@@ -182,6 +183,30 @@ func (a *Authority) transactBatchMany(ctx context.Context, callers []batchCaller
 			out[i].err = invalid
 			continue
 		}
+		// Domain prepare reads the applied state. Two callers sharing a domain
+		// in one range would both plan from the same pre-range state, so the
+		// first application invalidates the second plan. Refuse the later caller
+		// before any of its commands is encoded; it is a definite pre-proposal
+		// error and can retry in its own range. Disjoint-domain callers still
+		// merge. Threading planned domain state between prepares is the open
+		// follow-up that would lift this restriction.
+		//
+		// The reservation is only taken after this caller's commands all
+		// encoded, so a caller refused later in this loop (byte limit, hash
+		// failure) cannot squat on domains it never contributes to the range.
+		conflict := false
+		callerDomains := make(map[string]struct{}, len(planned))
+		for _, command := range planned {
+			if _, seen := usedDomains[command.Domain]; seen {
+				conflict = true
+				break
+			}
+			callerDomains[command.Domain] = struct{}{}
+		}
+		if conflict {
+			out[i].err = ErrGroupCommitDomainConflict
+			continue
+		}
 		start, savedTotal, savedPrevious := len(commands), total, previous
 		results := make([]Result, 0, len(planned))
 		for j, command := range planned {
@@ -211,6 +236,9 @@ func (a *Authority) transactBatchMany(ctx context.Context, callers []batchCaller
 			commands, entries, total, previous = commands[:start], entries[:start], savedTotal, savedPrevious
 			out[i].err = invalid
 			continue
+		}
+		for domain := range callerDomains {
+			usedDomains[domain] = struct{}{}
 		}
 		placements = append(placements, placement{caller: i, first: start, count: len(planned)})
 		base += uint64(len(planned))

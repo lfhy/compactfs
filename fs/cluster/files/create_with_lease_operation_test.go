@@ -269,10 +269,10 @@ func TestCreateDataWithLeaseLateApplyKeepsMutationBarrier(t *testing.T) {
 	// process-wide barrier remains installed.
 }
 
-// TestCreateDataWithLeasePreAdmittedCreateIsFenced reproduces a create which
-// entered before the sticky server barrier and is waiting on the namespace
-// mutation gate. The namespace poison is installed under that gate before it is
-// released, so the waiter must fail instead of reusing the uncertain name.
+// TestCreateDataWithLeasePreAdmittedCreateIsFenced reproduces a same-name
+// create racing an in-flight prepared create. The prospective name reservation
+// must refuse it without blocking, and once the primary becomes indeterminate a
+// fresh attempt must fail closed instead of reusing the uncertain name.
 func TestCreateDataWithLeasePreAdmittedCreateIsFenced(t *testing.T) {
 	entered, release := make(chan struct{}), make(chan struct{})
 	f := newConsensusFixture(t, false, true, true, func(cfg *ServerConfig) {
@@ -298,32 +298,28 @@ func TestCreateDataWithLeasePreAdmittedCreateIsFenced(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("primary create did not enter the ordered-range callback")
 	}
-	// The ordinary create passes every header barrier and is waiting only on
-	// the namespace mutation gate held by the primary prepared create.
+	// The ordinary create passes every header barrier; the namespace's pending
+	// name reservation refuses it immediately rather than blocking on the
+	// primary's ordered range.
 	secondary := make(chan error, 1)
 	go func() {
 		_, err := client.CreateData(ctx, 1, "uncertain-race", 0)
 		secondary <- err
 	}()
-	if err := f.wait(func() bool {
-		f.files.server.mu.Lock()
-		admitted := f.files.server.mutationOps
-		f.files.server.mu.Unlock()
-		return admitted >= 2
-	}); err != nil {
-		t.Fatalf("secondary create was not admitted before uncertainty: %v", err)
+	select {
+	case err := <-secondary:
+		if !errors.Is(err, syscall.EEXIST) {
+			t.Fatalf("secondary same-name create error=%v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("secondary same-name create blocked instead of observing the reservation")
 	}
 	close(release)
 	if err := <-primary; err == nil {
 		t.Fatal("indeterminate range reported success")
 	}
-	secondaryErr := <-secondary
-	t.Logf("secondary create result: %v", secondaryErr)
-	if secondaryErr == nil {
-		t.Fatal("pre-admitted create reused the name after an indeterminate range")
-	} else if !errors.Is(secondaryErr, syscall.EBUSY) &&
-		!strings.Contains(secondaryErr.Error(), meta.ErrNamespaceRecoveryRequired.Error()) {
-		t.Fatalf("secondary create failed for an unrelated reason: %v", secondaryErr)
+	if _, err := client.CreateData(ctx, 1, "uncertain-race", 0); !errors.Is(err, syscall.EBUSY) {
+		t.Fatalf("fresh create after indeterminate range error=%v", err)
 	}
 	if _, err := f.namespace.LookupAttr(1, "uncertain-race"); !errors.Is(err, meta.ErrNotFound) {
 		t.Fatalf("uncertain name was published: %v", err)
@@ -663,20 +659,18 @@ func TestCreateDataWithLeaseOldPeerPreAdmittedScalarIsFenced(t *testing.T) {
 		_, err := legacy.CreateDataWithLease(ctx, 1, "old-peer-race", 0)
 		legacyDone <- err
 	}()
-	if err := f.wait(func() bool {
-		f.files.server.mu.Lock()
-		admitted := f.files.server.mutationOps
-		f.files.server.mu.Unlock()
-		return admitted >= 2
-	}); err != nil {
-		t.Fatalf("legacy scalar create was not admitted before poison: %v", err)
+	select {
+	case err := <-legacyDone:
+		t.Logf("legacy scalar create resolved while the primary range was in flight: %v", err)
+		if err == nil {
+			t.Fatal("legacy scalar create reused the reserved name")
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("legacy scalar create blocked instead of observing the reservation")
 	}
 	close(release)
 	if err := <-primaryDone; err == nil {
 		t.Fatal("indeterminate primary create reported success")
-	}
-	if err := <-legacyDone; err == nil {
-		t.Fatal("pre-admitted legacy scalar create succeeded after poison")
 	}
 	if legacyCalls.count("create_data_with_lease") != 0 || legacyCalls.count("create_data") != 1 {
 		t.Fatalf("legacy fallback RPCs new=%d old=%d", legacyCalls.count("create_data_with_lease"), legacyCalls.count("create_data"))

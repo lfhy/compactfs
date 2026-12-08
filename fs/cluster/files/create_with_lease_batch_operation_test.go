@@ -445,7 +445,14 @@ func TestCreateDataWithLeaseBatchFoldedEntryGateStaleProposesNothing(t *testing.
 			if calls.count("create_data_with_lease_batch") != 1 || calls.count("create_data_with_lease") != 0 || calls.count("create_data") != 0 {
 				t.Fatalf("stale folded batch RPCs=%v", calls.methods)
 			}
-			if f.nodes["a"].a.Status().Last != beforeLast || f.namespace.Snapshot().NextInode != beforeInode || len(f.groupSnapshot()) != 0 {
+			wantInode := beforeInode
+			if failAt == 2 {
+				// The first admission passed, so the namespace had already reserved
+				// one inode per item before the stale second check refused. Those
+				// prospective numbers stay skipped; nothing is published or proposed.
+				wantInode = beforeInode + uint64(len(items))
+			}
+			if f.nodes["a"].a.Status().Last != beforeLast || f.namespace.Snapshot().NextInode != wantInode || len(f.groupSnapshot()) != 0 {
 				t.Fatal("stale folded batch mutated or proposed")
 			}
 			f.files.server.mu.Lock()

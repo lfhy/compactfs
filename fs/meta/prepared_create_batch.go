@@ -101,31 +101,47 @@ func (p *CreatePreparer) PrepareSizedBatch(ctx context.Context, parent uint64, i
 		}
 		admissions = nil
 	}
-	fail := func(err error) (*PreparedCreateBatch, error) {
+	abort := func(err error) (*PreparedCreateBatch, error) {
 		rollbackAdmissions()
-		dirLock.Unlock()
 		p.releaseOwned()
 		return nil, err
 	}
-	n.mu.RLock()
+	n.mu.Lock()
 	parentEntry, ok := n.snapshot.Entries[parent]
 	if !ok || n.snapshot.Orphans[parent] != "" {
-		n.mu.RUnlock()
-		return fail(ErrNotFound)
+		n.mu.Unlock()
+		dirLock.Unlock()
+		return abort(ErrNotFound)
 	}
 	if parentEntry.Kind != KindDirectory {
-		n.mu.RUnlock()
-		return fail(ErrNotDirectory)
+		n.mu.Unlock()
+		dirLock.Unlock()
+		return abort(ErrNotDirectory)
 	}
 	for _, item := range validated {
 		if _, exists := n.children[parent][item.Name]; exists {
-			n.mu.RUnlock()
-			return fail(ErrExists)
+			n.mu.Unlock()
+			dirLock.Unlock()
+			return abort(ErrExists)
+		}
+		if _, pending := n.pendingCreates[parent][item.Name]; pending {
+			n.mu.Unlock()
+			dirLock.Unlock()
+			return abort(ErrExists)
 		}
 	}
-	firstInode := n.snapshot.NextInode
+	reservedNames := make([]string, len(validated))
+	for index, item := range validated {
+		reservedNames[index] = item.Name
+	}
+	firstInode := n.reserveCreatesLocked(parent, reservedNames, len(validated))
 	parentEntry = cloneEntry(parentEntry)
-	n.mu.RUnlock()
+	n.mu.Unlock()
+	dirLock.Unlock()
+	fail := func(err error) (*PreparedCreateBatch, error) {
+		n.releaseCreates(parent, reservedNames)
+		return abort(err)
+	}
 	stamp := n.NewWriteStamp()
 	entries := make([]Entry, len(validated))
 	for index, item := range validated {
@@ -161,7 +177,7 @@ func (p *CreatePreparer) PrepareSizedBatch(ctx context.Context, parent uint64, i
 	}
 	p.transferOwned()
 	return &PreparedCreateBatch{
-		namespace: n, dirLock: dirLock, entries: entries, parent: cloneEntry(parentEntry),
+		namespace: n, names: reservedNames, entries: entries, parent: cloneEntry(parentEntry),
 		stamp: stamp, payload: payload, admissions: admissions,
 	}, nil
 }
@@ -172,7 +188,7 @@ func (p *CreatePreparer) PrepareSizedBatch(ctx context.Context, parent uint64, i
 // matches.
 type PreparedCreateBatch struct {
 	namespace  *Namespace
-	dirLock    *sync.Mutex
+	names      []string
 	entries    []Entry
 	parent     Entry
 	stamp      WriteStamp
@@ -249,7 +265,7 @@ func (p *PreparedCreateBatch) Bind(sequence uint64) error {
 // cannot prove the command absent, so it skips the complete inode range,
 // conserves every admission and enters the sticky recovery barrier. Lock
 // release is deferred: a panic while installing the already-durable inode
-// range must not leave the namespace, directory or mutation locks held.
+// range must not leave the namespace mutation gate or name reservation held.
 func (p *PreparedCreateBatch) Publish(sequence uint64) (err error) {
 	if p == nil {
 		return ErrPreparedModificationConsumed
@@ -270,8 +286,16 @@ func (p *PreparedCreateBatch) Publish(sequence uint64) (err error) {
 	p.done = true
 	p.mu.Unlock()
 	n := p.namespace
-	defer p.dirLock.Unlock()
-	defer n.mutationMu.Unlock()
+	parent := uint64(0)
+	if len(p.entries) > 0 {
+		parent = p.entries[0].Parent
+	}
+	defer func() {
+		if len(p.names) > 0 {
+			n.releaseCreates(parent, p.names)
+		}
+	}()
+	defer n.mutationMu.RUnlock()
 	panicked := false
 	func() {
 		n.mu.Lock()
@@ -291,7 +315,17 @@ func (p *PreparedCreateBatch) Publish(sequence uint64) (err error) {
 				n.acceptTimesLocked(entry.Inode, p.stamp, true, true)
 				n.addDentryLocked(Dentry{Parent: entry.Parent, Name: entry.Name, Inode: entry.Inode})
 			}
-			n.publishEntryLocked(cloneEntry(p.parent))
+			if current, ok := n.snapshot.Entries[p.parent.Inode]; ok {
+				if p.stamp.ModTime.After(current.ModTime) {
+					current.ModTime = p.stamp.ModTime
+				}
+				if p.stamp.ChangeTime.After(current.ChangeTime) {
+					current.ChangeTime = p.stamp.ChangeTime
+				}
+				n.publishEntryLocked(current)
+			} else {
+				n.publishEntryLocked(cloneEntry(p.parent))
+			}
 			n.acceptTimesLocked(p.parent.Inode, p.stamp, true, true)
 			n.recordCreateBatchChangesLocked(p.entries)
 		}
@@ -329,8 +363,8 @@ func (p *PreparedCreateBatch) Abort() {
 	for index := len(rollbackAdmissions) - 1; index >= 0; index-- {
 		rollbackAdmissions[index].Rollback()
 	}
-	p.dirLock.Unlock()
-	p.namespace.mutationMu.Unlock()
+	p.namespace.releaseCreates(p.entries[0].Parent, p.names)
+	p.namespace.mutationMu.RUnlock()
 }
 
 // AbandonIndeterminate releases the batch after an unknown Authority outcome.
@@ -356,8 +390,8 @@ func (p *PreparedCreateBatch) AbandonIndeterminate() {
 	}
 	p.namespace.mu.Unlock()
 	p.namespace.EnterRecovery()
-	p.dirLock.Unlock()
-	p.namespace.mutationMu.Unlock()
+	p.namespace.releaseCreates(p.entries[0].Parent, p.names)
+	p.namespace.mutationMu.RUnlock()
 }
 
 func (p *PreparedCreateBatch) FailClosed() {

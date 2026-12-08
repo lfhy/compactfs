@@ -13,6 +13,14 @@ import (
 // is a definite pre-proposal error: no command of that caller was proposed.
 var ErrGroupCommitClosed = errors.New("authority group commit is closed")
 
+// ErrGroupCommitDomainConflict is a definite pre-proposal refusal: another
+// caller in the same shared range already planned the same authority domain.
+// Domain prepares read the applied state, so merging two callers of one domain
+// would let the first application invalidate the second caller's plan. Such a
+// caller must retry in its own range until the engine can thread planned domain
+// state between prepares; no command of the refused caller is proposed.
+var ErrGroupCommitDomainConflict = errors.New("authority group commit callers share a domain")
+
 // maxGroupCommitWindow bounds the scheduling delay a caller may accept to join
 // a shared proposal. It never changes consistency, only admission latency.
 const maxGroupCommitWindow = 100 * time.Millisecond

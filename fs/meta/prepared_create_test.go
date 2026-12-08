@@ -197,8 +197,8 @@ func TestPrepareCreateConcurrentAbortWaitsForPreparation(t *testing.T) {
 		t.Fatal("Abort returned while PrepareSized still owned validation")
 	case <-timeAfterTest(t):
 	}
-	if ns.mutationMu.TryRLock() {
-		ns.mutationMu.RUnlock()
+	if ns.mutationMu.TryLock() {
+		ns.mutationMu.Unlock()
 		t.Fatal("concurrent Abort released the namespace gate under its in-flight prepare")
 	}
 	close(release)
@@ -324,5 +324,93 @@ func TestNamespacePoisonRejectsMutationsAdmittedBeforeTheBarrier(t *testing.T) {
 		if _, err := ns.LookupAttr(1, name); !errors.Is(err, ErrNotFound) {
 			t.Fatalf("poisoned mutation published %q: %v", name, err)
 		}
+	}
+}
+
+// Prepared creates for different names must run their ordered Authority ranges
+// concurrently: the name and inode are reserved under the short directory lock,
+// then the shared mutation gate admits unrelated creates. Structural mutations
+// still wait for every in-flight reservation, a duplicate prospective name is
+// refused, and publishing out of sequence order must not move shared parent
+// times backwards.
+func TestPrepareCreateConcurrentNamesReserveInodesAndBlockStructures(t *testing.T) {
+	ns, _, file := newPreparedModificationFixture(t)
+	ctx := t.Context()
+	firstPreparer, err := ns.BeginPreparedCreate(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := firstPreparer.PrepareSized(ctx, 1, "left", 0o600, 0, 0, 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secondPreparer, err := ns.BeginPreparedCreate(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := secondPreparer.PrepareSized(ctx, 1, "right", 0o600, 0, 0, 1, nil)
+	if err != nil {
+		t.Fatalf("unrelated prepared create blocked: %v", err)
+	}
+	if first.Inode() == second.Inode() {
+		t.Fatalf("concurrent prepares reused inode %d", first.Inode())
+	}
+	duplicatePreparer, err := ns.BeginPreparedCreate(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := duplicatePreparer.PrepareSized(ctx, 1, "left", 0o600, 0, 0, 1, nil); !errors.Is(err, ErrExists) {
+		t.Fatalf("duplicate prospective name error=%v", err)
+	}
+	// The failed prepare released its own gate without disturbing the two live
+	// plans; this Begin would block if it had leaked the shared read gate.
+	probe, err := ns.BeginPreparedCreate(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe.Abort()
+	if _, err := ns.Create(ctx, 1, "right", KindFile, 0o600, 0, 0); !errors.Is(err, ErrExists) {
+		t.Fatalf("ordinary create ignored prospective name: %v", err)
+	}
+	if _, err := ns.Create(ctx, 1, "fresh", KindFile, 0o600, 0, 0); err != nil {
+		t.Fatalf("unrelated ordinary create blocked: %v", err)
+	}
+	structural := make(chan error, 1)
+	go func() { structural <- ns.Update(ctx, file) }()
+	select {
+	case err := <-structural:
+		t.Fatalf("structural mutation bypassed in-flight prepared creates: %v", err)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if err := second.Bind(2); err != nil {
+		t.Fatal(err)
+	}
+	if err := second.Publish(2); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Bind(1); err != nil {
+		t.Fatal(err)
+	}
+	if err := first.Publish(1); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-structural:
+		if err != nil {
+			t.Fatalf("structural mutation after publish: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("structural mutation remained blocked after both publishes")
+	}
+	left, err := ns.LookupAttr(1, "left")
+	if err != nil || left.Inode != first.Inode() {
+		t.Fatalf("left=%+v err=%v", left, err)
+	}
+	right, err := ns.LookupAttr(1, "right")
+	if err != nil || right.Inode != second.Inode() {
+		t.Fatalf("right=%+v err=%v", right, err)
+	}
+	if next := ns.Snapshot().NextInode; next <= first.Inode() || next <= second.Inode() {
+		t.Fatalf("next inode=%d did not advance past %d/%d", next, first.Inode(), second.Inode())
 	}
 }
