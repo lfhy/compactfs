@@ -73,7 +73,20 @@ func newDirectDiskFixture(t testing.TB, root string, cdc bool, names ...string) 
 }
 
 func newDirectFixtureWithData(t testing.TB, cdc bool, configure func(*ServerConfig), configureStore func(*clusterstore.Config), dataStore func(testing.TB, string) backend.Backend, configureData func(*clusterdata.ServerConfig), names ...string) *directFixture {
+	return newDirectFixtureWithDataAtRoot(t, "", cdc, configure, configureStore, dataStore, configureData, names...)
+}
+
+// newDirectFixtureWithDataAtRoot is the crash-reopen form of the ordinary
+// fixture. A non-empty root keeps placement.db and meta.db at stable paths so a
+// replacement process can reopen the exact durable state. Data member trees are
+// still supplied by dataStore; an empty root keeps every path temporary.
+func newDirectFixtureWithDataAtRoot(t testing.TB, fixtureRoot string, cdc bool, configure func(*ServerConfig), configureStore func(*clusterstore.Config), dataStore func(testing.TB, string) backend.Backend, configureData func(*clusterdata.ServerConfig), names ...string) *directFixture {
 	t.Helper()
+	if fixtureRoot != "" {
+		if err := os.MkdirAll(fixtureRoot, 0o700); err != nil {
+			t.Fatalf("create fixture root: %v", err)
+		}
+	}
 	ctx := context.Background()
 	keys := map[string]cluster.NodeKeys{}
 	for i, id := range []string{"meta", "d0", "d1", "d2"} {
@@ -159,7 +172,11 @@ func newDirectFixtureWithData(t testing.TB, cdc bool, configure func(*ServerConf
 		t.Fatal(err)
 	}
 	t.Cleanup(dataClient.Close)
-	storeConfig := clusterstore.Config{Path: filepath.Join(t.TempDir(), "index.db"), Nodes: func() []clusterstore.Member { return members }, Client: dataClient}
+	indexDirectory, metaDirectory := t.TempDir(), t.TempDir()
+	if fixtureRoot != "" {
+		indexDirectory, metaDirectory = fixtureRoot, fixtureRoot
+	}
+	storeConfig := clusterstore.Config{Path: filepath.Join(indexDirectory, "index.db"), Nodes: func() []clusterstore.Member { return members }, Client: dataClient}
 	if configureStore != nil {
 		configureStore(&storeConfig)
 	}
@@ -177,7 +194,7 @@ func newDirectFixtureWithData(t testing.TB, cdc bool, configure func(*ServerConf
 	if cdc {
 		ch.Chunking = chunk.ChunkingOptions{Mode: "fastcdc", MinSize: 4 << 10, AvgSize: 16 << 10, MaxSize: 32 << 10}
 	}
-	fs, err := core.New(core.Config{Metadata: &meta.Options{Path: filepath.Join(t.TempDir(), "meta.db"), Engine: meta.EngineBolt}, Chunks: ch, ChunkSize: 64 << 10, Chunking: ch.Chunking, Read: &core.ReadConfig{Workers: 1}, Workers: 1, WriteQueue: 4})
+	fs, err := core.New(core.Config{Metadata: &meta.Options{Path: filepath.Join(metaDirectory, "meta.db"), Engine: meta.EngineBolt}, Chunks: ch, ChunkSize: 64 << 10, Chunking: ch.Chunking, Read: &core.ReadConfig{Workers: 1}, Workers: 1, WriteQueue: 4})
 	if err != nil {
 		t.Fatal(err)
 	}
