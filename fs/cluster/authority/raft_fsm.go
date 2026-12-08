@@ -462,6 +462,23 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 		}
 		return nil
 	}
+	if a.cfg.ControlOnly {
+		// A control-only copy registers no domain participants. The older
+		// startup snapshot plus retained tail was already validated above, so
+		// keep that durable cut instead of rebuilding native state. A snapshot
+		// that is not strictly older than the durable FSM watermark cannot
+		// prove the retained control tail and is refused.
+		if !retainStartupCut {
+			return fmt.Errorf("%w: control-only restore requires an older validated startup snapshot", ErrRaftFSMRestoreOrder)
+		}
+		if err := a.validateWatermarks(ctx); err != nil {
+			return err
+		}
+		if scope, ok := restoreCtx.Value(snapshotStartupReplayKey{}).(*snapshotStartupReplayScope); ok {
+			a.startupControlReplay = scope.controls
+		}
+		return ctx.Err()
+	}
 	if len(participants) != len(registered) {
 		return errors.New("all authority domains require snapshot participants before restore")
 	}

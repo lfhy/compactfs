@@ -254,8 +254,13 @@ func (a *Authority) validatedNativeJournal(ctx context.Context, image AuthorityS
 			}
 			a.mu.RLock()
 			registered := a.domains[entry.Domain] != nil
+			controlOnly := a.cfg.ControlOnly
 			a.mu.RUnlock()
-			if !registered {
+			// A control-only copy keeps the durability and hash chain of
+			// native-domain history but cannot semantically replay a domain it
+			// deliberately never opens. The entry identity, sequence, hash chain
+			// and segment watermarks are still verified below.
+			if !registered && !controlOnly {
 				return fmt.Errorf("%w: unregistered startup journal domain %q", ErrDiverged, entry.Domain)
 			}
 			proposed := entry
@@ -288,8 +293,9 @@ func (a *Authority) validatedNativeJournal(ctx context.Context, image AuthorityS
 		for domain, sequence := range disk.DomainApplied {
 			a.mu.RLock()
 			registered := a.domains[domain] != nil
+			controlOnly := a.cfg.ControlOnly
 			a.mu.RUnlock()
-			if !registered || watermarks[domain] != sequence {
+			if (!registered && !controlOnly) || watermarks[domain] != sequence {
 				return ErrSequence
 			}
 		}

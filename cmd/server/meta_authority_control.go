@@ -48,6 +48,10 @@ func (c *Command) runMetaAuthorityControl(ctx context.Context, cfg cluster.Confi
 	if err != nil {
 		return err
 	}
+	// This process opens an exact stopped copy only to observe and complete the
+	// durable migration hold. It registers no native domain, so durable
+	// namespace history is integrity-verified but never replayed or served.
+	authorityCfg.ControlOnly = true
 	authority, err := cm.Open(authorityCfg)
 	if err != nil {
 		return err

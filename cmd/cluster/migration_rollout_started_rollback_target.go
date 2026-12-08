@@ -112,11 +112,11 @@ func (r *MigrationRollout) AdvanceStartedRollbackRetainedTargetProofCheckpoint(c
 	if len(completions) == 0 {
 		return fmt.Errorf("%w: retained target proof has no completion evidence", ErrMigrationRolloutProof)
 	}
-	for _, completion := range completions {
-		if completion.Completion.TargetStateInventorySHA256 != intent.TargetStateDigest {
-			return fmt.Errorf("%w: retained target inventory differs for member %q", ErrMigrationRolloutProof, completion.MemberID)
-		}
-	}
+	// The retained proof is rebuilt from the same bound completions and must
+	// hash to the retained digest. The observed post-stop inventory is not
+	// compared with intent.TargetStateDigest: that digest is the rollback
+	// restore baseline, while a graceful Raft stop legitimately rewrites
+	// term/vote/log bytes after the last served write.
 	expected, err := BuildMigrationStartedRollbackTargetProofFromCompletions(intent, targetIdentity, preStopFrontierSHA256, completions)
 	if err != nil {
 		return fmt.Errorf("%w: rebuild retained target proof: %v", ErrMigrationRolloutProof, err)

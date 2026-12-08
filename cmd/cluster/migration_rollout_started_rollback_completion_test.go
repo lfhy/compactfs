@@ -11,8 +11,12 @@ import (
 
 func TestBuildStartedRollbackTargetProofFromCompletionsIsOrderIndependent(t *testing.T) {
 	_, intent := startedRollbackTestState()
-	first := startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
-	second := startedRollbackTargetCompletion(t, "member-b", strings.Repeat("b", 64), intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC))
+	// The observed post-stop digest deliberately differs from the intent
+	// baseline: a graceful Raft stop legitimately rewrites term/vote/log bytes
+	// after the last served write, so the proof must publish what it observed.
+	observed := strings.Repeat("7", 64)
+	first := startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), observed, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
+	second := startedRollbackTargetCompletion(t, "member-b", strings.Repeat("b", 64), observed, time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC))
 	frontier := strings.Repeat("3", 64)
 	proofAB, err := BuildMigrationStartedRollbackTargetProofFromCompletions(intent, "target-a", frontier, []MigrationStartedRollbackTargetCompletion{first, second})
 	if err != nil {
@@ -28,8 +32,11 @@ func TestBuildStartedRollbackTargetProofFromCompletionsIsOrderIndependent(t *tes
 	if proofAB.Target.PostStopInventorySHA256 != proofBA.Target.PostStopInventorySHA256 {
 		t.Fatalf("aggregate inventory changed with input order: %q != %q", proofAB.Target.PostStopInventorySHA256, proofBA.Target.PostStopInventorySHA256)
 	}
-	if proofAB.Target.PostStopInventorySHA256 != intent.TargetStateDigest {
-		t.Fatalf("proof post-stop inventory %q differs from the immutable started intent %q", proofAB.Target.PostStopInventorySHA256, intent.TargetStateDigest)
+	if proofAB.Target.PostStopInventorySHA256 != observed {
+		t.Fatalf("proof post-stop inventory %q differs from the observed completions %q", proofAB.Target.PostStopInventorySHA256, observed)
+	}
+	if proofAB.Target.PostStopInventorySHA256 == intent.TargetStateDigest {
+		t.Fatal("proof post-stop inventory was replaced by the intent baseline")
 	}
 	if proofAB.Target.MemberSetSHA256 != proofBA.Target.MemberSetSHA256 {
 		t.Fatalf("member set changed with input order: %q != %q", proofAB.Target.MemberSetSHA256, proofBA.Target.MemberSetSHA256)
@@ -59,11 +66,6 @@ func TestBuildStartedRollbackTargetProofFromCompletionsRejectsIncompleteEvidence
 			return got
 		},
 		"divergent member inventory": func(got []MigrationStartedRollbackTargetCompletion) []MigrationStartedRollbackTargetCompletion {
-			got[1].Completion.TargetStateInventorySHA256 = strings.Repeat("9", 64)
-			return got
-		},
-		"inventory differs from intent": func(got []MigrationStartedRollbackTargetCompletion) []MigrationStartedRollbackTargetCompletion {
-			got[0].Completion.TargetStateInventorySHA256 = strings.Repeat("9", 64)
 			got[1].Completion.TargetStateInventorySHA256 = strings.Repeat("9", 64)
 			return got
 		},

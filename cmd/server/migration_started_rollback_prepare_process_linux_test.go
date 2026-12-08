@@ -62,41 +62,7 @@ func runMetaStartedRollbackPrepareOwnerProduct(t *testing.T, httpClient *http.Cl
 	ownerProofPath := filepath.Join(root, "started-rollback-owner-proof.json")
 	ownerEvidencePath := filepath.Join(root, "started-rollback-owner-evidence.json")
 	common := []string{"server", "migration-rollout"}
-	base := []string{
-		"--authority-service=meta",
-		"--state=" + rollout.cfg.StatePath,
-		"--authority-source=" + rollout.cfg.AuthoritySourceDirectory,
-		"--native-manifest=" + rollout.cfg.NativeManifestPath,
-		"--native-destination=" + rollout.cfg.NativeDestinationDirectory,
-		"--native-quarantine=" + rollout.cfg.NativeQuarantineDirectory,
-		"--meta-quiesce-evidence=" + rollout.cfg.MetaQuiesceEvidencePath,
-		"--native-drain-evidence=" + rollout.cfg.NativeDrainEvidencePath,
-		"--hashicorp-target-manifest=" + rollout.cfg.HashiCorpTargetManifestPath,
-		"--hashicorp-target-inventory=" + rollout.cfg.HashiCorpTargetInventoryPath,
-		"--hashicorp-source-membership=" + rollout.cfg.HashiCorpSourceMembershipEvidencePath,
-		"--hashicorp-first-start-restore-bundle=" + rollout.cfg.HashiCorpFirstStartRestoreBundlePath,
-		"--hashicorp-first-start-seed-inventory=" + rollout.cfg.HashiCorpFirstStartSeedInventoryPath,
-		"--hashicorp-target-state-dirs=" + mustStartedRollbackMap(t, root, "started-rollback-target-state-dirs.json", rollout.cfg.HashiCorpTargetStateDirectories),
-		"--hashicorp-target-quarantine=" + rollout.cfg.HashiCorpTargetQuarantineDirectory,
-		"--hashicorp-authority-destination-dirs=" + mustStartedRollbackMap(t, root, "started-rollback-authority-destination-dirs.json", rollout.cfg.HashiCorpAuthorityDestinationDirectories),
-		"--hashicorp-authority-quarantine-dirs=" + mustStartedRollbackMap(t, root, "started-rollback-authority-quarantine-dirs.json", rollout.cfg.HashiCorpAuthorityQuarantineDirectories),
-		"--hashicorp-conversion-receipt=" + rollout.cfg.HashiCorpConversionReceiptPath,
-		"--hashicorp-first-start-serving-hold=true",
-		"--hashicorp-first-start-serving-history=true",
-		"--hashicorp-initialization-transition=true",
-		"--hashicorp-initialization-source-image=" + rollout.cfg.HashiCorpInitializationTransition.SourceImageDirectory,
-		"--hashicorp-activation-intent=" + rollout.cfg.HashiCorpInitializationTransition.ActivationIntentPath,
-		"--hashicorp-initialization-proof=" + rollout.cfg.HashiCorpInitializationTransition.ProofPath,
-		"--hashicorp-serving-release-plan=" + rollout.cfg.HashiCorpInitializationTransition.ServingReleasePlanPath,
-		"--hashicorp-initialization-endpoints=" + mustStartedRollbackMap(t, root, "started-rollback-initialization-endpoints.json", rollout.cfg.HashiCorpInitializationTransition.Endpoints),
-		"--hashicorp-initialization-admin-config=" + adminPath,
-		"--destination-engine=" + string(rollout.cfg.Destination.Engine),
-		"--destination-version=" + itoa(rollout.cfg.Destination.Version),
-		"--timeout=" + rollout.cfg.OperationTimeout.String(),
-		"--started-rollback-runtime=" + runtimePath,
-		"--started-rollback-operation=" + operationPath,
-		"--started-rollback-checkpoint=" + checkpointPath,
-	}
+	base := startedRollbackProductBaseArgs(t, root, rollout, adminPath, runtimePath, operationPath, checkpointPath)
 	ownerArgs := []string{
 		"--started-rollback-owner-proof=" + ownerProofPath,
 		"--started-rollback-owner-evidence=" + ownerEvidencePath,
@@ -212,6 +178,48 @@ func runMetaStartedRollbackPrepareOwnerProduct(t *testing.T, httpClient *http.Cl
 		t.Fatal(err)
 	}
 	t.Logf("real started-rollback fence+begin: operation=%s cut=%d term=%d checkpoint=%s proof=%s", operation.MigrationID, live.Fence.Source.Last, live.Status.Term, checkpoint.Stage, ownerDigest)
+}
+
+// startedRollbackProductBaseArgs is the shared product CLI input set for every
+// started-rollback stage that operates on the converted target. It names only
+// explicit paths owned by the fixture; no stage infers an endpoint or root.
+func startedRollbackProductBaseArgs(t *testing.T, root string, rollout *metaInitializationTransitionRollout, adminPath, runtimePath, operationPath, checkpointPath string) []string {
+	t.Helper()
+	return []string{
+		"--authority-service=meta",
+		"--state=" + rollout.cfg.StatePath,
+		"--authority-source=" + rollout.cfg.AuthoritySourceDirectory,
+		"--native-manifest=" + rollout.cfg.NativeManifestPath,
+		"--native-destination=" + rollout.cfg.NativeDestinationDirectory,
+		"--native-quarantine=" + rollout.cfg.NativeQuarantineDirectory,
+		"--meta-quiesce-evidence=" + rollout.cfg.MetaQuiesceEvidencePath,
+		"--native-drain-evidence=" + rollout.cfg.NativeDrainEvidencePath,
+		"--hashicorp-target-manifest=" + rollout.cfg.HashiCorpTargetManifestPath,
+		"--hashicorp-target-inventory=" + rollout.cfg.HashiCorpTargetInventoryPath,
+		"--hashicorp-source-membership=" + rollout.cfg.HashiCorpSourceMembershipEvidencePath,
+		"--hashicorp-first-start-restore-bundle=" + rollout.cfg.HashiCorpFirstStartRestoreBundlePath,
+		"--hashicorp-first-start-seed-inventory=" + rollout.cfg.HashiCorpFirstStartSeedInventoryPath,
+		"--hashicorp-target-state-dirs=" + mustStartedRollbackMap(t, root, "started-rollback-target-state-dirs.json", rollout.cfg.HashiCorpTargetStateDirectories),
+		"--hashicorp-target-quarantine=" + rollout.cfg.HashiCorpTargetQuarantineDirectory,
+		"--hashicorp-authority-destination-dirs=" + mustStartedRollbackMap(t, root, "started-rollback-authority-destination-dirs.json", rollout.cfg.HashiCorpAuthorityDestinationDirectories),
+		"--hashicorp-authority-quarantine-dirs=" + mustStartedRollbackMap(t, root, "started-rollback-authority-quarantine-dirs.json", rollout.cfg.HashiCorpAuthorityQuarantineDirectories),
+		"--hashicorp-conversion-receipt=" + rollout.cfg.HashiCorpConversionReceiptPath,
+		"--hashicorp-first-start-serving-hold=true",
+		"--hashicorp-first-start-serving-history=true",
+		"--hashicorp-initialization-transition=true",
+		"--hashicorp-initialization-source-image=" + rollout.cfg.HashiCorpInitializationTransition.SourceImageDirectory,
+		"--hashicorp-activation-intent=" + rollout.cfg.HashiCorpInitializationTransition.ActivationIntentPath,
+		"--hashicorp-initialization-proof=" + rollout.cfg.HashiCorpInitializationTransition.ProofPath,
+		"--hashicorp-serving-release-plan=" + rollout.cfg.HashiCorpInitializationTransition.ServingReleasePlanPath,
+		"--hashicorp-initialization-endpoints=" + mustStartedRollbackMap(t, root, "started-rollback-initialization-endpoints.json", rollout.cfg.HashiCorpInitializationTransition.Endpoints),
+		"--hashicorp-initialization-admin-config=" + adminPath,
+		"--destination-engine=" + string(rollout.cfg.Destination.Engine),
+		"--destination-version=" + itoa(rollout.cfg.Destination.Version),
+		"--timeout=" + rollout.cfg.OperationTimeout.String(),
+		"--started-rollback-runtime=" + runtimePath,
+		"--started-rollback-operation=" + operationPath,
+		"--started-rollback-checkpoint=" + checkpointPath,
+	}
 }
 
 func mustStartedRollbackMap(t *testing.T, root, name string, value map[string]string) string {

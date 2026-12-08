@@ -59,6 +59,29 @@ type StartedRollbackExecutor struct {
 	EndStatus         func(context.Context) (cm.MigrationAdminResult, error)
 }
 
+// startedRollbackInventoryKey carries the proved post-stop inventory digest to
+// quarantine callbacks. Quarantine must reproduce the exact bytes the target
+// proof observed, which cannot be predicted from a pre-stop baseline because a
+// graceful Raft stop rewrites term/vote/log state.
+type startedRollbackInventoryKey struct{}
+
+// StartedRollbackTargetInventoryContext binds the proved post-stop inventory
+// digest for quarantine callbacks. It is process-local input, not a proof: the
+// quarantine adapter still re-inspects the roots and compares the aggregate.
+func StartedRollbackTargetInventoryContext(ctx context.Context, digest string) context.Context {
+	return context.WithValue(ctx, startedRollbackInventoryKey{}, digest)
+}
+
+// StartedRollbackTargetInventoryDigest returns the proof-bound post-stop
+// inventory digest, when the caller supplied one.
+func StartedRollbackTargetInventoryDigest(ctx context.Context) (string, bool) {
+	if ctx == nil {
+		return "", false
+	}
+	digest, ok := ctx.Value(startedRollbackInventoryKey{}).(string)
+	return digest, ok && digest != ""
+}
+
 // Run advances one retryable started rollback attempt. Missing callbacks fail
 // closed at the stage where they are required; status-only callbacks never
 // manufacture owner-drained or target-stopped proof. OwnerDrain encloses the
@@ -240,7 +263,7 @@ func (e *StartedRollbackExecutor) run(ctx context.Context, expected cm.Migration
 			}
 		}
 		if len(pending) != 0 {
-			if err := e.QuarantineMembers(ctx, pending); err != nil {
+			if err := e.QuarantineMembers(StartedRollbackTargetInventoryContext(ctx, targetProof.Target.PostStopInventorySHA256), pending); err != nil {
 				return err
 			}
 			for _, member := range pending {
@@ -259,7 +282,7 @@ func (e *StartedRollbackExecutor) run(ctx context.Context, expected cm.Migration
 		if e.QuarantineMember == nil {
 			return fmt.Errorf("%w: quarantine callback is required", ErrMigrationRolloutState)
 		}
-		if err := e.QuarantineMember(ctx, member); err != nil {
+		if err := e.QuarantineMember(StartedRollbackTargetInventoryContext(ctx, targetProof.Target.PostStopInventorySHA256), member); err != nil {
 			return err
 		}
 		checkpoint.CompletedMemberIDs = append(checkpoint.CompletedMemberIDs, member.MemberID)

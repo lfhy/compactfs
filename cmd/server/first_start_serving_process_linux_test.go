@@ -39,6 +39,12 @@ type metaFirstStartServingSpec struct {
 	Label     string
 	Advertise string
 	Ports     []string
+	// TargetStop opts this member into the production target-stop lifecycle:
+	// the helper wraps MetaServer.Run in the same accepted-response/stopped
+	// marker supervisor the CLI uses. AuthorityDirectory is where that marker
+	// is published. Defaults preserve the original parent-controlled process.
+	TargetStop         bool
+	AuthorityDirectory string
 }
 
 const metaFirstStartServingHelperEnv = "CPFS_META_FIRST_START_SERVING_HELPER"
@@ -75,13 +81,27 @@ func TestMetaFirstStartServingProcessHelper(t *testing.T) {
 			done <- command.runData(ctx, spec.Config)
 			return
 		}
+		if spec.TargetStop {
+			authority := spec.AuthorityDirectory
+			done <- cr.RunWithHashiCorpTargetStopResponseAndStopped(ctx, func(life context.Context, enqueue func(context.Context, cm.HashiCorpTargetStopRequest) error) error {
+				return (&MetaServer{command: command, Identity: spec.Config, TargetStopAcceptedWithContext: enqueue}).Run(life)
+			}, func(request cm.HashiCorpTargetStopRequest, runErr error) error {
+				return cm.PublishHashiCorpTargetStopStoppedMarker(authority, request, time.Now().UTC(), runErr)
+			})
+			return
+		}
 		done <- (&MetaServer{command: command, Identity: spec.Config}).Run(ctx)
 	}()
 	control := make(chan error, 1)
 	go func() { _, err := io.Copy(io.Discard, os.Stdin); control <- err }()
 	select {
 	case err := <-done:
-		t.Fatalf("MetaServer.Run returned before parent cancellation: %v", err)
+		if !spec.TargetStop {
+			t.Fatalf("MetaServer.Run returned before parent cancellation: %v", err)
+		}
+		if err != nil && !errors.Is(err, context.Canceled) {
+			t.Fatal(err)
+		}
 	case err := <-control:
 		cancel()
 		runErr := <-done
@@ -757,7 +777,8 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 		cfg.Consensus = &cluster.ConsensusConfig{Version: 1, GroupID: target.GroupID, Generation: target.Generation, Engine: "hashicorp-raft", Members: consensusMembers, Hashicorp: &cluster.HashicorpConsensusConfig{GroupID: target.GroupID, Generation: target.Generation, Bind: raftMembers[i].Address, Advertise: raftMembers[i].Address, Members: raftMembers, CAFile: tlsFixture.caFile, CertificateFile: tlsFixture.certFiles[i], PrivateKeyFile: tlsFixture.keyFiles[i], ServerName: "127.0.0.1", PeerCertificates: tlsFixture.pins}}
 		configPath := writeConfig(id, cfg)
 		args := []string{"meta", "-c", toml, "--cluster-config", configPath, "--listen", httpAddresses[i], "--advertise", metaURLs[i], "--metadata", filepath.Join(nativeRoot, "namespace.db"), "--metadata-engine", meta.EngineBolt, "--cluster-index", filepath.Join(nativeRoot, "placement.db"), "--authority-directory", roots[id], "--cache", "", "--writeback=false", "--metadata-backup=false", "--codec", "raw", "--worker-mode", "local", "--chunk-size", "64KiB", "--sync-mode", "backend", "--maintenance-interval", "0", "--external-auth=false", "--gw", gatewayURL}
-		specs[i] = metaFirstStartServingSpec{Config: cfg, Args: args, Label: id, Advertise: metaURLs[i], Ports: []string{httpAddresses[i], raftMembers[i].Address}}
+		specs[i] = metaFirstStartServingSpec{Config: cfg, Args: args, Label: id, Advertise: metaURLs[i], Ports: []string{httpAddresses[i], raftMembers[i].Address},
+			TargetStop: os.Getenv(metaStartedRollbackFullEnv) == "1", AuthorityDirectory: roots[id]}
 		if !useCoordinator {
 			nodes[i] = startMetaFirstStartServingProcess(t, root, specs[i])
 		}
@@ -2133,6 +2154,10 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 	if os.Getenv(metaStartedRollbackPrepareEnv) == "1" {
 		rollbackLeader, _ := waitMetaFirstStartServingLeader(t, httpClient, nodes, recoveredStatus.Last, true, oldTerm)
 		runMetaStartedRollbackPrepareOwnerProduct(t, httpClient, root, rollout, ids[rollbackLeader], specs[rollbackLeader].Advertise, identity, target)
+		if metaStartedRollbackFullEnabled() {
+			runMetaStartedRollbackFullLifecycle(t, root, rollout, nodes, dataNodes, specs, ids, roots, states, target, identity, ids[rollbackLeader], specs[rollbackLeader].Advertise, httpClient)
+			return
+		}
 		if metaStartedRollbackRestartEnabled() {
 			runMetaStartedRollbackRestartAuthorityControl(t, root, nodes, specs, httpClient, ids)
 		}

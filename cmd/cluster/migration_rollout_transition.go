@@ -794,6 +794,16 @@ func (r *MigrationRollout) validateInitializationTransitionStatus(ctx context.Co
 	if state.HashiCorpInitializationTransition == nil {
 		return nil
 	}
+	// A durable started rollback retires the serving generation. Its
+	// operator-visible status is the rollout state plus the started-rollback
+	// checkpoint/proof chain; the abandoned initialization intent must not be
+	// re-read from target roots that the rollback is expected to move into
+	// quarantine (and may legitimately remove after hold ended). Keep the
+	// pre-rollback gate strict: without HoldStarted every intent artifact is
+	// still checked byte-for-byte against the opened target directories.
+	if intent := state.StartedRollbackIntent; intent != nil && intent.HoldStarted {
+		return nil
+	}
 	chain, err := r.initializationTransitionBase(ctx, state)
 	if err != nil {
 		return err

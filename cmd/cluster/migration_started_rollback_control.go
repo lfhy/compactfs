@@ -622,8 +622,13 @@ func ValidateStartedRollbackControlManifestForEnd(manifest MigrationStartedRollb
 	if err != nil {
 		return fmt.Errorf("%w: started rollback control target proof: %v", ErrMigrationRolloutProof, err)
 	}
-	if manifest.MigrationID != proof.MigrationID || manifest.MigrationID != operation.MigrationID || manifest.MigrationID != target.MigrationID {
-		return fmt.Errorf("%w: started rollback control migration identity differs across manifest, proof, operation and target", ErrMigrationRolloutProof)
+	// The rollout migration ID identifies the operator rollback, not the
+	// HashiCorp conversion target: those are different identity spaces, so the
+	// control manifest can never equal the target manifest's MigrationID. The
+	// target is instead bound through TargetDigest (included in the inventory
+	// digest) and the exact member set below.
+	if manifest.MigrationID != proof.MigrationID || manifest.MigrationID != operation.MigrationID {
+		return fmt.Errorf("%w: started rollback control migration identity differs across manifest, proof and operation", ErrMigrationRolloutProof)
 	}
 	if manifest.AuthorityMigrationID != proof.AuthorityMigrationID || manifest.NativeMigrationID != proof.NativeMigrationID {
 		return fmt.Errorf("%w: started rollback control migration identities differ from the target proof", ErrMigrationRolloutProof)

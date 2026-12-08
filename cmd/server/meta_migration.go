@@ -105,6 +105,13 @@ func newMetaMigrationAdminHandlerWithOwnerDrain(authority *cm.Authority, files f
 					return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Meta owner drain registry is unavailable")
 				}
 				result, err := registry.Begin(ctx, migrationID, token)
+				if errors.Is(err, clusterruntime.ErrMigrationOwnerDrainGenerationNotFound) {
+					// The exact fence+hold is immutable in the Authority
+					// journal, while the serving generation that sampled it
+					// has already retired. Re-entering the same operation is
+					// therefore a durable-record read, not a new drain.
+					result, err = metaDurableOperationBegin(authority, migrationID, token)
+				}
 				return result, metaOwnerDrainRPCError(err)
 			},
 			FenceBegin: func(ctx context.Context, fence cm.MigrationFence, token string) (cm.MigrationAdminResult, error) {
@@ -168,6 +175,27 @@ func metaOwnerDrainRPCError(err error) error {
 		return cluster.Error(cluster.CodeUnavailable, err.Error())
 	}
 	return err
+}
+
+// metaDurableOperationBegin resumes the exact consumed owner-drain operation
+// after its serving generation retired. The request has only migration id and
+// token, so the durable fence/operation/evidence record is the sole proof: a
+// mismatch fails closed and no new operation or quiesce evidence is created.
+func metaDurableOperationBegin(authority *cm.Authority, migrationID, token string) (cm.MigrationAdminResult, error) {
+	if authority == nil {
+		return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Meta authority is unavailable")
+	}
+	current, operation, evidence, err := authority.MigrationFencedOperation(migrationID, token)
+	if err != nil {
+		return cm.MigrationAdminResult{}, metaOwnerDrainRPCError(err)
+	}
+	if operation.MigrationID != migrationID || operation.Token != token || current.OperationToken != token {
+		return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeConflict, "durable operation differs from the owner-drain Begin request")
+	}
+	return cm.MigrationAdminResult{
+		Status: authority.Status(), Fence: &current, Operation: &operation,
+		Quiesced: true, ProofVersion: cm.MigrationProofVersion, QuiesceEvidence: evidence,
+	}, nil
 }
 
 // metaDurableFenceBegin resumes an exact fence+hold whose serving generation

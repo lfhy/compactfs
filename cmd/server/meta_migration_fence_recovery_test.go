@@ -92,6 +92,28 @@ func TestMetaDurableFenceBeginResumesCommittedEvidence(t *testing.T) {
 	}
 	defer registry.Close()
 	handler := newMetaMigrationAdminHandlerWithOwnerDrain(a, nil, func() *clusterruntime.MigrationOwnerDrainRegistry { return registry })
+	beginRaw, err := json.Marshal(cm.MigrationOperationBeginRequest{MigrationID: operation.MigrationID, Token: token})
+	if err != nil {
+		t.Fatal(err)
+	}
+	beginValue, err := handler(t.Context(), cluster.Principal{ID: "operator", Roles: []string{"admin"}}, cm.MethodMigrationOperationBegin, beginRaw)
+	if err != nil {
+		t.Fatalf("owner-drain Begin after generation retirement: %v", err)
+	}
+	beginResult, ok := beginValue.(cm.MigrationAdminResult)
+	if !ok || beginResult.Operation == nil || *beginResult.Operation != operation || beginResult.Fence == nil || beginResult.Fence.OperationToken != token {
+		t.Fatalf("durable operation Begin result=%T %+v", beginValue, beginValue)
+	}
+	if !beginResult.Quiesced || beginResult.ProofVersion != cm.MigrationProofVersion || string(beginResult.QuiesceEvidence) != string(evidence) {
+		t.Fatalf("durable operation Begin evidence drift: %+v", beginResult)
+	}
+	foreignRaw, err := json.Marshal(cm.MigrationOperationBeginRequest{MigrationID: operation.MigrationID, Token: strings.Repeat("b", 64)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := handler(t.Context(), cluster.Principal{ID: "operator", Roles: []string{"admin"}}, cm.MethodMigrationOperationBegin, foreignRaw); err == nil {
+		t.Fatal("retired generation Begin accepted a foreign token")
+	}
 	endRaw, err := json.Marshal(cm.MigrationOperationEndRequest{Operation: operation})
 	if err != nil {
 		t.Fatal(err)

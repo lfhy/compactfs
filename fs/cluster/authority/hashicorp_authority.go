@@ -613,6 +613,16 @@ func (a *Authority) reconcileHashiCorpNativeState(ctx context.Context) error {
 	if status.Committed == 0 {
 		return nil
 	}
+	if a.cfg.ControlOnly {
+		// A control-only copy registers no native domains, so there is nothing
+		// to rebuild and no apply function that could accept a committed tail.
+		// An unapplied tail would therefore be silently dropped; refuse it and
+		// require the operator to finish the tail with the real Meta runtime.
+		if status.Last != status.Committed || status.Committed != status.Applied {
+			return fmt.Errorf("%w: control-only Authority refuses an unapplied committed tail last=%d committed=%d applied=%d", ErrSequence, status.Last, status.Committed, status.Applied)
+		}
+		return a.validateWatermarks(ctx)
+	}
 	native := make(map[string]uint64, len(watermarks))
 	for domain, read := range watermarks {
 		sequence, err := read(ctx)

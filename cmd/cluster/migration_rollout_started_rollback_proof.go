@@ -240,10 +240,11 @@ func BuildMigrationStartedRollbackTargetProofFromCompletionFiles(intent Migratio
 
 // BuildMigrationStartedRollbackTargetProofFromCompletions converts complete
 // per-member supervisor markers into the strict target proof consumed by the
-// started rollback executor. It requires a post-stop inventory digest for
-// every member and computes the aggregate inventory digest from the ordered
-// member/inventory/completion identities. It never infers inventory, serving
-// state, accepted writes, or Authority lifecycle from an exit status.
+// started rollback executor. Each completion must carry the same observed
+// post-stop inventory digest, which becomes the proof's aggregate inventory;
+// the immutable intent's TargetStateDigest is the rollback restore baseline
+// and is not used to predict stopped Raft bytes. It never infers inventory,
+// serving state, accepted writes, or Authority lifecycle from an exit status.
 func BuildMigrationStartedRollbackTargetProofFromCompletions(intent MigrationStartedRollbackIntent, targetIdentity, preStopFrontierSHA256 string, completions []MigrationStartedRollbackTargetCompletion) (MigrationStartedRollbackProof, error) {
 	if len(completions) == 0 {
 		return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target completion set is empty", ErrMigrationRolloutProof)
@@ -279,14 +280,14 @@ func BuildMigrationStartedRollbackTargetProofFromCompletions(intent MigrationSta
 		if i > 0 && item.MemberID == ordered[i-1].MemberID {
 			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: duplicate target completion member %q", ErrMigrationRolloutProof, item.MemberID)
 		}
-		// Every completion is expected to carry the same aggregate post-stop
-		// inventory digest, the value the immutable started intent bound at
-		// prepare time. A divergent member digest would mean the stop set does
-		// not describe one target state, and a digest that differs from the
-		// intent would drive control-copy/quarantine against unproved bytes.
-		if item.Completion.TargetStateInventorySHA256 != intent.TargetStateDigest {
-			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target completion inventory differs from the immutable started intent for member %q", ErrMigrationRolloutProof, item.MemberID)
-		}
+		// Every completion must carry the same aggregate post-stop inventory
+		// digest, so the stop set describes one observed target state. It is
+		// deliberately not compared with intent.TargetStateDigest: that digest
+		// is the rollback restore baseline, and a graceful Raft stop rewrites
+		// term/vote/log bytes, so no prepare-time digest can predict the
+		// stopped bytes. Agreement plus the intent/target-stop binding below is
+		// the provable property; the observed digest is what control-copy and
+		// quarantine then reproduce byte-for-byte.
 		if inventoryDigest == "" {
 			inventoryDigest = item.Completion.TargetStateInventorySHA256
 		} else if item.Completion.TargetStateInventorySHA256 != inventoryDigest {

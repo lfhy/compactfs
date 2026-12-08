@@ -594,11 +594,6 @@ func (c *migrationRolloutCommand) prepareStartedRollbackTargetProof(ctx context.
 		if err != nil {
 			return fmt.Errorf("started-rollback target stop/inventory: %w", err)
 		}
-		for _, completion := range completions {
-			if completion.Completion.TargetStateInventorySHA256 != status.StartedRollbackIntent.TargetStateDigest {
-				return fmt.Errorf("started-rollback target inventory digest differs for member %q", completion.MemberID)
-			}
-		}
 		targetProof, err := clusterruntime.BuildMigrationStartedRollbackTargetProofFromCompletions(*status.StartedRollbackIntent, c.startedRollbackTargetIdentity, c.startedRollbackPreStopFrontier, completions)
 		if err != nil {
 			return err
@@ -658,8 +653,18 @@ func (c *migrationRolloutCommand) prepareStartedRollbackControl(ctx context.Cont
 		intent.OperationToken != targetProof.OperationToken || intent.OperationFenceSHA256 != targetProof.OperationFenceSHA256 {
 		return errors.New("started-rollback-control target proof differs from the durable intent")
 	}
-	if intent.HoldEnded || intent.TargetStateDigest == "" || intent.TargetStateDigest != targetProof.Target.PostStopInventorySHA256 {
-		return errors.New("started-rollback-control post-stop inventory differs from the durable intent")
+	if intent.HoldEnded {
+		return errors.New("started-rollback-control requires an unended rollback intent")
+	}
+	// intent.TargetStateDigest is the rollback restore baseline recorded before
+	// the fence; it cannot predict the stopped Raft bytes, because a graceful
+	// stop rewrites term/vote/log state. The proved post-stop inventory is the
+	// observed state that the copy below must reproduce byte-for-byte.
+	if len(intent.TargetStateDigest) != 64 || !isLowerStartedRollbackHex(intent.TargetStateDigest) {
+		return errors.New("started-rollback-control restore baseline is not a SHA-256 digest")
+	}
+	if len(targetProof.Target.PostStopInventorySHA256) != 64 || !isLowerStartedRollbackHex(targetProof.Target.PostStopInventorySHA256) {
+		return errors.New("started-rollback-control proved post-stop inventory is not a SHA-256 digest")
 	}
 	targetManifest, err := cm.LoadHashiCorpTargetManifest(conf.ExpandUser(c.hashicorpTargetManifest))
 	if err != nil {
@@ -824,7 +829,7 @@ func (c *migrationRolloutCommand) prepareStartedRollbackQuarantine(ctx context.C
 			}
 		}
 		if len(pending) != 0 {
-			if err := quarantine.Members(runCtx, pending); err != nil {
+			if err := quarantine.Members(clusterruntime.StartedRollbackTargetInventoryContext(runCtx, targetProof.Target.PostStopInventorySHA256), pending); err != nil {
 				return fmt.Errorf("started-rollback quarantine: %w", err)
 			}
 			for _, member := range pending {

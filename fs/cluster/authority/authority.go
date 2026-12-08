@@ -87,6 +87,9 @@ func Open(cfg Config) (*Authority, error) {
 	if err != nil {
 		return nil, err
 	}
+	if cfg.ControlOnly && engine.ID != EngineHashiCorpRaft {
+		return nil, errors.New("control-only authority requires the HashiCorp Raft engine")
+	}
 	if cfg.MaxEntryBytes == 0 {
 		cfg.MaxEntryBytes = 8 << 20
 	}
@@ -389,6 +392,9 @@ func (a *Authority) RegisterNativeBatch(domain string, apply ApplyFunc, batch Na
 func (a *Authority) registerDomain(domain string, apply ApplyFunc, stage StageApplyFunc, batch StageBatchApplyFunc, nativeBatch NativeBatchApplyFunc) error {
 	if domain == "" || len(domain) > 128 || apply == nil {
 		return errors.New("valid authority domain and apply function required")
+	}
+	if a.cfg.ControlOnly {
+		return errors.New("control-only authority cannot register domains")
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()

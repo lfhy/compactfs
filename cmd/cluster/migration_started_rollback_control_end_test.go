@@ -17,13 +17,16 @@ func startedRollbackControlEndFixture(t *testing.T) (MigrationStartedRollbackCon
 	t.Helper()
 	cfg, target, digest := startedRollbackControlFixture(t)
 	root := t.TempDir()
+	// The started-rollback rollout identity is a separate namespace from the
+	// HashiCorp conversion target identity; the fixture must not collapse them.
+	rolloutID := strings.Repeat("a", 32)
 	sourceRoots, sources := startedRollbackControlSourceRoots(t, cfg, target)
 	controls := make(map[string]string, len(target.Members))
 	for _, member := range target.Members {
 		controls[member.NodeID] = filepath.Join(root, "control", member.NodeID)
 	}
 	manifest, err := PrepareStartedRollbackControlCopies(t.Context(), StartedRollbackControlCopyConfig{
-		Target: target, MigrationID: target.MigrationID,
+		Target: target, MigrationID: rolloutID,
 		AuthorityMigrationID: strings.Repeat("2", 32), NativeMigrationID: strings.Repeat("3", 32),
 		TargetProofSHA256: strings.Repeat("4", 64),
 		SourceDirectories: sources, SourceRoots: sourceRoots, ControlRoots: controls,
@@ -47,11 +50,11 @@ func startedRollbackControlEndFixture(t *testing.T) (MigrationStartedRollbackCon
 		t.Fatal(err)
 	}
 	operation := cm.MigrationOperation{
-		MigrationID: target.MigrationID, Token: strings.Repeat("a", 64), FenceSHA256: strings.Repeat("b", 64),
+		MigrationID: rolloutID, Token: strings.Repeat("a", 64), FenceSHA256: strings.Repeat("b", 64),
 	}
 	proof := MigrationStartedRollbackProof{
 		Format: startedRollbackProofFormat, FormatVersion: startedRollbackProofVersion,
-		Kind: startedRollbackProofTarget, MigrationID: target.MigrationID,
+		Kind: startedRollbackProofTarget, MigrationID: rolloutID,
 		AuthorityMigrationID: strings.Repeat("2", 32), NativeMigrationID: strings.Repeat("3", 32),
 		Destination:    cm.MigrationEngine{Engine: cm.EngineHashiCorpRaft, Version: cm.EngineVersionV1},
 		OperationToken: operation.Token, SourceFenceSHA256: operation.FenceSHA256, OperationFenceSHA256: operation.FenceSHA256,
@@ -104,6 +107,15 @@ func TestValidateStartedRollbackControlManifestForEndRejectsDrift(t *testing.T) 
 	badOperation.Token = strings.Repeat("c", 64)
 	if err := ValidateStartedRollbackControlManifestForEnd(manifest, proof, badOperation, target); err == nil {
 		t.Fatal("control manifest accepted a different held token")
+	}
+
+	// The manifest must carry the rollout migration identity, never the
+	// conversion target identity. A manifest that silently substituted the
+	// target id must be rejected even though every digest still matches.
+	badManifest = manifest
+	badManifest.MigrationID = target.MigrationID
+	if err := ValidateStartedRollbackControlManifestForEnd(badManifest, proof, operation, target); err == nil {
+		t.Fatal("control manifest accepted the conversion target identity as the rollout identity")
 	}
 
 	badManifest = manifest

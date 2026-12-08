@@ -2,9 +2,12 @@ package clusterruntime
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"os"
 	"reflect"
 	"strings"
+	"time"
 
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
@@ -53,13 +56,23 @@ func NewHashiCorpStartedRollbackQuarantineSet(rollout *MigrationRollout) (*Hashi
 	if err != nil {
 		return nil, fmt.Errorf("%w: load HashiCorp quarantine authority manifest: %v", ErrMigrationRolloutProof, err)
 	}
-	inventory, err := cm.LoadHashiCorpTargetStateInventory(rollout.cfg.HashiCorpTargetRollbackInventoryPath, target)
-	if err != nil {
-		return nil, fmt.Errorf("%w: load HashiCorp rollback inventory: %v", ErrMigrationRolloutProof, err)
-	}
-	inventorySHA256, err := cm.HashiCorpTargetStateInventorySHA256(target, inventory)
-	if err != nil {
-		return nil, fmt.Errorf("%w: hash HashiCorp rollback inventory: %v", ErrMigrationRolloutProof, err)
+	// A rollback inventory exists only after an opened-root rollback moved its
+	// roots. When a caller supplies the retained target proof's observed
+	// post-stop digest through StartedRollbackTargetInventoryContext, the
+	// inventory file is not required and must not be fabricated. A present file
+	// is still validated eagerly so corruption fails before any move.
+	inventorySHA256 := ""
+	if _, statErr := os.Lstat(rollout.cfg.HashiCorpTargetRollbackInventoryPath); statErr == nil {
+		inventory, loadErr := cm.LoadHashiCorpTargetStateInventory(rollout.cfg.HashiCorpTargetRollbackInventoryPath, target)
+		if loadErr != nil {
+			return nil, fmt.Errorf("%w: load HashiCorp rollback inventory: %v", ErrMigrationRolloutProof, loadErr)
+		}
+		inventorySHA256, loadErr = cm.HashiCorpTargetStateInventorySHA256(target, inventory)
+		if loadErr != nil {
+			return nil, fmt.Errorf("%w: hash HashiCorp rollback inventory: %v", ErrMigrationRolloutProof, loadErr)
+		}
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return nil, fmt.Errorf("%w: inspect HashiCorp rollback inventory: %v", ErrMigrationRolloutProof, statErr)
 	}
 	memberIDs := make(map[string]struct{}, len(target.Members))
 	for _, member := range target.Members {
@@ -144,13 +157,29 @@ func (q *HashiCorpStartedRollbackQuarantineSet) Members(ctx context.Context, mem
 	if err != nil || authority.MigrationID != q.authority.MigrationID || authority.Source != q.authority.Source || authority.Destination != q.authority.Destination {
 		return fmt.Errorf("%w: HashiCorp quarantine authority manifest changed", ErrMigrationRolloutProof)
 	}
-	inventory, err := cm.LoadHashiCorpTargetStateInventory(q.inventoryPath, target)
-	if err != nil {
-		return fmt.Errorf("%w: reload HashiCorp rollback inventory: %v", ErrMigrationRolloutProof, err)
-	}
-	inventorySHA256, err := cm.HashiCorpTargetStateInventorySHA256(target, inventory)
-	if err != nil || inventorySHA256 != q.inventorySHA256 {
-		return fmt.Errorf("%w: HashiCorp rollback inventory changed", ErrMigrationRolloutProof)
+	var inventory cm.HashiCorpTargetStateInventory
+	if digest, ok := StartedRollbackTargetInventoryDigest(ctx); ok {
+		// Proof-bound mode: re-inspect the exact stopped roots and require the
+		// aggregate the retained target proof published. A pre-stop checkpoint
+		// cannot predict the stopped Raft bytes, so the proof digest is the
+		// only valid expectation on this path.
+		inventory, err = cm.InspectHashiCorpAuthorityRuntimeRootSetForRollback(q.authoritySourceDirectory, target, authority, q.destinations, q.quarantines, q.targetStateDirs, time.Now().UTC())
+		if err != nil {
+			return fmt.Errorf("%w: inspect HashiCorp quarantine roots: %v", ErrMigrationRolloutProof, err)
+		}
+		inventorySHA256, herr := cm.HashiCorpTargetStateInventorySHA256(target, inventory)
+		if herr != nil || inventorySHA256 != digest {
+			return fmt.Errorf("%w: HashiCorp quarantine roots differ from the proved post-stop inventory", ErrMigrationRolloutProof)
+		}
+	} else {
+		inventory, err = cm.LoadHashiCorpTargetStateInventory(q.inventoryPath, target)
+		if err != nil {
+			return fmt.Errorf("%w: reload HashiCorp rollback inventory: %v", ErrMigrationRolloutProof, err)
+		}
+		inventorySHA256, herr := cm.HashiCorpTargetStateInventorySHA256(target, inventory)
+		if herr != nil || inventorySHA256 != q.inventorySHA256 {
+			return fmt.Errorf("%w: HashiCorp rollback inventory changed", ErrMigrationRolloutProof)
+		}
 	}
 	if err := cm.RollbackHashiCorpAuthorityRuntimeRootSetToQuarantines(q.authoritySourceDirectory, target, authority, inventory, q.destinations, q.quarantines, q.targetStateDirs); err != nil {
 		return fmt.Errorf("%w: quarantine HashiCorp runtime roots: %v", ErrMigrationRolloutProof, err)

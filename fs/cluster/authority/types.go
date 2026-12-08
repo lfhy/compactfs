@@ -136,6 +136,14 @@ type Config struct {
 	Peer                                                  Peer
 	MaxEntryBytes                                         int
 	ReplicationTimeout                                    time.Duration
+	// ControlOnly opens an exact stopped Authority copy just far enough to
+	// observe and complete a durable migration hold. It requires the HashiCorp
+	// engine, refuses every domain registration, treats durable native-domain
+	// journal history as opaque (integrity-verified but not semantically
+	// replayed), and refuses to start with an unapplied committed tail. It must
+	// never serve application state; the process gate that sets it also refuses
+	// every non-control method.
+	ControlOnly bool
 	// Engine and EngineVersion identify the consensus engine that owns the
 	// directory. When Engine is empty, Weighted selects the legacy-compatible
 	// default. Existing journals are never reopened by a different engine.
