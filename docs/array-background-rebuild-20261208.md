@@ -1,7 +1,7 @@
 # RAID/EC 在线后台重建状态机（2026-12-08）
 
 事实源：`fs/backend/array_rebuild.go`、`cmd/array/array_command.go`、当前测试。
-本文只记录本轮同宿主证据；物理热插拔、重建中 SIGKILL、跨机与掉电仍 OPEN。
+本文只记录本轮同宿主证据；物理热插拔、掉电、torn write、跨机仍 OPEN。
 
 ## 1. 为什么不是把前台 Repair 改个名字
 
@@ -87,10 +87,33 @@ per-object owner marker，也不是分布式 writer fence。
 结果：focused normal `-count=3` PASS 0.66s，focused race 1.36s；真实
 `fs/backend` 与 `cmd/array` 整包 normal PASS 7.99s / 0.46s。
 
-## 4. 仍未闭合
+## 4. SIGKILL 真实子进程回归
 
-- 重建中的 `SIGKILL` 真实子进程回归（当前只有取消/重启游标；进度每 key
-  fsync，理论重做窗口有界，但没有 kill 证据）；
+`cmd/array/array_rebuild_sigkill_linux_test.go`（linux）启动第二个测试进程执行
+真实 `array rebuild`，在观察到一个已 fsync 的 `processed >= 1` 游标后向该进程
+发送 `SIGKILL`，并断言退出状态确实是 `Signaled/SIGKILL`。被终止的进程通常在
+Repair 持有一个 per-object owner marker 时死亡；下一次重建必须在该对象上
+`ErrArrayBusy` 失败、游标停在上一个成功对象，而不是偷锁或引入 TTL。随后测试
+走产品 CLI `array lock inspect --json` 读取精确指纹、`array lock remove
+--fingerprint ... --yes` 条件删除该 marker，再恢复重建至 `complete`。
+
+实测（RAID5、160 个 32 KiB 对象加一个 metadata backup 对象，共 162 key）：
+
+- kill 时 `state=rebuilding`、`processed=1`、`repaired=1`，对象为
+  `chunks/sigkill-rebuild-000`；
+- 第一次恢复 `state=failed`，`cursor` 保持 `...-000`，`last_error` 精确指出
+  `chunks/sigkill-rebuild-001` 上的 owner marker；条件删除后恢复完成
+  162/162、`repaired=161`、`failed=0`；
+- 最终 `started_at` 与 kill 前一致（同一 run identity）；重做数量等于
+  `total - killed.processed`（界内最多再多一个在途对象）；全部对象经重新打开
+  的服务侧 storage 读回逐字节一致；
+- focused normal 1.88s、`-count=3` 5.58s PASS。
+
+该用例证明的是同宿主真实子进程 kill 与持久游标/owner marker 的 fail-closed
+语义，不是掉电、torn write 或跨机结论。
+
+## 5. 仍未闭合
+
 - 物理热插拔、真实 torn write、重建期间成员再次掉线/换新；
 - 部分分片已上传后的失败回滚、降级写（当前仍 fail closed）；
 - 跨物理机与正式性能；本轮只是同宿主、同进程（cmd 测试）或库级并发证据。
