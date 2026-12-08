@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	mathrand "math/rand/v2"
 	"os"
 	"path"
 	"path/filepath"
@@ -665,7 +666,7 @@ func (s *Store) uploadPrepared(ctx context.Context, p Prepared, payload []byte) 
 		go func(i int, m Member) {
 			defer wg.Done()
 			tr := clusterdata.Transfer{Descriptor: p.Record.Descriptor, NodeID: m.NodeID, StorageIncarnation: m.StorageIncarnation, UploadID: p.UploadID, AttemptID: p.AttemptID}
-			receipt, err := s.cfg.Client.Put(uploadCtx, clusterdata.Node{NodeID: m.NodeID, Endpoints: m.Endpoints}, tr, bytes.NewReader(payload))
+			receipt, err := s.putReplica(uploadCtx, m, tr, payload)
 			if err != nil {
 				failure := fmt.Errorf("replica %s: %w", m.NodeID, err)
 				failOnce.Do(func() { firstFailure = failure; cancel() })
@@ -692,6 +693,42 @@ func (s *Store) uploadPrepared(ctx context.Context, p Prepared, payload []byte) 
 	}
 	_, err := s.publishPrepared(ctx, p, receipts, true)
 	return err
+}
+
+const (
+	replicaBusyAttempts = 10
+	replicaBusyBase     = 10 * time.Millisecond
+	replicaBusyMax      = 250 * time.Millisecond
+)
+
+// putReplica re-sends the same immutable transfer only when the data server
+// refused it before admission for capacity. Bounded exponential backoff with
+// jitter keeps a room full of writers from retrying in lockstep. The upload and
+// attempt IDs are unchanged, so a retry cannot create a second object identity.
+func (s *Store) putReplica(ctx context.Context, member Member, tr clusterdata.Transfer, payload []byte) (clusterdata.Receipt, error) {
+	node := clusterdata.Node{NodeID: member.NodeID, Endpoints: member.Endpoints}
+	for attempt := 0; ; attempt++ {
+		receipt, err := s.cfg.Client.Put(ctx, node, tr, bytes.NewReader(payload))
+		if err == nil || !clusterdata.IsCapacityBusy(err) || attempt+1 >= replicaBusyAttempts {
+			return receipt, err
+		}
+		delay := replicaBusyBase
+		for i := 0; i < attempt && delay < replicaBusyMax; i++ {
+			delay *= 2
+		}
+		if delay > replicaBusyMax {
+			delay = replicaBusyMax
+		}
+		half := delay / 2
+		delay = half + time.Duration(mathrand.Int64N(int64(half)+1))
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return receipt, ctx.Err()
+		case <-timer.C:
+		}
+	}
 }
 
 func (s *Store) record(ctx context.Context, key string) (Record, error) {

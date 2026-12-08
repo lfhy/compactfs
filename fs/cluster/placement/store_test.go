@@ -24,6 +24,7 @@ type testNode struct {
 	b           *backend.Local
 	h           *httptest.Server
 	fail        atomic.Bool
+	busy        atomic.Int64
 	failReceipt atomic.Bool
 	putDelay    atomic.Int64
 }
@@ -84,6 +85,12 @@ func newTopologyWithImport(t testing.TB, n int, fileImport bool) *topology {
 		node.h = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if r.Method == http.MethodPut {
 				time.Sleep(time.Duration(node.putDelay.Load()))
+			}
+			if node.busy.Load() > 0 {
+				node.busy.Add(-1)
+				w.Header().Set("Retry-After", "1")
+				http.Error(w, clusterdata.ErrBusy.Error(), http.StatusServiceUnavailable)
+				return
 			}
 			if node.fail.Load() {
 				http.Error(w, "injected failure", 503)

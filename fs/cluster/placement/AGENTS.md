@@ -1,3 +1,5 @@
+2026-12-08 RF3 upload and maintenance re-upload now retry only a definitive Data capacity refusal (`503` plus exact `ErrBusy`, emitted before body/lock/staging) through the shared `putReplica`: 10 attempts, 10ms→250ms exponential backoff with jitter, fresh reader per attempt, ctx-cancelled. Other 503s, auth failures and unknown results remain single-shot; RF3, Sync, receipts, leases, CAS and format are unchanged. See [record](../../../docs/writepath-capacity-busy-retry-20261208.md).
+
 2026-12-04 placement_identity 只接受 canonical scalar Init 且无业务字段，source/current stable identity 必须相同；独立 Verify/Restore 兼容行为不变。 见[实测记录](../../../docs/hashicorp-initialization-application-effects-20261204.md)。
 
 2026-12-03 SnapshotParticipant.Verify owns local operation/apply guards and only private source-plus-tail reconstruction. Zero-delta and same/cross-identity cases compare complete logical contents. It never calls live Restore or pins the active identity; strict original cold predicates remain separate, and scratch close/removal errors must propagate. See [online verification](../../../docs/hashicorp-online-native-verification-20261203.md).

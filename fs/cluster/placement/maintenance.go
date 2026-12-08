@@ -450,7 +450,7 @@ func (s *Store) repairVolume(ctx context.Context, volume DataVolume, opts Mainte
 				return false, copied, ErrPlacementChanged
 			}
 			tr := clusterdata.Transfer{Descriptor: entry.record.Descriptor, NodeID: m.NodeID, StorageIncarnation: m.StorageIncarnation, UploadID: upload, AttemptID: attempt}
-			receipt, err := s.cfg.Client.Put(ctx, clusterdata.Node{NodeID: m.NodeID, Endpoints: m.Endpoints}, tr, bytes.NewReader(payload))
+			receipt, err := s.putReplica(ctx, m, tr, payload)
 			if err != nil {
 				return false, copied, err
 			}

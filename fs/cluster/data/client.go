@@ -348,6 +348,17 @@ func IsAuthenticationFailure(err error) bool {
 		status.AuthCode == cluster.CodeUnauthenticated
 }
 
+// IsCapacityBusy identifies the definitive pre-admission refusal the data
+// server returns when its bounded operation slots are full. The server answers
+// before reading the body, taking the object lock or touching staging state, so
+// re-sending the identical immutable transfer is safe. It must not be used for
+// other 503s such as an unavailable authority gate.
+func IsCapacityBusy(err error) bool {
+	var status *HTTPStatusError
+	return errors.As(err, &status) && status.StatusCode == http.StatusServiceUnavailable &&
+		status.Message == ErrBusy.Error()
+}
+
 func responseError(resp *http.Response) error {
 	message, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
 	return &HTTPStatusError{
