@@ -104,6 +104,12 @@ func (b *Local) put(ctx context.Context, key string, r io.Reader, size int64, im
 		return err
 	}
 	tmp, err := os.CreateTemp(directory, ".compactfs-put-*")
+	if errors.Is(err, os.ErrNotExist) {
+		if directory, err = b.recreateObjectDirectory(directory); err != nil {
+			return err
+		}
+		tmp, err = os.CreateTemp(directory, ".compactfs-put-*")
+	}
 	if err != nil {
 		return fmt.Errorf("create object temporary file: %w", err)
 	}
@@ -252,6 +258,15 @@ func (b *Local) objectDirectory(name string) (string, error) {
 	if _, durable := b.directories.Load(directory); durable {
 		return directory, nil
 	}
+	return b.createObjectDirectory(directory)
+}
+
+// createObjectDirectory mkdirs and syncs the ancestor chain, then caches the
+// leaf. The cache records durable ancestor publications, not liveness: an
+// operator can replace a member device (or remove the tree) underneath a live
+// process. Callers that observe ENOENT after a cached hit must drop the entry
+// and retry once through recreateObjectDirectory.
+func (b *Local) createObjectDirectory(directory string) (string, error) {
 	if err := os.MkdirAll(directory, 0o755); err != nil {
 		return "", fmt.Errorf("create object directory: %w", err)
 	}
@@ -267,6 +282,11 @@ func (b *Local) objectDirectory(name string) (string, error) {
 	}
 	b.directories.Store(directory, struct{}{})
 	return directory, nil
+}
+
+func (b *Local) recreateObjectDirectory(directory string) (string, error) {
+	b.directories.Delete(directory)
+	return b.createObjectDirectory(directory)
 }
 
 func (b *Local) Get(ctx context.Context, key string) (io.ReadCloser, error) {

@@ -1,3 +1,5 @@
+2026-12-08 修复 Local 目录缓存导致的“成员替换后无法重建”：`directories` 缓存只记录祖先链曾完成 `SyncDir`，不是存在性；整棵成员树被删除后 `AcquireOwner`/`put` 命中缓存直接 Open/CreateTemp → ENOENT 永久失败。现在仅对 `os.ErrNotExist` 丢弃条目、重建目录并重试一次，其它错误不变；新增真实 Local 回归（put、owner acquire、4 成员 RAID5 清空成员→写 fail closed→降级读→Repair→同写成功→重开读回）。同进程真实本地文件系统证据，不是热插拔/掉电/正式性能。见 `docs/local-directory-cache-member-replacement-20261208.md`。
+
 2026-12-08 当前 HEAD 复跑 HashiCorp 产品集群：源码 `a4f044ee`、ELF `92e28491...`，opt-in 3 Meta + 3 Data 的 CLI/mTLS 进程测试通过（5.27s），覆盖 follower 隔离、多数派丢失、leader 拒绝与 relay 恢复。仅同宿主 loopback relay 证据，不是 netns/iptables 等价、跨机、掉电或正式性能。见 `docs/current-head-hashicorp-process-a4f044ee-20261208.md`。
 
 2026-12-08 新增 RAID/EC 在线成员替换 + 重建窗口写入门禁：`TestArrayRebuildWindowRejectsWritesAndRestoresFullDurability` 覆盖 raid1/5/6/10/50/60/ec（raid0 排除）。成员在线替换为空后，选中它的对象写入必须 `ErrArrayUnavailable` 且任何成员不得出现 record；条带布局下不选中它的 stripe 写入继续；旧对象仍可降级读；前台 `Repair` 重建后同一写入成功，且重建成员必须持有 superblock 与分片。仅同进程内存成员 + 前台 Repair 证据，不是物理故障/热插拔/后台 rebuild/掉电。focused normal/race 与 `fs/backend` 整包通过。见 `docs/array-online-member-rebuild-write-gate-20261208.md`。

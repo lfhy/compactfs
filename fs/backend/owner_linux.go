@@ -41,6 +41,13 @@ func (b *Local) AcquireOwner(ctx context.Context, key string) (OwnerLease, error
 		return OwnerLease{}, err
 	}
 	dir, err := os.Open(directory)
+	if errors.Is(err, os.ErrNotExist) {
+		// A changed directory cache must not turn an operator-replaced member
+		// tree into a permanent failure: drop the stale entry and recreate it.
+		if directory, err = b.recreateObjectDirectory(directory); err == nil {
+			dir, err = os.Open(directory)
+		}
+	}
 	if err != nil {
 		return OwnerLease{}, fmt.Errorf("open owner directory: %w", err)
 	}

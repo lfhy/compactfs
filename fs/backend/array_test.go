@@ -752,6 +752,87 @@ func TestArrayRebuildWindowRejectsWritesAndRestoresFullDurability(t *testing.T) 
 	}
 }
 
+// TestArrayLocalReplacedMemberRebuildWindow repeats the online replacement
+// gate on real Local member trees: the member directory is wiped while the
+// array stays open, the replacement member has no superblock or parts, and
+// durability only returns after foreground Repair writes them back to disk.
+func TestArrayLocalReplacedMemberRebuildWindow(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	const members = 4
+	options := ArrayOptions{ID: "local-rebuild", Level: "raid5", TempDir: t.TempDir()}
+	locals := make([]*Local, members)
+	directories := make([]string, members)
+	for i := 0; i < members; i++ {
+		directories[i] = filepath.Join(root, fmt.Sprintf("member-%d", i))
+		local, err := NewLocal(directories[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		locals[i] = local
+		options.Members = append(options.Members, ArrayMember{ID: fmt.Sprintf("m%d", i), Backend: local})
+	}
+	a, err := NewArray(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seed := []byte("local seed object before replacement")
+	next := []byte("local object written after the rebuild")
+	if err := a.Put(ctx, "chunks/seed", bytes.NewReader(seed), int64(len(seed))); err != nil {
+		t.Fatal(err)
+	}
+	// Replace member 0 by wiping its whole tree: no superblock, no shards.
+	if err := os.RemoveAll(directories[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Put(ctx, "chunks/next", bytes.NewReader(next), int64(len(next))); !errors.Is(err, ErrArrayUnavailable) {
+		t.Fatalf("write during Local rebuild window err=%v want ErrArrayUnavailable", err)
+	}
+	for i := range locals {
+		if obj, err := locals[i].Stat(ctx, arrayRecordKey("chunks/next")); !errors.Is(err, ErrNotFound) {
+			t.Fatalf("member %d published a rejected Local write: object=%+v err=%v", i, obj, err)
+		}
+	}
+	if got := readArray(t, a, "chunks/seed"); !bytes.Equal(got, seed) {
+		t.Fatal("degraded Local read differs")
+	}
+	if err := a.Repair(ctx, "chunks/seed"); err != nil {
+		t.Fatalf("Local rebuild of replaced member: %v", err)
+	}
+	if _, err := locals[0].Stat(ctx, arrayPrefix+"superblock"); err != nil {
+		t.Fatalf("rebuilt Local member lacks its superblock: %v", err)
+	}
+	if err := a.Put(ctx, "chunks/next", bytes.NewReader(next), int64(len(next))); err != nil {
+		t.Fatalf("Local write after rebuild: %v", err)
+	}
+	record, err := a.readRecord(ctx, "chunks/next")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for pos, index := range a.members("chunks/next") {
+		part, err := locals[index].Get(ctx, record.partKey(pos))
+		if err != nil {
+			t.Fatalf("Local member %d lacks its shard after rebuild: %v", index, err)
+		}
+		part.Close()
+	}
+	// A fresh open of the same member trees must read both objects back.
+	reopened, err := NewArray(ctx, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := readArray(t, reopened, "chunks/seed"); !bytes.Equal(got, seed) {
+		t.Fatal("reopened Local seed read differs")
+	}
+	if got := readArray(t, reopened, "chunks/next"); !bytes.Equal(got, next) {
+		t.Fatal("reopened Local write read differs")
+	}
+	objects, err := reopened.List(ctx, "chunks/")
+	if err != nil || len(objects) != 2 {
+		t.Fatalf("reopened Local list=%+v err=%v", objects, err)
+	}
+}
+
 func TestArrayDedupRejectsMissingPartsAfterPartialRepair(t *testing.T) {
 	ctx := context.Background()
 	a, faults := testArray(t, "raid1", 2, 0, 0, 0)

@@ -1,7 +1,13 @@
 package backend
 
 import (
+	"bytes"
+	"context"
 	"errors"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -20,6 +26,41 @@ func waitDirectoryRequests(t *testing.T, d *directorySync, want uint64) {
 		time.Sleep(time.Millisecond)
 	}
 	t.Fatalf("directory sync requests did not reach %d", want)
+}
+
+// A durable-directory cache records completed ancestor syncs, not liveness.
+// When an operator removes a member tree underneath a live process, the next
+// publication must drop the stale entry, recreate the tree and succeed instead
+// of surfacing a permanent ENOENT.
+func TestLocalPutRecreatesRemovedCachedDirectory(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	b, err := NewLocal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key = "cpfs-array/v1/parts/fingerprint/object"
+	first := []byte("first publication")
+	if err := b.Put(ctx, key, bytes.NewReader(first), int64(len(first))); err != nil {
+		t.Fatal(err)
+	}
+	directory := filepath.Join(root, filepath.FromSlash(path.Dir(key)))
+	if err := os.RemoveAll(directory); err != nil {
+		t.Fatal(err)
+	}
+	second := []byte("publication after the tree was removed")
+	if err := b.Put(ctx, key, bytes.NewReader(second), int64(len(second))); err != nil {
+		t.Fatalf("publication after external removal: %v", err)
+	}
+	r, err := b.Get(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, readErr := io.ReadAll(r)
+	closeErr := r.Close()
+	if readErr != nil || closeErr != nil || !bytes.Equal(got, second) {
+		t.Fatalf("readback=%q readErr=%v closeErr=%v", got, readErr, closeErr)
+	}
 }
 
 func TestDirectorySyncCoversRequestsCapturedBeforeSync(t *testing.T) {

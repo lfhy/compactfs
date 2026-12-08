@@ -57,6 +57,36 @@ func TestOwnerDirectoryFlockHelper(t *testing.T) {
 	}
 }
 
+// AcquireOwner must also self-heal after an operator removes the member tree:
+// the cached durable directory cannot be treated as present forever.
+func TestOwnerAcquireRecreatesRemovedCachedDirectory(t *testing.T) {
+	ctx := context.Background()
+	root := t.TempDir()
+	b, err := NewLocal(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const key = "cpfs-array/v1/parts/fingerprint/locks/object"
+	lease, err := b.AcquireOwner(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.ReleaseOwner(ctx, key, lease); err != nil {
+		t.Fatal(err)
+	}
+	directory := filepath.Join(root, filepath.FromSlash(filepath.Dir(key)))
+	if err := os.RemoveAll(directory); err != nil {
+		t.Fatal(err)
+	}
+	lease, err = b.AcquireOwner(ctx, key)
+	if err != nil {
+		t.Fatalf("owner acquisition after external removal: %v", err)
+	}
+	if err := b.ReleaseOwner(ctx, key, lease); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestOwnerDirectoryFlockSerializesAcrossProcesses(t *testing.T) {
 	root := t.TempDir()
 	b, err := NewLocal(root)
