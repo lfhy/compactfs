@@ -69,13 +69,13 @@ func (r *MigrationRollout) PrepareStartedRollbackArtifactsFromAuthority(ctx cont
 	if target.MigrationID != state.HashiCorpTargetID || target.TargetDigest != state.HashiCorpTargetDigest {
 		return zero, fmt.Errorf("%w: HashiCorp target manifest differs from rollout state", ErrMigrationRolloutState)
 	}
-	inventory, err := cm.LoadHashiCorpTargetStateInventory(r.cfg.HashiCorpTargetRollbackInventoryPath, target)
+	inventory, inventoryPath, err := r.startedRollbackBaselineInventory(target)
 	if err != nil {
 		return zero, fmt.Errorf("%w: load HashiCorp rollback inventory for started rollback preparation: %v", ErrMigrationRolloutState, err)
 	}
 	targetStateDigest, err := cm.HashiCorpTargetStateInventorySHA256(target, inventory)
 	if err != nil {
-		return zero, fmt.Errorf("%w: hash HashiCorp rollback inventory for started rollback preparation: %v", ErrMigrationRolloutState, err)
+		return zero, fmt.Errorf("%w: hash HashiCorp rollback inventory %q for started rollback preparation: %v", ErrMigrationRolloutState, inventoryPath, err)
 	}
 	status, err := authority.Status(ctx)
 	if err != nil {
@@ -104,6 +104,26 @@ func (r *MigrationRollout) PrepareStartedRollbackArtifactsFromAuthority(ctx cont
 			return authority.Begin(beginCtx, operation)
 		},
 	})
+}
+
+// startedRollbackBaselineInventory selects the target state baseline that the
+// intent binds. A rollback inventory written by an earlier opened-root rollback
+// takes precedence; otherwise the completed pre-start target inventory is the
+// baseline. The digest excludes CreatedAt, so the same member set yields the
+// same digest a later stopped-target completion computes.
+func (r *MigrationRollout) startedRollbackBaselineInventory(target cm.HashiCorpTargetManifest) (cm.HashiCorpTargetStateInventory, string, error) {
+	var zero cm.HashiCorpTargetStateInventory
+	if _, err := os.Lstat(r.cfg.HashiCorpTargetRollbackInventoryPath); err == nil {
+		inventory, loadErr := cm.LoadHashiCorpTargetStateInventory(r.cfg.HashiCorpTargetRollbackInventoryPath, target)
+		return inventory, r.cfg.HashiCorpTargetRollbackInventoryPath, loadErr
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return zero, "", err
+	}
+	inventory, err := cm.LoadHashiCorpTargetStateInventory(r.cfg.HashiCorpTargetInventoryPath, target)
+	if err != nil {
+		return zero, "", fmt.Errorf("neither a rollback inventory nor the completed target inventory is usable: %w", err)
+	}
+	return inventory, r.cfg.HashiCorpTargetInventoryPath, nil
 }
 
 // PrepareStartedRollbackArtifacts publishes one canonical operation artifact,

@@ -189,3 +189,30 @@ func TestPrepareStartedRollbackArtifactsFromAuthorityBindsRollbackInventoryDiges
 		t.Fatalf("operation=%+v active=%+v fence_sha=%q want=%q", operation, active, operation.FenceSHA256, fenceSHA)
 	}
 }
+
+func TestStartedRollbackBaselineInventoryFallsBackToCompletedTargetInventory(t *testing.T) {
+	f, rollout, inventory := syntheticOpenedWholeRootRollbackFixture(t)
+	if _, err := os.Lstat(f.cfg.HashiCorpTargetRollbackInventoryPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("fixture unexpectedly has a rollback inventory: %v", err)
+	}
+	got, path, err := rollout.startedRollbackBaselineInventory(f.target)
+	if err != nil {
+		t.Fatalf("baseline without a rollback inventory: %v", err)
+	}
+	if path != f.cfg.HashiCorpTargetInventoryPath {
+		t.Fatalf("baseline path=%q want completed target inventory %q", path, f.cfg.HashiCorpTargetInventoryPath)
+	}
+	want, err := cm.HashiCorpTargetStateInventorySHA256(f.target, inventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if digest, err := cm.HashiCorpTargetStateInventorySHA256(f.target, got); err != nil || digest != want {
+		t.Fatalf("fallback digest=%q want=%q err=%v", digest, want, err)
+	}
+	if err := cm.PublishHashiCorpTargetStateInventory(f.cfg.HashiCorpTargetRollbackInventoryPath, f.target, inventory); err != nil {
+		t.Fatal(err)
+	}
+	if _, path, err := rollout.startedRollbackBaselineInventory(f.target); err != nil || path != f.cfg.HashiCorpTargetRollbackInventoryPath {
+		t.Fatalf("rollback inventory did not take precedence: path=%q err=%v", path, err)
+	}
+}
