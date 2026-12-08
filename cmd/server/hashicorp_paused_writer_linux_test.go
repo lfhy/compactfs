@@ -317,6 +317,24 @@ func assertHashiCorpOrphanRetained(t *testing.T, dataRoots []string, descriptor 
 	}
 }
 
+// assertHashiCorpOrphanRemoved proves an online GC physically deleted the
+// crashed writer's unpublished RF3 object and descriptor from every member. It
+// is the positive composition of the fence sweep with
+// assertHashiCorpOrphanRetained, which stays the honest negative for a Meta
+// that starts without online GC.
+func assertHashiCorpOrphanRemoved(t *testing.T, dataRoots []string, descriptor clusterdata.Descriptor) {
+	t.Helper()
+	objectKey := filepath.FromSlash(clusterdata.ObjectKey(descriptor))
+	descriptorKey := filepath.FromSlash("clusterdata/v1/descriptors/" + descriptor.ObjectID + ".json")
+	for _, root := range dataRoots {
+		for _, key := range []string{objectKey, descriptorKey} {
+			if _, err := os.Lstat(filepath.Join(root, "objects", key)); !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("%s still contains a swept orphan %s: %v", root, key, err)
+			}
+		}
+	}
+}
+
 func (p *hashicorpPausedWriter) filesClient(t *testing.T, ctx context.Context, endpoint string) *clusterfs.Client {
 	t.Helper()
 	client, err := clusterfs.Dial(ctx, clusterfs.ClientConfig{Server: endpoint, DataRoute: "direct", HTTPClient: p.http,

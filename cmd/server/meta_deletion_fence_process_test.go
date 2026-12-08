@@ -17,6 +17,7 @@ import (
 
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 )
 
@@ -24,9 +25,14 @@ import (
 // command as three OS processes behind owned TCP relays and three real Data
 // processes. The leader's manual online GC begins the replicated fence while
 // every Data inventory call is held open; the test reads the applied fence from
-// all three Meta processes, proves a new publication cannot commit, restores
-// the relays, and proves the exact end unfreezes writes. This is same-host
-// multi-process evidence, not a cross-host or power-loss qualification.
+// all three Meta processes and proves a new publication cannot commit. It then
+// removes the leader that owns the held sweep, proves the replacement carries
+// the same fence and refuses publication, rejoins the old leader as a
+// non-leader, and lets the operator end the exact fence. Finally a real online
+// GC deletes a crashed writer's published-but-uncommitted RF3 object and
+// descriptor on all three Data members while every committed mapping still
+// reads back. This is same-host multi-process evidence, not a cross-host or
+// power-loss qualification.
 func TestMetaDeletionFenceReplicatesAcrossProcesses(t *testing.T) {
 	binary := os.Getenv("CPFS_META_RESTART_BINARY")
 	if binary == "" {
@@ -203,6 +209,18 @@ func TestMetaDeletionFenceReplicatesAcrossProcesses(t *testing.T) {
 	if err := client.Close(); err != nil {
 		t.Fatal(err)
 	}
+
+	// W5 composition: a real child writer publishes an RF3 object and its
+	// descriptor, leaves the namespace mapping uncommitted, fsyncs the durable
+	// witness and SIGKILLs itself. The orphan must survive the whole fenced
+	// leader change and then be deleted by a real online GC sweep.
+	crashed := prepareHashiCorpPausedCrash(t, root, metaURLs[leader.index], credentials, clientHTTP, "fence-orphan.bin", "fence-orphan")
+	orphan := crashed.crashOrphanDescriptor(t)
+	dataRoots := make([]string, len(dataProcesses))
+	for i := range dataProcesses {
+		dataRoots[i] = filepath.Join(root, fmt.Sprintf("data-%d", i+1))
+	}
+	assertHashiCorpOrphanRetained(t, dataRoots, orphan)
 
 	adminRPC := func(endpoint string) *cluster.RPCClient {
 		t.Helper()
@@ -445,4 +463,51 @@ func TestMetaDeletionFenceReplicatesAcrossProcesses(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Logf("writes resumed after the exact end at all three Meta processes")
+
+	// W5: the crash orphan survived publication, the held sweep, the leader
+	// change and the operator end. Now run a real online GC on the replacement.
+	// Its replicated fence must delete the unreferenced RF3 object and
+	// descriptor on all three Data members while every committed mapping still
+	// reads back.
+	assertHashiCorpOrphanRetained(t, dataRoots, orphan)
+	gcReply := adminRPC(metaURLs[newLeader.index])
+	defer gcReply.Close()
+	var swept int
+	for attempt := 0; attempt < 3; attempt++ {
+		var reply maintenanceReply
+		callCtx, stop := context.WithTimeout(ctx, 30*time.Second)
+		err := gcReply.Call(callCtx, "authority.maintenance", maintenanceRequest{
+			Operation: "gc", MaxObjects: 128, MaxBytes: 4 << 20, MaxDuration: 20 * time.Second, Grace: time.Millisecond,
+		}, &reply)
+		stop()
+		if err != nil {
+			t.Fatalf("online GC attempt %d: %v", attempt+1, err)
+		}
+		if reply.Error != "" {
+			t.Fatalf("online GC attempt %d reported: %s", attempt+1, reply.Error)
+		}
+		if reply.GC != nil {
+			swept += reply.GC.Deleted
+		}
+		if _, err := os.Lstat(filepath.Join(dataRoots[0], "objects", filepath.FromSlash(clusterdata.ObjectKey(orphan)))); errors.Is(err, os.ErrNotExist) {
+			break
+		}
+	}
+	assertHashiCorpOrphanRemoved(t, dataRoots, orphan)
+	for _, endpoint := range metaURLs {
+		if result := status(endpoint); result.Fence != nil {
+			t.Fatalf("online GC left the fence active at %s: %+v", endpoint, result.Fence)
+		}
+	}
+	client = dial(metaURLs[newLeader.index])
+	readMetaRestartFile(t, ctx, client, "fence-baseline.bin", baseline)
+	readMetaRestartFile(t, ctx, client, "fence-after.bin", after)
+	readMetaRestartFile(t, ctx, client, crashed.name, crashed.baseline)
+	post := metaRestartPayload("publication after online GC", 64<<10)
+	writeMetaRestartFile(t, ctx, client, "fence-after-gc.bin", post)
+	readMetaRestartFile(t, ctx, client, "fence-after-gc.bin", post)
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("online GC deleted the crash orphan on all Data members (%d object(s)); committed mappings and new writes still read back", swept)
 }
