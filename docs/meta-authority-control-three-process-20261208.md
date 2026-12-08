@@ -94,7 +94,7 @@ operation；这是生产 target-stop 的前置条件，不是测试参数。该�
 - 真实 target-stop RPC → stopped marker → `started-rollback-target-proof` →
   `started-rollback-quarantine` → `started-rollback-end` → `closed` 的产品
   CLI 全链；
-- 控制根 manifest 的产品化（当前复制由测试代码完成）；
+- ~~控制根 manifest 的产品化~~（`server migration-rollout started-rollback-control` 已实现：canonical/no-replace、逐字节复制与 digest 复验；尚未与三进程 control cluster/End 联合演练）；
 - 跨物理机、物理掉电、正式性能；
 - 目标停止后再次启动 serving 的恢复流程。
 

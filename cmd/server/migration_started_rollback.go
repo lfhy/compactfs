@@ -118,6 +118,9 @@ func (c *migrationRolloutCommand) validateStartedRollbackCLI() error {
 	if c.action == "started-rollback-target-proof" {
 		return c.validateStartedRollbackTargetProofCLI()
 	}
+	if c.action == "started-rollback-control" {
+		return c.validateStartedRollbackControlCLI()
+	}
 	if c.action == "started-rollback-quarantine" {
 		return c.validateStartedRollbackQuarantineCLI()
 	}
@@ -239,6 +242,35 @@ func (c *migrationRolloutCommand) validateStartedRollbackTargetProofCLI() error 
 	}
 	if c.authorityService != "meta" && c.authorityService != "auth" {
 		return errors.New("started-rollback-target-proof requires explicit Authority service meta or auth")
+	}
+	return nil
+}
+
+func (c *migrationRolloutCommand) validateStartedRollbackControlCLI() error {
+	required := []struct {
+		name  string
+		value string
+	}{
+		{"state", c.statePath}, {"authority-source", c.authoritySource}, {"native-manifest", c.nativeManifest},
+		{"native-destination", c.nativeDestination}, {"native-quarantine", c.nativeQuarantine}, {"native-drain-evidence", c.nativeDrainEvidence},
+		{"hashicorp-target-manifest", c.hashicorpTargetManifest}, {"hashicorp-target-inventory", c.hashicorpTargetInventory}, {"hashicorp-target-state-dirs", c.hashicorpTargetStateDirs},
+		{"hashicorp-target-quarantine", c.hashicorpTargetQuarantine}, {"hashicorp-authority-destination-dirs", c.hashicorpAuthorityDestinationDirs},
+		{"hashicorp-authority-quarantine-dirs", c.hashicorpAuthorityQuarantineDirs}, {"hashicorp-conversion-receipt", c.hashicorpConversionReceipt},
+		{"started-rollback-runtime", c.startedRollbackRuntime}, {"started-rollback-operation", c.startedRollbackOperation}, {"started-rollback-checkpoint", c.startedRollbackCheckpoint},
+		{"started-rollback-target-proof", c.startedRollbackTargetProof},
+		{"started-rollback-completion-dirs", c.startedRollbackCompletionDirs}, {"started-rollback-intent-dirs", c.startedRollbackIntentDirs},
+		{"started-rollback-control-dirs", c.startedRollbackControlDirs}, {"started-rollback-control-manifest", c.startedRollbackControlManifest},
+	}
+	for _, item := range required {
+		if strings.TrimSpace(item.value) == "" {
+			return fmt.Errorf("started-rollback-control requires %s", item.name)
+		}
+	}
+	if c.destinationEngine != string(cm.EngineHashiCorpRaft) || c.destinationVersion == 0 || c.timeout <= 0 {
+		return errors.New("started-rollback-control requires HashiCorp destination and positive version/timeout")
+	}
+	if c.authorityService != "meta" && c.authorityService != "auth" {
+		return errors.New("started-rollback-control requires explicit Authority service meta or auth")
 	}
 	return nil
 }
@@ -571,6 +603,112 @@ func (c *migrationRolloutCommand) prepareStartedRollbackTargetProof(ctx context.
 		}
 		return nil
 	})
+}
+
+func (c *migrationRolloutCommand) prepareStartedRollbackControl(ctx context.Context, rollout *clusterruntime.MigrationRollout) error {
+	checkpoint, err := clusterruntime.LoadMigrationStartedRollbackCheckpoint(conf.ExpandUser(c.startedRollbackCheckpoint))
+	if err != nil {
+		return fmt.Errorf("started-rollback-checkpoint: %w", err)
+	}
+	if checkpoint.Stage != "target_stopped" {
+		return fmt.Errorf("started-rollback-control requires target_stopped checkpoint, got %q", checkpoint.Stage)
+	}
+	targetProof, err := clusterruntime.LoadMigrationStartedRollbackProof(conf.ExpandUser(c.startedRollbackTargetProof))
+	if err != nil {
+		return fmt.Errorf("started-rollback-target-proof: %w", err)
+	}
+	targetProofDigest, err := clusterruntime.MigrationStartedRollbackProofSHA256(targetProof)
+	if err != nil {
+		return err
+	}
+	if checkpoint.ProofKind != "target_stop" || checkpoint.ProofSHA256 != targetProofDigest {
+		return errors.New("started-rollback target proof does not match target_stopped checkpoint")
+	}
+	if targetProof.Target == nil || targetProof.Kind != "target_stop" || !targetProof.Target.Stopped || targetProof.Target.Serving || targetProof.Target.AcceptedWrites != 0 {
+		return errors.New("started-rollback-control requires a complete non-serving target proof with no accepted writes")
+	}
+	operation, err := loadStartedRollbackOperation(conf.ExpandUser(c.startedRollbackOperation))
+	if err != nil {
+		return fmt.Errorf("started-rollback-operation: %w", err)
+	}
+	if operation.MigrationID != targetProof.MigrationID || operation.Token != targetProof.OperationToken || operation.FenceSHA256 != targetProof.OperationFenceSHA256 {
+		return errors.New("started-rollback-control operation differs from the retained target proof")
+	}
+	status, exists, err := rollout.Status()
+	if err != nil {
+		return fmt.Errorf("started-rollback rollout status: %w", err)
+	}
+	if !exists || status.StartedRollbackIntent == nil {
+		return errors.New("started-rollback-control requires a durable started rollback intent")
+	}
+	intent := status.StartedRollbackIntent
+	if intent.MigrationID != targetProof.MigrationID || intent.AuthorityMigrationID != targetProof.AuthorityMigrationID ||
+		intent.NativeMigrationID != targetProof.NativeMigrationID || intent.Destination != targetProof.Destination ||
+		intent.OperationToken != targetProof.OperationToken || intent.OperationFenceSHA256 != targetProof.OperationFenceSHA256 {
+		return errors.New("started-rollback-control target proof differs from the durable intent")
+	}
+	if intent.HoldEnded || intent.TargetStateDigest == "" || intent.TargetStateDigest != targetProof.Target.PostStopInventorySHA256 {
+		return errors.New("started-rollback-control post-stop inventory differs from the durable intent")
+	}
+	targetManifest, err := cm.LoadHashiCorpTargetManifest(conf.ExpandUser(c.hashicorpTargetManifest))
+	if err != nil {
+		return fmt.Errorf("started-rollback-control target manifest: %w", err)
+	}
+	if len(targetProof.Target.Members) != len(targetManifest.Members) {
+		return errors.New("started-rollback-control target proof does not cover the target manifest members")
+	}
+	for index, member := range targetManifest.Members {
+		if targetProof.Target.Members[index].MemberID != member.NodeID {
+			return fmt.Errorf("started-rollback-control target proof member %q differs from manifest member %q", targetProof.Target.Members[index].MemberID, member.NodeID)
+		}
+	}
+	completionDirectories, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.startedRollbackCompletionDirs))
+	if err != nil {
+		return fmt.Errorf("started-rollback-completion-dirs: %w", err)
+	}
+	intentDirectories, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.startedRollbackIntentDirs))
+	if err != nil {
+		return fmt.Errorf("started-rollback-intent-dirs: %w", err)
+	}
+	completions, err := clusterruntime.LoadMigrationStartedRollbackTargetCompletionsForManifest(targetManifest, completionDirectories, intentDirectories)
+	if err != nil {
+		return fmt.Errorf("started-rollback target completions: %w", err)
+	}
+	if len(completions) != len(targetManifest.Members) {
+		return fmt.Errorf("started-rollback-control requires %d completions, got %d", len(targetManifest.Members), len(completions))
+	}
+	seen := make(map[string]struct{}, len(completions))
+	for _, completion := range completions {
+		if completion.Completion.TargetStateInventorySHA256 != targetProof.Target.PostStopInventorySHA256 {
+			return fmt.Errorf("started-rollback-control completion %q differs from the proved post-stop inventory", completion.MemberID)
+		}
+		if _, duplicate := seen[completion.MemberID]; duplicate {
+			return fmt.Errorf("started-rollback-control repeats completion %q", completion.MemberID)
+		}
+		seen[completion.MemberID] = struct{}{}
+	}
+	sources, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpTargetStateDirs))
+	if err != nil {
+		return fmt.Errorf("hashicorp-target-state-dirs: %w", err)
+	}
+	controls, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.startedRollbackControlDirs))
+	if err != nil {
+		return fmt.Errorf("started-rollback-control-dirs: %w", err)
+	}
+	manifest, err := clusterruntime.PrepareStartedRollbackControlCopies(ctx, clusterruntime.StartedRollbackControlCopyConfig{
+		Target: targetManifest, MigrationID: targetProof.MigrationID, AuthorityMigrationID: targetProof.AuthorityMigrationID,
+		NativeMigrationID: targetProof.NativeMigrationID, TargetProofSHA256: targetProofDigest,
+		SourceDirectories: sources, ControlDirectories: controls,
+		ExpectedInventorySHA256: targetProof.Target.PostStopInventorySHA256,
+		ManifestPath:            conf.ExpandUser(c.startedRollbackControlManifest),
+	})
+	if err != nil {
+		return fmt.Errorf("started-rollback control copies: %w", err)
+	}
+	if _, err := clusterruntime.MigrationStartedRollbackControlManifestSHA256(manifest); err != nil {
+		return fmt.Errorf("started-rollback control manifest: %w", err)
+	}
+	return nil
 }
 
 func (c *migrationRolloutCommand) prepareStartedRollbackQuarantine(ctx context.Context, rollout *clusterruntime.MigrationRollout) error {

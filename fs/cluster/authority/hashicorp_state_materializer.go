@@ -449,6 +449,23 @@ func normalizeHashiCorpStateDirectories(target HashiCorpTargetManifest, director
 	return result, nil
 }
 
+// ValidateHashiCorpStateDirectories normalizes and validates an exact
+// member-to-directory map for read-only inspection or control-copy planning.
+// It rejects missing/extra members, unsafe node IDs, symlinked ancestors and
+// overlapping member paths. Source directories must already be regular
+// directories; destinations may not exist yet and are only checked for safe
+// paths here.
+func ValidateHashiCorpStateDirectories(target HashiCorpTargetManifest, directories map[string]string, source bool) (map[string]string, error) {
+	return normalizeHashiCorpStateDirectories(target, directories, source)
+}
+
+// ValidateHashiCorpStateDirectoryOverlap rejects any source/control path pair
+// that shares a parent/child relation in either direction. The caller remains
+// responsible for validating each map's own member set.
+func ValidateHashiCorpStateDirectoryOverlap(sources, destinations map[string]string) error {
+	return rejectHashiCorpStatePathOverlap(sources, destinations)
+}
+
 func rejectHashiCorpStatePathSymlinks(path string) error {
 	for current := filepath.Clean(path); ; current = filepath.Dir(current) {
 		info, err := os.Lstat(current)

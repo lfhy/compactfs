@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -135,6 +136,26 @@ func TestValidateStartedRollbackQuarantineCLIUsesQuarantineInputs(t *testing.T) 
 	}
 }
 
+func TestValidateStartedRollbackControlCLIUsesControlInputs(t *testing.T) {
+	command := migrationRolloutCommand{
+		action: "started-rollback-control", authorityService: "meta", statePath: "state", authoritySource: "source",
+		nativeManifest: "manifest", nativeDestination: "native-destination", nativeQuarantine: "native-quarantine", nativeDrainEvidence: "native-evidence",
+		hashicorpTargetManifest: "target-manifest", hashicorpTargetInventory: "target-inventory", hashicorpTargetStateDirs: "target-state",
+		hashicorpTargetQuarantine: "target-quarantine", hashicorpAuthorityDestinationDirs: "authority-destination", hashicorpAuthorityQuarantineDirs: "authority-quarantine",
+		hashicorpConversionReceipt: "receipt", startedRollbackRuntime: "runtime", startedRollbackOperation: "operation", startedRollbackCheckpoint: "checkpoint",
+		startedRollbackTargetProof: "target-proof", startedRollbackCompletionDirs: "completion", startedRollbackIntentDirs: "intent",
+		startedRollbackControlDirs: "control-dirs", startedRollbackControlManifest: "control-manifest",
+		destinationEngine: "hashicorp-raft", destinationVersion: 1, timeout: time.Second,
+	}
+	if err := command.validateStartedRollbackCLI(); err != nil {
+		t.Fatalf("control inputs rejected: %v", err)
+	}
+	command.startedRollbackControlDirs = ""
+	if err := command.validateStartedRollbackCLI(); err == nil || !strings.Contains(err.Error(), "started-rollback-control requires started-rollback-control-dirs") {
+		t.Fatalf("missing control directories were accepted: %v", err)
+	}
+}
+
 func TestValidateStartedRollbackEndCLIUsesFinalizationInputs(t *testing.T) {
 	command := migrationRolloutCommand{
 		action: "started-rollback-end", authorityService: "meta", statePath: "state", authoritySource: "source",
@@ -150,6 +171,30 @@ func TestValidateStartedRollbackEndCLIUsesFinalizationInputs(t *testing.T) {
 	command.startedRollbackCheckpoint = ""
 	if err := command.validateStartedRollbackCLI(); err == nil || !strings.Contains(err.Error(), "started-rollback-end requires started-rollback-checkpoint") {
 		t.Fatalf("missing end checkpoint was accepted: %v", err)
+	}
+}
+
+func TestPrepareStartedRollbackControlRequiresTargetStoppedCheckpoint(t *testing.T) {
+	checkpoint := clusterruntime.MigrationStartedRollbackCheckpoint{
+		Format: "compactfs-migration-started-rollback-checkpoint", FormatVersion: 1, Stage: "quarantine_partial",
+		MigrationID: strings.Repeat("1", 32), AuthorityMigrationID: strings.Repeat("2", 32), NativeMigrationID: strings.Repeat("3", 32),
+		Destination:    cm.MigrationEngine{Engine: cm.EngineHashiCorpRaft, Version: cm.EngineVersionV1},
+		OperationToken: strings.Repeat("a", 64), SourceFenceSHA256: strings.Repeat("4", 64), OperationFenceSHA256: strings.Repeat("4", 64),
+		ProofKind: "target_stop", ProofSHA256: strings.Repeat("5", 64), CompletedMemberIDs: []string{"member-a"},
+	}
+	raw, err := clusterruntime.EncodeMigrationStartedRollbackCheckpoint(checkpoint)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "checkpoint.json")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command := migrationRolloutCommand{action: "started-rollback-control", startedRollbackCheckpoint: path,
+		startedRollbackTargetProof: filepath.Join(t.TempDir(), "missing-proof.json")}
+	err = command.prepareStartedRollbackControl(context.Background(), nil)
+	if err == nil || !strings.Contains(err.Error(), "requires target_stopped checkpoint") {
+		t.Fatalf("control copy accepted a post-quarantine checkpoint: %v", err)
 	}
 }
 

@@ -73,7 +73,7 @@ focused -race PASS 4.31s
   的三真实进程测试覆盖；仍限同一宿主）；
 - 真实 target-stop RPC → stopped marker → target-proof；
 - ~~target inventory 未被控制面启动改写的运维序列~~（复制根顺序已验证；
-  产品化复制命令仍缺）；
+  产品化复制命令 `started-rollback-control` 已落地，尚未联合演练）；
 - quarantine → End → `closed` 的完整产品 CLI 链；
 - 跨物理机、物理掉电、正式性能。
 

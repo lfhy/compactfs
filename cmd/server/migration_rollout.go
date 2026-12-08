@@ -52,6 +52,7 @@ type migrationRolloutCommand struct {
 	startedRollbackCheckpoint, startedRollbackOwnerProof, startedRollbackRuntime, startedRollbackOperation                  string
 	startedRollbackOwnerEvidence, startedRollbackOwnerIdentity, startedRollbackOwnerIncarnation, startedRollbackTargetProof string
 	startedRollbackCompletionDirs, startedRollbackIntentDirs, startedRollbackTargetIdentity, startedRollbackPreStopFrontier string
+	startedRollbackControlDirs, startedRollbackControlManifest                                                              string
 	destinationEngine                                                                                                       string
 	destinationVersion                                                                                                      uint64
 	stopCommand, fenceCommand, startCommand                                                                                 string
@@ -60,8 +61,8 @@ type migrationRolloutCommand struct {
 }
 
 func (c *migrationRolloutCommand) Init(args ...string) error {
-	if len(args) == 0 || (args[0] != "step" && args[0] != "rollback" && args[0] != "started-rollback" && args[0] != "started-rollback-prepare" && args[0] != "started-rollback-owner-proof" && args[0] != "started-rollback-target-proof" && args[0] != "started-rollback-quarantine" && args[0] != "started-rollback-end") {
-		return errors.New("server migration-rollout requires step, rollback, started-rollback, started-rollback-prepare, started-rollback-owner-proof, started-rollback-target-proof, started-rollback-quarantine or started-rollback-end")
+	if len(args) == 0 || (args[0] != "step" && args[0] != "rollback" && args[0] != "started-rollback" && args[0] != "started-rollback-prepare" && args[0] != "started-rollback-owner-proof" && args[0] != "started-rollback-target-proof" && args[0] != "started-rollback-control" && args[0] != "started-rollback-quarantine" && args[0] != "started-rollback-end") {
+		return errors.New("server migration-rollout requires step, rollback, started-rollback, started-rollback-prepare, started-rollback-owner-proof, started-rollback-target-proof, started-rollback-control, started-rollback-quarantine or started-rollback-end")
 	}
 	c.action, args = args[0], args[1:]
 	configPath, err := conf.DefaultPath()
@@ -116,6 +117,8 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.startedRollbackIntentDirs, "started-rollback-intent-dirs", group, "started_rollback_intent_dirs", "", "JSON map of target member IDs to stop-intent directories")
 	f.StringConfigVar(&c.startedRollbackTargetIdentity, "started-rollback-target-identity", group, "started_rollback_target_identity", "", "authenticated target identity bound into target proof")
 	f.StringConfigVar(&c.startedRollbackPreStopFrontier, "started-rollback-pre-stop-frontier", group, "started_rollback_pre_stop_frontier", "", "SHA-256 frontier digest captured before target stop")
+	f.StringConfigVar(&c.startedRollbackControlDirs, "started-rollback-control-dirs", group, "started_rollback_control_dirs", "", "JSON map of target member IDs to retained control-root destinations")
+	f.StringConfigVar(&c.startedRollbackControlManifest, "started-rollback-control-manifest", group, "started_rollback_control_manifest", "", "canonical no-replace manifest binding stopped roots to control copies")
 	f.StringConfigVar(&c.destinationEngine, "destination-engine", group, "destination_engine", "", "target Authority engine")
 	f.Uint64ConfigVar(&c.destinationVersion, "destination-version", group, "destination_version", 0, "target Authority engine version")
 	f.StringConfigVar(&c.stopCommand, "stop-command", group, "stop_command", "", "JSON argv that stops the old service")
@@ -130,7 +133,7 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	if len(f.Args()) != 0 {
 		return errors.New("server migration-rollout does not accept positional arguments")
 	}
-	if c.action == "started-rollback" || c.action == "started-rollback-prepare" || c.action == "started-rollback-owner-proof" || c.action == "started-rollback-target-proof" || c.action == "started-rollback-quarantine" || c.action == "started-rollback-end" {
+	if c.action == "started-rollback" || c.action == "started-rollback-prepare" || c.action == "started-rollback-owner-proof" || c.action == "started-rollback-target-proof" || c.action == "started-rollback-control" || c.action == "started-rollback-quarantine" || c.action == "started-rollback-end" {
 		return c.validateStartedRollbackCLI()
 	}
 	freshFirstStart := c.destinationEngine == string(clusterauthority.EngineHashiCorpRaft) &&
@@ -230,6 +233,11 @@ func (c *migrationRolloutCommand) run(ctx context.Context, out io.Writer) error 
 			return err
 		}
 		done = true
+	} else if c.action == "started-rollback-control" {
+		if err := c.prepareStartedRollbackControl(ctx, rollout); err != nil {
+			return err
+		}
+		done = true
 	} else if c.action == "started-rollback-quarantine" {
 		if err := c.prepareStartedRollbackQuarantine(ctx, rollout); err != nil {
 			return err
@@ -275,7 +283,7 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		return nil, err
 	}
 	var stop, fence, start, confirm, rollback []string
-	if c.action != "started-rollback" && c.action != "started-rollback-prepare" && c.action != "started-rollback-owner-proof" && c.action != "started-rollback-target-proof" && c.action != "started-rollback-quarantine" && c.action != "started-rollback-end" {
+	if c.action != "started-rollback" && c.action != "started-rollback-prepare" && c.action != "started-rollback-owner-proof" && c.action != "started-rollback-target-proof" && c.action != "started-rollback-control" && c.action != "started-rollback-quarantine" && c.action != "started-rollback-end" {
 		stop, err = clusterruntime.ParseProcessCommand(c.stopCommand)
 		if err != nil {
 			return nil, fmt.Errorf("stop-command: %w", err)
@@ -349,7 +357,7 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		HashiCorpTargetQuarantineDirectory:    conf.ExpandUser(c.hashicorpTargetQuarantine),
 		Destination:                           clusterauthority.MigrationEngine{Engine: clusterauthority.EngineID(c.destinationEngine), Version: uint32(c.destinationVersion)},
 		StopCommand:                           stop, FenceCommand: fence, StartCommand: start, ConfirmCommand: confirm,
-		RollbackCommand: rollback, OperationTimeout: c.timeout, StartedRollbackRuntime: c.action == "started-rollback" || c.action == "started-rollback-prepare" || c.action == "started-rollback-owner-proof" || c.action == "started-rollback-target-proof" || c.action == "started-rollback-quarantine" || c.action == "started-rollback-end",
+		RollbackCommand: rollback, OperationTimeout: c.timeout, StartedRollbackRuntime: c.action == "started-rollback" || c.action == "started-rollback-prepare" || c.action == "started-rollback-owner-proof" || c.action == "started-rollback-target-proof" || c.action == "started-rollback-control" || c.action == "started-rollback-quarantine" || c.action == "started-rollback-end",
 	})
 }
 
