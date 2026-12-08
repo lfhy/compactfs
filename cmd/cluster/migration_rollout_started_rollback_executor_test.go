@@ -56,16 +56,18 @@ func TestStartedRollbackExecutorConsumesManifestCompletionDirectoryMaps(t *testi
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
 	completionDirectories := make(map[string]string, len(target.Members))
 	intentDirectories := make(map[string]string, len(target.Members))
-	inventoryDigests := []string{strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64)}
+	_, intent := startedRollbackTestState()
+	// The started intent binds one aggregate post-stop inventory, and every
+	// completion of the same stop set must carry that exact digest.
+	inventoryDigest := intent.TargetStateDigest
 	for i, member := range target.Members {
-		completion, completionDirectory, intentDirectory := publishManifestBoundCompletion(t, root, target, member.NodeID, inventoryDigests[i], time.Date(2026, 12, 6, 14, i, 0, 0, time.UTC))
+		completion, completionDirectory, intentDirectory := publishManifestBoundCompletion(t, root, target, member.NodeID, inventoryDigest, time.Date(2026, 12, 6, 14, i, 0, 0, time.UTC))
 		if completion.MemberID != member.NodeID {
 			t.Fatalf("completion member=%q want=%q", completion.MemberID, member.NodeID)
 		}
 		completionDirectories[member.NodeID] = completionDirectory
 		intentDirectories[member.NodeID] = intentDirectory
 	}
-	_, intent := startedRollbackTestState()
 	intent.Destination = cm.MigrationEngine{Engine: cm.EngineHashiCorpRaft, Version: cm.EngineVersionV1}
 	executor := &StartedRollbackExecutor{
 		Rollout:                     &MigrationRollout{cfg: cfg},
@@ -179,9 +181,9 @@ func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T)
 
 	checkpointPath := filepath.Join(filepath.Dir(cfg.StatePath), "started-rollback.checkpoint.json")
 	allCompletions := []MigrationStartedRollbackTargetCompletion{
-		startedRollbackTargetCompletion(t, "target-a", strings.Repeat("a", 64), strings.Repeat("1", 64), time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)),
-		startedRollbackTargetCompletion(t, "target-b", strings.Repeat("b", 64), strings.Repeat("2", 64), time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC)),
-		startedRollbackTargetCompletion(t, "target-c", strings.Repeat("c", 64), strings.Repeat("3", 64), time.Date(2026, 12, 6, 10, 2, 0, 0, time.UTC)),
+		startedRollbackTargetCompletion(t, "target-a", strings.Repeat("a", 64), intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)),
+		startedRollbackTargetCompletion(t, "target-b", strings.Repeat("b", 64), intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC)),
+		startedRollbackTargetCompletion(t, "target-c", strings.Repeat("c", 64), intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 2, 0, 0, time.UTC)),
 	}
 	missingMemberProof, err := BuildMigrationStartedRollbackTargetProofFromCompletions(intent, "target-a", strings.Repeat("3", 64), allCompletions[:2])
 	if err != nil {

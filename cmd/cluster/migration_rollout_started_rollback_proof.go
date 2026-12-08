@@ -274,23 +274,30 @@ func BuildMigrationStartedRollbackTargetProofFromCompletions(intent MigrationSta
 	}
 	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].MemberID < ordered[j].MemberID })
 	memberProofs := make([]MigrationStartedRollbackMemberProof, 0, len(ordered))
-	aggregate := make([]startedRollbackInventoryEvidence, 0, len(ordered))
+	inventoryDigest := ""
 	for i, item := range ordered {
 		if i > 0 && item.MemberID == ordered[i-1].MemberID {
 			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: duplicate target completion member %q", ErrMigrationRolloutProof, item.MemberID)
+		}
+		// Every completion is expected to carry the same aggregate post-stop
+		// inventory digest, the value the immutable started intent bound at
+		// prepare time. A divergent member digest would mean the stop set does
+		// not describe one target state, and a digest that differs from the
+		// intent would drive control-copy/quarantine against unproved bytes.
+		if item.Completion.TargetStateInventorySHA256 != intent.TargetStateDigest {
+			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target completion inventory differs from the immutable started intent for member %q", ErrMigrationRolloutProof, item.MemberID)
+		}
+		if inventoryDigest == "" {
+			inventoryDigest = item.Completion.TargetStateInventorySHA256
+		} else if item.Completion.TargetStateInventorySHA256 != inventoryDigest {
+			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target completion inventory differs between members", ErrMigrationRolloutProof)
 		}
 		completionDigest, err := cm.HashiCorpTargetStopCompletionSHA256(item.Completion)
 		if err != nil {
 			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: hash target completion for member %q: %v", ErrMigrationRolloutProof, item.MemberID, err)
 		}
 		memberProofs = append(memberProofs, MigrationStartedRollbackMemberProof{MemberID: item.MemberID, Identity: item.Identity, Stopped: true, ExitEvidenceSHA256: completionDigest})
-		aggregate = append(aggregate, startedRollbackInventoryEvidence{MemberID: item.MemberID, InventorySHA256: item.Completion.TargetStateInventorySHA256, CompletionSHA256: completionDigest})
 	}
-	aggregateRaw, err := json.Marshal(aggregate)
-	if err != nil {
-		return MigrationStartedRollbackProof{}, fmt.Errorf("%w: encode target inventory evidence: %v", ErrMigrationRolloutProof, err)
-	}
-	aggregateSHA := sha256.Sum256(aggregateRaw)
 	memberIDs := make([]string, 0, len(memberProofs))
 	for _, member := range memberProofs {
 		memberIDs = append(memberIDs, member.MemberID)
@@ -305,19 +312,13 @@ func BuildMigrationStartedRollbackTargetProofFromCompletions(intent MigrationSta
 		Destination: intent.Destination, OperationToken: intent.OperationToken,
 		SourceFenceSHA256: intent.SourceFenceSHA256, OperationFenceSHA256: intent.OperationFenceSHA256,
 		Target: &MigrationStartedRollbackTarget{TargetIdentity: targetIdentity, MemberSetSHA256: memberSetSHA,
-			Stopped: true, PreStopFrontierSHA256: preStopFrontierSHA256, PostStopInventorySHA256: hex.EncodeToString(aggregateSHA[:]),
+			Stopped: true, PreStopFrontierSHA256: preStopFrontierSHA256, PostStopInventorySHA256: inventoryDigest,
 			DestinationMapSHA256: intent.AuthorityDestinationSHA256, QuarantineMapSHA256: intent.AuthorityQuarantineSHA256, Members: memberProofs},
 	}
 	if _, err := EncodeMigrationStartedRollbackProof(proof); err != nil {
 		return MigrationStartedRollbackProof{}, err
 	}
 	return proof, nil
-}
-
-type startedRollbackInventoryEvidence struct {
-	MemberID         string `json:"member_id"`
-	InventorySHA256  string `json:"inventory_sha256"`
-	CompletionSHA256 string `json:"completion_sha256"`
 }
 
 // EncodeMigrationStartedRollbackProof returns the only durable representation

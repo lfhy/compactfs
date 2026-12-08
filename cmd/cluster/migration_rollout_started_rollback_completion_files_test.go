@@ -19,8 +19,8 @@ func TestBuildStartedRollbackTargetProofFromCompletionFilesLoadsCanonicalMarkers
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	first, firstPath := publishStartedRollbackBoundCompletion(t, root, "member-a", strings.Repeat("1", 64), time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
-	second, secondPath := publishStartedRollbackBoundCompletion(t, root, "member-b", strings.Repeat("2", 64), time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC))
+	first, firstPath := publishStartedRollbackBoundCompletion(t, root, "member-a", intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
+	second, secondPath := publishStartedRollbackBoundCompletion(t, root, "member-b", intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC))
 	files := []MigrationStartedRollbackTargetCompletionFile{
 		{Directory: secondPath, MemberID: second.MemberID, Identity: second.Identity, StopIntentSHA256: second.StopIntentSHA256, IntentPath: second.Completion.IntentPath},
 		{Directory: firstPath, MemberID: first.MemberID, Identity: first.Identity, StopIntentSHA256: first.StopIntentSHA256, IntentPath: first.Completion.IntentPath},

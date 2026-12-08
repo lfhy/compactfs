@@ -3,7 +3,6 @@ package clusterruntime
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -324,7 +323,7 @@ func newHashiCorpExecutorFactoryFixture(t *testing.T) (hashicorpExecutorFactoryF
 	completionDirectories := make(map[string]string, len(target.Members))
 	intentDirectories := make(map[string]string, len(target.Members))
 	for i, member := range target.Members {
-		_, completionDirectory, intentDirectory := publishManifestBoundCompletion(t, root, target, member.NodeID, fmt.Sprintf("%064x", i+1), time.Date(2026, 12, 6, 15, i, 0, 0, time.UTC))
+		_, completionDirectory, intentDirectory := publishManifestBoundCompletion(t, root, target, member.NodeID, strings.Repeat("f", 64), time.Date(2026, 12, 6, 15, i, 0, 0, time.UTC))
 		completionDirectories[member.NodeID] = completionDirectory
 		intentDirectories[member.NodeID] = intentDirectory
 	}

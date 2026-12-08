@@ -11,8 +11,8 @@ import (
 
 func TestBuildStartedRollbackTargetProofFromCompletionsIsOrderIndependent(t *testing.T) {
 	_, intent := startedRollbackTestState()
-	first := startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), strings.Repeat("1", 64), time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
-	second := startedRollbackTargetCompletion(t, "member-b", strings.Repeat("b", 64), strings.Repeat("2", 64), time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC))
+	first := startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
+	second := startedRollbackTargetCompletion(t, "member-b", strings.Repeat("b", 64), intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC))
 	frontier := strings.Repeat("3", 64)
 	proofAB, err := BuildMigrationStartedRollbackTargetProofFromCompletions(intent, "target-a", frontier, []MigrationStartedRollbackTargetCompletion{first, second})
 	if err != nil {
@@ -27,6 +27,9 @@ func TestBuildStartedRollbackTargetProofFromCompletionsIsOrderIndependent(t *tes
 	}
 	if proofAB.Target.PostStopInventorySHA256 != proofBA.Target.PostStopInventorySHA256 {
 		t.Fatalf("aggregate inventory changed with input order: %q != %q", proofAB.Target.PostStopInventorySHA256, proofBA.Target.PostStopInventorySHA256)
+	}
+	if proofAB.Target.PostStopInventorySHA256 != intent.TargetStateDigest {
+		t.Fatalf("proof post-stop inventory %q differs from the immutable started intent %q", proofAB.Target.PostStopInventorySHA256, intent.TargetStateDigest)
 	}
 	if proofAB.Target.MemberSetSHA256 != proofBA.Target.MemberSetSHA256 {
 		t.Fatalf("member set changed with input order: %q != %q", proofAB.Target.MemberSetSHA256, proofBA.Target.MemberSetSHA256)
@@ -44,8 +47,8 @@ func TestBuildStartedRollbackTargetProofFromCompletionsIsOrderIndependent(t *tes
 
 func TestBuildStartedRollbackTargetProofFromCompletionsRejectsIncompleteEvidence(t *testing.T) {
 	_, intent := startedRollbackTestState()
-	valid := startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), strings.Repeat("1", 64), time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
-	other := startedRollbackTargetCompletion(t, "member-b", strings.Repeat("b", 64), strings.Repeat("2", 64), time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC))
+	valid := startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
+	other := startedRollbackTargetCompletion(t, "member-b", strings.Repeat("b", 64), intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC))
 	frontier := strings.Repeat("3", 64)
 	tests := map[string]func([]MigrationStartedRollbackTargetCompletion) []MigrationStartedRollbackTargetCompletion{
 		"empty": func([]MigrationStartedRollbackTargetCompletion) []MigrationStartedRollbackTargetCompletion {
@@ -53,6 +56,15 @@ func TestBuildStartedRollbackTargetProofFromCompletionsRejectsIncompleteEvidence
 		},
 		"missing inventory": func(got []MigrationStartedRollbackTargetCompletion) []MigrationStartedRollbackTargetCompletion {
 			got[0].Completion.TargetStateInventorySHA256 = ""
+			return got
+		},
+		"divergent member inventory": func(got []MigrationStartedRollbackTargetCompletion) []MigrationStartedRollbackTargetCompletion {
+			got[1].Completion.TargetStateInventorySHA256 = strings.Repeat("9", 64)
+			return got
+		},
+		"inventory differs from intent": func(got []MigrationStartedRollbackTargetCompletion) []MigrationStartedRollbackTargetCompletion {
+			got[0].Completion.TargetStateInventorySHA256 = strings.Repeat("9", 64)
+			got[1].Completion.TargetStateInventorySHA256 = strings.Repeat("9", 64)
 			return got
 		},
 		"member mismatch": func(got []MigrationStartedRollbackTargetCompletion) []MigrationStartedRollbackTargetCompletion {
