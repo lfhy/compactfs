@@ -77,6 +77,21 @@ type Authority struct {
 	// Package-private transaction boundaries; production leaves both nil.
 	walOnlyCommitBefore func() error
 	walOnlyCommitAfter  func()
+	// Read-only diagnostics. They count consensus proposal calls and the
+	// application commands those calls carried; they never gate or alter a
+	// proposal, Apply, Sync or confirmation boundary.
+	proposalCalls   atomic.Uint64
+	proposalEntries atomic.Uint64
+}
+
+// ProposalCount reports the weighted/HashiCorp consensus proposal calls and
+// application commands submitted since Open. This is a diagnostic only: a
+// call counted here may still fail definitively or indeterminately.
+func (a *Authority) ProposalCount() (calls, entries uint64) {
+	if a == nil {
+		return 0, 0
+	}
+	return a.proposalCalls.Load(), a.proposalEntries.Load()
 }
 
 func Open(cfg Config) (*Authority, error) {

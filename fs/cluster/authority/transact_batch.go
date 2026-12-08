@@ -128,6 +128,8 @@ func (a *Authority) transactBatch(ctx context.Context, prepare PrepareDomainBatc
 	if err := call.Err(); err != nil {
 		return nil, nil, err
 	}
+	a.proposalCalls.Add(1)
+	a.proposalEntries.Add(uint64(len(commands)))
 	indices, err := r.engine.ProposeBatchInTerm(call, s.Term, commands)
 	if err != nil {
 		if len(indices) == 0 {

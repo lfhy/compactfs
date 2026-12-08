@@ -51,6 +51,7 @@ func BenchmarkDirectWholeFileWriteLanes(b *testing.B) {
 			var last WholeFileCloseResult
 			var lastBody []byte
 			commitsBefore, syncsBefore := leader.nativeNamespace.CommitCount(), leader.nativeNamespace.syncs.Load()
+			proposalsBefore, proposalEntriesBefore := leader.a.ProposalCount()
 			cutBefore, err := f.cut(leader)
 			if err != nil {
 				b.Fatalf("pre-benchmark transaction cut: %v", err)
@@ -114,6 +115,9 @@ func BenchmarkDirectWholeFileWriteLanes(b *testing.B) {
 			b.ReportMetric(float64(authorityTx)/float64(files), "authority-tx/file")
 			b.ReportMetric(float64(raftTx)/float64(files), "raft-tx/file")
 			b.ReportMetric(float64(namespaceTx)/float64(files), "ns-tx/file")
+			proposals, proposalEntries := leader.a.ProposalCount()
+			b.ReportMetric(float64(proposals-proposalsBefore)/float64(files), "proposals/file")
+			b.ReportMetric(float64(proposalEntries-proposalEntriesBefore)/float64(files), "proposal-entries/file")
 			if commits == 0 {
 				b.Fatal("leader native engine reported no commits")
 			}

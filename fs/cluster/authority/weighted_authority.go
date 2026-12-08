@@ -388,6 +388,8 @@ func (a *Authority) weightedTransactWithPostCommitProof(ctx context.Context, dom
 	if err != nil {
 		return Result{}, nil, err
 	}
+	a.proposalCalls.Add(1)
+	a.proposalEntries.Add(1)
 	proof, err := r.engine.ProposeInTermProof(call, s.Term, data)
 	if err != nil {
 		proposalErr := authorityRaftError(err)

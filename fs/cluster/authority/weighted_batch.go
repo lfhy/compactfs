@@ -94,6 +94,8 @@ func (a *Authority) TransactWALOnlyBatch(ctx context.Context, domain string, pre
 	if err := call.Err(); err != nil {
 		return nil, err
 	}
+	a.proposalCalls.Add(1)
+	a.proposalEntries.Add(uint64(len(commands)))
 	indices, err := r.engine.ProposeBatchInTerm(call, s.Term, commands)
 	if err != nil {
 		proposalErr := authorityRaftError(err)
