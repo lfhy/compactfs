@@ -1,3 +1,5 @@
+2026-12-09 GC Freeze 接入复制删除围栏 (W4a)：`Store.GC` 的 Freeze 先 `BeginDeletionFence`，再本地 `Files.Quiesce` 执行 roots/sweep，最后精确 `EndDeletionFence`。End 在任何 sweep/quiesce 结果后都执行，使用独立有界 context，只重试不稳 cut 的 `ErrNotReady`；最终失败报告围栏仍 active、需 operator 显式清除。无 Authority scope 的旧 Meta 路径 fail closed。`--maintenance-gc` 仍关闭，三进程分区与 operator 命令 OPEN。见[记录](../docs/deletion-fence-gc-freeze-20261209.md)。
+
 2026-12-09 删除围栏提交点门禁 (W3)：`metaServiceGeneration.Admit` 在 Authority Transact prepare 内读取复制围栏并返回确定 EBUSY；`Begin`/`End` 持有 Authority gate 保证在途 prepare 先于 begin；placement 索引发布经 `Store.SetAdmission` 在同一 prepare 内被拒，GC prune 使用 generation-only `SetSweepAdmission`（缺失 fail closed）。`Gate` 健康检查不读围栏。真实单节点 weighted Authority 阻塞 prepare 证明顺序、拒绝、精确 end 恢复；三进程分区、`Store.GC` 接线与 `--maintenance-gc` 仍 OPEN。见[记录](../docs/deletion-fence-publication-gate-20261209.md)。
 
 2026-12-09 删除围栏进入快照：CPFSAIM1 v4 / CPFSAUS1 v5 可选携带 `deletion_fence`，旧版本可读且禁止该字段；`InstallSnapshotBase`、`RestoreLocalSnapshot`、HashiCorp equal-index 与 `replaceRaftCut` 在同一持久事务写围栏，恢复不清除本地活动围栏、冲突 fail closed。W3 已接入准入；GC 接线仍未打开。见[记录](../docs/authority-deletion-fence-control-20261209.md)。

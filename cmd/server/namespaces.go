@@ -435,6 +435,14 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 		if check == nil {
 			check = func(ctx context.Context) error { return ctx.Err() }
 		}
+		// GC must never run behind a process-local freeze. Only the replicated
+		// Authority can prove that every Meta observed the same publication stop.
+		freeze := func(context.Context, func() error) error {
+			return errors.New("online GC requires the replicated deletion fence")
+		}
+		if len(replicas) != 0 && replicas[0].authority != nil {
+			freeze = freezeWithDeletionFence(replicas[0].authority, c.maintenanceGCGrace, services.Files.Quiesce)
+		}
 		maintenance := maintenanceConfig{Store: store, Serial: serial, EnableGC: c.maintenanceGC, Report: func(operation string, _ any, err error) {
 			if err != nil && ctx.Err() == nil {
 				fmt.Fprintf(os.Stderr, "compactfs maintenance %s: %v\n", operation, err)
@@ -445,7 +453,7 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 				return errors.New("unknown receipt signer")
 			}
 			return cluster.VerifyReceipt(keys.ReceiptKey, clusterdata.ReceiptBytes(receipt), receipt.Signature)
-		}}, GC: clusterstore.GCOptions{Grace: c.maintenanceGCGrace, Check: check, Freeze: services.Files.Quiesce, Roots: func(ctx context.Context) (clusterstore.GCRoots, error) { return services.roots.capture(ctx, true) }, Validate: func(ctx context.Context, generation string) error {
+		}}, GC: clusterstore.GCOptions{Grace: c.maintenanceGCGrace, Check: check, Freeze: freeze, Roots: func(ctx context.Context) (clusterstore.GCRoots, error) { return services.roots.capture(ctx, true) }, Validate: func(ctx context.Context, generation string) error {
 			if err := check(ctx); err != nil {
 				return err
 			}
