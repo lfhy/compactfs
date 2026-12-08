@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -92,6 +93,34 @@ func (c *Command) runMetaAuthorityControl(ctx context.Context, cfg cluster.Confi
 
 	life, cancelLife := context.WithCancel(ctx)
 	defer cancelLife()
+	// A control-only process has no Files service or serving generation to
+	// drain, so the ordinary owner-drain Begin cannot re-enter a local barrier.
+	// The durable fence plus exact operation token is the only surviving
+	// binding. Begin therefore validates that exact durable hold and returns
+	// it; it never synthesizes a new operation, quiesce proof or serving lease.
+	// End still falls back to the durable inactive-Authority path in the
+	// migration admin handler.
+	controlBegin := func(ctx context.Context, migrationID, token string) (cm.MigrationAdminResult, error) {
+		if ctx == nil {
+			return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "authority-control-only Begin context is nil")
+		}
+		fence, held := authority.MigrationFence()
+		if !held || fence.OperationToken == "" {
+			return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "authority-control-only Begin has no durable operation")
+		}
+		operation, err := cm.MigrationOperationForFence(fence)
+		if err != nil {
+			return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "authority-control-only Begin cannot read the durable operation")
+		}
+		if operation.MigrationID != migrationID || operation.Token != token {
+			return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeConflict, "authority-control-only Begin differs from the durable operation")
+		}
+		result := metaMigrationAdminResult(authority, &operation)
+		if err := cm.ValidateMigrationOperationBeginResult(result, operation); err != nil {
+			return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "authority-control-only Begin cannot validate the durable operation")
+		}
+		return result, nil
+	}
 	registry, err := clusterruntime.NewMigrationOwnerDrainRegistry(clusterruntime.MigrationOwnerDrainRegistryConfig{
 		Parent: life,
 		Begin: func(context.Context, string, string) (cm.MigrationAdminResult, error) {
@@ -114,6 +143,25 @@ func (c *Command) runMetaAuthorityControl(ctx context.Context, cfg cluster.Confi
 	other := func(callCtx context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if method == "authority.raft" {
 			return authority.HandleRPC(callCtx, principal, method, raw)
+		}
+		if method == cm.MethodMigrationOperationBegin {
+			admin := false
+			for _, role := range principal.Roles {
+				if role == "admin" {
+					admin = true
+					break
+				}
+			}
+			if !admin {
+				return nil, cluster.Error(cluster.CodePermissionDenied, "control-only migration operation requires admin role")
+			}
+			decoder := json.NewDecoder(bytes.NewReader(raw))
+			decoder.DisallowUnknownFields()
+			var request cm.MigrationOperationBeginRequest
+			if err := decoder.Decode(&request); err != nil {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "decode control-only migration operation begin: "+err.Error())
+			}
+			return controlBegin(callCtx, request.MigrationID, request.Token)
 		}
 		if isMigrationAdminMethod(method) {
 			return migrationAdmin(callCtx, principal, method, raw)

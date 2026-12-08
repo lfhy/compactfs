@@ -43,13 +43,15 @@ cpfs server meta \
 4. 直接发送 `namespace.get`，必须被 `control-only` 拒绝；
 5. authenticated `Status` 必须返回原 fence/operation，`Active=false`；
 6. authenticated exact-token `End` 成功释放 operation；
-7. 再次以 control-only 启动同一个已 End 的 fence，必须拒绝。
+7. `owner-drain Begin` 在无 Files/generation 时返回同一 durable hold，异 token
+   被拒绝；
+8. 再次以 control-only 启动同一个已 End 的 fence，必须拒绝。
 
 结果：
 
 ```text
-TestMetaAuthorityControlOnlyServesExactFencedEnd PASS 3.22s
-focused -race PASS 4.42s
+TestMetaAuthorityControlOnlyServesExactFencedEnd PASS 2.94s
+focused -race PASS 4.31s
 ```
 
 本轮同时通过 `go test ./...`、`go vet ./...` 与纯 Go trimpath 构建。
@@ -66,9 +68,12 @@ focused -race PASS 4.42s
 
 未覆盖，不得外推：
 
-- 三节点控制面从 stopped target 的同一/复制根启动；
+- ~~三节点控制面从 stopped target 的同一/复制根启动~~（已由
+  [`meta-authority-control-three-process-20261208.md`](meta-authority-control-three-process-20261208.md)
+  的三真实进程测试覆盖；仍限同一宿主）；
 - 真实 target-stop RPC → stopped marker → target-proof；
-- target inventory 未被控制面启动改写的运维序列；
+- ~~target inventory 未被控制面启动改写的运维序列~~（复制根顺序已验证；
+  产品化复制命令仍缺）；
 - quarantine → End → `closed` 的完整产品 CLI 链；
 - 跨物理机、物理掉电、正式性能。
 

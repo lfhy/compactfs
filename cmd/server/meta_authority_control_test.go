@@ -129,6 +129,27 @@ func TestMetaAuthorityControlOnlyServesExactFencedEnd(t *testing.T) {
 		<-done
 		t.Fatalf("control-only hold drift: %+v", live)
 	}
+	// A product End first re-enters the owner-drain Begin. Control-only mode
+	// has no serving generation to drain, so Begin must return the exact
+	// durable operation rather than inventing a local session.
+	resumed, err := operationRPC.Begin(t.Context(), operation)
+	if err != nil {
+		stop()
+		<-done
+		t.Fatalf("control-only owner-drain Begin: %v", err)
+	}
+	if resumed.Operation == nil || *resumed.Operation != operation {
+		stop()
+		<-done
+		t.Fatalf("control-only Begin changed the hold: %+v", resumed)
+	}
+	if _, err := operationRPC.Begin(t.Context(), cm.MigrationOperation{
+		MigrationID: operation.MigrationID, Token: strings.Repeat("b", 64),
+	}); err == nil {
+		stop()
+		<-done
+		t.Fatal("control-only Begin accepted a foreign token")
+	}
 	end, err := operationRPC.End(t.Context(), operation)
 	if err != nil {
 		stop()
