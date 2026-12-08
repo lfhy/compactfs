@@ -73,6 +73,12 @@ helper / quarantine roots。
 +6~8% 级（begin prepare、plan version reuse 等），热点审计结论是“不能在锁内
 I/O 未转移所有权的情况下安全旁路”。group commit 尚未实现。
 
+2026-12-08 已补：direct fixed-raw micro 的同窗口配对 A/B 已完成（`c4084307`
+vs 当前源码，三对 old→new，中位配对差 −0.73%，1/3 正向）；历史 1.635 ms/op
+与新值 2.3 ms/op 的差异来自宿主窗口，不是回归。当前 4 KiB ≈ 2.3 ms/op 作为
+group commit 的 before 基线。见
+[`writepath-direct-ab-c4084307-vs-f15a8028-20261208.md`](writepath-direct-ab-c4084307-vs-f15a8028-20261208.md)。
+
 推进顺序：
 
 1. 先做 server-side 分段 matched A/B（Authority 命令、JSON、`Sync`、分配/GC、
