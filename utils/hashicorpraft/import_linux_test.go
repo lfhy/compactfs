@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -243,48 +244,70 @@ func TestValidateFreshStaticSnapshotRejectsChangedStaging(t *testing.T) {
 
 func TestPrepareFreshStaticSnapshotThreeMemberGroup(t *testing.T) {
 	const memberCount = 3
-	addresses := make([]string, memberCount)
-	members := make([]Member, memberCount)
-	for i := range members {
-		addresses[i] = testTCPAddr(t)
-		members[i] = Member{ID: "node-" + strconv.Itoa(i+1), Address: addresses[i]}
-	}
 	payload := []byte("CPFSAIM1-three-member-image")
-	nodes := make([]*Node, 0, memberCount)
+	var nodes []*Node
+	var members []Member
+	// testTCPAddr reserves a port by opening and closing a listener, so a
+	// parallel test can win the address before Open binds it. Retry the whole
+	// three-member setup with fresh addresses on a real bind collision; other
+	// Open failures remain fatal. The identity is rebuilt per attempt because it
+	// binds the member addresses.
+	for attempt := 0; attempt < 5; attempt++ {
+		members = make([]Member, memberCount)
+		for i := range members {
+			members[i] = Member{ID: "node-" + strconv.Itoa(i+1), Address: testTCPAddr(t)}
+		}
+		nodes = nil
+		collision := false
+		for i, member := range members {
+			dir := t.TempDir()
+			identity := IdentitySpec{
+				ClusterID: "import-three", NodeID: member.ID, PeerNodeID: "raft:" + member.ID,
+				Incarnation: "incarnation-1", Epoch: 7, GroupID: "group-three", Generation: 1,
+				Members: members,
+			}
+			if _, err := PrepareFreshStaticSnapshot(FreshSnapshotSpec{Dir: dir, Identity: identity, Payload: payload}); err != nil {
+				t.Fatalf("member %d prepare: %v", i, err)
+			}
+			node, err := Open(Options{
+				Dir: dir, ClusterID: identity.ClusterID, NodeID: identity.NodeID, PeerNodeID: identity.PeerNodeID,
+				Incarnation: identity.Incarnation, Epoch: identity.Epoch, GroupID: identity.GroupID,
+				Generation: identity.Generation, Bind: member.Address, Advertise: member.Address,
+				Members: members, HeartbeatTimeout: 100 * time.Millisecond, ElectionTimeout: 300 * time.Millisecond,
+				LeaderLease: 50 * time.Millisecond, MaxSnapshotBytes: 1 << 20,
+			})
+			if err != nil {
+				if errors.Is(err, syscall.EADDRINUSE) {
+					collision = true
+					break
+				}
+				t.Fatalf("member %d open: %v", i, err)
+			}
+			nodes = append(nodes, node)
+			if err := node.Start(context.Background(), Hooks{
+				Apply:   func(context.Context, *raft.Log) any { return nil },
+				Capture: func(context.Context) ([]byte, error) { return payload, nil },
+				Restore: func(context.Context, SnapshotMeta, []byte) error { return nil },
+			}); err != nil {
+				t.Fatalf("member %d start: %v", i, err)
+			}
+		}
+		if collision {
+			for _, node := range nodes {
+				_ = node.Close()
+			}
+			continue
+		}
+		break
+	}
+	if len(nodes) != memberCount {
+		t.Fatalf("three-member fixture opened %d nodes after bind retries", len(nodes))
+	}
 	defer func() {
 		for _, node := range nodes {
 			_ = node.Close()
 		}
 	}()
-	for i, member := range members {
-		dir := t.TempDir()
-		identity := IdentitySpec{
-			ClusterID: "import-three", NodeID: member.ID, PeerNodeID: "raft:" + member.ID,
-			Incarnation: "incarnation-1", Epoch: 7, GroupID: "group-three", Generation: 1,
-			Members: members,
-		}
-		if _, err := PrepareFreshStaticSnapshot(FreshSnapshotSpec{Dir: dir, Identity: identity, Payload: payload}); err != nil {
-			t.Fatalf("member %d prepare: %v", i, err)
-		}
-		node, err := Open(Options{
-			Dir: dir, ClusterID: identity.ClusterID, NodeID: identity.NodeID, PeerNodeID: identity.PeerNodeID,
-			Incarnation: identity.Incarnation, Epoch: identity.Epoch, GroupID: identity.GroupID,
-			Generation: identity.Generation, Bind: member.Address, Advertise: member.Address,
-			Members: members, HeartbeatTimeout: 100 * time.Millisecond, ElectionTimeout: 300 * time.Millisecond,
-			LeaderLease: 50 * time.Millisecond, MaxSnapshotBytes: 1 << 20,
-		})
-		if err != nil {
-			t.Fatalf("member %d open: %v", i, err)
-		}
-		nodes = append(nodes, node)
-		if err := node.Start(context.Background(), Hooks{
-			Apply:   func(context.Context, *raft.Log) any { return nil },
-			Capture: func(context.Context) ([]byte, error) { return payload, nil },
-			Restore: func(context.Context, SnapshotMeta, []byte) error { return nil },
-		}); err != nil {
-			t.Fatalf("member %d start: %v", i, err)
-		}
-	}
 	deadline := time.Now().Add(15 * time.Second)
 	var leader *Node
 	for time.Now().Before(deadline) {
