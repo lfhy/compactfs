@@ -337,3 +337,5 @@ SDK 可用 `backend.ArrayConfig.Open(ctx)` 打开同样的成员配置，它会�
 卷元数据另外固定阵列布局指纹，打开其他阵列会报错，即使本地缓存仍命中。元数据迁移、导出和自动备份保留这一绑定；仅切换 TOML 不会迁移数据对象。各成员 ID、顺序和几何不能通过编辑配置在线改变。
 
 离线 CLI 修复：停止挂载后运行 `compactfs array repair -c /path/volume.toml --all`，块卷追加 `--block`；单对象用 `--key`。命令复用存储锁且不启动 worker。Stat/不可变去重还检查各片存在及长度，逐对象修复后不会把尚缺片的其他对象确认成完整副本。
+
+在线后台重建：服务继续读写时运行 `compactfs array rebuild -c /path/volume.toml --state-dir /path/operator-state`（块卷加 `--block`）。它只打开阵列成员，不打开或修复 metadata；state dir 必须显式提供且不能与任何 local 成员目录重叠。`--status` 读取持久进度，`--restart` 才重扫已完成状态。进度 sidecar 是 `compactfs-array-rebuild-state` v1（重建中/完成/失败、游标、计数、最后错误），不属于对象/超级块/分片格式。选中空替换成员的写入在首个对象修复前仍 fail closed；独立条纹全程可写。

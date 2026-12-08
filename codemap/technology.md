@@ -153,7 +153,7 @@ Local 在已有文件系统上执行文件与目录同步，独立 XFS 成员仍
 远端 `files.Client` 可用共享 `option.MetadataCacheConfig` 缓存正属性/Lookup/目录页，nil默认严格。三类共用LRU条目/字节预算和TTL；认证WS长轮询消费Namespace RAM失效，绑定实例/authority epoch/连接代数，断连与RESET清空。显式缓存允许有界陈旧，不改变数据/fsync/多数派确认；[配置与限制](../docs/metadata-client-cache.md)。
 
 RAID/EC 位于编码对象 backend 层，使用 `klauspost/reedsolomon v1.12.4`，无需 cgo。
-对象条带与组内镜像/校验复用同一 Backend，superblock 固定布局；SHA-256 校验分片、提交记录及重建全文。
+对象条带与组内镜像/校验复用同一 Backend，superblock 固定布局；SHA-256 校验分片、提交记录及重建全文。在线 rebuild 以外部 `compactfs-array-rebuild-state` v1 记录游标、计数与错误，按可达成员记录并集逐个调用原 Repair；state dir 与成员命名空间分离，raid0 缺成员拒绝，失败停在最后成功游标。
 可变对象写和 Repair/Delete 以主成员 parts 空间中的现有 ImmutablePutter 条件创建 per-object 锁，独立进程冲突返回 ErrArrayBusy；锁不进入逻辑枚举或提交格式，崩溃残留 fail-closed。
 
 Array 的私有 spool 用共享池中固定 1 MiB CopyBuffer 逐段复制和计算原 SHA-256，输入只消费一次，错误删除与 Get Close 所有权不变；并发复制各自独占缓冲，不按对象大小驻留。可重读输入的双 SHA 方案未启用。

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -21,24 +22,30 @@ type Command struct {
 	storage                  *storage.Profile
 	action                   string
 	key, prefix, fingerprint string
+	stateDir                 string
 	all, block, json, yes    bool
+	status, restart          bool
 	timeout                  time.Duration
 }
 
 func (*Command) Name() string { return "array" }
 func (*Command) Help() string {
-	return "离线修复 RAID/EC 对象、检查/清理残留 owner lock 或探测条件删除能力：array repair、array lock inspect/remove/probe"
+	return "离线修复 RAID/EC 对象、在线重建、检查/清理残留 owner lock 或探测条件删除能力：array repair、array rebuild、array lock inspect/remove/probe"
 }
 func (c *Command) Init(args ...string) error {
-	c.action, c.key, c.prefix, c.fingerprint = "", "", "", ""
+	c.action, c.key, c.prefix, c.fingerprint, c.stateDir = "", "", "", "", ""
 	c.all, c.block, c.json, c.yes = false, false, false, false
+	c.status, c.restart = false, false
 	c.storage = nil
 	if len(args) == 0 {
-		return errors.New("array 子命令为 repair 或 lock inspect/remove")
+		return errors.New("array 子命令为 repair、rebuild 或 lock inspect/remove")
 	}
 	switch {
 	case args[0] == "repair":
 		c.action = "repair"
+		args = args[1:]
+	case args[0] == "rebuild":
+		c.action = "rebuild"
 		args = args[1:]
 	case args[0] == "lock":
 		if len(args) < 2 || strings.HasPrefix(args[1], "-") {
@@ -81,6 +88,9 @@ func (c *Command) Init(args ...string) error {
 	flags.BoolVar(&c.json, "json", false, "输出 JSON")
 	flags.StringVar(&c.fingerprint, "fingerprint", "", "待清理 owner marker 的 SHA-256（由 lock inspect 输出）")
 	flags.BoolVar(&c.yes, "yes", false, "确认停写与临时探测写入，并允许按 fingerprint 条件清理或执行 capability probe")
+	flags.StringVar(&c.stateDir, "state-dir", "", "array rebuild 的持久进度目录（不与成员目录重叠）")
+	flags.BoolVar(&c.status, "status", false, "array rebuild 只读取并打印持久进度，不扫描对象")
+	flags.BoolVar(&c.restart, "restart", false, "array rebuild 忽略已完成进度，从头重新扫描")
 	flags.DurationVar(&c.timeout, "timeout", time.Hour, "整次离线操作超时")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -105,14 +115,24 @@ func (c *Command) Init(args ...string) error {
 		if c.prefix != "" && !c.all {
 			return errors.New("prefix 仅供 --all 使用")
 		}
-		if c.fingerprint != "" || c.yes {
-			return errors.New("--fingerprint 和 --yes 仅供 array lock remove 使用")
+		if c.fingerprint != "" || c.yes || c.stateDir != "" || c.status || c.restart {
+			return errors.New("--fingerprint、--yes、--state-dir、--status 和 --restart 仅供 lock remove 或 rebuild 使用")
+		}
+	case "rebuild":
+		if strings.TrimSpace(c.stateDir) == "" {
+			return errors.New("array rebuild 需要 --state-dir；该持久目录不能与任何阵列成员目录重叠")
+		}
+		if c.key != "" || c.prefix != "" || c.all || c.fingerprint != "" || c.yes {
+			return errors.New("array rebuild 只接受 --state-dir、--status、--restart、--json、--block、--timeout 和存储配置")
+		}
+		if c.status && c.restart {
+			return errors.New("array rebuild --status 不能与 --restart 同时使用")
 		}
 	case "lock-inspect":
 		if c.key == "" {
 			return errors.New("array lock inspect 需要 --key")
 		}
-		if c.all || c.prefix != "" || c.fingerprint != "" || c.yes {
+		if c.all || c.prefix != "" || c.fingerprint != "" || c.yes || c.stateDir != "" || c.status || c.restart {
 			return errors.New("array lock inspect 只接受 --key、--json、--block 和存储配置")
 		}
 	case "lock-remove":
@@ -125,14 +145,14 @@ func (c *Command) Init(args ...string) error {
 		if !validOwnerFingerprint(c.fingerprint) {
 			return errors.New("fingerprint 必须是 64 位小写十六进制 SHA-256")
 		}
-		if c.all || c.prefix != "" {
+		if c.all || c.prefix != "" || c.stateDir != "" || c.status || c.restart {
 			return errors.New("array lock remove 只接受一个 --key")
 		}
 	case "lock-probe":
 		if !c.yes {
 			return errors.New("array lock probe 需要 --yes；该探测会在各具备能力的后端写入并条件删除唯一临时 marker")
 		}
-		if c.key != "" || c.all || c.prefix != "" || c.fingerprint != "" {
+		if c.key != "" || c.all || c.prefix != "" || c.fingerprint != "" || c.stateDir != "" || c.status || c.restart {
 			return errors.New("array lock probe 只接受 --json、--block、--timeout 和存储配置")
 		}
 	}
@@ -146,7 +166,64 @@ func (c *Command) Run(...string) error {
 	if strings.HasPrefix(c.action, "lock-") {
 		return c.runLock()
 	}
+	if c.action == "rebuild" {
+		return c.runRebuild()
+	}
 	return c.runRepair()
+}
+
+func (c *Command) runRebuild() error {
+	for _, member := range c.storage.Array.Members {
+		kind := strings.ToLower(member.Type)
+		if kind != "local" && kind != "disk" {
+			continue
+		}
+		memberPath, err := filepath.Abs(member.Path)
+		if err != nil {
+			return err
+		}
+		statePath, err := filepath.Abs(c.stateDir)
+		if err != nil {
+			return err
+		}
+		sep := string(os.PathSeparator)
+		if memberPath == statePath || strings.HasPrefix(memberPath, strings.TrimSuffix(statePath, sep)+sep) || strings.HasPrefix(statePath, strings.TrimSuffix(memberPath, sep)+sep) {
+			return fmt.Errorf("array rebuild state directory must not overlap member %q (%s)", member.ID, memberPath)
+		}
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), c.timeout)
+	defer cancel()
+	objects, err := c.storage.BackendConfig.Open(ctx)
+	if err != nil {
+		return err
+	}
+	array, ok := objects.(*backend.Array)
+	if !ok {
+		return errors.New("array rebuild requires an array backend")
+	}
+	options := backend.ArrayRebuildOptions{StateDirectory: c.stateDir, Restart: c.restart}
+	var status backend.ArrayRebuildStatus
+	if c.status {
+		status, err = array.ReadRebuildStatus(options)
+	} else {
+		status, err = array.RunRebuild(ctx, options)
+	}
+	if c.json {
+		encodeErr := json.NewEncoder(os.Stdout).Encode(struct {
+			Array  string                     `json:"array"`
+			Status backend.ArrayRebuildStatus `json:"status"`
+		}{c.storage.Description(), status})
+		if encodeErr != nil {
+			return errors.Join(err, encodeErr)
+		}
+		return err
+	}
+	fmt.Printf("阵列 %s rebuild state=%s progress=%d/%d repaired=%d failed=%d cursor=%q\n",
+		c.storage.Description(), status.State, status.Processed, status.Total, status.Repaired, status.Failed, status.Cursor)
+	if status.LastError != "" {
+		fmt.Printf("last error: %s\n", status.LastError)
+	}
+	return err
 }
 
 func (c *Command) runRepair() error {
