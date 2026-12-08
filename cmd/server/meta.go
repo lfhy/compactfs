@@ -168,7 +168,7 @@ func (c *Command) runMeta(ctx context.Context, cfg cluster.Config) (result error
 		return err
 	}
 	defer unlock()
-	store, err := clusterstore.Open(clusterstore.Config{DataVolumeBytes: c.dataVolumeBytes, DataVolumeObjects: c.dataVolumeObjects, DataVolumeSlots: c.dataVolumeSlots, Path: index, Region: cfg.Region, Client: client, Nodes: func() []clusterstore.Member {
+	store, err := clusterstore.Open(clusterstore.Config{DataVolumeBytes: c.dataVolumeBytes, DataVolumeObjects: c.dataVolumeObjects, DataVolumeSlots: c.dataVolumeSlots, PrepareTTL: c.placementPrepareTTL, Path: index, Region: cfg.Region, Client: client, Nodes: func() []clusterstore.Member {
 		return storageMembers(registry, cfg)
 	}})
 	if err != nil {

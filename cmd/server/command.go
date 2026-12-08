@@ -56,6 +56,8 @@ type Command struct {
 	snapshot                                                                                                     *snapshotCommand
 	raft                                                                                                         *raftCommand
 	maintenanceInterval                                                                                          time.Duration
+	maintenanceGCGrace, placementPrepareTTL                                                                      time.Duration
+	dataProtectionTTL, dataMinGCAge                                                                              time.Duration
 	dataRequestTimeout                                                                                           time.Duration
 	maintenanceGC                                                                                                bool
 	allowRaftWALCompaction                                                                                       bool
@@ -256,6 +258,10 @@ func (c *Command) Init(args ...string) error {
 		if c.action == "data" && c.dataRequestTimeout <= 0 {
 			return errors.New("request-timeout 必须为正数")
 		}
+		if c.action == "data" && (c.dataProtectionTTL < 0 || c.dataProtectionTTL > 0 && c.dataProtectionTTL < time.Millisecond || c.dataProtectionTTL > 24*time.Hour ||
+			c.dataMinGCAge < 0 || c.dataMinGCAge > 0 && c.dataMinGCAge < time.Millisecond || c.dataMinGCAge > 24*time.Hour) {
+			return errors.New("protection-ttl/min-gc-age 必须为 0 或 1ms..24h")
+		}
 		if c.action == "meta" || c.action == "promote" {
 			var err error
 			if c.dataVolumeBytes, err = conf.ParseBytes(c.dataVolumeBytesText); err != nil || c.dataVolumeBytes < clusterdata.DefaultMaxObjectBytes || c.dataVolumeBytes > 1<<40 {
@@ -266,6 +272,10 @@ func (c *Command) Init(args ...string) error {
 			}
 			if c.maintenanceInterval < 0 {
 				return errors.New("maintenance-interval 不能为负数")
+			}
+			if c.maintenanceGCGrace < 0 || c.maintenanceGCGrace > 0 && c.maintenanceGCGrace < time.Millisecond || c.maintenanceGCGrace > 24*time.Hour ||
+				c.placementPrepareTTL < 0 || c.placementPrepareTTL > 0 && c.placementPrepareTTL < time.Millisecond || c.placementPrepareTTL > 24*time.Hour {
+				return errors.New("maintenance-gc-grace/placement-prepare-ttl 必须为 0 或 1ms..24h")
 			}
 			if c.lease <= 0 {
 				return errors.New("node-lease 必须为正数")
@@ -440,6 +450,8 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 		flags.StringVar(&c.clusterIndex, "cluster-index", "", "RF3 对象索引路径；默认 metadata 路径加 .cluster-objects.db")
 		flags.DurationConfigVar(&c.maintenanceInterval, "maintenance-interval", "meta.maintenance", "interval", 10*time.Second, "后台副本修复与平衡间隔，0关闭")
 		flags.BoolConfigVar(&c.maintenanceGC, "maintenance-gc", "meta.maintenance", "gc", false, "显式启用有界GC，须先登记所有旧备份根")
+		flags.DurationConfigVar(&c.maintenanceGCGrace, "maintenance-gc-grace", "meta.maintenance", "gc_grace", 0, "GC 最短保留期；0 使用生产默认 24h，仅供隔离测试/恢复显式缩短")
+		flags.DurationConfigVar(&c.placementPrepareTTL, "placement-prepare-ttl", "meta.placement", "prepare_ttl", 0, "未发布对象保护期；0 使用默认 10m，仅供隔离测试显式缩短")
 		flags.DurationVar(&c.lease, "node-lease", 30*time.Second, "数据节点注册租约")
 		flags.StringVar(&c.authorityDirectory, "authority-directory", "", "统一 authority WAL 目录；默认 metadata路径加.authority")
 		flags.StringVar(&c.peerServer, "peer", "", "覆盖配置内同步Meta peer http(s) base URL")
@@ -465,6 +477,8 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 	case "data", "meta", "compress", "promote":
 		if c.action == "data" {
 			flags.DurationConfigVar(&c.dataRequestTimeout, "request-timeout", "data", "request_timeout", 2*time.Minute, "单次数据请求的排队、传输、提交和响应总上限")
+			flags.DurationConfigVar(&c.dataProtectionTTL, "protection-ttl", "data", "protection_ttl", 0, "新对象防删保护期；0 使用默认 10m，仅供隔离测试显式缩短")
+			flags.DurationConfigVar(&c.dataMinGCAge, "min-gc-age", "data", "min_gc_age", 0, "Inventory/Delete 标记最小年龄；0 使用默认 10m，仅供隔离测试显式缩短")
 			flags.Float64ConfigVar(&c.dataWeight, "weight", "data", "weight", 0, "放置权重，0按容量")
 			flags.BoolConfigVar(&c.dataDraining, "draining", "data", "draining", false, "只读旧副本并迁出，不再放置新对象")
 		}

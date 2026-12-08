@@ -87,7 +87,7 @@ func (c *Command) runData(ctx context.Context, cfg cluster.Config) error {
 		return err
 	}
 	var leaseExpires atomic.Int64
-	data, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: cfg.NodeID, StorageIncarnation: incarnation, Backend: objects, RequestTimeout: c.dataRequestTimeout, MaintenancePath: filepath.Join(directory, "inventory.db"), Guard: func(ctx context.Context, fn func() error) error {
+	data, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: cfg.NodeID, StorageIncarnation: incarnation, Backend: objects, ProtectionTTL: c.dataProtectionTTL, MinGCAge: c.dataMinGCAge, RequestTimeout: c.dataRequestTimeout, MaintenancePath: filepath.Join(directory, "inventory.db"), Guard: func(ctx context.Context, fn func() error) error {
 		return gate.Guard(ctx, func() error { return revocations.Guard(ctx, fn) })
 	}, StagingDir: filepath.Join(directory, "staging"), Authorize: func(r *http.Request, op clusterdata.Operation, t clusterdata.Transfer) error {
 		if time.Now().UnixNano() >= leaseExpires.Load() {

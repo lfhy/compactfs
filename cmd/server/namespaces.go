@@ -445,7 +445,7 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 				return errors.New("unknown receipt signer")
 			}
 			return cluster.VerifyReceipt(keys.ReceiptKey, clusterdata.ReceiptBytes(receipt), receipt.Signature)
-		}}, GC: clusterstore.GCOptions{Check: check, Freeze: services.Files.Quiesce, Roots: func(ctx context.Context) (clusterstore.GCRoots, error) { return services.roots.capture(ctx, true) }, Validate: func(ctx context.Context, generation string) error {
+		}}, GC: clusterstore.GCOptions{Grace: c.maintenanceGCGrace, Check: check, Freeze: services.Files.Quiesce, Roots: func(ctx context.Context) (clusterstore.GCRoots, error) { return services.roots.capture(ctx, true) }, Validate: func(ctx context.Context, generation string) error {
 			if err := check(ctx); err != nil {
 				return err
 			}
