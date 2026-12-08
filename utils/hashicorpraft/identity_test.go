@@ -8,8 +8,10 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/hashicorp/raft"
@@ -422,15 +424,34 @@ func TestNodeOpenRejectsChangedStaticMembers(t *testing.T) {
 	}
 }
 
+// testTCPCursor spreads fixed-range probes across sequential tests and
+// concurrent test binaries. Asking the kernel for port 0 and closing the probe
+// leaves a window in which an ephemeral outbound connection from another test
+// process can claim the port before Node.Start binds it; that produced a
+// recorded EADDRINUSE flake. Scan a non-ephemeral range instead.
+var testTCPCursor atomic.Int32
+
 func testTCPAddr(t *testing.T) string {
 	t.Helper()
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	if testTCPCursor.Load() == 0 {
+		testTCPCursor.Store(20000 + int32(os.Getpid()%10000))
 	}
-	addr := listener.Addr().String()
-	if err := listener.Close(); err != nil {
-		t.Fatal(err)
+	for attempt := 0; attempt < 12000; attempt++ {
+		port := int(testTCPCursor.Add(1))
+		if port < 20000 || port > 31999 {
+			testTCPCursor.Store(20000)
+			continue
+		}
+		addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+		listener, err := net.Listen("tcp", addr)
+		if err != nil {
+			continue
+		}
+		if err := listener.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return addr
 	}
-	return addr
+	t.Fatal("no free test TCP port in 20000-31999")
+	return ""
 }

@@ -25,3 +25,25 @@ TestPrepareFreshStaticSnapshotThreeMemberGroup -count=3` PASS 0.451s；`go vet`
 
 - 不改变 `testTCPAddr` 本身；其它使用者的极小窗口仍在。
 - 不是生产端口分配保证，也不是跨机证据。
+
+## 2026-12-09 follow-up: all `testTCPAddr` callers
+
+A later unfiltered `go test ./...` run failed
+`TestStartRejectsRaftStateWithoutBootstrapMarker` with
+`listen tcp 127.0.0.1:40509: bind: address already in use`. Port 40509 is in
+Linux's ephemeral range and the probe-close-rebind window documented above was
+the remaining cause.
+
+`testTCPAddr` now scans a fixed non-ephemeral range (20000-31999) instead of
+asking the kernel for port 0, with a process-seeded atomic cursor so sequential
+and parallel tests in one binary start at different offsets. The bind probe is
+still closed before `Node.Start`, but no ephemeral outbound connection can be
+automatically assigned into that range.
+
+```text
+CGO_ENABLED=0 GOWORK=off go test ./utils/hashicorpraft -count=2  PASS 24.008s
+```
+
+Boundary: this removes the ephemeral-collision class for this helper; an
+explicit service already using a scanned port is skipped, and the probe itself
+is not a production port allocator. Cross-host and power-loss scope unchanged.
