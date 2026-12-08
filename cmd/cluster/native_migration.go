@@ -454,18 +454,34 @@ func manifestWithPhase(manifest NativeMigrationManifest, phase string) NativeMig
 }
 
 func inspectNativeSources(specs []NativeMigrationDomainSpec) ([]NativeMigrationDomain, error) {
+	return inspectNativeSourcesWithLock(specs, true)
+}
+
+// inspectNativeSourcesUnlocked hashes the same files without taking the
+// per-source state locks. It is only for callers that already hold a stronger
+// barrier (an owner Files.Quiesce) and that will later prove equality by
+// re-planning the stopped files under the normal exclusive locks.
+func inspectNativeSourcesUnlocked(specs []NativeMigrationDomainSpec) ([]NativeMigrationDomain, error) {
+	return inspectNativeSourcesWithLock(specs, false)
+}
+
+func inspectNativeSourcesWithLock(specs []NativeMigrationDomainSpec, lock bool) ([]NativeMigrationDomain, error) {
 	if len(specs) == 0 {
 		return nil, fmt.Errorf("%w: no native domains", ErrNativeMigration)
 	}
 	ordered := append([]NativeMigrationDomainSpec(nil), specs...)
 	sort.Slice(ordered, func(i, j int) bool { return ordered[i].Name < ordered[j].Name })
+	var releases []func()
+	if lock {
+		var err error
+		releases, err = lockNativeSpecSources(ordered)
+		if err != nil {
+			return nil, err
+		}
+		defer releaseLocks(releases)
+	}
 	domains := make([]NativeMigrationDomain, 0, len(ordered))
 	seenName, seenTarget := map[string]bool{}, map[string]bool{}
-	releases, err := lockNativeSpecSources(ordered)
-	if err != nil {
-		return nil, err
-	}
-	defer releaseLocks(releases)
 	for _, spec := range ordered {
 		if spec.Name == "" || seenName[spec.Name] {
 			return nil, fmt.Errorf("%w: duplicate or empty native domain name", ErrNativeMigration)

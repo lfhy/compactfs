@@ -2,8 +2,12 @@ package authority
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -17,6 +21,7 @@ func TestAdminMigrationHandlerRequiresAdminAndStrictRequests(t *testing.T) {
 			called++
 			return MigrationAdminResult{}, nil
 		},
+		nil,
 		func(context.Context, string) (MigrationAdminResult, error) {
 			called++
 			return MigrationAdminResult{}, nil
@@ -63,6 +68,7 @@ func TestAdminMigrationHandlerRoutesFenceClearAndStatus(t *testing.T) {
 			gotFence = got
 			return MigrationAdminResult{Fence: &got}, nil
 		},
+		nil,
 		func(_ context.Context, id string) (MigrationAdminResult, error) {
 			gotID = id
 			return MigrationAdminResult{}, nil
@@ -101,7 +107,7 @@ func TestAdminMigrationHandlerRoutesOperationHold(t *testing.T) {
 	operation := MigrationOperation{MigrationID: "11111111111111111111111111111111", Token: token, FenceSHA256: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
 	var gotBegin MigrationOperationBeginRequest
 	var gotEnd MigrationOperation
-	handler := adminMigrationHandler(nil, nil, nil, migrationOperationHandlers{
+	handler := adminMigrationHandler(nil, nil, nil, nil, migrationOperationHandlers{
 		begin: func(_ context.Context, migrationID, token string) (MigrationAdminResult, error) {
 			gotBegin = MigrationOperationBeginRequest{MigrationID: migrationID, Token: token}
 			return MigrationAdminResult{Operation: &operation}, nil
@@ -263,7 +269,7 @@ func TestValidateMigrationOperationResultsBindLiveFence(t *testing.T) {
 func TestMigrationRPCErrorMapsFenceConflicts(t *testing.T) {
 	handler := adminMigrationHandler(func(context.Context, MigrationFence) (MigrationAdminResult, error) {
 		return MigrationAdminResult{}, ErrMigrationFenced
-	}, nil, nil)
+	}, nil, nil, nil)
 	_, err := handler(context.Background(), cluster.Principal{Roles: []string{"admin"}}, MethodMigrationFence, []byte(`{"fence":{}}`))
 	var rpcErr *cluster.RPCError
 	if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeConflict {
@@ -417,5 +423,180 @@ func TestAdminMigrationHandlerWithQuiesceNilFenceFailsClosedButLifecycleRemainsA
 	}
 	if _, err := handler(context.Background(), admin, MethodMigrationClear, []byte(`{"migration_id":"11111111111111111111111111111111"}`)); err != nil {
 		t.Fatalf("nil quiesce clear err=%v", err)
+	}
+}
+
+func testNativePreviewRequest(fence MigrationFence) MigrationNativePreviewRequest {
+	return MigrationNativePreviewRequest{
+		Source: fence.Source, AuthorityDigest: strings.Repeat("a", 64),
+		Domains: []MigrationNativePreviewDomain{{
+			Name: "namespace", SourcePath: "/source/namespace.db", Target: "namespace.db",
+		}},
+	}
+}
+
+func testNativePreviewResult(t *testing.T, request MigrationNativePreviewRequest, id string) MigrationNativePreviewResult {
+	t.Helper()
+	raw, err := json.Marshal(map[string]any{
+		"format":         "compactfs-native-migration",
+		"format_version": 1,
+		"migration_id":   id,
+		"source": map[string]any{
+			"cluster_id": request.Source.ClusterID, "node_id": request.Source.NodeID,
+			"incarnation": request.Source.Incarnation, "epoch": request.Source.Epoch,
+			"last": request.Source.Last, "committed": request.Source.Committed,
+			"applied": request.Source.Applied, "head_hash": request.Source.HeadHash,
+			"authority_digest": request.AuthorityDigest,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(raw)
+	return MigrationNativePreviewResult{ManifestID: id, ManifestSHA256: hex.EncodeToString(sum[:]), Manifest: raw}
+}
+
+func nativePreviewFence(t *testing.T, a *Authority) MigrationFence {
+	t.Helper()
+	fence := testMigrationFence()
+	fence.NativeMigrationID = ""
+	fence.Source = MigrationCut{
+		Engine: EngineHashiCorpRaft, EngineVersion: EngineVersionV1,
+		ClusterID: a.Status().ClusterID, NodeID: a.Status().NodeID, Incarnation: a.Status().Incarnation,
+		Epoch: a.Status().Epoch, Last: a.Status().Last, Committed: a.Status().Committed,
+		Applied: a.Status().Applied, HeadHash: a.Status().HeadHash,
+	}
+	return fence
+}
+
+func TestAdminMigrationHandlerNativePreviewInstallsComputedIdentity(t *testing.T) {
+	a := migrationFenceFixture(t, filepath.Join(t.TempDir(), "authority"))
+	defer a.Close()
+	fence := nativePreviewFence(t, a)
+	request := testNativePreviewRequest(fence)
+	const previewID = "44444444444444444444444444444444"
+	preview := testNativePreviewResult(t, request, previewID)
+	var gotRequest MigrationNativePreviewRequest
+	previewCalled := false
+	handler := AdminMigrationHandlerWithQuiesceAndNativePreview(a, func(_ context.Context, callback func() error) (json.RawMessage, error) {
+		if err := callback(); err != nil {
+			return nil, err
+		}
+		return json.RawMessage(`{"quiesced":true}`), nil
+	}, func(_ context.Context, got MigrationNativePreviewRequest) (MigrationNativePreviewResult, error) {
+		previewCalled, gotRequest = true, got
+		return preview, nil
+	})
+	raw, err := json.Marshal(MigrationFenceRequest{Fence: fence, NativePreview: &request})
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, err := handler(context.Background(), cluster.Principal{ID: "operator", Roles: []string{"admin"}}, MethodMigrationFence, raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, ok := value.(MigrationAdminResult)
+	if !ok || !previewCalled || !reflect.DeepEqual(gotRequest, request) {
+		t.Fatalf("preview handler result=%T called=%t request=%+v", value, previewCalled, gotRequest)
+	}
+	if result.Fence == nil || result.Fence.NativeMigrationID != previewID || result.NativePreview == nil || result.NativePreview.ManifestID != previewID {
+		t.Fatalf("fence did not carry the computed native identity: %+v", result)
+	}
+	installed, ok := a.MigrationFence()
+	if !ok || installed.NativeMigrationID != previewID || installed != *result.Fence {
+		t.Fatalf("installed fence=%+v ok=%t", installed, ok)
+	}
+}
+
+func TestAdminMigrationHandlerNativePreviewFailureDoesNotInstallFence(t *testing.T) {
+	for name, test := range map[string]struct {
+		preview func(context.Context, MigrationNativePreviewRequest) (MigrationNativePreviewResult, error)
+	}{
+		"callback-error": {preview: func(context.Context, MigrationNativePreviewRequest) (MigrationNativePreviewResult, error) {
+			return MigrationNativePreviewResult{}, errors.New("native file changed during preview")
+		}},
+		"wrong-digest": {preview: func(_ context.Context, request MigrationNativePreviewRequest) (MigrationNativePreviewResult, error) {
+			result := testNativePreviewResult(t, request, "44444444444444444444444444444444")
+			result.ManifestSHA256 = strings.Repeat("b", 64)
+			return result, nil
+		}},
+		"wrong-cut": {preview: func(_ context.Context, request MigrationNativePreviewRequest) (MigrationNativePreviewResult, error) {
+			request.Source.Epoch++
+			return testNativePreviewResult(t, request, "44444444444444444444444444444444"), nil
+		}},
+		"wrong-authority-digest": {preview: func(_ context.Context, request MigrationNativePreviewRequest) (MigrationNativePreviewResult, error) {
+			request.AuthorityDigest = strings.Repeat("c", 64)
+			return testNativePreviewResult(t, request, "44444444444444444444444444444444"), nil
+		}},
+		"malformed-manifest": {preview: func(context.Context, MigrationNativePreviewRequest) (MigrationNativePreviewResult, error) {
+			return MigrationNativePreviewResult{ManifestID: "44444444444444444444444444444444", ManifestSHA256: strings.Repeat("d", 64), Manifest: json.RawMessage(`{}`)}, nil
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a := migrationFenceFixture(t, filepath.Join(t.TempDir(), "authority"))
+			defer a.Close()
+			fence := nativePreviewFence(t, a)
+			request := testNativePreviewRequest(fence)
+			handler := AdminMigrationHandlerWithQuiesceAndNativePreview(a, func(_ context.Context, callback func() error) (json.RawMessage, error) {
+				if err := callback(); err != nil {
+					return nil, err
+				}
+				return json.RawMessage(`{"quiesced":true}`), nil
+			}, test.preview)
+			raw, err := json.Marshal(MigrationFenceRequest{Fence: fence, NativePreview: &request})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := handler(context.Background(), cluster.Principal{ID: "operator", Roles: []string{"admin"}}, MethodMigrationFence, raw); err == nil {
+				t.Fatal("rejected native preview installed a fence")
+			}
+			if _, ok := a.MigrationFence(); ok {
+				t.Fatal("rejected native preview left a durable fence")
+			}
+		})
+	}
+}
+
+func TestAdminMigrationHandlerNativePreviewRequiresServiceAndMatchingCut(t *testing.T) {
+	a := migrationFenceFixture(t, filepath.Join(t.TempDir(), "authority"))
+	defer a.Close()
+	fence := nativePreviewFence(t, a)
+	request := testNativePreviewRequest(fence)
+	quiesce := func(_ context.Context, callback func() error) (json.RawMessage, error) {
+		if err := callback(); err != nil {
+			return nil, err
+		}
+		return json.RawMessage(`{"quiesced":true}`), nil
+	}
+	raw, err := json.Marshal(MigrationFenceRequest{Fence: fence, NativePreview: &request})
+	if err != nil {
+		t.Fatal(err)
+	}
+	withoutService := AdminMigrationHandlerWithQuiesce(a, quiesce)
+	_, err = withoutService(context.Background(), cluster.Principal{ID: "operator", Roles: []string{"admin"}}, MethodMigrationFence, raw)
+	var rpcErr *cluster.RPCError
+	if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeInvalidArgument {
+		t.Fatalf("preview without service err=%v", err)
+	}
+	if _, ok := a.MigrationFence(); ok {
+		t.Fatal("preview without service installed a fence")
+	}
+	other := testMigrationFence()
+	other.NativeMigrationID = ""
+	other.Source = fence.Source
+	other.Source.Epoch++
+	withService := AdminMigrationHandlerWithQuiesceAndNativePreview(a, quiesce, func(_ context.Context, got MigrationNativePreviewRequest) (MigrationNativePreviewResult, error) {
+		return testNativePreviewResult(t, got, "44444444444444444444444444444444"), nil
+	})
+	raw, err = json.Marshal(MigrationFenceRequest{Fence: other, NativePreview: &request})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = withService(context.Background(), cluster.Principal{ID: "operator", Roles: []string{"admin"}}, MethodMigrationFence, raw)
+	if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeInvalidArgument {
+		t.Fatalf("mismatched fence/request cut err=%v", err)
+	}
+	if _, ok := a.MigrationFence(); ok {
+		t.Fatal("mismatched fence/request cut installed a fence")
 	}
 }

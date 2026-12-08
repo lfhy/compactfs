@@ -3,6 +3,8 @@ package authority
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,9 +31,52 @@ type MigrationQuiesceFunc func(context.Context, func() error) (json.RawMessage, 
 
 // MigrationFenceRequest carries the complete canonical fence. The handler
 // never accepts a partial cut or an operator-provided status watermark.
+//
+// NativePreview is an optional operator-requested preview that must run inside
+// the same filesystem quiesce barrier as the fence install. The server computes
+// the canonical native-domain manifest identity from the quiesced files and
+// installs the fence with that identity, so a later stopped-source plan can
+// prove byte equality instead of trusting a pre-stop placeholder. When it is
+// set, the request fence must not already carry a native migration ID.
 type MigrationFenceRequest struct {
-	Fence MigrationFence `json:"fence"`
+	Fence         MigrationFence                 `json:"fence"`
+	NativePreview *MigrationNativePreviewRequest `json:"native_preview,omitempty"`
 }
+
+// MigrationNativePreviewDomain is one already-materialized native file to hash
+// inside the fence barrier. SourcePath and Target are validated by the
+// authority preview hook; Applied is the watermark the caller observed at the
+// cut and must equal the live status domain watermark.
+type MigrationNativePreviewDomain struct {
+	Name       string `json:"name"`
+	SourcePath string `json:"source_path"`
+	Target     string `json:"target"`
+	Applied    uint64 `json:"applied"`
+}
+
+// MigrationNativePreviewRequest binds the preview to one exact stable source
+// cut. Source must equal the fence source the caller is about to install;
+// AuthorityDigest is the canonical Authority migration source digest that the
+// eventual conversion receipt will bind.
+type MigrationNativePreviewRequest struct {
+	Source          MigrationCut                   `json:"source"`
+	AuthorityDigest string                         `json:"authority_digest"`
+	Domains         []MigrationNativePreviewDomain `json:"domains"`
+}
+
+// MigrationNativePreviewResult is evidence only. Manifest is the canonical
+// native manifest computed at the fence cut; it is not published by the
+// server. A later stopped-source plan must reproduce ManifestID after locking
+// the same files.
+type MigrationNativePreviewResult struct {
+	ManifestID     string          `json:"manifest_id"`
+	ManifestSHA256 string          `json:"manifest_sha256"`
+	Manifest       json.RawMessage `json:"manifest"`
+}
+
+// MigrationNativePreviewFunc runs inside the caller-owned quiesce barrier. It
+// must not release that barrier or mutate member data.
+type MigrationNativePreviewFunc func(context.Context, MigrationNativePreviewRequest) (MigrationNativePreviewResult, error)
 
 type MigrationClearRequest struct {
 	MigrationID string `json:"migration_id"`
@@ -102,15 +147,16 @@ type MigrationOperationHandlers struct {
 // after the durable operation; callers needing a linearized cut must use the
 // fence operation's source cut, not this response as a quorum proof.
 type MigrationAdminResult struct {
-	Status          Status              `json:"status"`
-	Fence           *MigrationFence     `json:"fence,omitempty"`
-	ProofVersion    uint32              `json:"proof_version,omitempty"`
-	Quiesced        bool                `json:"quiesced,omitempty"`
-	QuiesceEvidence json.RawMessage     `json:"quiesce_evidence,omitempty"`
-	StableCut       MigrationCut        `json:"stable_cut,omitempty"`
-	DomainApplied   map[string]uint64   `json:"domain_applied,omitempty"`
-	AuthorityStatus Status              `json:"authority_status,omitempty"`
-	Operation       *MigrationOperation `json:"operation,omitempty"`
+	Status          Status                        `json:"status"`
+	Fence           *MigrationFence               `json:"fence,omitempty"`
+	ProofVersion    uint32                        `json:"proof_version,omitempty"`
+	Quiesced        bool                          `json:"quiesced,omitempty"`
+	QuiesceEvidence json.RawMessage               `json:"quiesce_evidence,omitempty"`
+	StableCut       MigrationCut                  `json:"stable_cut,omitempty"`
+	DomainApplied   map[string]uint64             `json:"domain_applied,omitempty"`
+	AuthorityStatus Status                        `json:"authority_status,omitempty"`
+	Operation       *MigrationOperation           `json:"operation,omitempty"`
+	NativePreview   *MigrationNativePreviewResult `json:"native_preview,omitempty"`
 }
 
 // ValidateMigrationOperationBeginResult validates the authenticated response
@@ -186,6 +232,7 @@ func AdminMigrationHandler(a *Authority) cluster.RPCHandler {
 			err := a.InstallMigrationFence(ctx, fence)
 			return migrationAdminResult(a), err
 		},
+		nil,
 		func(ctx context.Context, migrationID string) (MigrationAdminResult, error) {
 			if a == nil {
 				return MigrationAdminResult{}, errors.New("authority migration service is unavailable")
@@ -214,6 +261,12 @@ func AdminMigrationHandlerWithQuiesce(a *Authority, quiesce MigrationQuiesceFunc
 	return AdminMigrationHandlerWithQuiesceAndOperations(a, quiesce, MigrationOperationHandlers{})
 }
 
+// AdminMigrationHandlerWithQuiesceAndNativePreview is the operation-free form
+// of the preview-aware owner barrier.
+func AdminMigrationHandlerWithQuiesceAndNativePreview(a *Authority, quiesce MigrationQuiesceFunc, preview MigrationNativePreviewFunc) cluster.RPCHandler {
+	return adminMigrationHandlerWithQuiesce(a, quiesce, MigrationOperationHandlers{}, preview)
+}
+
 // AdminMigrationHandlerWithQuiesceAndOperations is the owner-barrier form of
 // the authenticated migration handler with optional durable operation
 // callbacks. Fence/clear/status behavior and all operation request parsing
@@ -221,15 +274,30 @@ func AdminMigrationHandlerWithQuiesce(a *Authority, quiesce MigrationQuiesceFunc
 // called only after the existing admin-role and strict JSON checks, and a
 // missing callback field falls back to the direct Authority operation.
 func AdminMigrationHandlerWithQuiesceAndOperations(a *Authority, quiesce MigrationQuiesceFunc, custom MigrationOperationHandlers) cluster.RPCHandler {
+	return adminMigrationHandlerWithQuiesce(a, quiesce, custom, nil)
+}
+
+// AdminMigrationHandlerWithQuiesceAndOperationsAndNativePreview also allows a
+// fence request to ask the server to hash operator-supplied native files
+// inside the same quiesce barrier and install the fence with that exact
+// identity. This is what lets production record a real native migration ID
+// before the native databases are stopped; the later stopped-source plan must
+// reproduce the same ID or fail closed.
+func AdminMigrationHandlerWithQuiesceAndOperationsAndNativePreview(a *Authority, quiesce MigrationQuiesceFunc, custom MigrationOperationHandlers, preview MigrationNativePreviewFunc) cluster.RPCHandler {
+	return adminMigrationHandlerWithQuiesce(a, quiesce, custom, preview)
+}
+
+func adminMigrationHandlerWithQuiesce(a *Authority, quiesce MigrationQuiesceFunc, custom MigrationOperationHandlers, preview MigrationNativePreviewFunc) cluster.RPCHandler {
 	operations := mergeMigrationOperationHandlers(a, custom)
 	if a == nil {
-		return adminMigrationHandler(nil, nil, nil, operations)
+		return adminMigrationHandler(nil, nil, nil, nil, operations)
 	}
 	if quiesce == nil {
 		return adminMigrationHandler(
 			func(context.Context, MigrationFence) (MigrationAdminResult, error) {
 				return MigrationAdminResult{}, fmt.Errorf("%w: filesystem quiesce service is unavailable", ErrNotReady)
 			},
+			nil,
 			func(ctx context.Context, migrationID string) (MigrationAdminResult, error) {
 				err := a.ClearMigrationFence(ctx, migrationID)
 				return migrationAdminResult(a), err
@@ -238,62 +306,18 @@ func AdminMigrationHandlerWithQuiesceAndOperations(a *Authority, quiesce Migrati
 			operations,
 		)
 	}
+	install := func(ctx context.Context, fence MigrationFence) (MigrationAdminResult, error) {
+		return installMigrationFenceBarrier(ctx, a, quiesce, fence, nil, nil)
+	}
+	var installNative func(context.Context, MigrationFence, MigrationNativePreviewRequest) (MigrationAdminResult, error)
+	if preview != nil {
+		installNative = func(ctx context.Context, fence MigrationFence, request MigrationNativePreviewRequest) (MigrationAdminResult, error) {
+			return installMigrationFenceBarrier(ctx, a, quiesce, fence, &request, preview)
+		}
+	}
 	return adminMigrationHandler(
-		func(ctx context.Context, fence MigrationFence) (MigrationAdminResult, error) {
-			var stable Status
-			var proof MigrationAdminResult
-			quiesceEvidence, err := quiesce(ctx, func() error {
-				if existing, ok := a.MigrationFence(); ok {
-					if existing != fence {
-						return fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
-					}
-					// A process may crash after InstallMigrationFence has durably
-					// retired the runtime but before the operator receives the
-					// evidence. The same canonical fence is idempotent; retry it
-					// before sampling the now-inactive diagnostic status.
-					if err := a.InstallMigrationFence(ctx, fence); err != nil {
-						return err
-					}
-					stable = a.Status()
-					copy := fence
-					proof = MigrationAdminResult{
-						Status: stable, Fence: &copy, ProofVersion: MigrationProofVersion,
-						Quiesced: true, StableCut: fence.Source,
-						DomainApplied: cloneDomainApplied(stable.DomainApplied), AuthorityStatus: stable,
-					}
-					return nil
-				}
-				stable = a.Status()
-				if stable.Role != Leader || !stable.Active || stable.Pending || stable.Last != stable.Committed || stable.Committed != stable.Applied {
-					return fmt.Errorf("%w: migration proof requires an active stable Authority cut", ErrNotReady)
-				}
-				if !migrationFenceForCut(fence, stable) {
-					return fmt.Errorf("%w: fence source cut differs from the stable Authority status", ErrMigrationMismatch)
-				}
-				if err := a.InstallMigrationFence(ctx, fence); err != nil {
-					return err
-				}
-				copy := fence
-				proof = MigrationAdminResult{
-					Status:          a.Status(),
-					Fence:           &copy,
-					ProofVersion:    MigrationProofVersion,
-					Quiesced:        true,
-					StableCut:       fence.Source,
-					DomainApplied:   cloneDomainApplied(stable.DomainApplied),
-					AuthorityStatus: stable,
-				}
-				return nil
-			})
-			if err == nil {
-				trimmed := bytes.TrimSpace(quiesceEvidence)
-				if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) || !json.Valid(trimmed) {
-					return proof, fmt.Errorf("%w: quiesce callback returned invalid evidence", ErrMigrationMismatch)
-				}
-				proof.QuiesceEvidence = append([]byte(nil), quiesceEvidence...)
-			}
-			return proof, err
-		},
+		install,
+		installNative,
 		func(ctx context.Context, migrationID string) (MigrationAdminResult, error) {
 			err := a.ClearMigrationFence(ctx, migrationID)
 			return migrationAdminResult(a), err
@@ -301,6 +325,175 @@ func AdminMigrationHandlerWithQuiesceAndOperations(a *Authority, quiesce Migrati
 		func() MigrationAdminResult { return migrationAdminResult(a) },
 		operations,
 	)
+}
+
+// installMigrationFenceBarrier performs the stable-cut proof and optional
+// native-identity preview under one caller-owned quiesce barrier. A preview
+// cannot be combined with an operator-supplied native ID: the server computes
+// that identity from the quiesced files and the exact requested cut.
+func installMigrationFenceBarrier(ctx context.Context, a *Authority, quiesce MigrationQuiesceFunc, fence MigrationFence, previewRequest *MigrationNativePreviewRequest, preview MigrationNativePreviewFunc) (MigrationAdminResult, error) {
+	var stable Status
+	var proof MigrationAdminResult
+	var previewResult *MigrationNativePreviewResult
+	if previewRequest != nil {
+		if preview == nil {
+			return MigrationAdminResult{}, fmt.Errorf("%w: native preview service is unavailable", ErrNotReady)
+		}
+		if fence.NativeMigrationID != "" {
+			return MigrationAdminResult{}, fmt.Errorf("%w: native preview requires an empty fence native migration id", ErrMigrationMismatch)
+		}
+		if err := validateMigrationNativePreviewFence(fence); err != nil {
+			return MigrationAdminResult{}, err
+		}
+		if err := validateMigrationNativePreviewRequest(*previewRequest); err != nil {
+			return MigrationAdminResult{}, err
+		}
+		if previewRequest.Source != fence.Source {
+			return MigrationAdminResult{}, fmt.Errorf("%w: native preview source differs from the fence source", ErrMigrationMismatch)
+		}
+	}
+	quiesceEvidence, err := quiesce(ctx, func() error {
+		if previewRequest != nil {
+			result, err := preview(ctx, *previewRequest)
+			if err != nil {
+				return err
+			}
+			if err := validateMigrationNativePreviewResult(*previewRequest, result); err != nil {
+				return err
+			}
+			fence.NativeMigrationID = result.ManifestID
+			previewResult = &result
+		}
+		if existing, ok := a.MigrationFence(); ok {
+			if existing != fence {
+				return fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
+			}
+			// A process may crash after InstallMigrationFence has durably
+			// retired the runtime but before the operator receives the
+			// evidence. The same canonical fence is idempotent; retry it
+			// before sampling the now-inactive diagnostic status.
+			if err := a.InstallMigrationFence(ctx, fence); err != nil {
+				return err
+			}
+			stable = a.Status()
+			copy := fence
+			proof = MigrationAdminResult{
+				Status: stable, Fence: &copy, ProofVersion: MigrationProofVersion,
+				Quiesced: true, StableCut: fence.Source,
+				DomainApplied: cloneDomainApplied(stable.DomainApplied), AuthorityStatus: stable,
+			}
+			return nil
+		}
+		stable = a.Status()
+		if stable.Role != Leader || !stable.Active || stable.Pending || stable.Last != stable.Committed || stable.Committed != stable.Applied {
+			return fmt.Errorf("%w: migration proof requires an active stable Authority cut", ErrNotReady)
+		}
+		if !migrationFenceForCut(fence, stable) {
+			return fmt.Errorf("%w: fence source cut differs from the stable Authority status", ErrMigrationMismatch)
+		}
+		if err := a.InstallMigrationFence(ctx, fence); err != nil {
+			return err
+		}
+		copy := fence
+		proof = MigrationAdminResult{
+			Status:          a.Status(),
+			Fence:           &copy,
+			ProofVersion:    MigrationProofVersion,
+			Quiesced:        true,
+			StableCut:       fence.Source,
+			DomainApplied:   cloneDomainApplied(stable.DomainApplied),
+			AuthorityStatus: stable,
+		}
+		return nil
+	})
+	if err == nil {
+		trimmed := bytes.TrimSpace(quiesceEvidence)
+		if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) || !json.Valid(trimmed) {
+			return proof, fmt.Errorf("%w: quiesce callback returned invalid evidence", ErrMigrationMismatch)
+		}
+		proof.QuiesceEvidence = append([]byte(nil), quiesceEvidence...)
+		proof.NativePreview = previewResult
+	}
+	return proof, err
+}
+
+// validateMigrationNativePreviewFence checks the immutable fence identity
+// while allowing the native migration ID to stay empty until the preview fills
+// it. The source cut is operator-supplied here because the preview must be
+// computed at exactly that cut.
+func validateMigrationNativePreviewFence(fence MigrationFence) error {
+	if fence.Format != migrationFenceFormat || fence.FormatVersion != migrationFenceVersion {
+		return fmt.Errorf("%w: unsupported migration fence format", ErrMigrationMismatch)
+	}
+	if !migrationIDPattern.MatchString(fence.MigrationID) || !migrationIDPattern.MatchString(fence.AuthorityMigrationID) {
+		return fmt.Errorf("%w: invalid migration fence identity", ErrMigrationMismatch)
+	}
+	if err := validatePlayableEngine(consensusEngine{ID: fence.Destination.Engine, Version: fence.Destination.Version}); err != nil {
+		return err
+	}
+	if err := validateMigrationCut(fence.Source); err != nil {
+		return err
+	}
+	if fence.OperationToken != "" {
+		return fmt.Errorf("%w: native preview fence must not carry an operation token", ErrMigrationMismatch)
+	}
+	return nil
+}
+
+func validateMigrationNativePreviewRequest(request MigrationNativePreviewRequest) error {
+	if err := validateMigrationCut(request.Source); err != nil {
+		return err
+	}
+	if !isLowerHex(request.AuthorityDigest, 64) || len(request.Domains) == 0 {
+		return fmt.Errorf("%w: native preview requires a source digest and at least one domain", ErrMigrationMismatch)
+	}
+	seenName, seenTarget := map[string]struct{}{}, map[string]struct{}{}
+	for _, domain := range request.Domains {
+		if domain.Name == "" || domain.SourcePath == "" || domain.Target == "" {
+			return fmt.Errorf("%w: incomplete native preview domain", ErrMigrationMismatch)
+		}
+		if _, ok := seenName[domain.Name]; ok {
+			return fmt.Errorf("%w: duplicate native preview domain %q", ErrMigrationMismatch, domain.Name)
+		}
+		if _, ok := seenTarget[domain.Target]; ok {
+			return fmt.Errorf("%w: duplicate native preview target %q", ErrMigrationMismatch, domain.Target)
+		}
+		seenName[domain.Name], seenTarget[domain.Target] = struct{}{}, struct{}{}
+	}
+	return nil
+}
+
+func validateMigrationNativePreviewResult(request MigrationNativePreviewRequest, result MigrationNativePreviewResult) error {
+	if !migrationIDPattern.MatchString(result.ManifestID) || !isLowerHex(result.ManifestSHA256, 64) || len(result.Manifest) == 0 {
+		return fmt.Errorf("%w: malformed native preview result", ErrMigrationMismatch)
+	}
+	sum := sha256.Sum256(result.Manifest)
+	if hex.EncodeToString(sum[:]) != result.ManifestSHA256 {
+		return fmt.Errorf("%w: native preview manifest digest differs", ErrMigrationMismatch)
+	}
+	var identity struct {
+		MigrationID string `json:"migration_id"`
+		Source      struct {
+			ClusterID       string `json:"cluster_id"`
+			NodeID          string `json:"node_id"`
+			Incarnation     string `json:"incarnation"`
+			Epoch           uint64 `json:"epoch"`
+			Last            uint64 `json:"last"`
+			Committed       uint64 `json:"committed"`
+			Applied         uint64 `json:"applied"`
+			HeadHash        string `json:"head_hash"`
+			AuthorityDigest string `json:"authority_digest"`
+		} `json:"source"`
+	}
+	if err := json.Unmarshal(result.Manifest, &identity); err != nil || identity.MigrationID != result.ManifestID ||
+		identity.Source.ClusterID != request.Source.ClusterID || identity.Source.NodeID != request.Source.NodeID ||
+		identity.Source.Incarnation != request.Source.Incarnation || identity.Source.Epoch != request.Source.Epoch ||
+		identity.Source.Last != request.Source.Last || identity.Source.Committed != request.Source.Committed ||
+		identity.Source.Applied != request.Source.Applied || identity.Source.HeadHash != request.Source.HeadHash ||
+		identity.Source.AuthorityDigest != request.AuthorityDigest {
+		return fmt.Errorf("%w: native preview manifest is not bound to the requested cut", ErrMigrationMismatch)
+	}
+	return nil
 }
 
 func migrationOperationHandlersFor(a *Authority) migrationOperationHandlers {
@@ -362,6 +555,7 @@ func migrationAdminResult(a *Authority) MigrationAdminResult {
 
 func adminMigrationHandler(
 	install func(context.Context, MigrationFence) (MigrationAdminResult, error),
+	installNative func(context.Context, MigrationFence, MigrationNativePreviewRequest) (MigrationAdminResult, error),
 	clear func(context.Context, string) (MigrationAdminResult, error),
 	status func() MigrationAdminResult,
 	operation ...migrationOperationHandlers,
@@ -376,12 +570,19 @@ func adminMigrationHandler(
 		}
 		switch method {
 		case MethodMigrationFence:
-			if install == nil {
-				return nil, cluster.Error(cluster.CodeUnavailable, "authority migration service is unavailable")
-			}
 			var request MigrationFenceRequest
 			if err := decodeMigrationObject(raw, &request); err != nil {
 				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid authority migration fence request")
+			}
+			if request.NativePreview != nil {
+				if installNative == nil {
+					return nil, cluster.Error(cluster.CodeInvalidArgument, "native preview requires a filesystem quiesce barrier and preview service")
+				}
+				result, err := installNative(ctx, request.Fence, *request.NativePreview)
+				return result, migrationRPCError(err)
+			}
+			if install == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "authority migration service is unavailable")
 			}
 			result, err := install(ctx, request.Fence)
 			return result, migrationRPCError(err)

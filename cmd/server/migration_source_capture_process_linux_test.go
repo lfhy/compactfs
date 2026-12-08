@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
@@ -404,13 +405,29 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 	if fresh.Authority.Source == old.Authority.Source || bytes.Equal(fresh.SourceImage, old.SourceImage) {
 		t.Fatal("fresh source capture did not include real RF3 business mutation")
 	}
-	fence := metaSourceCaptureFence(fresh)
-	var fenced cm.MigrationAdminResult
-	if err := rpc.Call(ctx, cm.MethodMigrationFence, cm.MigrationFenceRequest{Fence: fence}, &fenced); err != nil {
-		t.Fatalf("fresh actual Meta source fence: %v", err)
+	stateDir := filepath.Join(root, cfg.ReplicaID)
+	writerleasePath := filepath.Join(stateDir, "writerlease.snapshot.json")
+	if err := clusterruntime.MaterializeMigrationSnapshotDomain(filepath.Join(root, "fresh-capture.json"), writerlease.Domain, writerleasePath); err != nil {
+		t.Fatalf("materialize writerlease snapshot domain from the authenticated capture: %v", err)
 	}
-	if fenced.Fence == nil || *fenced.Fence != fence || !fenced.Quiesced || fenced.ProofVersion != 1 || fenced.StableCut != fresh.Authority.Source {
-		t.Fatal("fresh Meta fence lost canonical source cut/quiesce acknowledgement")
+	previewDomains := []cm.MigrationNativePreviewDomain{
+		{Name: "namespace", SourcePath: filepath.Join(stateDir, "namespace.db"), Target: "namespace.db", Applied: fresh.Live.DomainApplied["namespace"]},
+		{Name: "placement", SourcePath: filepath.Join(stateDir, "placement.db"), Target: "placement.db", Applied: fresh.Live.DomainApplied["placement"]},
+		{Name: writerlease.Domain, SourcePath: writerleasePath, Target: "writerlease.snapshot.json", Applied: fresh.Live.DomainApplied[writerlease.Domain]},
+	}
+	preview := cm.MigrationNativePreviewRequest{Source: fresh.Authority.Source, AuthorityDigest: fresh.Authority.SourceDigest, Domains: previewDomains}
+	fence := cm.MigrationFence{
+		Format: "compactfs-authority-migration-fence", FormatVersion: 1,
+		MigrationID: fresh.SourceFenceID, AuthorityMigrationID: fresh.Authority.MigrationID,
+		Destination: fresh.Authority.Destination, Source: fresh.Authority.Source,
+	}
+	var fenced cm.MigrationAdminResult
+	if err := rpc.Call(ctx, cm.MethodMigrationFence, cm.MigrationFenceRequest{Fence: fence, NativePreview: &preview}, &fenced); err != nil {
+		t.Fatalf("fresh actual Meta source native-preview fence: %v", err)
+	}
+	if fenced.Fence == nil || fenced.Fence.NativeMigrationID == "" || fenced.NativePreview == nil ||
+		fenced.NativePreview.ManifestID != fenced.Fence.NativeMigrationID || !fenced.Quiesced || fenced.ProofVersion != 1 || fenced.StableCut != fresh.Authority.Source {
+		t.Fatalf("fresh Meta native-preview fence lost the computed native identity or quiesce acknowledgement: %+v", fenced)
 	}
 	client, err := clusterfs.Dial(ctx, clusterfs.ClientConfig{Server: nodes[leader].spec.Advertise, DataRoute: "direct", HTTPClient: httpClient, ClusterID: clientIdentity.ClusterID, NodeID: clientIdentity.MetaNodeID, AccessKeyID: clientIdentity.AccessKeyID, SecretAccessKey: clientIdentity.SecretAccessKey})
 	if err == nil {
@@ -420,6 +437,36 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 			t.Error("fenced actual Meta product acknowledged business mutation")
 		}
 		_ = client.Close()
+	}
+	for i := len(data) - 1; i >= 0; i-- {
+		data[i].stop(t)
+	}
+	for i := len(nodes) - 1; i >= 0; i-- {
+		nodes[i].stop(t)
+	}
+	stoppedManifest, err := cm.PlanAuthorityMigrationTo(filepath.Join(stateDir, "authority"), fresh.Authority.Destination.Engine, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("publish stopped source Authority migration manifest: %v", err)
+	}
+	if stoppedManifest.Source != fresh.Authority.Source || stoppedManifest.SourceDigest != fresh.Authority.SourceDigest || stoppedManifest.Destination != fresh.Authority.Destination {
+		t.Fatalf("stopped Authority plan drifted from the preview cut: plan=%+v preview=%+v", stoppedManifest, fresh.Authority)
+	}
+	nativeManifestPath := filepath.Join(root, "native-migration.json")
+	nativeSpecs := make([]clusterruntime.NativeMigrationDomainSpec, 0, len(previewDomains))
+	for _, domain := range previewDomains {
+		nativeSpecs = append(nativeSpecs, clusterruntime.NativeMigrationDomainSpec{Name: domain.Name, SourcePath: domain.SourcePath, Target: domain.Target, Applied: domain.Applied})
+	}
+	nativeManifest, err := clusterruntime.PlanNativeMigrationFromAuthority(nativeManifestPath, filepath.Join(stateDir, "authority"), fresh.Authority.Destination, nativeSpecs, time.Now().UTC())
+	if err != nil {
+		t.Fatalf("stopped source native plan after the live preview fence: %v", err)
+	}
+	wantCut := clusterruntime.NativeMigrationCut{
+		ClusterID: fresh.Authority.Source.ClusterID, NodeID: fresh.Authority.Source.NodeID, Incarnation: fresh.Authority.Source.Incarnation,
+		Epoch: fresh.Authority.Source.Epoch, Last: fresh.Authority.Source.Last, Committed: fresh.Authority.Source.Committed,
+		Applied: fresh.Authority.Source.Applied, HeadHash: fresh.Authority.Source.HeadHash, AuthorityDigest: preview.AuthorityDigest,
+	}
+	if nativeManifest.MigrationID != fenced.Fence.NativeMigrationID || nativeManifest.Source != wantCut || len(nativeManifest.Domains) != len(previewDomains) {
+		t.Fatalf("stopped native plan did not reproduce the fence identity: fence=%s plan=%s", fenced.Fence.NativeMigrationID, nativeManifest.MigrationID)
 	}
 	metaSourceCaptureWriteJSON(t, filepath.Join(root, "fresh-fence-rpc-result.json"), fenced)
 	finalCapture = &fresh
@@ -434,4 +481,8 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 	report["cluster_id"], report["raft_group_id"] = cfg.ClusterID, cfg.Consensus.GroupID
 	report["old_capture_sha256"], report["fresh_capture_sha256"] = old.SHA256, fresh.SHA256
 	report["old_cut_rejected"], report["business_after_capture"], report["fresh_fence_installed"] = true, true, true
+	report["native_preview_fence_id"] = fenced.Fence.NativeMigrationID
+	report["native_preview_manifest_sha256"] = fenced.NativePreview.ManifestSHA256
+	report["native_plan_reproduced_fence_identity"] = true
+	report["native_plan_path"] = nativeManifestPath
 }

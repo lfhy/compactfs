@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"time"
 
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
@@ -30,11 +31,14 @@ type migrationNativeCommand struct {
 	domains            string
 	manifest           string
 	createdAt          string
+	capture            string
+	domain             string
+	output             string
 }
 
 func (c *migrationNativeCommand) Init(args ...string) error {
-	if len(args) == 0 || args[0] != "plan" {
-		return errors.New("server migration-native requires plan")
+	if len(args) == 0 || (args[0] != "plan" && args[0] != "materialize") {
+		return errors.New("server migration-native requires plan or materialize")
 	}
 	c.action, args = args[0], args[1:]
 	configPath, err := conf.DefaultPath()
@@ -50,11 +54,20 @@ func (c *migrationNativeCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.domains, "domains", group, "domains", "", "stopped native domain 输入 JSON")
 	f.StringConfigVar(&c.manifest, "manifest", group, "manifest", "", "要发布的 canonical native migration manifest 路径")
 	f.StringConfigVar(&c.createdAt, "created-at", group, "created_at", "", "operator-owned UTC RFC3339 时间；默认当前整秒，精确重试须复用原值")
+	f.StringConfigVar(&c.capture, "capture", group, "capture", "", "authenticated source capture JSON containing the CPFSAIM1 image")
+	f.StringConfigVar(&c.domain, "domain", group, "domain", "", "snapshot domain to materialize, for example writerlease")
+	f.StringConfigVar(&c.output, "output", group, "output", "", "exact file path a later native plan will hash")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
 	if len(f.Args()) != 0 {
 		return errors.New("server migration-native does not accept positional arguments")
+	}
+	if c.action == "materialize" {
+		if c.capture == "" || c.domain == "" || c.output == "" {
+			return errors.New("migration-native materialize requires --capture, --domain and --output")
+		}
+		return nil
 	}
 	for name, value := range map[string]string{
 		"authority-source": c.authoritySource, "destination-engine": c.destinationEngine,
@@ -77,7 +90,22 @@ func (c *migrationNativeCommand) Init(args ...string) error {
 }
 
 func (c *migrationNativeCommand) Run(...string) error {
+	if c.action == "materialize" {
+		return c.runMaterialize(os.Stdout)
+	}
 	return c.run(time.Now().UTC().Truncate(time.Second), io.Discard)
+}
+
+func (c *migrationNativeCommand) runMaterialize(output io.Writer) error {
+	err := clusterruntime.MaterializeMigrationSnapshotDomain(conf.ExpandUser(c.capture), c.domain, conf.ExpandUser(c.output))
+	if err != nil {
+		return err
+	}
+	return json.NewEncoder(output).Encode(struct {
+		Action string `json:"action"`
+		Domain string `json:"domain"`
+		Output string `json:"output"`
+	}{Action: c.action, Domain: c.domain, Output: conf.ExpandUser(c.output)})
 }
 
 func (c *migrationNativeCommand) run(now time.Time, output io.Writer) error {

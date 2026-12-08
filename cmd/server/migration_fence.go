@@ -48,6 +48,7 @@ type migrationFenceCommand struct {
 	config, server     string
 	service            string
 	fenceFile          string
+	nativePreviewFile  string
 	captureRequestFile string
 	sourceImageFile    string
 	leaderEvidenceFile string
@@ -80,6 +81,7 @@ func (c *migrationFenceCommand) Init(args ...string) error {
 	switch c.action {
 	case "fence":
 		f.StringConfigVar(&c.fenceFile, "fence-file", "migration_fence", "fence_file", "", "JSON file containing {\"fence\":{...}}")
+		f.StringConfigVar(&c.nativePreviewFile, "native-preview-file", "migration_fence", "native_preview_file", "", "optional strict native preview JSON; the fence native id must be empty")
 		f.StringConfigVar(&c.evidenceFile, "evidence-file", "migration_fence", "evidence_file", "", "durably publish the authenticated quiesce response")
 	case "capture-source":
 		f.StringConfigVar(&c.captureRequestFile, "request-file", "migration_fence", "capture_source_request_file", "", "strict v1 weighted source capture metadata JSON")
@@ -221,7 +223,23 @@ func (c *migrationFenceCommand) run(ctx context.Context, output io.Writer) error
 	var method string
 	switch c.action {
 	case "fence":
-		request, err = readMigrationFenceRequest(c.fenceFile)
+		fenceRequest, fenceErr := readMigrationFenceRequest(c.fenceFile)
+		err = fenceErr
+		if err == nil && c.nativePreviewFile != "" {
+			if fenceRequest.NativePreview != nil {
+				err = errors.New("migration fence file and --native-preview-file cannot both carry a native preview")
+			} else if fenceRequest.Fence.NativeMigrationID != "" {
+				err = errors.New("native preview requires an empty fence native migration id")
+			}
+			if err == nil {
+				var preview authority.MigrationNativePreviewRequest
+				preview, err = readMigrationNativePreviewRequest(c.nativePreviewFile)
+				if err == nil {
+					fenceRequest.NativePreview = &preview
+				}
+			}
+		}
+		request = fenceRequest
 		method = authority.MethodMigrationFence
 	case "clear":
 		request = authority.MigrationClearRequest{MigrationID: c.migrationID}
@@ -403,6 +421,35 @@ func writeMigrationFenceEvidence(path string, encoded []byte) error {
 		return err
 	}
 	return utils.SyncDir(filepath.Dir(path))
+}
+
+func readMigrationNativePreviewRequest(path string) (authority.MigrationNativePreviewRequest, error) {
+	var request authority.MigrationNativePreviewRequest
+	path = conf.ExpandUser(path)
+	raw, err := readServerBoundedRegularFile(path, migrationFenceRequestMaxBytes, "migration native preview file must be a bounded regular non-symlink file")
+	if err != nil {
+		return request, err
+	}
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
+		return request, errors.New("migration native preview file must contain one JSON object")
+	}
+	if err := rejectDuplicateMigrationJSONKeys(trimmed); err != nil {
+		return request, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(trimmed))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil {
+		return request, fmt.Errorf("decode migration native preview file: %w", err)
+	}
+	var extra any
+	if err := decoder.Decode(&extra); !errors.Is(err, io.EOF) {
+		if err == nil {
+			return request, errors.New("migration native preview file contains trailing JSON")
+		}
+		return request, fmt.Errorf("decode migration native preview file trailing data: %w", err)
+	}
+	return request, nil
 }
 
 func readMigrationFenceRequest(path string) (authority.MigrationFenceRequest, error) {

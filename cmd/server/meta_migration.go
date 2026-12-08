@@ -2,9 +2,12 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/fs/cluster"
@@ -72,6 +75,7 @@ func metaDurableOperationEnd(ctx context.Context, authority *cm.Authority, opera
 // sessions after Files retirement; the fence route still samples the current
 // published Files service directly.
 func newMetaMigrationAdminHandlerWithOwnerDrain(authority *cm.Authority, files func() *clusterfs.Server, ownerDrain func() *clusterruntime.MigrationOwnerDrainRegistry, targetStop ...cluster.RPCHandler) cluster.RPCHandler {
+	preview := metaNativePreview(authority)
 	quiesce := func(ctx context.Context, install func() error) (json.RawMessage, error) {
 		if files == nil {
 			return nil, cluster.Error(cluster.CodeUnavailable, "Meta filesystem service is unavailable")
@@ -96,7 +100,7 @@ func newMetaMigrationAdminHandlerWithOwnerDrain(authority *cm.Authority, files f
 	}
 	var legacy cluster.RPCHandler
 	if ownerDrain == nil {
-		legacy = cm.AdminMigrationHandlerWithQuiesce(authority, quiesce)
+		legacy = cm.AdminMigrationHandlerWithQuiesceAndNativePreview(authority, quiesce, preview)
 	} else {
 		operations := cm.MigrationOperationHandlers{
 			Begin: func(ctx context.Context, migrationID, token string) (cm.MigrationAdminResult, error) {
@@ -148,7 +152,7 @@ func newMetaMigrationAdminHandlerWithOwnerDrain(authority *cm.Authority, files f
 				return result, metaOwnerDrainRPCError(err)
 			},
 		}
-		legacy = cm.AdminMigrationHandlerWithQuiesceAndOperations(authority, quiesce, operations)
+		legacy = cm.AdminMigrationHandlerWithQuiesceAndOperationsAndNativePreview(authority, quiesce, operations, preview)
 	}
 	capture := cm.AdminMigrationSourceCaptureHandler(authority, "meta", quiesce)
 	return func(ctx context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
@@ -162,6 +166,65 @@ func newMetaMigrationAdminHandlerWithOwnerDrain(authority *cm.Authority, files f
 			return capture(ctx, principal, method, raw)
 		}
 		return legacy(ctx, principal, method, raw)
+	}
+}
+
+// metaNativePreview hashes the operator-supplied native files while the
+// current Files.Quiesce barrier is still held. The resulting manifest identity
+// is installed into the fence; the later stopped-source plan must reproduce
+// it. A fenced, inactive generation may still replay the preview only when the
+// durable fence already names the exact requested source cut.
+func metaNativePreview(authority *cm.Authority) cm.MigrationNativePreviewFunc {
+	return func(ctx context.Context, request cm.MigrationNativePreviewRequest) (cm.MigrationNativePreviewResult, error) {
+		var zero cm.MigrationNativePreviewResult
+		if authority == nil {
+			return zero, cluster.Error(cluster.CodeUnavailable, "Meta authority is unavailable")
+		}
+		if err := ctx.Err(); err != nil {
+			return zero, err
+		}
+		status := authority.Status()
+		if fence, fenced := authority.MigrationFence(); fenced {
+			if fence.Source != request.Source {
+				return zero, fmt.Errorf("%w: native preview source differs from the installed fence", cm.ErrMigrationMismatch)
+			}
+		} else {
+			if status.Role != cm.Leader || !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
+				return zero, fmt.Errorf("%w: native preview requires an active stable Authority cut", cm.ErrNotReady)
+			}
+			if status.Consensus != string(request.Source.Engine) || request.Source.EngineVersion != cm.EngineVersionV1 ||
+				status.ClusterID != request.Source.ClusterID || status.NodeID != request.Source.NodeID ||
+				status.Incarnation != request.Source.Incarnation || status.Epoch != request.Source.Epoch ||
+				status.Last != request.Source.Last || status.Committed != request.Source.Committed ||
+				status.Applied != request.Source.Applied || status.HeadHash != request.Source.HeadHash {
+				return zero, fmt.Errorf("%w: native preview source cut differs from the live Authority", cm.ErrMigrationMismatch)
+			}
+		}
+		specs := make([]clusterruntime.NativeMigrationDomainSpec, 0, len(request.Domains))
+		for _, domain := range request.Domains {
+			applied, ok := status.DomainApplied[domain.Name]
+			if !ok || applied != domain.Applied {
+				return zero, fmt.Errorf("%w: native preview domain %q watermark differs from the live cut", cm.ErrMigrationMismatch, domain.Name)
+			}
+			specs = append(specs, clusterruntime.NativeMigrationDomainSpec{
+				Name: domain.Name, SourcePath: domain.SourcePath, Target: domain.Target, Applied: domain.Applied,
+			})
+		}
+		cut := clusterruntime.NativeMigrationCut{
+			ClusterID: request.Source.ClusterID, NodeID: request.Source.NodeID,
+			Incarnation: request.Source.Incarnation, Epoch: request.Source.Epoch,
+			Last: request.Source.Last, Committed: request.Source.Committed, Applied: request.Source.Applied,
+			HeadHash: request.Source.HeadHash, AuthorityDigest: request.AuthorityDigest,
+		}
+		manifest, raw, err := clusterruntime.PreviewNativeMigration(cut, specs, time.Now().UTC().Truncate(time.Second))
+		if err != nil {
+			return zero, err
+		}
+		sum := sha256.Sum256(raw)
+		return cm.MigrationNativePreviewResult{
+			ManifestID: manifest.MigrationID, ManifestSHA256: hex.EncodeToString(sum[:]),
+			Manifest: append(json.RawMessage(nil), raw...),
+		}, nil
 	}
 }
 
