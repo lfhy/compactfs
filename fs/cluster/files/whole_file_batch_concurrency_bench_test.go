@@ -21,6 +21,11 @@ import (
 // the resulting 8-writer boundary are recorded in the 2026-12-08 matrix report.
 // The 32-writer K=8 cell is opt-in (CPFS_WHOLEFILE_BENCH_OVERLOAD=1) because it
 // exceeds the fixture's per-request budget and has no throughput claim.
+// Setting CPFS_WHOLEFILE_BENCH_PRODUCTION_PLANS=1 keeps the Files plan budget
+// at the production default (64) instead of raising it to 1024, so the
+// 8-writer K=8 cell measures the production admission boundary rather than an
+// enlarged fixture limit. That lane is recorded separately from the historical
+// raised-budget matrix and is not a substitute for it.
 // Reported ns/file and files/s are aggregate control-plane numbers on one host;
 // they are not an RPC or cross-host or formal performance qualification.
 func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
@@ -31,6 +36,7 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 	for _, writers := range []int{1, 8, 32} {
 		for _, k := range []int{1, 8} {
 			b.Run(fmt.Sprintf("writers=%d-files=%d", writers, k), func(b *testing.B) {
+				productionPlans := os.Getenv("CPFS_WHOLEFILE_BENCH_PRODUCTION_PLANS") == "1"
 				if writers*k >= 256 && os.Getenv("CPFS_WHOLEFILE_BENCH_OVERLOAD") != "1" {
 					b.Skip("overloaded cell: set CPFS_WHOLEFILE_BENCH_OVERLOAD=1 to observe the recorded failure")
 				}
@@ -41,9 +47,13 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 				cdcConsensusLeaseCapacity = 4096
 				defer func() { cdcConsensusLeaseCapacity = previousLeases }()
 				previousPlans := cdcConsensusMaxPlans
-				cdcConsensusMaxPlans = 1024
+				if productionPlans {
+					cdcConsensusMaxPlans = 0
+				} else {
+					cdcConsensusMaxPlans = 1024
+				}
 				defer func() { cdcConsensusMaxPlans = previousPlans }()
-				if writers*k >= 256 {
+				if writers*k >= 256 || productionPlans {
 					previous := cdcConsensusFixtureTimeout
 					cdcConsensusFixtureTimeout = 4 * time.Minute
 					defer func() { cdcConsensusFixtureTimeout = previous }()
@@ -58,6 +68,7 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 						cfg.MaxPlans = cdcConsensusMaxPlans
 					}
 				})
+				b.Logf("files MaxPlans=%d production-plans-lane=%t", f.files.server.cfg.MaxPlans, productionPlans)
 				var leader *cdcConsensusNode
 				for _, node := range f.nodes {
 					if node.a.Status().Role == "leader" {

@@ -558,7 +558,7 @@ func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method s
 			}
 			index = int(q.Offset / cs)
 		}
-		if writing && (s.conflictingLease(f, index) || len(s.leases)+s.pendingBegins >= s.cfg.MaxPlans) {
+		if writing && (s.conflictingLease(f, index) || len(s.leases)+s.pendingBegins+s.pendingBatchSlots >= s.cfg.MaxPlans) {
 			return failure(syscall.EAGAIN), nil
 		}
 		e, version, err := directExternalSnapshot(ctx, ef)

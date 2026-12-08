@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"syscall"
+	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
@@ -29,19 +30,33 @@ func (s *Server) handleDirectBeginPrepareBatch(ctx context.Context, p cluster.Pr
 	if err := s.validateDirectBeginPrepareBatchRequest(p, q.Session, items); err != nil {
 		return directBeginPrepareBatchFailure(items, "rejected", err), nil
 	}
+	// Reserve the whole batch against MaxPlans before the first item can take a
+	// plan. The reservation makes admission all-or-nothing: a concurrent scalar
+	// writer or another batch sees the slots as used, while this batch's own
+	// per-item check subtracts its remaining reservation instead of waiting for
+	// slots it already owns. Waiting is bounded by the request context, and an
+	// expired wait returns the same definite EAGAIN refusal as before.
+	if err := s.reserveDirectBeginPrepareBatchSlots(ctx, len(items)); err != nil {
+		return directBeginPrepareBatchFailure(items, "rejected", err), nil
+	}
+	remaining := len(items)
+	defer func() { s.releaseDirectBeginPrepareBatchSlots(remaining) }()
 
 	answer := directBeginPrepareBatchReply{Items: make([]directBeginPrepareBatchItemReply, len(items))}
 	preparedIDs := make([]string, 0, len(items))
 	for index, item := range items {
 		result, err := s.handleDirectBeginPrepare(ctx, p, request{
-			Session:     q.Session,
-			Handle:      item.Handle,
-			Offset:      0,
-			Size:        item.Size,
-			GrantFormat: item.GrantFormat,
-			Descriptor:  item.Descriptor,
-			Reference:   item.Reference,
+			Session:            q.Session,
+			Handle:             item.Handle,
+			Offset:             0,
+			Size:               item.Size,
+			GrantFormat:        item.GrantFormat,
+			Descriptor:         item.Descriptor,
+			Reference:          item.Reference,
+			batchReservedSlots: remaining,
 		})
+		remaining--
+		s.releaseDirectBeginPrepareBatchSlots(1)
 		if err != nil {
 			// A previous item may already own a returned plan. Returning an RPC
 			// error keeps the whole response unknown; callers must not replay it.
@@ -97,6 +112,58 @@ func (s *Server) handleDirectBeginPrepareBatch(ctx context.Context, p cluster.Pr
 	return answer, nil
 }
 
+// reserveDirectBeginPrepareBatchSlots waits until the plan budget can admit
+// need slots and then reserves all of them. The wait never holds Server.mu, is
+// bounded by ctx, and observes shutdown. An expired wait returns EAGAIN so the
+// caller still fails closed with a definite refusal rather than an
+// indeterminate RPC error.
+func (s *Server) reserveDirectBeginPrepareBatchSlots(ctx context.Context, need int) error {
+	if need < 1 {
+		return syscall.EINVAL
+	}
+	delay := 250 * time.Microsecond
+	for {
+		s.mu.Lock()
+		if s.closed {
+			s.mu.Unlock()
+			return syscall.ESHUTDOWN
+		}
+		if s.quiescing || s.recoveryRequired {
+			s.mu.Unlock()
+			return syscall.EBUSY
+		}
+		if len(s.leases)+s.pendingBegins+s.pendingBatchSlots+need <= s.cfg.MaxPlans {
+			s.pendingBatchSlots += need
+			s.mu.Unlock()
+			return nil
+		}
+		s.mu.Unlock()
+		select {
+		case <-ctx.Done():
+			return syscall.EAGAIN
+		case <-time.After(delay):
+		}
+		if delay < 5*time.Millisecond {
+			delay *= 2
+		}
+	}
+}
+
+// releaseDirectBeginPrepareBatchSlots returns reserved-but-unused batch
+// admission. It is safe to call with zero and is the only place a batch
+// reservation is returned, so the budget cannot drift.
+func (s *Server) releaseDirectBeginPrepareBatchSlots(slots int) {
+	if slots <= 0 {
+		return
+	}
+	s.mu.Lock()
+	s.pendingBatchSlots -= slots
+	if s.pendingBatchSlots < 0 {
+		s.pendingBatchSlots = 0
+	}
+	s.mu.Unlock()
+}
+
 func (s *Server) dropDirectBeginPrepareBatchPlans(ids []string) {
 	if len(ids) == 0 {
 		return
@@ -139,9 +206,6 @@ func (s *Server) validateDirectBeginPrepareBatchRequest(p cluster.Principal, ses
 	}
 	if v.principal != p.ID {
 		return syscall.EACCES
-	}
-	if len(s.leases)+s.pendingBegins+len(items) > s.cfg.MaxPlans {
-		return syscall.EAGAIN
 	}
 	seen := make(map[string]struct{}, len(items))
 	for _, item := range items {

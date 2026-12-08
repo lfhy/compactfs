@@ -389,26 +389,36 @@ func (s *Server) releaseCreateLeaseLocked(f *sharedFile) {
 	s.releaseDurableLease(reserved.record, reserved.cleanupSlot)
 }
 
-func (s *Server) takeCreateLeaseLocked(f *sharedFile, q request, cs int64) (*createWriteLease, *createWriteLease) {
+// createLeaseMatch classifies the file's reserved first-write lease against
+// this request under Server.mu. exact means the reservation can be adopted as
+// the direct plan without another Acquire; owned means it belongs to this
+// session/handle but cannot serve this window, so it must be released before
+// the ordinary Acquire observes the old durable range.
+func createLeaseMatch(f *sharedFile, q request, cs int64) (exact, owned bool) {
 	if f == nil || f.createLease == nil {
+		return false, false
+	}
+	reserved := f.createLease
+	owned = reserved.session == q.Session && reserved.handle == q.Handle
+	exact = owned && q.Offset == 0 && q.Size == reserved.plan.Size && q.Size > 0 && q.Size <= cs &&
+		time.Now().Before(reserved.record.Expires)
+	return exact, owned
+}
+
+func (s *Server) takeCreateLeaseLocked(f *sharedFile, q request, cs int64) (*createWriteLease, *createWriteLease) {
+	exact, owned := createLeaseMatch(f, q, cs)
+	if !exact && !owned {
 		return nil, nil
 	}
 	reserved := f.createLease
-	exact := reserved.session == q.Session && reserved.handle == q.Handle && q.Offset == 0 &&
-		q.Size == reserved.plan.Size && q.Size > 0 && q.Size <= cs &&
-		time.Now().Before(reserved.record.Expires)
+	f.createLease = nil
 	if exact {
-		f.createLease = nil
 		return reserved, nil
 	}
-	if reserved.session == q.Session && reserved.handle == q.Handle {
-		// The creator's first attempt cannot use the reserved window. Remove it
-		// under the state lock, then release it synchronously before the normal
-		// Acquire can observe the old durable range.
-		f.createLease = nil
-		return nil, reserved
-	}
-	return nil, nil
+	// The creator's first attempt cannot use the reserved window. Remove it
+	// under the state lock, then release it synchronously before the normal
+	// Acquire can observe the old durable range.
+	return nil, reserved
 }
 
 // releaseCreateLeaseMismatch makes the mismatch fallback deterministic. The

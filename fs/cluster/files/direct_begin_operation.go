@@ -108,7 +108,8 @@ func (s *Server) directBegin(ctx context.Context, p cluster.Principal, q request
 			s.mu.Unlock()
 			return failure(syscall.EINVAL), nil
 		}
-		if s.conflictingLease(f, int(q.Offset/cs)) || len(s.leases)+s.pendingBegins >= s.cfg.MaxPlans {
+		used := len(s.leases) + s.pendingBegins + s.pendingBatchSlots - q.batchReservedSlots
+		if s.conflictingLease(f, int(q.Offset/cs)) || used >= s.cfg.MaxPlans {
 			s.mu.Unlock()
 			if combined != nil {
 				return reply{BeginPrepareStatus: beginPrepareBusy}, nil
@@ -127,25 +128,8 @@ func (s *Server) directBegin(ctx context.Context, p cluster.Principal, q request
 			}
 			continue
 		}
-		if s.cfg.Leases != nil && s.cleanupSlots != nil {
-			select {
-			case s.cleanupSlots <- struct{}{}:
-				cleanupSlot = true
-			default:
-				s.flushLeaseCleanup()
-				f.mu.Unlock()
-				s.mu.Unlock()
-				if combined != nil {
-					return reply{BeginPrepareStatus: beginPrepareBusy}, nil
-				}
-				return failure(syscall.EAGAIN), nil
-			}
-		}
 		// The quiesce check above and this admission share s.mu.
 		if err := s.beginMutationLocked(); err != nil {
-			if cleanupSlot {
-				<-s.cleanupSlots
-			}
 			f.mu.Unlock()
 			s.mu.Unlock()
 			return failure(err), nil
@@ -190,6 +174,29 @@ func (s *Server) directBegin(ctx context.Context, p cluster.Principal, q request
 			err = syscall.EAGAIN
 		}
 		if err == nil {
+			// A create-with-lease reservation already holds the cleanup permit
+			// for this exact first write. Taking another one here would require
+			// MaxPlans+1 live permits when the plan budget is fully occupied.
+			// Only an exact, permit-bearing reservation can lend its own; any
+			// other request needs a fresh permit before the ordinary Acquire.
+			reuseCreatePermit := false
+			if f.createLease != nil && f.createLease.cleanupSlot {
+				exact, _ := createLeaseMatch(f, q, cs)
+				reuseCreatePermit = exact
+			}
+			if !reuseCreatePermit && s.cfg.Leases != nil && s.cleanupSlots != nil {
+				select {
+				case s.cleanupSlots <- struct{}{}:
+					cleanupSlot = true
+				default:
+					s.flushLeaseCleanup()
+					s.mu.Unlock()
+					if combined != nil {
+						return reply{BeginPrepareStatus: beginPrepareBusy}, nil
+					}
+					return failure(syscall.EAGAIN), nil
+				}
+			}
 			// Take only after every request-level rejection. A released mismatch
 			// is drained outside Server.mu before the ordinary Acquire begins.
 			createLease, releasedCreateLease = s.takeCreateLeaseLocked(f, q, cs)
@@ -207,12 +214,9 @@ func (s *Server) directBegin(ctx context.Context, p cluster.Principal, q request
 		if createLease != nil {
 			record := createLease.record
 			id, durable = record.ID, &record
-			// directBegin reserved a permit before it knew this exact create
-			// lease would replace the ordinary Acquire. Return that unused
-			// permit and carry the already-owned create reservation instead.
-			if cleanupSlot && createLease.cleanupSlot {
-				<-s.cleanupSlots
-			} else if createLease.cleanupSlot {
+			// Carry the reservation's own cleanup permit; no second permit was
+			// taken for this branch.
+			if createLease.cleanupSlot {
 				cleanupSlot = true
 			}
 		} else {

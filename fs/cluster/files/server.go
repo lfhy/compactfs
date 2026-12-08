@@ -271,12 +271,18 @@ type Server struct {
 	sessions         map[string]session
 	leases           map[string]*writeLease
 	pendingBegins    int // protected by mu; shares MaxPlans with leases
-	plans            map[string]*transferPlan
-	pendingPlans     atomic.Int64
-	ctx              context.Context
-	cancel           context.CancelFunc
-	wg               sync.WaitGroup
-	releaseWG        sync.WaitGroup
+	// pendingBatchSlots is the plan budget already reserved by admitted
+	// direct.begin_prepare_batch requests that have not converted it into a
+	// pending begin or a lease yet. Protected by mu; shares MaxPlans with
+	// leases and pendingBegins so a batch cannot over-admit alongside scalar
+	// writers. Waiting is bounded by the request context and is not FIFO.
+	pendingBatchSlots int
+	plans             map[string]*transferPlan
+	pendingPlans      atomic.Int64
+	ctx               context.Context
+	cancel            context.CancelFunc
+	wg                sync.WaitGroup
+	releaseWG         sync.WaitGroup
 	// releaseDone is initialized under mu after RPC/reaper shutdown and the
 	// final dropLease. Its sole waiter only joins cleanup tasks; storage stays
 	// owned until an explicit Close has waited and reacquired mu.
