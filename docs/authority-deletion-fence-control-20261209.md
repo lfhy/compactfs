@@ -41,13 +41,12 @@
 - 旧日志重放：begin 要求当前 durable fence 与命令身份一致；end 要求当前已清除且
   `last` 记录是同一 end。
 - 崩溃恢复：状态在 `Open` 时从 bucket 重载；损坏或版本未知的记录 fail closed。
-- 安全闸：`captureAppliedImage` 在活动围栏下拒绝生成快照，避免在 versioned image
-  落地前把 begin 压出日志、让恢复成员在旧 sweep 仍运行时接受写入。
+- 快照：`CPFSAIM1` v4 与 `CPFSAUS1` v5 携带 `deletion_fence`；恢复只安装、不清除
+  本地活动围栏，快照与本地冲突时 fail closed。
 
 ## 明确未完成
 
 - `metaServiceGeneration.Admit` 尚未检查围栏（W3）。
-- `CPFSAIM1`/`CPFSAUS1` 尚未携带围栏字段（W2）；因此活动围栏下禁止快照。
 - `Store.GC` 尚未 begin/end 围栏，`--maintenance-gc` 仍按原样拒绝启动（W4）。
 - 崩溃后“围栏是否自动清除”的产品策略尚未决定（W4，需要真实多进程测试）。
 - 跨成员分区、跨物理机、物理掉电仍未验证。
@@ -65,6 +64,37 @@ CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority/ -count=1
   ok 137.934s
 ```
 
-测试中的 HashiCorp 生命周期使用真实单节点 Raft（propose→apply→拒绝快照→end），
+测试中的 HashiCorp 生命周期使用真实单节点 Raft（propose→apply→带围栏快照→end），
 但仍是同宿主进程；不是三节点、跨机或掉电证据。
+
+## W2：快照版本（已完成）
+
+- `SnapshotImageVersion` 升到 4：带 `deletion_fence` 的 CPFSAIM1 必须是 v4；
+  v1–v3 携带该字段一律拒绝。只在有围栏时使用 v4，仅含 migration fence
+  owner evidence 的镜像仍是 v3。
+- `CPFSAUS1` 新增 v5：带 `deletion_fence` 时使用 v5；v1–v4 携带该字段拒绝。
+  两种镜像都保留旧版本可读与 canonical 重编码校验。
+- 捕获：活动围栏写入镜像；`captureAppliedImage` 的临时“禁止快照”安全闸已移除。
+- 恢复：`InstallSnapshotBase`、`RestoreLocalSnapshot`、HashiCorp equal-index 与
+  `replaceRaftCut` 都在恢复 cut 的同一事务/同一锁内写入围栏 bucket。恢复**不清除**
+  本地活动围栏：镜像没有围栏时保留本地状态（安全方向），镜像围栏与本地不同则
+  `ErrDeletionFenceMismatch`。
+- 明确未完成：`Admit` 仍未检查围栏（W3）；`Store.GC` 未接线、`--maintenance-gc`
+  仍拒绝启动（W4）。
+
+W2 验证：
+
+```text
+CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority/ -run TestDeletionFence -count=1
+  ok 1.463s
+CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/authority/ -run TestDeletionFence -count=1
+  ok 2.978s
+CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/authority/ -count=1
+  ok 136.039s
+```
+
+其中 `TestDeletionFenceWeightedSnapshotBaseInstall` 从真实 active weighted 节点捕获
+CPFSAUS1 v5，经 `InstallSnapshotBase` 安装到全新目录，再 `Open` 从 durable bucket
+读回同一围栏；`TestDeletionFenceSnapshotVersionBinding` 证明把字段塞进 v1 头会被
+版本规则拒绝（校验和已重算）。
 

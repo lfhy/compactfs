@@ -734,8 +734,8 @@ func TestAuthoritySnapshotFenceMetadataRoundTripAndVersionBinding(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if header.Version != SnapshotImageVersion {
-		t.Fatalf("evidence-bearing neutral snapshot version=%d want=%d", header.Version, SnapshotImageVersion)
+	if header.Version != snapshotImageEvidenceVersion {
+		t.Fatalf("evidence-bearing neutral snapshot version=%d want=%d", header.Version, snapshotImageEvidenceVersion)
 	}
 	decoded, err = DecodeAuthoritySnapshotImage(payload)
 	if err != nil {

@@ -339,15 +339,100 @@ func loadDeletionFence(bucket *bolt.Bucket) (*DeletionFence, error) {
 	if bucket == nil || len(bucket.Get(deletionFenceCurrentKey)) == 0 {
 		return nil, nil
 	}
-	var record deletionFenceRecord
-	if err := decodeDurableDeletionFenceRecord(bucket.Get(deletionFenceCurrentKey), &record); err != nil {
+	var fence DeletionFence
+	if err := decodeDurableDeletionFence(bucket.Get(deletionFenceCurrentKey), &fence); err != nil {
 		return nil, err
 	}
-	if record.Operation != deletionFenceCommandBegin || record.Fence == nil {
-		return nil, errors.New("deletion fence current record is not a begin")
-	}
-	fence := *record.Fence
 	return &fence, nil
+}
+
+// decodeDurableDeletionFence validates a canonical fence payload stored as the
+// active current record.
+func decodeDurableDeletionFence(raw []byte, fence *DeletionFence) error {
+	if len(raw) == 0 {
+		return errors.New("empty deletion fence")
+	}
+	if err := rejectDuplicateJSONKeys(raw); err != nil {
+		return err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(fence); err != nil {
+		return err
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return errors.New("deletion fence has trailing data")
+	}
+	canonical, err := json.Marshal(fence)
+	if err != nil || !bytes.Equal(raw, canonical) {
+		return errors.New("deletion fence is not canonical JSON")
+	}
+	return fence.validate()
+}
+
+// persistSnapshotDeletionFence installs the fence carried by a restored image.
+// It never clears an active local fence: an image older than a later begin is
+// recovered by tail replay, and keeping the fence is the safe direction.
+func (a *Authority) persistSnapshotDeletionFence(fence *DeletionFence) error {
+	if fence == nil {
+		return nil
+	}
+	if err := fence.validate(); err != nil {
+		return err
+	}
+	if current, ok := a.DeletionFenceState(); ok {
+		if current.ID != fence.ID || current.Epoch != fence.Epoch {
+			return fmt.Errorf("%w: snapshot deletion fence differs from the durable local fence", ErrDeletionFenceMismatch)
+		}
+		return nil
+	}
+	raw, err := json.Marshal(fence)
+	if err != nil {
+		return err
+	}
+	if err := a.db.Update(func(tx *bolt.Tx) error {
+		bucket, err := tx.CreateBucketIfNotExists(deletionFenceBucket)
+		if err != nil {
+			return err
+		}
+		return bucket.Put(deletionFenceCurrentKey, raw)
+	}); err != nil {
+		return err
+	}
+	copy := *fence
+	a.mu.Lock()
+	a.deletionFence = &copy
+	a.mu.Unlock()
+	return nil
+}
+
+// putDeletionFenceTx writes a fence carried by a snapshot in the same durable
+// transaction as the restored cut. A different active local fence fails closed.
+func putDeletionFenceTx(tx *bolt.Tx, fence *DeletionFence) error {
+	if fence == nil {
+		return nil
+	}
+	if err := fence.validate(); err != nil {
+		return err
+	}
+	bucket, err := tx.CreateBucketIfNotExists(deletionFenceBucket)
+	if err != nil {
+		return err
+	}
+	if raw := bucket.Get(deletionFenceCurrentKey); len(raw) != 0 {
+		var current DeletionFence
+		if err := decodeDurableDeletionFence(raw, &current); err != nil {
+			return err
+		}
+		if current.ID != fence.ID || current.Epoch != fence.Epoch {
+			return fmt.Errorf("%w: snapshot deletion fence differs from the durable local fence", ErrDeletionFenceMismatch)
+		}
+	}
+	raw, err := json.Marshal(fence)
+	if err != nil {
+		return err
+	}
+	return bucket.Put(deletionFenceCurrentKey, raw)
 }
 
 // applyDeletionFenceCommand atomically updates the durable fence bucket. Every
@@ -387,16 +472,9 @@ func (a *Authority) applyDeletionFenceCommand(ctx context.Context, command delet
 		if err != nil {
 			return err
 		}
-		var current *DeletionFence
-		if raw := bucket.Get(deletionFenceCurrentKey); len(raw) != 0 {
-			var active deletionFenceRecord
-			if err := decodeDurableDeletionFenceRecord(raw, &active); err != nil {
-				return err
-			}
-			if active.Operation == deletionFenceCommandBegin && active.Fence != nil {
-				copy := *active.Fence
-				current = &copy
-			}
+		current, err := loadDeletionFence(bucket)
+		if err != nil {
+			return err
 		}
 		if raw := bucket.Get(deletionFenceLastKey); len(raw) != 0 {
 			if err := decodeDurableDeletionFenceRecord(raw, &last); err != nil {
@@ -424,7 +502,11 @@ func (a *Authority) applyDeletionFenceCommand(ctx context.Context, command delet
 			if fence.Epoch <= lastEpoch {
 				return fmt.Errorf("%w: fence epoch must advance", ErrDeletionFenceMismatch)
 			}
-			if err := bucket.Put(deletionFenceCurrentKey, recordRaw); err != nil {
+			fenceRaw, err := json.Marshal(&fence)
+			if err != nil {
+				return err
+			}
+			if err := bucket.Put(deletionFenceCurrentKey, fenceRaw); err != nil {
 				return err
 			}
 			next = &fence

@@ -1,3 +1,5 @@
+2026-12-09 删除围栏进入快照：CPFSAIM1 v4 / CPFSAUS1 v5 可选携带 `deletion_fence`，旧版本可读且禁止该字段；`InstallSnapshotBase`、`RestoreLocalSnapshot`、HashiCorp equal-index 与 `replaceRaftCut` 在同一持久事务写围栏，恢复不清除本地活动围栏、冲突 fail closed。准入与 GC 接线仍未打开。见[记录](../docs/authority-deletion-fence-control-20261209.md)。
+
 2026-12-09 Authority 新增 replication-only 删除围栏控制记录 `compactfs-authority-deletion-fence` v1：`begin`/`end` 不消耗应用 sequence，weighted batch 与 HashiCorp FSM 在同一 Apply 校验并持久化 engine/index/term/payload 摘要，epoch 单调、重放幂等、错配 fail closed；活动围栏下 `captureAppliedImage` 拒绝快照，直到 CPFSAIM1/CPFSAUS1 带版本化围栏字段。准入、GC 接线与 `--maintenance-gc` 仍未打开。见[记录](../docs/authority-deletion-fence-control-20261209.md)。
 
 2026-12-07 HashiCorp started-rollback runtime exposes explicit ParallelStop/ParallelComplete switches. Both are bounded at four workers and preserve the target-owned stopped-marker and shared-inventory durability boundaries; no global lock or TTL is used.

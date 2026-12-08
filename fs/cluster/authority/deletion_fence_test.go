@@ -3,6 +3,7 @@ package authority
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"path/filepath"
@@ -282,6 +283,86 @@ func TestDeletionFenceWeightedBatchDispatch(t *testing.T) {
 	}
 }
 
+// TestDeletionFenceWeightedSnapshotBaseInstall captures a real CPFSAUS1 v5
+// snapshot from an active weighted node, checks the fence is in the image, and
+// installs it as a fresh Authority base. The reopened Authority must see the
+// same fence from the durable bucket, not from process memory.
+func TestDeletionFenceWeightedSnapshotBaseInstall(t *testing.T) {
+	ctx := context.Background()
+	source := openLocalSnapshotNode(t, ctx, t.TempDir(), true, false)
+	defer source.authority.Close()
+	commitLocalSnapshotValue(t, ctx, source.authority, "alpha", "one")
+	fence, err := source.authority.BeginDeletionFence(ctx, 2*time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := source.authority.CreateLocalSnapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, image, err := decodeLocalSnapshotImage(snapshot.Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if header.Version != localSnapshotDeletionFenceVersion || image.DeletionFence == nil || *image.DeletionFence != fence {
+		t.Fatalf("weighted snapshot version=%d fence=%+v", header.Version, image.DeletionFence)
+	}
+	destination := localSnapshotAuthorityConfig(t.TempDir())
+	if _, err := InstallSnapshotBase(ctx, destination, snapshot); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reopened.Close()
+	got, ok := reopened.DeletionFenceState()
+	if !ok || got != fence {
+		t.Fatalf("installed base fence %+v ok=%t", got, ok)
+	}
+	// A diverging snapshot fence must never replace an active local fence.
+	other := fence
+	other.ID = "fedcba9876543210fedcba9876543210"
+	other.Epoch = fence.Epoch + 1
+	if err := reopened.persistSnapshotDeletionFence(&other); !errors.Is(err, ErrDeletionFenceMismatch) {
+		t.Fatalf("diverging snapshot fence error = %v", err)
+	}
+}
+
+// TestDeletionFenceSnapshotVersionBinding proves the field cannot be smuggled
+// into an older header: the checksummed body is rewritten and then rejected by
+// the version rule, not merely by the checksum.
+func TestDeletionFenceSnapshotVersionBinding(t *testing.T) {
+	image := neutralSnapshotImageFixture(t)
+	payload, err := EncodeAuthoritySnapshotImage(image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	headerLength := binary.BigEndian.Uint32(payload[8:12])
+	var header snapshotImageHeader
+	if err := json.Unmarshal(payload[12:12+headerLength], &header); err != nil {
+		t.Fatal(err)
+	}
+	if header.Version != snapshotImageLegacyVersion || header.DeletionFence != nil {
+		t.Fatalf("unexpected base header version=%d fence=%+v", header.Version, header.DeletionFence)
+	}
+	fence := testDeletionFence()
+	header.DeletionFence = &fence
+	header.Checksum = snapshotImageChecksum(header)
+	body, err := json.Marshal(header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	forged := make([]byte, 0, 12+len(body)+len(payload)-12-int(headerLength))
+	forged = append(forged, payload[:8]...)
+	forged = binary.BigEndian.AppendUint32(forged, uint32(len(body)))
+	forged = append(forged, body...)
+	forged = append(forged, payload[12+int(headerLength):]...)
+	if _, err := DecodeAuthoritySnapshotImage(forged); err == nil || !bytes.Contains([]byte(err.Error()), []byte("carries unsupported deletion fence")) {
+		t.Fatalf("forged v1 deletion fence error = %v", err)
+	}
+}
+
 // TestDeletionFenceHashiCorpConsensusLifecycle runs the real single-node
 // HashiCorp engine path: propose, apply, admit refusal on snapshot capture,
 // then end.
@@ -308,8 +389,13 @@ func TestDeletionFenceHashiCorpConsensusLifecycle(t *testing.T) {
 	if _, err := a.BeginDeletionFence(ctx, time.Minute); !errors.Is(err, ErrDeletionFenced) {
 		t.Fatalf("second begin error = %v", err)
 	}
-	if _, err := a.CaptureAuthoritySnapshotImage(ctx); err == nil {
-		t.Fatal("snapshot captured with an active deletion fence")
+	payload, err := a.CaptureAuthoritySnapshotImage(ctx)
+	if err != nil {
+		t.Fatalf("snapshot with a versioned deletion fence: %v", err)
+	}
+	image, err := DecodeAuthoritySnapshotImage(payload)
+	if err != nil || image.DeletionFence == nil || *image.DeletionFence != fence {
+		t.Fatalf("snapshot image fence=%+v err=%v", image.DeletionFence, err)
 	}
 	if err := a.EndDeletionFence(ctx, fence.ID, fence.Epoch); err != nil {
 		t.Fatal(err)
@@ -330,7 +416,11 @@ func TestDeletionFenceHashiCorpConsensusLifecycle(t *testing.T) {
 	if err := a.EndDeletionFence(ctx, next.ID, next.Epoch); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := a.CaptureAuthoritySnapshotImage(ctx); err != nil {
+	payload, err = a.CaptureAuthoritySnapshotImage(ctx)
+	if err != nil {
 		t.Fatalf("snapshot after clearing the fence: %v", err)
+	}
+	if image, err := DecodeAuthoritySnapshotImage(payload); err != nil || image.DeletionFence != nil {
+		t.Fatalf("cleared snapshot still carries a fence: %+v err=%v", image.DeletionFence, err)
 	}
 }

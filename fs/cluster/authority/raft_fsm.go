@@ -486,6 +486,9 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 				return fmt.Errorf("restore equal-index migration fence: %w", err)
 			}
 		}
+		if err := a.persistSnapshotDeletionFence(image.DeletionFence); err != nil {
+			return fmt.Errorf("restore equal-index deletion fence: %w", err)
+		}
 		return nil
 	}
 	if a.cfg.ControlOnly {
@@ -571,7 +574,7 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 	watermark.PayloadSHA256 = hex.EncodeToString(payloadSum[:])
 	// Fence control ownership and the explicit migration target were checked
 	// before any native participant was restored.
-	if err := a.replaceRaftCut(restored, image.Journal, watermark, image.Fence, image.FenceControl); err != nil {
+	if err := a.replaceRaftCut(restored, image.Journal, watermark, image.Fence, image.FenceControl, image.DeletionFence); err != nil {
 		return err
 	}
 	return nil
@@ -622,7 +625,7 @@ func equalDomainWatermarks(left, right map[string]uint64) bool {
 	return true
 }
 
-func (a *Authority) replaceRaftCut(status Status, journal []Entry, watermark raftFSMWatermark, fence *MigrationFence, control *SnapshotFenceControl) error {
+func (a *Authority) replaceRaftCut(status Status, journal []Entry, watermark raftFSMWatermark, fence *MigrationFence, control *SnapshotFenceControl, deletionFence *DeletionFence) error {
 	persisted := a.persistentState(status)
 	err := a.db.Update(func(tx *bolt.Tx) error {
 		entries := tx.Bucket(entriesBucket)
@@ -647,6 +650,9 @@ func (a *Authority) replaceRaftCut(status Status, journal []Entry, watermark raf
 		if err := putSnapshotFenceTx(tx, fence, control); err != nil {
 			return err
 		}
+		if err := putDeletionFenceTx(tx, deletionFence); err != nil {
+			return err
+		}
 		return putRaftWatermark(tx, watermark)
 	})
 	if err != nil {
@@ -657,6 +663,10 @@ func (a *Authority) replaceRaftCut(status Status, journal []Entry, watermark raf
 	if fence != nil {
 		copy := *fence
 		a.migrationFence = &copy
+	}
+	if deletionFence != nil {
+		copy := *deletionFence
+		a.deletionFence = &copy
 	}
 	if fence != nil {
 		if h := a.hashicorp; h != nil {

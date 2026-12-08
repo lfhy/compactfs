@@ -26,13 +26,16 @@ const (
 	// captured atomically with the migration fence hold. Version 3 remains valid
 	// and unchanged for fences without owner evidence.
 	localSnapshotEvidenceVersion = 4
-	localSnapshotLegacyVersion   = 1
-	localSnapshotHeaderMax       = 64 << 10
-	localSnapshotMagic           = "CPFSAUS1"
-	localSnapshotMaxDomains      = 64
-	localSnapshotEntryFrameMax   = 4
-	localSnapshotMaxEntryBytes   = 64 << 20
-	localSnapshotFormat          = "compactfs-authority-local-snapshot"
+	// localSnapshotDeletionFenceVersion adds the replicated deletion-fence
+	// record. Versions 2-4 remain readable and must not carry it.
+	localSnapshotDeletionFenceVersion = 5
+	localSnapshotLegacyVersion        = 1
+	localSnapshotHeaderMax            = 64 << 10
+	localSnapshotMagic                = "CPFSAUS1"
+	localSnapshotMaxDomains           = 64
+	localSnapshotEntryFrameMax        = 4
+	localSnapshotMaxEntryBytes        = 64 << 20
+	localSnapshotFormat               = "compactfs-authority-local-snapshot"
 )
 
 // SnapshotDomain is one domain's opaque native state at an Authority applied
@@ -124,6 +127,7 @@ type localSnapshotHeader struct {
 	DomainBytes       int64                       `json:"domain_bytes"`
 	Fence             *MigrationFence             `json:"fence,omitempty"`
 	FenceControl      *SnapshotFenceControl       `json:"fence_control,omitempty"`
+	DeletionFence     *DeletionFence              `json:"deletion_fence,omitempty"`
 	Checksum          string                      `json:"checksum"`
 }
 
@@ -349,12 +353,9 @@ func (a *Authority) captureLocalSnapshot(ctx context.Context, meta raft.Snapshot
 // Authority prefix. Callers must hold a stable cut: either the Raft apply lock
 // for a local snapshot or the consensus engine's serialized snapshot boundary.
 func (a *Authority) captureAppliedImage(ctx context.Context, status Status) (encodedAuthoritySnapshotImage, error) {
-	if a.deletionFenceActive() {
-		// A replication-only fence record cannot yet be represented in a
-		// versioned snapshot header. Capturing now would compact its begin out of
-		// the log and could revive a member with writes unfenced, so refuse until
-		// the versioned image lands.
-		return encodedAuthoritySnapshotImage{}, errors.New("authority snapshot cannot capture an active deletion fence before versioned fence images")
+	var deletionFence *DeletionFence
+	if current, ok := a.DeletionFenceState(); ok {
+		deletionFence = cloneDeletionFence(&current)
 	}
 	var fence *MigrationFence
 	var fenceControl *SnapshotFenceControl
@@ -414,6 +415,7 @@ func (a *Authority) captureAppliedImage(ctx context.Context, status Status) (enc
 		Last: status.Last, Committed: status.Committed, Applied: status.Applied, HeadHash: status.HeadHash,
 		DomainApplied: cloneDomainApplied(status.DomainApplied), Journal: journal, Domains: images,
 		Fence: fence, FenceControl: fenceControl,
+		DeletionFence: deletionFence,
 	}
 	domainSections, domainStream, err := encodeSnapshotDomains(images)
 	if err != nil {
@@ -486,6 +488,9 @@ func encodeWeightedLocalSnapshotSections(sections encodedAuthoritySnapshotImage,
 	if image.FenceControl != nil && len(image.FenceControl.Evidence) != 0 {
 		version = localSnapshotEvidenceVersion
 	}
+	if image.DeletionFence != nil {
+		version = localSnapshotDeletionFenceVersion
+	}
 	header := localSnapshotHeader{
 		Format: localSnapshotFormat, Version: version,
 		ClusterID: image.ClusterID, NodeID: meta.NodeID, PeerNodeID: meta.PeerNodeID,
@@ -496,6 +501,7 @@ func encodeWeightedLocalSnapshotSections(sections encodedAuthoritySnapshotImage,
 		JournalBytes: sections.JournalBytes, JournalChecksum: sections.JournalChecksum,
 		Domains: domains, DomainBytes: sections.DomainBytes,
 		Fence: cloneMigrationFence(image.Fence), FenceControl: cloneSnapshotFenceControl(image.FenceControl),
+		DeletionFence: cloneDeletionFence(image.DeletionFence),
 	}
 	header.Checksum = localSnapshotChecksum(header)
 	body, err := json.Marshal(header)
@@ -549,9 +555,19 @@ func decodeLocalSnapshot(payload []byte) (localSnapshotHeader, []SnapshotDomain,
 		return header, nil, nil, err
 	}
 	if header.Format != localSnapshotFormat || (header.Version != localSnapshotVersion && header.Version != localSnapshotFenceVersion &&
-		header.Version != localSnapshotEvidenceVersion && header.Version != localSnapshotLegacyVersion) ||
+		header.Version != localSnapshotEvidenceVersion && header.Version != localSnapshotDeletionFenceVersion &&
+		header.Version != localSnapshotLegacyVersion) ||
 		header.Checksum == "" || header.Checksum != localSnapshotChecksum(header) {
 		return header, nil, nil, errors.New("unsupported or corrupt authority snapshot header")
+	}
+	if header.Version != localSnapshotDeletionFenceVersion && header.DeletionFence != nil {
+		return header, nil, nil, errors.New("CPFSAUS1 below v5 carries unsupported deletion fence metadata")
+	}
+	if header.Version == localSnapshotDeletionFenceVersion && header.DeletionFence == nil {
+		return header, nil, nil, errors.New("CPFSAUS1 v5 lacks deletion fence metadata")
+	}
+	if header.Version == localSnapshotDeletionFenceVersion && header.Fence != nil && header.FenceControl == nil {
+		return header, nil, nil, errors.New("CPFSAUS1 v5 migration fence lacks its control marker")
 	}
 	if header.Version == localSnapshotVersion && (header.Fence != nil || header.FenceControl != nil) {
 		return header, nil, nil, errors.New("CPFSAUS1 v2 carries unsupported migration fence metadata")
@@ -630,6 +646,7 @@ func authoritySnapshotImageFromLocal(header localSnapshotHeader, journal []Entry
 		HeadHash: header.Authority.HeadHash, DomainApplied: cloneDomainApplied(header.Authority.DomainApplied),
 		Journal: cloneSnapshotEntries(journal), Domains: cloneSnapshotDomains(domains),
 		Fence: cloneMigrationFence(header.Fence), FenceControl: cloneSnapshotFenceControl(header.FenceControl),
+		DeletionFence: cloneDeletionFence(header.DeletionFence),
 	}
 }
 
@@ -723,6 +740,9 @@ func (a *Authority) RestoreLocalSnapshot(ctx context.Context, snapshot raft.Snap
 		if err := a.persistSnapshotFence(header.Fence, header.FenceControl, status); err != nil {
 			return fmt.Errorf("restore migration fence: %w", err)
 		}
+	}
+	if err := a.persistSnapshotDeletionFence(header.DeletionFence); err != nil {
+		return fmt.Errorf("restore deletion fence: %w", err)
 	}
 	return nil
 }
