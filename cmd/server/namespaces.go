@@ -88,7 +88,7 @@ type namespaceAuthorityScope struct {
 // namespace opened by one Meta runtime. Only weighted production assembly
 // opts into completed-token handoff; other engines keep scalar acquisition.
 func metaNamespaceScope(a *cm.Authority, expected cm.Status, leases *writerlease.Manager, weighted bool) namespaceAuthorityScope {
-	generation := metaServiceGeneration{authority: a, expected: expected}
+	generation := metaServiceGeneration{authority: a, expected: expected, servingDrain: a.ServingDrain}
 	cacheEpoch := fmt.Sprintf("%s/%d/%d/%d", expected.Incarnation, expected.Epoch, expected.Term, expected.Activation)
 	scope := namespaceAuthorityScope{authority: a, directCommitAdmission: generation.Admit, createLeaseAdmission: generation.Admit, metadataCacheEpoch: func() string { return cacheEpoch }}
 	if weighted {

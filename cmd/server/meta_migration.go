@@ -21,7 +21,16 @@ import (
 // local Files.Quiesce barrier for the fence path.
 func isMigrationAdminMethod(method string) bool {
 	switch method {
-	case cm.MethodMigrationFence, cm.MethodMigrationFenceBegin, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodDeletionFenceStatus, cm.MethodDeletionFenceEnd, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationOperationProof, cm.MethodMigrationCaptureSource, cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects, cm.MethodMigrationCaptureMember, cm.MethodMigrationCaptureInitTransition, cm.MethodMigrationCaptureMemberInitTransition, cm.MethodHashiCorpTargetStop:
+	case cm.MethodMigrationFence, cm.MethodMigrationFenceBegin, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodDeletionFenceStatus, cm.MethodDeletionFenceEnd, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationOperationProof, cm.MethodMigrationCaptureSource, cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects, cm.MethodMigrationCaptureMember, cm.MethodMigrationCaptureInitTransition, cm.MethodMigrationCaptureMemberInitTransition, cm.MethodHashiCorpTargetStop, cm.MethodServingDrainBegin, cm.MethodServingDrainStatus, cm.MethodServingDrainEnd:
+		return true
+	default:
+		return false
+	}
+}
+
+func isServingDrainAdminMethod(method string) bool {
+	switch method {
+	case cm.MethodServingDrainBegin, cm.MethodServingDrainStatus, cm.MethodServingDrainEnd:
 		return true
 	default:
 		return false
@@ -94,6 +103,10 @@ func newMetaMigrationAdminHandlerWithOwnerDrain(authority *cm.Authority, files f
 			if err != nil {
 				return err
 			}
+			evidence, err = canonicalJSONObject(evidence)
+			if err != nil {
+				return err
+			}
 			return install()
 		})
 		return evidence, err
@@ -155,12 +168,18 @@ func newMetaMigrationAdminHandlerWithOwnerDrain(authority *cm.Authority, files f
 		legacy = cm.AdminMigrationHandlerWithQuiesceAndOperationsAndNativePreview(authority, quiesce, operations, preview)
 	}
 	capture := cm.AdminMigrationSourceCaptureHandler(authority, "meta", quiesce)
+	servingDrain := cm.AdminServingDrainHandler(authority, func(ctx context.Context) (cm.ServingDrain, error) {
+		return beginMetaServingDrain(ctx, authority, files)
+	})
 	return func(ctx context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if method == cm.MethodHashiCorpTargetStop {
 			if len(targetStop) == 0 || targetStop[0] == nil {
 				return nil, cluster.Error(cluster.CodeUnavailable, "Meta target stop supervisor is unavailable")
 			}
 			return targetStop[0](ctx, principal, method, raw)
+		}
+		if isServingDrainAdminMethod(method) {
+			return servingDrain(ctx, principal, method, raw)
 		}
 		if method == cm.MethodMigrationCaptureSource {
 			return capture(ctx, principal, method, raw)

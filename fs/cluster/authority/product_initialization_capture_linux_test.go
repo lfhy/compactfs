@@ -457,13 +457,16 @@ func TestProductInitializationCaptureStrictProtocolAndBounds(t *testing.T) {
 	}
 	// The fixture's three voters use 100ms election timers. Under a loaded
 	// package-parallel `go test ./...` the leader can flip between the fixture's
-	// leader wait and this call; admission returns ErrNotLeader before the
-	// observer window opens, so retrying is the same request, not a replay.
+	// leader wait and this call. The admin handler maps ErrNotLeader to the RPC
+	// unavailable code without retaining the typed sentinel, so retry only a
+	// call that has not entered the observer: that is the same request, not a
+	// replay of already-published evidence.
 	var got any
 	deadline := time.Now().Add(15 * time.Second)
 	for {
 		got, err = handler(f.ctx, admin, MethodMigrationCaptureInit, raw)
-		if err == nil || !errors.Is(err, ErrNotLeader) || calls != 0 || time.Now().After(deadline) {
+		var unavailable *cluster.RPCError
+		if err == nil || !errors.As(err, &unavailable) || unavailable.Code != cluster.CodeUnavailable || calls != 0 || time.Now().After(deadline) {
 			break
 		}
 		time.Sleep(10 * time.Millisecond)

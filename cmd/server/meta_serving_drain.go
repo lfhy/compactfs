@@ -1,0 +1,70 @@
+package server
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
+)
+
+// beginMetaServingDrain samples the local Files owner barrier and records the
+// member's serving generation as drained at that cut. The callback runs only
+// after every mutating admission has drained, every shared file and the
+// configured writeback backend have been flushed, and the callback-scoped
+// QuiesceProof is available. The detached context keeps a committed control
+// record from being abandoned merely because the operator RPC disconnected.
+func beginMetaServingDrain(ctx context.Context, authority *cm.Authority, files func() *clusterfs.Server) (cm.ServingDrain, error) {
+	var zero cm.ServingDrain
+	if authority == nil {
+		return zero, fmt.Errorf("%w: Meta authority is unavailable", cm.ErrNotReady)
+	}
+	status := authority.Status()
+	if status.NodeID == "" {
+		return zero, fmt.Errorf("%w: Meta authority has no local node identity", cm.ErrNotReady)
+	}
+	if current, ok := authority.ServingDrain(status.NodeID); ok {
+		return current, fmt.Errorf("%w: node %s drain id=%s epoch=%d", cm.ErrServingDrained, status.NodeID, current.ID, current.Epoch)
+	}
+	if status.Role != cm.Leader || !status.Active || status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
+		return zero, fmt.Errorf("%w: serving drain begin requires the contacted member to be the active stable leader", cm.ErrNotReady)
+	}
+	if files == nil {
+		return zero, fmt.Errorf("%w: Meta filesystem service is unavailable", cm.ErrNotReady)
+	}
+	service := files()
+	if service == nil {
+		return zero, fmt.Errorf("%w: Meta filesystem service is not published", cm.ErrNotReady)
+	}
+	var drain cm.ServingDrain
+	err := service.Quiesce(ctx, func() error {
+		proof, err := service.QuiesceProof()
+		if err != nil {
+			return err
+		}
+		if proof.Version != clusterfs.QuiesceProofVersion || proof.ClusterID != status.ClusterID ||
+			proof.NodeID != status.NodeID || len(proof.Namespaces) == 0 {
+			return fmt.Errorf("%w: local Files quiesce proof differs from the Authority member", cm.ErrServingDrainMismatch)
+		}
+		evidence, err := json.Marshal(proof)
+		if err != nil {
+			return err
+		}
+		evidence, err = canonicalJSONObject(evidence)
+		if err != nil {
+			return err
+		}
+		// Once the local barrier has drained admitted mutations, the durable
+		// record must not be canceled mid-proposal by a disconnected admin RPC.
+		drain, err = authority.BeginServingDrain(context.WithoutCancel(ctx), evidence)
+		return err
+	})
+	if err != nil {
+		return zero, err
+	}
+	if drain.NodeID != status.NodeID {
+		return zero, fmt.Errorf("%w: serving drain published for %q instead of local %q", cm.ErrServingDrainMismatch, drain.NodeID, status.NodeID)
+	}
+	return drain, nil
+}

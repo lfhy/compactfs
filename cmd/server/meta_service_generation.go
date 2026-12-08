@@ -19,9 +19,23 @@ type metaGenerationAuthority interface {
 
 // metaServiceGeneration is immutable and belongs to one opened Files runtime.
 // A fresh authority activation does not transfer that runtime's RAM owners.
+// servingDrain is an optional applied-state read injected by the product; it
+// makes both the fresh-quorum Gate and the in-Transact Admit refuse a member
+// whose exact NodeID has a durable serving drain.
 type metaServiceGeneration struct {
-	authority metaGenerationAuthority
-	expected  cm.Status
+	authority    metaGenerationAuthority
+	expected     cm.Status
+	servingDrain func(string) (cm.ServingDrain, bool)
+}
+
+func (g metaServiceGeneration) drained(nodeID string) error {
+	if g.servingDrain == nil {
+		return nil
+	}
+	if drain, ok := g.servingDrain(nodeID); ok {
+		return fmt.Errorf("%w: %w: node %s drain id=%s epoch=%d", syscall.EBUSY, cm.ErrServingDrained, nodeID, drain.ID, drain.Epoch)
+	}
+	return nil
 }
 
 func (g metaServiceGeneration) check(status cm.Status) error {
@@ -33,7 +47,7 @@ func (g metaServiceGeneration) check(status cm.Status) error {
 		return fmt.Errorf("%w: %w: Meta Files service generation unavailable or changed (expected term=%d activation=%d, current term=%d activation=%d)",
 			syscall.ESTALE, cm.ErrNotReady, want.Term, want.Activation, status.Term, status.Activation)
 	}
-	return nil
+	return g.drained(status.NodeID)
 }
 
 // Gate performs fresh quorum admission and checks the captured generation in

@@ -567,12 +567,14 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			return nil
 		}
 		v := authority.Status()
-		if (services != nil || serviceGate != nil) && (serviceRetiring || !v.Active || v.Term != serviceTerm || v.Activation != serviceActivation) {
-			// Losing leadership must not terminate this Raft voter. A local
-			// service can still be draining a handle whose CloseLocal needs an
-			// authority operation, so retry retirement while remaining available
-			// to vote and receive the committed prefix. Re-activation stays
-			// blocked until every local owner has actually closed.
+		localDrain, locallyDrained := authority.ServingDrain(v.NodeID)
+		if (services != nil || serviceGate != nil) && (serviceRetiring || locallyDrained || !v.Active || v.Term != serviceTerm || v.Activation != serviceActivation) {
+			// Losing leadership or recording a serving drain must not terminate
+			// this Raft voter. A local service can still be draining a handle
+			// whose CloseLocal needs an authority operation, so retry retirement
+			// while remaining available to vote and receive the committed
+			// prefix. Re-activation stays blocked until every local owner has
+			// actually closed and the exact operator End clears the drain.
 			if !time.Now().Before(retirementRetry) {
 				serviceRetiring = true
 				if err := closeServices(); err != nil {
@@ -581,12 +583,15 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 				} else {
 					serviceRetiring = false
 					retirementRetry = time.Time{}
+					if locallyDrained {
+						fmt.Fprintf(os.Stderr, "compactfs Meta serving generation retired by drain id=%s epoch=%d\n", localDrain.ID, localDrain.Epoch)
+					}
 				}
 			}
 		}
-		if services == nil && serviceGate == nil && v.Active && !time.Now().Before(activationRetry) {
+		if services == nil && serviceGate == nil && v.Active && !locallyDrained && !time.Now().Before(activationRetry) {
 			serviceCtx, stop := context.WithCancel(life)
-			generation := metaServiceGeneration{authority: authority, expected: v}
+			generation := metaServiceGeneration{authority: authority, expected: v, servingDrain: authority.ServingDrain}
 			if leaseFenceTerm != v.Term || leaseFenceActivation != v.Activation {
 				// Incarnation is an opaque identity, with no operator-reason size
 				// limit. The Authority entry already binds its exact generation.
