@@ -4,6 +4,8 @@
 
 2026-11-28 新增 `TestArrayConcurrentRepairDifferentKeyWriteProgresses`，在暂停 RAID5/EC 对象 A 的 foreground Repair 分片发布时，验证不同 mutation stripe 的对象 B 可以写入并读回，再完成 A 修复。实现、owner marker、布局、确认边界未变；不宣称后台 rebuild/reshape 或物理故障资格。见 [`docs/array-repair-different-key-concurrency-20261128.md`](../../docs/array-repair-different-key-concurrency-20261128.md)。
 
+2026-12-08 新增 `TestArrayLocalMemberDirectoryReplacement`：同一在线替换门禁改跑真实 Local 成员目录，并用操作员式 `os.Rename` 整棵成员树到 `<dir>.replaced`、原路径换空目录。覆盖 raid1/5/6/10/50/60/ec × online/quiesced（14 子测试）：替换成员上 superblock 确实消失，选中它的写入 `ErrArrayUnavailable` 且无成员发布 record，不选中的条纹继续写、旧对象降级读，前台 `Repair` 重建后同一写入成功并逐成员验分片，保留旧树仍含原 superblock，同组目录重开可读回。raid0 排除。仅同进程真实本地文件系统、前台 Repair 证据，不是物理热插拔/真实 IO 错误/torn write/后台 rebuild/降级写/掉电。见 [`docs/array-local-member-directory-replacement-20261208.md`](../../docs/array-local-member-directory-replacement-20261208.md)。
+
 # backend：对象存储契约
 
 继承[根约定](../../AGENTS.md)与 [fs 指南](../AGENTS.md)。

@@ -833,6 +833,181 @@ func TestArrayLocalReplacedMemberRebuildWindow(t *testing.T) {
 	}
 }
 
+// replaceLocalMember simulates an operator swapping one member directory while
+// the array keeps its configured backend: the populated tree is moved aside
+// (kept as evidence that it really held a superblock and parts) and a brand-new
+// empty directory takes its place at the same path.
+func replaceLocalMember(t *testing.T, directory string) string {
+	t.Helper()
+	moved := directory + ".replaced"
+	if err := os.Rename(directory, moved); err != nil {
+		t.Fatalf("move member tree aside: %v", err)
+	}
+	if err := os.MkdirAll(directory, 0o755); err != nil {
+		t.Fatalf("create replacement member tree: %v", err)
+	}
+	return moved
+}
+
+func newLocalArray(t *testing.T, level string, n, group, k, m int) (*Array, []*Local, []string) {
+	t.Helper()
+	root := t.TempDir()
+	options := ArrayOptions{ID: "local-" + level, Level: level, GroupSize: group, DataShards: k, ParityShards: m, TempDir: t.TempDir()}
+	locals := make([]*Local, n)
+	directories := make([]string, n)
+	for i := 0; i < n; i++ {
+		directories[i] = filepath.Join(root, fmt.Sprintf("member-%d", i))
+		local, err := NewLocal(directories[i])
+		if err != nil {
+			t.Fatal(err)
+		}
+		locals[i] = local
+		options.Members = append(options.Members, ArrayMember{ID: fmt.Sprintf("m%d", i), Backend: local})
+	}
+	a, err := NewArray(context.Background(), options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a, locals, directories
+}
+
+func localArrayKeys(t *testing.T, a *Array) (seed, next, other string) {
+	t.Helper()
+	for i := 0; i < 512 && (seed == "" || next == "" || other == ""); i++ {
+		key := fmt.Sprintf("chunks/k%d", i)
+		usesReplaced := false
+		for _, index := range a.members(key) {
+			usesReplaced = usesReplaced || index == 0
+		}
+		switch {
+		case usesReplaced && seed == "":
+			seed = key
+		case usesReplaced && next == "":
+			next = key
+		case !usesReplaced && other == "":
+			other = key
+		}
+	}
+	if seed == "" || next == "" {
+		t.Fatal("no generated key selects the replaced member")
+	}
+	return seed, next, other
+}
+
+func assertLocalShards(t *testing.T, a *Array, locals []*Local, key string) {
+	t.Helper()
+	record, err := a.readRecord(context.Background(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for pos, index := range a.members(key) {
+		part, err := locals[index].Get(context.Background(), record.partKey(pos))
+		if err != nil {
+			t.Fatalf("member %d lacks its shard for %q: %v", index, key, err)
+		}
+		part.Close()
+	}
+}
+
+// TestArrayLocalMemberDirectoryReplacement repeats the online replacement gate
+// on real Local member trees with an actual directory swap, in both an online
+// window (other stripes keep writing) and a quiesced window (replace, repair,
+// resume). It covers raid1/5/6/10/50/60/ec; raid0 stays excluded because one
+// lost member is unrecoverable.
+func TestArrayLocalMemberDirectoryReplacement(t *testing.T) {
+	ctx := context.Background()
+	cases := []struct {
+		level          string
+		n, group, k, m int
+	}{
+		{"raid1", 3, 0, 0, 0}, {"raid5", 4, 0, 0, 0}, {"raid6", 5, 0, 0, 0},
+		{"raid10", 6, 0, 0, 0}, {"raid50", 6, 3, 0, 0}, {"raid60", 8, 4, 0, 0}, {"ec", 6, 0, 4, 2},
+	}
+	for _, c := range cases {
+		for _, mode := range []string{"online", "quiesced"} {
+			t.Run(c.level+"/"+mode, func(t *testing.T) {
+				a, locals, directories := newLocalArray(t, c.level, c.n, c.group, c.k, c.m)
+				seed, next, other := localArrayKeys(t, a)
+				seedBody := []byte("seeded before the directory swap " + c.level)
+				nextBody := []byte("written against the replaced member " + c.level)
+				if err := a.Put(ctx, seed, bytes.NewReader(seedBody), int64(len(seedBody))); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := locals[0].Stat(ctx, arrayPrefix+"superblock"); err != nil {
+					t.Fatalf("member 0 has no superblock before replacement: %v", err)
+				}
+				moved := replaceLocalMember(t, directories[0])
+				if _, err := locals[0].Stat(ctx, arrayPrefix+"superblock"); !errors.Is(err, ErrNotFound) {
+					t.Fatalf("replacement member still exposes the old superblock: %v", err)
+				}
+				if err := a.Put(ctx, next, bytes.NewReader(nextBody), int64(len(nextBody))); !errors.Is(err, ErrArrayUnavailable) {
+					t.Fatalf("%s: write selecting the replaced member err=%v want ErrArrayUnavailable", mode, err)
+				}
+				for i := range locals {
+					if obj, err := locals[i].Stat(ctx, arrayRecordKey(next)); !errors.Is(err, ErrNotFound) {
+						t.Fatalf("member %d published a rejected write: object=%+v err=%v", i, obj, err)
+					}
+				}
+				if mode == "online" {
+					if other != "" {
+						otherBody := []byte("independent stripe during replacement " + c.level)
+						if err := a.Put(ctx, other, bytes.NewReader(otherBody), int64(len(otherBody))); err != nil {
+							t.Fatalf("independent stripe blocked by replacement: %v", err)
+						}
+						if got := readArray(t, a, other); !bytes.Equal(got, otherBody) {
+							t.Fatal("independent stripe readback differs")
+						}
+					}
+					if got := readArray(t, a, seed); !bytes.Equal(got, seedBody) {
+						t.Fatal("degraded read of seeded object differs")
+					}
+				}
+				if err := a.Repair(ctx, seed); err != nil {
+					t.Fatalf("rebuild replaced member: %v", err)
+				}
+				if _, err := locals[0].Stat(ctx, arrayPrefix+"superblock"); err != nil {
+					t.Fatalf("rebuilt member lacks its superblock: %v", err)
+				}
+				if err := a.Put(ctx, next, bytes.NewReader(nextBody), int64(len(nextBody))); err != nil {
+					t.Fatalf("write after rebuild: %v", err)
+				}
+				assertLocalShards(t, a, locals, next)
+				if got := readArray(t, a, next); !bytes.Equal(got, nextBody) {
+					t.Fatal("post-rebuild readback differs")
+				}
+				if got := readArray(t, a, seed); !bytes.Equal(got, seedBody) {
+					t.Fatal("repaired object readback differs")
+				}
+				if _, err := os.Stat(moved); err != nil {
+					t.Fatalf("replaced tree was not retained: %v", err)
+				}
+				retired, err := NewLocal(moved)
+				if err != nil {
+					t.Fatalf("open retained member tree: %v", err)
+				}
+				if _, err := retired.Stat(ctx, arrayPrefix+"superblock"); err != nil {
+					t.Fatalf("retained tree no longer holds the original superblock: %v", err)
+				}
+				reopenOptions := ArrayOptions{ID: "local-" + c.level, Level: c.level, GroupSize: c.group,
+					DataShards: c.k, ParityShards: c.m, TempDir: t.TempDir()}
+				for i := range locals {
+					reopenOptions.Members = append(reopenOptions.Members, ArrayMember{ID: fmt.Sprintf("m%d", i), Backend: locals[i]})
+				}
+				reopened, err := NewArray(ctx, reopenOptions)
+				if err != nil {
+					t.Fatalf("reopen replaced Local array: %v", err)
+				}
+				if got := readArray(t, reopened, seed); !bytes.Equal(got, seedBody) {
+					t.Fatal("reopened seed read differs")
+				}
+				if got := readArray(t, reopened, next); !bytes.Equal(got, nextBody) {
+					t.Fatal("reopened post-rebuild read differs")
+				}
+			})
+		}
+	}
+}
+
 func TestArrayDedupRejectsMissingPartsAfterPartialRepair(t *testing.T) {
 	ctx := context.Background()
 	a, faults := testArray(t, "raid1", 2, 0, 0, 0)
