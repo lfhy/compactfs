@@ -29,7 +29,11 @@ type MigrationOwnerDrainGenerationConfig struct {
 type MigrationOwnerDrainRegistryConfig struct {
 	Parent context.Context
 	Begin  func(context.Context, string, string) (cm.MigrationAdminResult, error)
-	End    func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
+	// BeginFence installs the fence at the generation's post-drain cut and
+	// begins the token inside the same local barrier. It is required only for
+	// generations that have not been fenced yet.
+	BeginFence func(context.Context, string, string, cm.MigrationFence) (cm.MigrationAdminResult, error)
+	End        func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
 }
 
 var (
@@ -52,6 +56,7 @@ type migrationOwnerDrainRegistryCommandKind uint8
 const (
 	migrationOwnerDrainRegistryActivate migrationOwnerDrainRegistryCommandKind = iota + 1
 	migrationOwnerDrainRegistryBegin
+	migrationOwnerDrainRegistryBeginFence
 	migrationOwnerDrainRegistryEnd
 	migrationOwnerDrainRegistryProof
 	migrationOwnerDrainRegistryRetire
@@ -64,6 +69,7 @@ type migrationOwnerDrainRegistryCommand struct {
 	generation MigrationOwnerDrainGenerationConfig
 	migration  string
 	token      string
+	fence      cm.MigrationFence
 	operation  cm.MigrationOperation
 	reply      chan migrationOwnerDrainRegistryReply
 	worker     *migrationOwnerDrainRegistryWorkerResult
@@ -175,11 +181,12 @@ func (r *MigrationOwnerDrainRegistry) run(ctx context.Context, cfg MigrationOwne
 					}
 				}
 				session, err := NewMigrationOwnerDrainSession(MigrationOwnerDrainSessionConfig{
-					Parent:  ctx,
-					Quiesce: command.generation.Quiesce,
-					Begin:   cfg.Begin,
-					End:     cfg.End,
-					Proof:   command.generation.Proof,
+					Parent:     ctx,
+					Quiesce:    command.generation.Quiesce,
+					Begin:      cfg.Begin,
+					BeginFence: cfg.BeginFence,
+					End:        cfg.End,
+					Proof:      command.generation.Proof,
 				})
 				if err != nil {
 					command.reply <- migrationOwnerDrainRegistryReply{err: err}
@@ -196,6 +203,17 @@ func (r *MigrationOwnerDrainRegistry) run(ctx context.Context, cfg MigrationOwne
 				}
 				current.pending++
 				go r.runBegin(ctx, current, command.migration, command.token, command.reply)
+			case migrationOwnerDrainRegistryBeginFence:
+				if current == nil || current.retiring || current.retired {
+					command.reply <- migrationOwnerDrainRegistryReply{err: ErrMigrationOwnerDrainGenerationNotFound}
+					continue
+				}
+				if cfg.BeginFence == nil {
+					command.reply <- migrationOwnerDrainRegistryReply{err: fmt.Errorf("%w: owner drain fence begin callback is unavailable", ErrMigrationRolloutState)}
+					continue
+				}
+				current.pending++
+				go r.runBeginFence(ctx, current, command.migration, command.token, command.fence, command.reply)
 			case migrationOwnerDrainRegistryEnd:
 				binding := operations[command.operation]
 				if binding == nil {
@@ -258,6 +276,11 @@ func (r *MigrationOwnerDrainRegistry) run(ctx context.Context, cfg MigrationOwne
 
 func (r *MigrationOwnerDrainRegistry) runBegin(ctx context.Context, generation *migrationOwnerDrainRegistryGeneration, migrationID, token string, reply chan migrationOwnerDrainRegistryReply) {
 	result, err := generation.session.Begin(ctx, migrationID, token)
+	r.sendWorker(ctx, &migrationOwnerDrainRegistryWorkerResult{kind: migrationOwnerDrainRegistryBeginWorker, generation: generation, migration: migrationID, token: token, result: result, err: err, reply: reply})
+}
+
+func (r *MigrationOwnerDrainRegistry) runBeginFence(ctx context.Context, generation *migrationOwnerDrainRegistryGeneration, migrationID, token string, fence cm.MigrationFence, reply chan migrationOwnerDrainRegistryReply) {
+	result, err := generation.session.BeginFence(ctx, migrationID, token, fence)
 	r.sendWorker(ctx, &migrationOwnerDrainRegistryWorkerResult{kind: migrationOwnerDrainRegistryBeginWorker, generation: generation, migration: migrationID, token: token, result: result, err: err, reply: reply})
 }
 
@@ -393,6 +416,38 @@ func (r *MigrationOwnerDrainRegistry) Begin(ctx context.Context, migrationID, to
 	reply := make(chan migrationOwnerDrainRegistryReply, 1)
 	select {
 	case r.cmd <- migrationOwnerDrainRegistryCommand{kind: migrationOwnerDrainRegistryBegin, migration: migrationID, token: token, reply: reply}:
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	case <-r.done:
+		return zero, ErrMigrationOwnerDrainRegistryClosed
+	}
+	select {
+	case result := <-reply:
+		return result.result, result.err
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	case <-r.done:
+		return zero, ErrMigrationOwnerDrainRegistryClosed
+	}
+}
+
+// BeginWithFence starts a fence+hold session on the current non-retiring
+// generation. The worker drains the generation, installs the fence at the
+// post-drain cut and begins the exact token before the barrier is released.
+func (r *MigrationOwnerDrainRegistry) BeginWithFence(ctx context.Context, migrationID, token string, fence cm.MigrationFence) (cm.MigrationAdminResult, error) {
+	var zero cm.MigrationAdminResult
+	if r == nil || ctx == nil {
+		return zero, fmt.Errorf("%w: registry is nil", ErrMigrationRolloutState)
+	}
+	if err := cm.ValidateMigrationFenceTemplate(fence); err != nil {
+		return zero, err
+	}
+	if fence.MigrationID != migrationID {
+		return zero, fmt.Errorf("%w: owner drain fence migration ID differs", ErrMigrationRolloutProof)
+	}
+	reply := make(chan migrationOwnerDrainRegistryReply, 1)
+	select {
+	case r.cmd <- migrationOwnerDrainRegistryCommand{kind: migrationOwnerDrainRegistryBeginFence, migration: migrationID, token: token, fence: fence, reply: reply}:
 	case <-ctx.Done():
 		return zero, ctx.Err()
 	case <-r.done:

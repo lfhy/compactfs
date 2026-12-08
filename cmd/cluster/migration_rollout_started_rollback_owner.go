@@ -237,6 +237,9 @@ func isValidMigrationEvidence(raw []byte) bool {
 	}
 	var value any
 	decoder := json.NewDecoder(bytes.NewReader(raw))
+	// Keep numeric literals exact so a canonical large integer stays equal to
+	// its own round trip instead of being rewritten as a float64.
+	decoder.UseNumber()
 	if err := decoder.Decode(&value); err != nil {
 		return false
 	}

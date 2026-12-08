@@ -13,7 +13,7 @@ import (
 
 func isAuthMigrationAdminMethod(method string) bool {
 	switch method {
-	case cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationOperationProof, cm.MethodMigrationCaptureSource, cm.MethodHashiCorpTargetStop:
+	case cm.MethodMigrationFence, cm.MethodMigrationFenceBegin, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationOperationProof, cm.MethodMigrationCaptureSource, cm.MethodHashiCorpTargetStop:
 		return true
 	default:
 		return false
@@ -68,6 +68,13 @@ func authMigrationAdminWithOwnerDrain(authority *cm.Authority, server func() *cl
 					return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Auth owner drain session is unavailable")
 				}
 				return session.Begin(ctx, migrationID, token)
+			},
+			FenceBegin: func(ctx context.Context, fence cm.MigrationFence, token string) (cm.MigrationAdminResult, error) {
+				session := ownerDrain()
+				if session == nil {
+					return cm.MigrationAdminResult{}, cluster.Error(cluster.CodeUnavailable, "Auth owner drain session is unavailable")
+				}
+				return session.BeginFence(ctx, fence.MigrationID, token, fence)
 			},
 			End: func(ctx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
 				session := ownerDrain()

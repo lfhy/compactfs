@@ -15,6 +15,18 @@ const (
 	startedRollbackIntentVersion = uint32(1)
 )
 
+// retireServingTargetProof removes the prior serving target proof when a
+// started rollback moves the durable state out of serve. The roll state
+// invariant forbids a target proof; the rollback intent binds the exact
+// target-state digest and the serving evidence remains in its own artifacts.
+func retireServingTargetProof(state *migrationRolloutState) {
+	if state.Phase != migrationRolloutPhaseServe {
+		return
+	}
+	state.Proof = MigrationTargetProof{}
+	state.ProofSHA256 = ""
+}
+
 // MigrationStartedRollbackIntent is the durable hand-off between a started
 // target rollback coordinator and the Authority operation hold. It is an
 // intent/checkpoint only: target drain proof and the source Authority RPC are
@@ -141,6 +153,7 @@ func (r *MigrationRollout) PrepareStartedRollbackIntent(ctx context.Context, int
 	if !state.StartAttempted || (state.Phase != migrationRolloutPhaseTarget && state.Phase != migrationRolloutPhaseReleasePending && state.Phase != migrationRolloutPhaseServe) {
 		return fmt.Errorf("%w: started rollback requires target, release_pending or serving state", ErrMigrationRolloutState)
 	}
+	retireServingTargetProof(&state)
 	fence, err := cm.ReadMigrationFence(r.cfg.AuthoritySourceDirectory, state.MigrationID)
 	if err != nil {
 		return fmt.Errorf("%w: read source fence for started rollback intent: %v", ErrMigrationRolloutProof, err)
@@ -230,6 +243,7 @@ func (r *MigrationRollout) PrepareStartedRollbackIntentResult(ctx context.Contex
 	if operation.MigrationID != intent.MigrationID || operation.Token != intent.OperationToken || operation.FenceSHA256 != intent.OperationFenceSHA256 || fence.OperationToken != intent.OperationToken || intent.SourceFenceSHA256 != fenceDigest || intent.OperationFenceSHA256 != fenceDigest {
 		return fmt.Errorf("%w: live operation begin differs from started rollback intent", ErrMigrationRolloutProof)
 	}
+	retireServingTargetProof(&state)
 	state.RollbackOriginPhase = state.Phase
 	state.Phase = migrationRolloutPhaseRoll
 	state.StartedRollbackIntent = &intent

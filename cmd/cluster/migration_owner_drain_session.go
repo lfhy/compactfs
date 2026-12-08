@@ -1,7 +1,6 @@
 package clusterruntime
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -32,8 +31,12 @@ type MigrationOwnerDrainSessionConfig struct {
 	Parent  context.Context
 	Quiesce func(context.Context, func() error) error
 	Begin   func(context.Context, string, string) (cm.MigrationAdminResult, error)
-	End     func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
-	Proof   func(context.Context) (json.RawMessage, error)
+	// BeginFence installs the supplied fence identity at the post-drain cut and
+	// begins the exact token inside the same held owner barrier. Begin must
+	// still be supplied for sessions started from an already installed fence.
+	BeginFence func(context.Context, string, string, cm.MigrationFence) (cm.MigrationAdminResult, error)
+	End        func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
+	Proof      func(context.Context) (json.RawMessage, error)
 }
 
 type migrationOwnerDrainCommand struct {
@@ -41,6 +44,7 @@ type migrationOwnerDrainCommand struct {
 	migration string
 	token     string
 	operation cm.MigrationOperation
+	fence     cm.MigrationFence
 	reply     chan migrationOwnerDrainReply
 }
 
@@ -48,6 +52,7 @@ type migrationOwnerDrainCommandKind uint8
 
 const (
 	migrationOwnerDrainBegin migrationOwnerDrainCommandKind = iota + 1
+	migrationOwnerDrainBeginFence
 	migrationOwnerDrainEnd
 	migrationOwnerDrainProof
 	migrationOwnerDrainDetach
@@ -64,6 +69,7 @@ type migrationOwnerDrainReply struct {
 type migrationOwnerDrainActive struct {
 	migration      string
 	token          string
+	fence          *cm.MigrationFence
 	beginReady     chan struct{}
 	begin          migrationOwnerDrainReply
 	end            chan migrationOwnerDrainRequest
@@ -125,16 +131,20 @@ func (s *MigrationOwnerDrainSession) run(ctx context.Context, cfg MigrationOwner
 			// callers that raced cancellation still receive a terminal error.
 			if ctx.Err() != nil {
 				switch command.kind {
-				case migrationOwnerDrainBegin, migrationOwnerDrainEnd, migrationOwnerDrainProof, migrationOwnerDrainDetach:
+				case migrationOwnerDrainBegin, migrationOwnerDrainBeginFence, migrationOwnerDrainEnd, migrationOwnerDrainProof, migrationOwnerDrainDetach:
 					command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionClosed}
 				}
 				continue
 			}
 			switch command.kind {
-			case migrationOwnerDrainBegin:
+			case migrationOwnerDrainBegin, migrationOwnerDrainBeginFence:
 				if active != nil {
 					if active.migration != command.migration || active.token != command.token {
 						command.reply <- migrationOwnerDrainReply{err: errOwnerDrainSessionActive}
+						continue
+					}
+					if command.kind == migrationOwnerDrainBeginFence && active.fence != nil && !cm.MigrationFenceIdentityEqual(*active.fence, command.fence) {
+						command.reply <- migrationOwnerDrainReply{err: fmt.Errorf("%w: owner drain fence identity differs", ErrMigrationRolloutProof)}
 						continue
 					}
 					command.reply <- migrationOwnerDrainReply{session: active}
@@ -148,6 +158,10 @@ func (s *MigrationOwnerDrainSession) run(ctx context.Context, cfg MigrationOwner
 					finished:      make(chan struct{}),
 					detach:        make(chan struct{}),
 					detachedReady: make(chan struct{}),
+				}
+				if command.kind == migrationOwnerDrainBeginFence {
+					fence := command.fence
+					active.fence = &fence
 				}
 				command.reply <- migrationOwnerDrainReply{session: active}
 				go s.execute(ctx, cfg, active)
@@ -282,13 +296,45 @@ func (s *MigrationOwnerDrainSession) execute(ctx context.Context, cfg MigrationO
 		beginReady = true
 	}
 	qerr = cfg.Quiesce(cm.WithMigrationFenceRead(localCtx, active.migration), func() error {
-		result, err := cfg.Begin(ctx, active.migration, active.token)
+		// Capture callback-scoped drain evidence before creating the durable
+		// token. The same barrier is held, so a failure here cannot strand an
+		// operation that no later step can prove.
+		var evidence json.RawMessage
+		if cfg.Proof != nil {
+			captured, proofErr := cfg.Proof(ctx)
+			if proofErr != nil {
+				publishBegin(migrationOwnerDrainReply{err: fmt.Errorf("%w: owner drain proof before begin: %v", ErrMigrationRolloutProof, proofErr)})
+				return proofErr
+			}
+			normalized, canonicalErr := canonicalMigrationOwnerEvidence(captured)
+			if canonicalErr != nil {
+				publishBegin(migrationOwnerDrainReply{err: canonicalErr})
+				return canonicalErr
+			}
+			evidence = normalized
+		}
+		var result cm.MigrationAdminResult
+		var err error
+		if active.fence != nil {
+			if cfg.BeginFence == nil {
+				err = fmt.Errorf("%w: owner drain fence begin callback is unavailable", ErrMigrationRolloutState)
+			} else {
+				result, err = cfg.BeginFence(ctx, active.migration, active.token, *active.fence)
+			}
+		} else {
+			result, err = cfg.Begin(ctx, active.migration, active.token)
+		}
 		if err != nil {
 			publishBegin(migrationOwnerDrainReply{result: result, err: err})
 			return err
 		}
 		if result.Operation == nil {
 			err = fmt.Errorf("%w: owner drain begin response lacks operation", ErrMigrationRolloutProof)
+			publishBegin(migrationOwnerDrainReply{result: result, err: err})
+			return err
+		}
+		if active.fence != nil && (result.Fence == nil || !cm.MigrationFenceIdentityEqual(*result.Fence, *active.fence)) {
+			err = fmt.Errorf("%w: owner drain begin response carries a different fence identity", ErrMigrationRolloutProof)
 			publishBegin(migrationOwnerDrainReply{result: result, err: err})
 			return err
 		}
@@ -301,6 +347,9 @@ func (s *MigrationOwnerDrainSession) execute(ctx context.Context, cfg MigrationO
 		if err = cm.ValidateMigrationOperationBeginResult(result, operation); err != nil {
 			publishBegin(migrationOwnerDrainReply{result: result, err: fmt.Errorf("%w: validate owner drain begin response: %v", ErrMigrationRolloutProof, err)})
 			return err
+		}
+		if len(evidence) != 0 {
+			result.Quiesced, result.ProofVersion, result.QuiesceEvidence = true, cm.MigrationProofVersion, evidence
 		}
 		publishBegin(migrationOwnerDrainReply{result: result})
 		for {
@@ -329,12 +378,9 @@ func (s *MigrationOwnerDrainSession) execute(ctx context.Context, cfg MigrationO
 				}
 				evidence, proofErr := cfg.Proof(ctx)
 				if proofErr == nil {
-					trimmed := bytes.TrimSpace(evidence)
-					if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) || !json.Valid(trimmed) {
-						proofErr = fmt.Errorf("%w: owner proof callback returned invalid evidence", ErrMigrationRolloutProof)
-					}
+					evidence, proofErr = canonicalMigrationOwnerEvidence(evidence)
 				}
-				request.result <- migrationOwnerDrainReply{evidence: append(json.RawMessage(nil), evidence...), err: proofErr}
+				request.result <- migrationOwnerDrainReply{evidence: evidence, err: proofErr}
 			case <-localCtx.Done():
 				return localCtx.Err()
 			}
@@ -398,6 +444,44 @@ func (s *MigrationOwnerDrainSession) Begin(ctx context.Context, migrationID, tok
 	reply := make(chan migrationOwnerDrainReply, 1)
 	select {
 	case s.cmd <- migrationOwnerDrainCommand{kind: migrationOwnerDrainBegin, migration: migrationID, token: token, reply: reply}:
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	case <-s.done:
+		return zero, errOwnerDrainSessionClosed
+	}
+	created := <-reply
+	if created.err != nil {
+		return zero, created.err
+	}
+	select {
+	case <-created.session.beginReady:
+		return created.session.begin.result, created.session.begin.err
+	case <-ctx.Done():
+		return zero, ctx.Err()
+	case <-s.done:
+		return zero, errOwnerDrainSessionClosed
+	}
+}
+
+// BeginFence installs one operation session that drains and flushes the local
+// service, installs the supplied target-owned fence identity at the post-drain
+// cut, and begins the exact token before the barrier is released. It is the
+// only entry point for a target that is not fenced yet; Begin remains for an
+// already installed fence. An exact retry joins the same session.
+func (s *MigrationOwnerDrainSession) BeginFence(ctx context.Context, migrationID, token string, fence cm.MigrationFence) (cm.MigrationAdminResult, error) {
+	var zero cm.MigrationAdminResult
+	if s == nil || ctx == nil {
+		return zero, fmt.Errorf("%w: owner drain session is nil", ErrMigrationRolloutState)
+	}
+	if err := cm.ValidateMigrationFenceTemplate(fence); err != nil {
+		return zero, err
+	}
+	if fence.MigrationID != migrationID {
+		return zero, fmt.Errorf("%w: owner drain fence migration ID differs", ErrMigrationRolloutProof)
+	}
+	reply := make(chan migrationOwnerDrainReply, 1)
+	select {
+	case s.cmd <- migrationOwnerDrainCommand{kind: migrationOwnerDrainBeginFence, migration: migrationID, token: token, fence: fence, reply: reply}:
 	case <-ctx.Done():
 		return zero, ctx.Err()
 	case <-s.done:

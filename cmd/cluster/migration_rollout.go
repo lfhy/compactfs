@@ -3977,7 +3977,7 @@ func validateMigrationRolloutState(state migrationRolloutState) error {
 			return fmt.Errorf("%w: serving proof digest does not match", ErrMigrationRolloutState)
 		}
 	} else if state.ProofSHA256 != "" || state.Proof != (MigrationTargetProof{}) {
-		return fmt.Errorf("%w: non-serving state contains a target proof", ErrMigrationRolloutState)
+		return fmt.Errorf("%w: non-serving state phase %q contains a target proof", ErrMigrationRolloutState, state.Phase)
 	}
 	return nil
 }

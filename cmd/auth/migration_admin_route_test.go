@@ -14,7 +14,7 @@ import (
 
 func TestAuthMigrationAdminMethodClassification(t *testing.T) {
 	for _, method := range []string{
-		cm.MethodMigrationFence, cm.MethodMigrationClear, cm.MethodMigrationStatus,
+		cm.MethodMigrationFence, cm.MethodMigrationFenceBegin, cm.MethodMigrationClear, cm.MethodMigrationStatus,
 		cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationCaptureSource,
 		cm.MethodHashiCorpTargetStop,
 	} {

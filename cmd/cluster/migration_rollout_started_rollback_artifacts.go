@@ -15,9 +15,11 @@ import (
 
 // StartedRollbackArtifactPreparationConfig supplies the product-owned inputs
 // needed to create the durable operation/intent hand-off. FenceSHA256 is the
-// digest of the authenticated source cut captured by the caller; Begin must
-// send the exact operation to Authority and return its authenticated result.
-// No callback in this type infers owner drain or target lifecycle state.
+// digest of an already installed authenticated source cut; when FenceBegin is
+// supplied the serving owner barrier installs the fence at its post-drain cut
+// instead, so FenceSHA256 may be empty on the first attempt. Begin must send
+// the exact operation to Authority and return its authenticated result. No
+// callback in this type infers owner drain or target lifecycle state.
 type StartedRollbackArtifactPreparationConfig struct {
 	Rollout                    *MigrationRollout
 	OperationPath              string
@@ -26,6 +28,35 @@ type StartedRollbackArtifactPreparationConfig struct {
 	AuthorityDestinationSHA256 string
 	AuthorityQuarantineSHA256  string
 	Begin                      func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
+	// FenceTemplate is the target-owned fence identity without a source cut.
+	// FenceBegin installs it at the serving cut and begins the token in one
+	// owner barrier. End releases the exact hold if the local operation
+	// artifact cannot be published, so a retry cannot strand a token.
+	FenceTemplate cm.MigrationFence
+	FenceBegin    func(context.Context, cm.MigrationFence, string) (cm.MigrationAdminResult, error)
+	End           func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
+	// Optional owner proof retention. When OwnerProofPath is set, the begin
+	// response must carry callback-scoped evidence and the helper persists the
+	// owner proof plus its owner_drained checkpoint before returning. All
+	// owner fields are required together.
+	OwnerProofPath        string
+	OwnerEvidencePath     string
+	OwnerIdentity         string
+	OwnerIncarnation      string
+	OwnerAuthorityService string
+	OwnerCheckpointPath   string
+}
+
+// StartedRollbackAuthorityPreparationOptions carries optional owner-proof
+// retention for the combined fence+begin preparation. An empty struct keeps
+// the legacy behavior where the owner proof is produced by its own action.
+type StartedRollbackAuthorityPreparationOptions struct {
+	OwnerProofPath        string
+	OwnerEvidencePath     string
+	OwnerIdentity         string
+	OwnerIncarnation      string
+	OwnerAuthorityService string
+	OwnerCheckpointPath   string
 }
 
 // PrepareStartedRollbackArtifactsFromAuthority derives the immutable
@@ -36,6 +67,14 @@ type StartedRollbackArtifactPreparationConfig struct {
 // then delegates canonical operation publication and Begin response-loss
 // retry to PrepareStartedRollbackArtifacts.
 func (r *MigrationRollout) PrepareStartedRollbackArtifactsFromAuthority(ctx context.Context, operationPath string, authority MigrationAuthorityOperationRPC) (cm.MigrationOperation, error) {
+	return r.PrepareStartedRollbackArtifactsFromAuthorityOptions(ctx, operationPath, authority, StartedRollbackAuthorityPreparationOptions{})
+}
+
+// PrepareStartedRollbackArtifactsFromAuthorityOptions is the owner-proof form
+// of the preparation entrypoint. When options request owner retention, the
+// serving barrier's begin response must carry its evidence and the helper
+// publishes the owner proof and owner_drained checkpoint in this step.
+func (r *MigrationRollout) PrepareStartedRollbackArtifactsFromAuthorityOptions(ctx context.Context, operationPath string, authority MigrationAuthorityOperationRPC, options StartedRollbackAuthorityPreparationOptions) (cm.MigrationOperation, error) {
 	var zero cm.MigrationOperation
 	if ctx == nil {
 		return zero, fmt.Errorf("%w: started rollback Authority preparation context is nil", ErrMigrationRolloutState)
@@ -79,18 +118,18 @@ func (r *MigrationRollout) PrepareStartedRollbackArtifactsFromAuthority(ctx cont
 	}
 	status, err := authority.Status(ctx)
 	if err != nil {
-		return zero, fmt.Errorf("%w: read live Authority fence for started rollback preparation: %v", ErrMigrationRollout, err)
+		return zero, fmt.Errorf("%w: read live Authority status for started rollback preparation: %v", ErrMigrationRollout, err)
 	}
-	if status.Fence == nil {
-		return zero, fmt.Errorf("%w: live Authority status lacks migration fence", ErrMigrationRolloutProof)
-	}
-	fence := *status.Fence
-	if fence.MigrationID != state.MigrationID || fence.AuthorityMigrationID != state.AuthorityMigrationID || fence.NativeMigrationID != state.NativeMigrationID || fence.Destination != state.Destination {
-		return zero, fmt.Errorf("%w: live Authority fence identity differs from rollout state", ErrMigrationRolloutProof)
-	}
-	fenceSHA256, err := cm.MigrationFenceSHA256(fence)
-	if err != nil {
-		return zero, fmt.Errorf("%w: digest live Authority fence for started rollback preparation: %v", ErrMigrationRolloutProof, err)
+	template := cm.NewMigrationFenceTemplate(state.MigrationID, state.AuthorityMigrationID, state.NativeMigrationID, state.Destination)
+	var fenceSHA256 string
+	if status.Fence != nil {
+		if !cm.MigrationFenceIdentityEqual(*status.Fence, template) {
+			return zero, fmt.Errorf("%w: live Authority fence identity differs from rollout state", ErrMigrationRolloutProof)
+		}
+		fenceSHA256, err = cm.MigrationFenceSHA256(*status.Fence)
+		if err != nil {
+			return zero, fmt.Errorf("%w: digest live Authority fence for started rollback preparation: %v", ErrMigrationRolloutProof, err)
+		}
 	}
 	if state.HashiCorpAuthorityDestinationSHA256 == "" || state.HashiCorpAuthorityQuarantineSHA256 == "" {
 		return zero, fmt.Errorf("%w: rollout state lacks Authority destination or quarantine digest", ErrMigrationRolloutState)
@@ -100,6 +139,15 @@ func (r *MigrationRollout) PrepareStartedRollbackArtifactsFromAuthority(ctx cont
 		TargetStateDigest:          targetStateDigest,
 		AuthorityDestinationSHA256: state.HashiCorpAuthorityDestinationSHA256,
 		AuthorityQuarantineSHA256:  state.HashiCorpAuthorityQuarantineSHA256,
+		FenceTemplate:              template,
+		FenceBegin:                 authority.BeginWithFence,
+		End:                        authority.End,
+		OwnerProofPath:             options.OwnerProofPath,
+		OwnerEvidencePath:          options.OwnerEvidencePath,
+		OwnerIdentity:              options.OwnerIdentity,
+		OwnerIncarnation:           options.OwnerIncarnation,
+		OwnerAuthorityService:      options.OwnerAuthorityService,
+		OwnerCheckpointPath:        options.OwnerCheckpointPath,
 		Begin: func(beginCtx context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
 			return authority.Begin(beginCtx, operation)
 		},
@@ -140,8 +188,34 @@ func PrepareStartedRollbackArtifacts(ctx context.Context, cfg StartedRollbackArt
 	if cfg.Rollout == nil {
 		return zero, fmt.Errorf("%w: started rollback artifact rollout is nil", ErrMigrationRolloutState)
 	}
-	if cfg.Begin == nil {
-		return zero, fmt.Errorf("%w: started rollback artifact Begin callback is required", ErrMigrationRolloutState)
+	if cfg.Begin == nil && cfg.FenceBegin == nil {
+		return zero, fmt.Errorf("%w: started rollback artifact Begin or FenceBegin callback is required", ErrMigrationRolloutState)
+	}
+	useFenceBegin := cfg.FenceBegin != nil
+	if useFenceBegin {
+		if cfg.End == nil {
+			return zero, fmt.Errorf("%w: started rollback fence begin requires an End callback to release a failed publication", ErrMigrationRolloutState)
+		}
+		if err := cm.ValidateMigrationFenceTemplate(cfg.FenceTemplate); err != nil {
+			return zero, err
+		}
+	}
+	ownerProof := strings.TrimSpace(cfg.OwnerProofPath) != ""
+	if ownerProof {
+		for _, item := range []struct{ name, value string }{
+			{"started rollback owner evidence", cfg.OwnerEvidencePath},
+			{"started rollback owner identity", cfg.OwnerIdentity},
+			{"started rollback owner incarnation", cfg.OwnerIncarnation},
+			{"started rollback owner Authority service", cfg.OwnerAuthorityService},
+			{"started rollback owner checkpoint", cfg.OwnerCheckpointPath},
+		} {
+			if strings.TrimSpace(item.value) == "" {
+				return zero, fmt.Errorf("%w: owner proof retention requires %s", ErrMigrationRolloutState, item.name)
+			}
+		}
+		if cfg.OwnerAuthorityService != "meta" && cfg.OwnerAuthorityService != "auth" {
+			return zero, fmt.Errorf("%w: owner proof Authority service must be meta or auth", ErrMigrationRolloutState)
+		}
 	}
 	if err := cfg.Rollout.validateManagedPaths(); err != nil {
 		return zero, err
@@ -149,10 +223,14 @@ func PrepareStartedRollbackArtifacts(ctx context.Context, cfg StartedRollbackArt
 	if err := validateMigrationRolloutPath("started rollback operation artifact", cfg.OperationPath); err != nil {
 		return zero, err
 	}
-	for label, digest := range map[string]string{
-		"source fence": cfg.FenceSHA256, "target state": cfg.TargetStateDigest,
+	digests := map[string]string{
+		"target state":          cfg.TargetStateDigest,
 		"Authority destination": cfg.AuthorityDestinationSHA256, "Authority quarantine": cfg.AuthorityQuarantineSHA256,
-	} {
+	}
+	if !useFenceBegin {
+		digests["source fence"] = cfg.FenceSHA256
+	}
+	for label, digest := range digests {
 		if err := validateSHA256Digest("started rollback "+label, digest); err != nil {
 			return zero, err
 		}
@@ -171,6 +249,7 @@ func PrepareStartedRollbackArtifacts(ctx context.Context, cfg StartedRollbackArt
 		return zero, fmt.Errorf("%w: started rollback artifact requires target, release_pending or serving state", ErrMigrationRolloutState)
 	}
 	var operation cm.MigrationOperation
+	first := false
 	if _, statErr := os.Lstat(cfg.OperationPath); statErr == nil {
 		operation, err = loadStartedRollbackOperationArtifact(cfg.OperationPath)
 		if err != nil {
@@ -181,26 +260,74 @@ func PrepareStartedRollbackArtifacts(ctx context.Context, cfg StartedRollbackArt
 		if tokenErr != nil {
 			return zero, tokenErr
 		}
-		operation = cm.MigrationOperation{MigrationID: state.MigrationID, Token: token, FenceSHA256: cfg.FenceSHA256}
-		if err := publishStartedRollbackOperationArtifact(ctx, cfg.OperationPath, operation); err != nil {
-			return zero, err
+		operation = cm.MigrationOperation{MigrationID: state.MigrationID, Token: token}
+		if !useFenceBegin {
+			operation.FenceSHA256 = cfg.FenceSHA256
 		}
+		first = true
 	} else {
 		return zero, statErr
 	}
-	if operation.MigrationID != state.MigrationID || operation.FenceSHA256 != cfg.FenceSHA256 {
+	if operation.MigrationID != state.MigrationID {
+		return zero, fmt.Errorf("%w: operation artifact names a different migration", ErrMigrationRolloutProof)
+	}
+	if useFenceBegin {
+		if cfg.FenceTemplate.MigrationID != state.MigrationID {
+			return zero, fmt.Errorf("%w: started rollback fence template differs from rollout state", ErrMigrationRolloutProof)
+		}
+	} else if operation.FenceSHA256 != cfg.FenceSHA256 {
 		return zero, fmt.Errorf("%w: operation artifact differs from current rollout fence", ErrMigrationRolloutProof)
 	}
-	result, err := cfg.Begin(ctx, operation)
-	if err != nil {
-		return operation, err
+	var result cm.MigrationAdminResult
+	if useFenceBegin {
+		result, err = cfg.FenceBegin(ctx, cfg.FenceTemplate, operation.Token)
+		if err != nil {
+			return operation, err
+		}
+		if result.Fence == nil {
+			return operation, fmt.Errorf("%w: started rollback fence begin response lacks the installed fence", ErrMigrationRolloutProof)
+		}
+		digest, digestErr := cm.MigrationFenceSHA256(*result.Fence)
+		if digestErr != nil {
+			return operation, fmt.Errorf("%w: digest started rollback fence begin response: %v", ErrMigrationRolloutProof, digestErr)
+		}
+		if first {
+			operation.FenceSHA256 = digest
+			if publishErr := publishStartedRollbackOperationArtifact(ctx, cfg.OperationPath, operation); publishErr != nil {
+				// The hold is already durable. Release exactly it so a retry
+				// can begin a fresh token instead of stranding an unknown one.
+				held := operation
+				endResult, endErr := cfg.End(ctx, held)
+				if endErr == nil {
+					if validateErr := cm.ValidateMigrationOperationEndResult(endResult, held); validateErr != nil {
+						endErr = fmt.Errorf("validate started rollback hold release: %w", validateErr)
+					}
+				}
+				if endErr != nil {
+					return operation, errors.Join(publishErr, fmt.Errorf("%w: release started rollback hold %s: %v", ErrMigrationRollout, held.Token, endErr))
+				}
+				return zero, publishErr
+			}
+		} else if operation.FenceSHA256 != digest {
+			return operation, fmt.Errorf("%w: operation artifact fence digest differs from the installed fence", ErrMigrationRolloutProof)
+		}
+	} else {
+		if first {
+			if err := publishStartedRollbackOperationArtifact(ctx, cfg.OperationPath, operation); err != nil {
+				return zero, err
+			}
+		}
+		result, err = cfg.Begin(ctx, operation)
+		if err != nil {
+			return operation, err
+		}
 	}
 	intent := MigrationStartedRollbackIntent{
 		Format: startedRollbackIntentFormat, ProtocolVersion: startedRollbackIntentVersion,
 		OriginPhase: state.Phase, MigrationID: state.MigrationID,
 		AuthorityMigrationID: state.AuthorityMigrationID, NativeMigrationID: state.NativeMigrationID,
-		Destination: state.Destination, SourceFenceSHA256: cfg.FenceSHA256,
-		OperationToken: operation.Token, OperationFenceSHA256: cfg.FenceSHA256,
+		Destination: state.Destination, SourceFenceSHA256: operation.FenceSHA256,
+		OperationToken: operation.Token, OperationFenceSHA256: operation.FenceSHA256,
 		TargetStateDigest: cfg.TargetStateDigest, AuthorityDestinationSHA256: cfg.AuthorityDestinationSHA256,
 		AuthorityQuarantineSHA256: cfg.AuthorityQuarantineSHA256,
 	}
@@ -213,7 +340,7 @@ func PrepareStartedRollbackArtifacts(ctx context.Context, cfg StartedRollbackArt
 	}
 	if current.StartedRollbackIntent != nil {
 		existing := *current.StartedRollbackIntent
-		if existing.MigrationID != operation.MigrationID || existing.OperationToken != operation.Token || existing.OperationFenceSHA256 != operation.FenceSHA256 || existing.SourceFenceSHA256 != cfg.FenceSHA256 || existing.TargetStateDigest != cfg.TargetStateDigest || existing.AuthorityDestinationSHA256 != cfg.AuthorityDestinationSHA256 || existing.AuthorityQuarantineSHA256 != cfg.AuthorityQuarantineSHA256 {
+		if existing.MigrationID != operation.MigrationID || existing.OperationToken != operation.Token || existing.OperationFenceSHA256 != operation.FenceSHA256 || existing.SourceFenceSHA256 != operation.FenceSHA256 || existing.TargetStateDigest != cfg.TargetStateDigest || existing.AuthorityDestinationSHA256 != cfg.AuthorityDestinationSHA256 || existing.AuthorityQuarantineSHA256 != cfg.AuthorityQuarantineSHA256 {
 			return operation, fmt.Errorf("%w: existing started rollback intent differs from artifact inputs", ErrMigrationRolloutProof)
 		}
 		intent = existing
@@ -223,6 +350,27 @@ func PrepareStartedRollbackArtifacts(ctx context.Context, cfg StartedRollbackArt
 	}
 	if err := cfg.Rollout.BindStartedRollbackOperationResult(ctx, result); err != nil {
 		return operation, err
+	}
+	if ownerProof {
+		proof, proofErr := PrepareStartedRollbackOwnerProof(ctx, StartedRollbackOwnerProofConfig{
+			Rollout: cfg.Rollout, EvidencePath: cfg.OwnerEvidencePath,
+			AuthorityService: cfg.OwnerAuthorityService,
+			OwnerIdentity:    cfg.OwnerIdentity, OwnerIncarnation: cfg.OwnerIncarnation,
+			Result: result,
+		})
+		if proofErr != nil {
+			return operation, fmt.Errorf("%w: prepare started rollback owner proof: %v", ErrMigrationRolloutProof, proofErr)
+		}
+		// Publish the owner envelope before the checkpoint that binds its
+		// digest. A crash in between leaves a proof without an owner_drained
+		// checkpoint, which recovery rejects instead of accepting a checkpoint
+		// whose proof was never durable.
+		if err := RetainStartedRollbackOwnerProof(ctx, cfg.OwnerProofPath, proof); err != nil {
+			return operation, fmt.Errorf("%w: retain started rollback owner proof: %v", ErrMigrationRolloutProof, err)
+		}
+		if err := cfg.Rollout.PersistStartedRollbackOwnerProofCheckpoint(ctx, cfg.OwnerCheckpointPath, proof, result); err != nil {
+			return operation, err
+		}
 	}
 	return operation, nil
 }

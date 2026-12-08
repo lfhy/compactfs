@@ -284,6 +284,16 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			operation, beginErr := authority.BeginMigrationOperation(control, migrationID, token)
 			return metaMigrationAdminResult(authority, &operation), beginErr
 		},
+		BeginFence: func(control context.Context, migrationID, token string, fence cm.MigrationFence) (cm.MigrationAdminResult, error) {
+			if fence.MigrationID != migrationID {
+				return cm.MigrationAdminResult{}, fmt.Errorf("owner drain fence migration ID differs")
+			}
+			operation, beginErr := authority.FenceAndBeginMigrationOperation(control, fence, token)
+			if beginErr != nil {
+				return cm.MigrationAdminResult{}, beginErr
+			}
+			return metaMigrationAdminResult(authority, &operation), nil
+		},
 		End: func(control context.Context, operation cm.MigrationOperation) (cm.MigrationAdminResult, error) {
 			endErr := authority.EndMigrationOperation(control, operation)
 			return metaMigrationAdminResult(authority, nil), endErr

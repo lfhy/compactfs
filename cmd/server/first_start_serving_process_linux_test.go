@@ -2130,6 +2130,10 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 			t.Fatalf("authorization changed across term/reopen: %s", id)
 		}
 	}
+	if os.Getenv(metaStartedRollbackPrepareEnv) == "1" {
+		rollbackLeader, _ := waitMetaFirstStartServingLeader(t, httpClient, nodes, recoveredStatus.Last, true, oldTerm)
+		runMetaStartedRollbackPrepareOwnerProduct(t, httpClient, root, rollout, ids[rollbackLeader], specs[rollbackLeader].Advertise, identity, target)
+	}
 	for _, p := range nodes {
 		p.stop(t)
 	}

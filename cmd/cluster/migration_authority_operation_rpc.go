@@ -98,6 +98,38 @@ func (c MigrationAuthorityOperationRPC) Begin(ctx context.Context, operation cm.
 	return result, nil
 }
 
+// BeginWithFence installs the target-owned fence identity at the serving
+// Authority's post-drain cut and begins the exact token inside the same owner
+// barrier. The response must carry the fence actually installed plus the exact
+// operation; the source cut is server-sampled and is never trusted from the
+// caller.
+func (c MigrationAuthorityOperationRPC) BeginWithFence(ctx context.Context, fence cm.MigrationFence, token string) (cm.MigrationAdminResult, error) {
+	result, err := c.call(ctx, cm.MethodMigrationFenceBegin, cm.MigrationFenceBeginRequest{
+		MigrationID: fence.MigrationID, AuthorityMigrationID: fence.AuthorityMigrationID,
+		NativeMigrationID: fence.NativeMigrationID, Destination: fence.Destination, Token: token,
+	})
+	if err != nil {
+		return result, err
+	}
+	if result.Fence == nil || result.Operation == nil {
+		return result, fmt.Errorf("%w: Authority fence begin response lacks fence or operation", ErrMigrationRolloutProof)
+	}
+	if !cm.MigrationFenceIdentityEqual(*result.Fence, fence) {
+		return result, fmt.Errorf("%w: Authority fence begin response changed the fence identity", ErrMigrationRolloutProof)
+	}
+	operation := *result.Operation
+	if operation.MigrationID != fence.MigrationID || operation.Token != token {
+		return result, fmt.Errorf("%w: Authority fence begin response differs from the requested operation", ErrMigrationRolloutProof)
+	}
+	if result.Fence.Source.Engine == "" || result.Fence.Source.Incarnation == "" {
+		return result, fmt.Errorf("%w: Authority fence begin response lacks a source cut", ErrMigrationRolloutProof)
+	}
+	if err := cm.ValidateMigrationOperationBeginResult(result, operation); err != nil {
+		return result, fmt.Errorf("%w: validate Authority fence begin response: %v", ErrMigrationRolloutProof, err)
+	}
+	return result, nil
+}
+
 // Status reads the authenticated Authority operation status. The executor
 // validates whether the returned fence is active or ended for its stage.
 func (c MigrationAuthorityOperationRPC) Status(ctx context.Context) (cm.MigrationAdminResult, error) {

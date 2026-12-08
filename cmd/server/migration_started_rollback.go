@@ -316,7 +316,18 @@ func (c *migrationRolloutCommand) prepareStartedRollback(ctx context.Context, ro
 	if err := validateStartedRollbackAuthorityServiceEndpoint(runtime.Authority.Endpoint, c.authorityService); err != nil {
 		return err
 	}
-	_, err = rollout.PrepareStartedRollbackArtifactsFromAuthority(ctx, conf.ExpandUser(c.startedRollbackOperation), clusterruntime.MigrationAuthorityOperationRPC{Endpoint: runtime.Authority.Endpoint, RPC: authorityRPC})
+	options := clusterruntime.StartedRollbackAuthorityPreparationOptions{}
+	if strings.TrimSpace(c.startedRollbackOwnerProof) != "" {
+		options = clusterruntime.StartedRollbackAuthorityPreparationOptions{
+			OwnerProofPath:        conf.ExpandUser(c.startedRollbackOwnerProof),
+			OwnerEvidencePath:     conf.ExpandUser(c.startedRollbackOwnerEvidence),
+			OwnerIdentity:         c.startedRollbackOwnerIdentity,
+			OwnerIncarnation:      c.startedRollbackOwnerIncarnation,
+			OwnerAuthorityService: c.authorityService,
+			OwnerCheckpointPath:   conf.ExpandUser(c.startedRollbackCheckpoint),
+		}
+	}
+	_, err = rollout.PrepareStartedRollbackArtifactsFromAuthorityOptions(ctx, conf.ExpandUser(c.startedRollbackOperation), clusterruntime.MigrationAuthorityOperationRPC{Endpoint: runtime.Authority.Endpoint, RPC: authorityRPC}, options)
 	if err != nil {
 		return fmt.Errorf("prepare started rollback artifacts: %w", err)
 	}
@@ -327,6 +338,14 @@ func (c *migrationRolloutCommand) prepareStartedRollbackOwnerProof(ctx context.C
 	operation, err := loadStartedRollbackOperation(conf.ExpandUser(c.startedRollbackOperation))
 	if err != nil {
 		return fmt.Errorf("started-rollback-operation: %w", err)
+	}
+	proofPath := conf.ExpandUser(c.startedRollbackOwnerProof)
+	evidencePath := conf.ExpandUser(c.startedRollbackOwnerEvidence)
+	checkpointPath := conf.ExpandUser(c.startedRollbackCheckpoint)
+	if _, recovered, recoverErr := rollout.RecoverStartedRollbackOwnerProof(ctx, proofPath, evidencePath, checkpointPath); recoverErr != nil {
+		return fmt.Errorf("recover retained started-rollback owner proof: %w", recoverErr)
+	} else if recovered {
+		return nil
 	}
 	runtime, err := loadStartedRollbackRuntime(conf.ExpandUser(c.startedRollbackRuntime))
 	if err != nil {

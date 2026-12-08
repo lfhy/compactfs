@@ -12,6 +12,7 @@ import (
 
 const (
 	MethodMigrationFence          = "authority.migration.fence"
+	MethodMigrationFenceBegin     = "authority.migration.fence.begin"
 	MethodMigrationClear          = "authority.migration.clear"
 	MethodMigrationStatus         = "authority.migration.status"
 	MethodMigrationOperationBegin = "authority.migration.operation.begin"
@@ -36,6 +37,29 @@ type MigrationClearRequest struct {
 	MigrationID string `json:"migration_id"`
 }
 
+// MigrationFenceBeginRequest carries a fence identity without a source cut and
+// the exact operation token to hold after the fence retires the runtime. The
+// serving Meta/Auth owner barrier samples the post-drain cut, installs the
+// fence and begins the token inside that barrier; the caller never supplies a
+// watermark it sampled before draining.
+type MigrationFenceBeginRequest struct {
+	MigrationID          string          `json:"migration_id"`
+	AuthorityMigrationID string          `json:"authority_migration_id"`
+	NativeMigrationID    string          `json:"native_migration_id"`
+	Destination          MigrationEngine `json:"destination"`
+	Token                string          `json:"token"`
+}
+
+// Template returns the canonical fence identity. The source cut is deliberately
+// absent so the serving owner barrier fills it from its post-drain status.
+func (r MigrationFenceBeginRequest) Template() MigrationFence {
+	return MigrationFence{
+		Format: migrationFenceFormat, FormatVersion: migrationFenceVersion,
+		MigrationID: r.MigrationID, AuthorityMigrationID: r.AuthorityMigrationID,
+		NativeMigrationID: r.NativeMigrationID, Destination: r.Destination,
+	}
+}
+
 type MigrationOperationBeginRequest struct {
 	MigrationID string `json:"migration_id"`
 	Token       string `json:"token"`
@@ -50,9 +74,10 @@ type MigrationOperationProofRequest struct {
 }
 
 type migrationOperationHandlers struct {
-	begin func(context.Context, string, string) (MigrationAdminResult, error)
-	end   func(context.Context, MigrationOperation) (MigrationAdminResult, error)
-	proof func(context.Context, MigrationOperation) (MigrationAdminResult, error)
+	begin      func(context.Context, string, string) (MigrationAdminResult, error)
+	fenceBegin func(context.Context, MigrationFence, string) (MigrationAdminResult, error)
+	end        func(context.Context, MigrationOperation) (MigrationAdminResult, error)
+	proof      func(context.Context, MigrationOperation) (MigrationAdminResult, error)
 }
 
 // MigrationOperationHandlers optionally replaces the durable operation
@@ -62,7 +87,11 @@ type migrationOperationHandlers struct {
 // Begin/End RPC pair. A nil field retains Authority's direct callback.
 type MigrationOperationHandlers struct {
 	Begin func(context.Context, string, string) (MigrationAdminResult, error)
-	End   func(context.Context, MigrationOperation) (MigrationAdminResult, error)
+	// FenceBegin must install the supplied fence identity at the caller's
+	// post-drain cut and begin the exact token inside the same owner barrier.
+	// A nil field falls back to Authority's own one-call fence+hold primitive.
+	FenceBegin func(context.Context, MigrationFence, string) (MigrationAdminResult, error)
+	End        func(context.Context, MigrationOperation) (MigrationAdminResult, error)
 	// Proof must sample owner evidence while the caller-owned local barrier is
 	// still held. Authority itself has no owner barrier, so the default is
 	// unavailable and never infers proof from status.
@@ -279,7 +308,7 @@ func migrationOperationHandlersFor(a *Authority) migrationOperationHandlers {
 }
 
 func mergeMigrationOperationHandlers(a *Authority, custom MigrationOperationHandlers) migrationOperationHandlers {
-	operations := migrationOperationHandlers{begin: custom.Begin, end: custom.End}
+	operations := migrationOperationHandlers{begin: custom.Begin, fenceBegin: custom.FenceBegin, end: custom.End}
 	operations.proof = custom.Proof
 	if operations.begin == nil {
 		operations.begin = func(ctx context.Context, migrationID, token string) (MigrationAdminResult, error) {
@@ -290,6 +319,20 @@ func mergeMigrationOperationHandlers(a *Authority, custom MigrationOperationHand
 			result := migrationAdminResult(a)
 			result.Operation = &operation
 			return result, err
+		}
+	}
+	if operations.fenceBegin == nil {
+		operations.fenceBegin = func(ctx context.Context, fence MigrationFence, token string) (MigrationAdminResult, error) {
+			if a == nil {
+				return MigrationAdminResult{}, errors.New("authority migration service is unavailable")
+			}
+			operation, err := a.FenceAndBeginMigrationOperation(ctx, fence, token)
+			if err != nil {
+				return MigrationAdminResult{}, err
+			}
+			result := migrationAdminResult(a)
+			result.Operation = &operation
+			return result, nil
 		}
 	}
 	if operations.end == nil {
@@ -341,6 +384,23 @@ func adminMigrationHandler(
 				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid authority migration fence request")
 			}
 			result, err := install(ctx, request.Fence)
+			return result, migrationRPCError(err)
+		case MethodMigrationFenceBegin:
+			if operations.fenceBegin == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "authority migration fence begin service is unavailable")
+			}
+			var request MigrationFenceBeginRequest
+			if err := decodeMigrationObject(raw, &request); err != nil || request.Token == "" {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid authority migration fence begin request")
+			}
+			result, err := operations.fenceBegin(ctx, request.Template(), request.Token)
+			if err == nil {
+				if result.Operation == nil {
+					err = fmt.Errorf("%w: fence begin response lacks operation", ErrMigrationMismatch)
+				} else if validateErr := ValidateMigrationOperationBeginResult(result, *result.Operation); validateErr != nil {
+					err = validateErr
+				}
+			}
 			return result, migrationRPCError(err)
 		case MethodMigrationClear:
 			if clear == nil {

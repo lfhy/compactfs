@@ -148,9 +148,15 @@ func TestPrepareStartedRollbackArtifactsFromAuthorityBindsRollbackInventoryDiges
 					result.Operation = &copy
 				}
 				return result, nil
-			case cm.MethodMigrationOperationBegin:
+			case cm.MethodMigrationOperationBegin, cm.MethodMigrationFenceBegin:
 				var request cm.MigrationOperationBeginRequest
-				if err := json.Unmarshal(raw, &request); err != nil {
+				if method == cm.MethodMigrationFenceBegin {
+					var fenceRequest cm.MigrationFenceBeginRequest
+					if err := json.Unmarshal(raw, &fenceRequest); err != nil {
+						return nil, err
+					}
+					request = cm.MigrationOperationBeginRequest{MigrationID: fenceRequest.MigrationID, Token: fenceRequest.Token}
+				} else if err := json.Unmarshal(raw, &request); err != nil {
 					return nil, err
 				}
 				active = cm.MigrationOperation{MigrationID: request.MigrationID, Token: request.Token, FenceSHA256: fenceSHA}
