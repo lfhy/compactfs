@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"syscall"
 	"testing"
@@ -21,6 +22,26 @@ import (
 	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 )
+
+const hashicorpPausedCrashRootEnv = "CPFS_HASHICORP_PAUSED_CRASH_ROOT"
+
+type hashicorpPausedCrashRequest struct {
+	Endpoint    string `json:"endpoint"`
+	Credentials string `json:"credentials"`
+	Name        string `json:"name"`
+	Label       string `json:"label"`
+}
+
+type hashicorpPausedCrashWitness struct {
+	Inode     uint64                 `json:"inode"`
+	Baseline  []byte                 `json:"baseline"`
+	Paused    []byte                 `json:"paused"`
+	Record    writerlease.Record     `json:"record"`
+	Before    writerlease.ListResult `json:"before"`
+	Published chunk.Ref              `json:"published"`
+	Name      string                 `json:"name"`
+	Label     string                 `json:"label"`
+}
 
 // These private wire views exercise the existing RPC protocol. They expose no
 // product testing API and deliberately leave each mutating call single-attempt.
@@ -156,6 +177,144 @@ func prepareNamedHashiCorpPausedWriter(t *testing.T, ctx context.Context, endpoi
 	}
 	t.Logf("paused writer: inode=%d record=%+v RF3 object=%s; namespace still contains baseline", p.inode, r, published.Hash)
 	return p
+}
+
+// TestHashiCorpPausedWriterCrashHelper is the child half of the crash
+// composition. It publishes one real RF3 object through the product Meta and
+// leaves the namespace mapping uncommitted, fsyncs the exact durable witness,
+// then SIGKILLs itself. No cleanup or deferred close runs afterwards.
+func TestHashiCorpPausedWriterCrashHelper(t *testing.T) {
+	root := os.Getenv(hashicorpPausedCrashRootEnv)
+	if root == "" {
+		t.Skip("run through prepareHashiCorpPausedCrash")
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "crash-request.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var request hashicorpPausedCrashRequest
+	if err := json.Unmarshal(raw, &request); err != nil {
+		t.Fatal(err)
+	}
+	clientHTTP := &http.Client{Transport: metaRestartTransport(), Timeout: 2 * time.Second}
+	defer clientHTTP.CloseIdleConnections()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	p := prepareNamedHashiCorpPausedWriter(t, ctx, request.Endpoint, request.Credentials, root, clientHTTP, request.Name, request.Label)
+	witness := hashicorpPausedCrashWitness{
+		Inode: p.inode, Baseline: p.baseline, Paused: p.paused, Record: p.record, Before: p.before, Published: p.published,
+		Name: p.name, Label: request.Label,
+	}
+	raw, err = json.Marshal(witness)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, "crash-witness.json")
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Sync(); err != nil {
+		_ = file.Close()
+		t.Fatal(err)
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// Owner crash: no fixture/defer/Close runs after this point.
+	if err := syscall.Kill(os.Getpid(), syscall.SIGKILL); err != nil {
+		t.Fatal(err)
+	}
+	<-make(chan struct{})
+}
+
+// prepareHashiCorpPausedCrash runs the child publisher above on the real
+// product endpoint, proves it died by SIGKILL, and reconstructs only the
+// durable witness in the parent. The reconstructed type carries no live plan
+// or connection from the dead process.
+func prepareHashiCorpPausedCrash(t *testing.T, root, endpoint, credentials string, clientHTTP *http.Client, name, label string) *hashicorpPausedWriter {
+	t.Helper()
+	requestRaw, err := json.Marshal(hashicorpPausedCrashRequest{Endpoint: endpoint, Credentials: credentials, Name: name, Label: label})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "crash-request.json"), requestRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command(os.Args[0], "-test.run=^TestHashiCorpPausedWriterCrashHelper$", "-test.count=1", "-test.timeout=90s")
+	command.Env = append(os.Environ(), hashicorpPausedCrashRootEnv+"="+root)
+	output, err := command.CombinedOutput()
+	if err == nil {
+		t.Fatalf("crash helper returned normally: %s", output)
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		t.Fatalf("crash helper did not exit: %v: %s", err, output)
+	}
+	status, ok := exit.Sys().(syscall.WaitStatus)
+	if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+		t.Fatalf("crash helper exit=%v, want SIGKILL: %s", status, output)
+	}
+	raw, err := os.ReadFile(filepath.Join(root, "crash-witness.json"))
+	if err != nil {
+		t.Fatalf("crash witness: %v: %s", err, output)
+	}
+	var witness hashicorpPausedCrashWitness
+	if err := json.Unmarshal(raw, &witness); err != nil {
+		t.Fatal(err)
+	}
+	load := func(name string) cluster.Config {
+		config, err := cluster.LoadConfig(filepath.Join(credentials, name+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return config
+	}
+	p := &hashicorpPausedWriter{identity: load("client"), admin: load("admin"), meta: load("meta-1"), http: clientHTTP, root: root,
+		name: witness.Name, inode: witness.Inode, baseline: witness.Baseline, paused: witness.Paused, record: witness.Record,
+		before: witness.Before, published: witness.Published}
+	if p.name != name || len(p.before.Leases) != 1 || p.before.Leases[0] != p.record || p.record.ID == "" || p.published.Hash == "" {
+		t.Fatalf("crash witness is not one complete published lease: name=%q record=%+v before=%+v published=%+v", p.name, p.record, p.before, p.published)
+	}
+	t.Logf("paused writer crashed after RF3 publish: pid witness, inode=%d lease=%s object=%s", p.inode, p.record.ID, p.published.Hash)
+	return p
+}
+
+func (p *hashicorpPausedWriter) crashOrphanDescriptor(t *testing.T) clusterdata.Descriptor {
+	t.Helper()
+	descriptor, err := clusterdata.NewScopedDescriptor(p.identity.NamespaceID, p.published.Hash, p.published.RawSize, p.published.Codec, p.paused)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if descriptor.RawHash != p.published.Hash || descriptor.RawSize != int64(len(p.paused)) || descriptor.EncodedSize != p.published.StoredSize {
+		t.Fatalf("published ref and crash payload descriptor disagree: ref=%+v descriptor=%+v", p.published, descriptor)
+	}
+	return descriptor
+}
+
+// assertHashiCorpOrphanRetained proves the crashed writer's immutable object
+// and descriptor are physically present on every RF3 member. It is the
+// negative companion to the offline Store.GC sweep: while online GC remains
+// gated, an unreferenced publication must stay byte-intact rather than vanish
+// or be mistaken for a committed mapping.
+func assertHashiCorpOrphanRetained(t *testing.T, dataRoots []string, descriptor clusterdata.Descriptor) {
+	t.Helper()
+	objectKey := filepath.FromSlash(clusterdata.ObjectKey(descriptor))
+	descriptorKey := filepath.FromSlash("clusterdata/v1/descriptors/" + descriptor.ObjectID + ".json")
+	for _, root := range dataRoots {
+		for _, key := range []string{objectKey, descriptorKey} {
+			info, err := os.Lstat(filepath.Join(root, "objects", key))
+			if err != nil {
+				t.Fatalf("%s lost unpublished orphan %s: %v", root, key, err)
+			}
+			if info.Size() == 0 {
+				t.Fatalf("%s retained empty unpublished orphan %s", root, key)
+			}
+		}
+	}
 }
 
 func (p *hashicorpPausedWriter) filesClient(t *testing.T, ctx context.Context, endpoint string) *clusterfs.Client {

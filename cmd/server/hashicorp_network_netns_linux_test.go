@@ -297,15 +297,16 @@ func TestMetaHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	}
 	leader = waitMetaRuntimeLeader(t, ctx, addresses, metaProcesses, clientHTTP)
 	waitMetaRestartProcessHealth(t, ctx, "http://"+addresses[leader.index], metaProcesses[leader.index])
-	paused := prepareHashiCorpPausedWriter(t, ctx, "http://"+addresses[leader.index], credentials, root, clientHTTP)
+	crashed := prepareHashiCorpPausedCrash(t, root, "http://"+addresses[leader.index], credentials, clientHTTP, "crash-before-kill-target.bin", "crash-serving-kill")
+	orphan := crashed.crashOrphanDescriptor(t)
 	oldLeader := leader.index
 	// Keep the old service alive while its veth is isolated. Its process must
 	// not be able to turn the lost quorum into a committed lease release.
 	netns.setBlocked(oldLeader, true)
 	if metaProcesses[oldLeader].hasExited() {
-		t.Fatalf("paused writer leader exited while isolated: %v", metaProcesses[oldLeader].exitError())
+		t.Fatalf("crashed writer leader exited while isolated: %v", metaProcesses[oldLeader].exitError())
 	}
-	fenceCtx, stopFence := context.WithDeadline(ctx, paused.record.Expires)
+	fenceCtx, stopFence := context.WithDeadline(ctx, crashed.record.Expires)
 	defer stopFence()
 	newLeader := waitMetaRuntimeLeaderExcept(t, fenceCtx, addresses, metaProcesses, clientHTTP, oldLeader)
 	if newLeader.index == oldLeader {
@@ -315,8 +316,27 @@ func TestMetaHashiCorpNetworkIsolationNetNS(t *testing.T) {
 	// The product health endpoint requires the actual Files service, a current
 	// quorum check and healthy Data; only then take one fresh durable List.
 	waitMetaRestartProcessHealth(t, fenceCtx, "http://"+addresses[newLeader.index], metaProcesses[newLeader.index])
-	paused.assertOldSessionFenced(t, fenceCtx, "http://"+addresses[newLeader.index])
-	paused.assertReplacement(t, fenceCtx, "http://"+addresses[newLeader.index])
+	crashed.assertOldSessionFenced(t, fenceCtx, "http://"+addresses[newLeader.index])
+	crashed.assertReplacement(t, fenceCtx, "http://"+addresses[newLeader.index])
+	// The crashed writer published an RF3 object and descriptor without a
+	// namespace mapping. Online GC is still fail-closed in the product: a Meta
+	// started with --maintenance-gc exits because the replicated deletion fence
+	// does not exist yet, so this timeline asserts the honest boundary instead of
+	// deleting orphan bytes out of band. The orphan must survive intact on every
+	// Data member, stay unreachable through the replacement, and never replace
+	// the committed replacement mapping.
+	var dataRoots []string
+	for i := range dataProcesses {
+		dataRoots = append(dataRoots, filepath.Join(root, fmt.Sprintf("data-%d", i+1)))
+	}
+	assertHashiCorpOrphanRetained(t, dataRoots, orphan)
+	clientAfterLeader := crashed.filesClient(t, fenceCtx, "http://"+addresses[newLeader.index])
+	readMetaRestartFile(t, fenceCtx, clientAfterLeader, crashed.name, metaRestartPayload("netns-replacement-committed", len(crashed.baseline)))
+	if err := clientAfterLeader.Close(); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("crash orphan retained after leader change (online GC blocked by replicated-deletion-fence gate): old_fence=%d replacement_node=%s object=%s bytes=%d",
+		crashed.record.Fence, addresses[newLeader.index], orphan.ObjectID, len(crashed.paused))
 	newLeader.status, err = readMetaRuntimeStatus(ctx, "http://"+addresses[newLeader.index], clientHTTP)
 	if err != nil {
 		t.Fatal(err)
