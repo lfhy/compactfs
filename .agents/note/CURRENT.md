@@ -1,3 +1,5 @@
+2026-12-08 当前 HEAD 真实网络隔离复跑：源码 `d5095796`、ELF `2beb7617...`，Meta veth/netns + iptables 7.96s、Auth 产品 netns 6.58s 均 PASS。Meta 观察到替换期唯一 active-ready leader、被替换成员显式排除、旧 leader stale 写被拒且 cut 不变、换 fence/term 后未过期 lease 仍被 native admission 拒绝、恢复后精确收敛到 50/50/50；Auth 隔离 follower 停在 3/3，替换 leader 推进到 4。仅同宿主 netns 证据，不是跨机/掉电；started-rollback target 生命周期与正式性能仍 OPEN。见 `docs/current-head-netns-iptables-d5095796-20261208.md`。
+
 2026-12-08 修复 Local 目录缓存导致的“成员替换后无法重建”：`directories` 缓存只记录祖先链曾完成 `SyncDir`，不是存在性；整棵成员树被删除后 `AcquireOwner`/`put` 命中缓存直接 Open/CreateTemp → ENOENT 永久失败。现在仅对 `os.ErrNotExist` 丢弃条目、重建目录并重试一次，其它错误不变；新增真实 Local 回归（put、owner acquire、4 成员 RAID5 清空成员→写 fail closed→降级读→Repair→同写成功→重开读回）。同进程真实本地文件系统证据，不是热插拔/掉电/正式性能。见 `docs/local-directory-cache-member-replacement-20261208.md`。
 
 2026-12-08 当前 HEAD 复跑 HashiCorp 产品集群：源码 `a4f044ee`、ELF `92e28491...`，opt-in 3 Meta + 3 Data 的 CLI/mTLS 进程测试通过（5.27s），覆盖 follower 隔离、多数派丢失、leader 拒绝与 relay 恢复。仅同宿主 loopback relay 证据，不是 netns/iptables 等价、跨机、掉电或正式性能。见 `docs/current-head-hashicorp-process-a4f044ee-20261208.md`。
