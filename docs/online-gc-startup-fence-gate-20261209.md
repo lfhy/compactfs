@@ -25,9 +25,13 @@ The previous `--maintenance-gc` refusal existed because online GC needs the
 replicated fence. The fence control record, snapshot versions, prepare-point
 admission, `Store.GC` begin/end and the operator recovery command are now in
 place, so the startup gate can open. This does **not** yet provide the real
-three-process partition/leader-isolation evidence, nor the orphan
-RF3-object/descriptor sweep while committed mappings survive. Those remain the
-next W4b/W5 gates. Cross-host and power loss remain OPEN.
+three-process partition/leader-isolation evidence at the time of this commit,
+nor the orphan RF3-object/descriptor sweep while committed mappings survive.
+The companion
+[deletion-fence-three-process-20261209.md](deletion-fence-three-process-20261209.md)
+now supplies three-process same-fence/publication-refusal/exact-end evidence;
+leader isolation while a fence is held and the orphan sweep remain the next
+W4b/W5 gates. Cross-host and power loss remain OPEN.
 
 ## Tests
 

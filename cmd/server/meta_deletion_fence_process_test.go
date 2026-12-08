@@ -1,0 +1,363 @@
+//go:build linux
+
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/lfhy/compactfs/fs/cluster"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
+)
+
+// TestMetaDeletionFenceReplicatesAcrossProcesses runs the real product Meta
+// command as three OS processes behind owned TCP relays and three real Data
+// processes. The leader's manual online GC begins the replicated fence while
+// every Data inventory call is held open; the test reads the applied fence from
+// all three Meta processes, proves a new publication cannot commit, restores
+// the relays, and proves the exact end unfreezes writes. This is same-host
+// multi-process evidence, not a cross-host or power-loss qualification.
+func TestMetaDeletionFenceReplicatesAcrossProcesses(t *testing.T) {
+	binary := os.Getenv("CPFS_META_RESTART_BINARY")
+	if binary == "" {
+		t.Skip("set CPFS_META_RESTART_BINARY to an already built product compactfs binary")
+	}
+	binary, err := filepath.Abs(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(binary)
+	if err != nil {
+		t.Fatalf("stat product binary: %v", err)
+	}
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
+		t.Fatalf("product binary is not an executable regular file: %s", binary)
+	}
+	workRoot := os.Getenv("CPFS_META_RESTART_WORK_ROOT")
+	if workRoot == "" {
+		workRoot = "/srv/compactfs-xfs/disk4"
+	}
+	if err := os.MkdirAll(workRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := os.MkdirTemp(workRoot, "compactfs-fence-processes-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	temp := filepath.Join(root, "tmp")
+	if err := os.Mkdir(temp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	keep := os.Getenv("CPFS_META_RESTART_KEEP") == "1"
+	ctx, cancel := context.WithTimeout(context.Background(), 4*time.Minute)
+	defer cancel()
+	var processes []*metaRestartProcess
+	var relays []*metaPartitionRelay
+	t.Cleanup(func() {
+		for i := len(processes) - 1; i >= 0; i-- {
+			processes[i].terminate(t)
+		}
+		for i := len(relays) - 1; i >= 0; i-- {
+			relays[i].Close()
+		}
+		if t.Failed() {
+			logMetaRestartArtifacts(t, root)
+		}
+		if t.Failed() || keep {
+			t.Logf("retained deletion-fence artifacts: %s", root)
+			return
+		}
+		if err := os.RemoveAll(root); err != nil {
+			t.Errorf("remove deletion-fence artifacts: %v", err)
+		}
+	})
+	start := func(name string, args ...string) *metaRestartProcess {
+		t.Helper()
+		process := startMetaRestartProcess(t, root, temp, name, binary, args)
+		processes = append(processes, process)
+		return process
+	}
+	reserve := func() string {
+		t.Helper()
+		listener, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		address := listener.Addr().String()
+		if err := listener.Close(); err != nil {
+			t.Fatal(err)
+		}
+		return address
+	}
+
+	metaInternal := []string{reserve(), reserve(), reserve()}
+	dataInternal := []string{reserve(), reserve(), reserve()}
+	gatewayInternal := reserve()
+	metaRelays := make([]*metaPartitionRelay, 3)
+	metaAddresses := make([]string, 3)
+	metaURLs := make([]string, 3)
+	for i, backend := range metaInternal {
+		metaRelays[i] = newMetaPartitionRelay(t, backend)
+		relays = append(relays, metaRelays[i])
+		metaAddresses[i] = metaRelays[i].Address()
+		metaURLs[i] = "http://" + metaAddresses[i]
+	}
+	dataRelays := make([]*metaPartitionRelay, 3)
+	dataURLs := make([]string, 3)
+	for i, backend := range dataInternal {
+		dataRelays[i] = newMetaPartitionRelay(t, backend)
+		relays = append(relays, dataRelays[i])
+		dataURLs[i] = "http://" + dataRelays[i].Address()
+	}
+	gatewayURL := "http://" + gatewayInternal
+
+	credentials := filepath.Join(root, "credentials")
+	emptyConfig := filepath.Join(root, "empty.toml")
+	if err := os.WriteFile(emptyConfig, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	specs := make([]string, 3)
+	for i := range specs {
+		priority := 100 - i*20
+		if i == 2 {
+			priority = 0
+		}
+		specs[i] = fmt.Sprintf("meta-%d@%s@1@%d", i+1, metaURLs[i], priority)
+	}
+	initResult := runMetaRestartCLI(t, ctx, root, temp, "init", binary,
+		"server", "init", "--directory", credentials, "--data-nodes", "3", "--compute-nodes", "0",
+		"--meta-server", metaURLs[0], "--meta-raft-members", strings.Join(specs, ","))
+	t.Logf("server init: %s", strings.TrimSpace(string(initResult.stdout)))
+	load := func(name string) cluster.Config {
+		t.Helper()
+		cfg, err := cluster.LoadConfig(filepath.Join(credentials, name+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return cfg
+	}
+	admin := load("admin")
+	identity := load("client")
+
+	metaProcesses := make([]*metaRestartProcess, 3)
+	for i := range metaProcesses {
+		name := fmt.Sprintf("meta-%d", i+1)
+		state := filepath.Join(root, name)
+		metaProcesses[i] = start(name,
+			"server", "meta", "-c", emptyConfig, "--cluster-config", filepath.Join(credentials, name+".json"),
+			"--listen", metaInternal[i], "--advertise", metaURLs[i],
+			"--metadata", filepath.Join(state, "namespace.db"),
+			"--cluster-index", filepath.Join(state, "placement.db"),
+			"--authority-directory", filepath.Join(state, "authority"),
+			"--cache", "", "--writeback=false", "--metadata-backup=false",
+			"--codec", "raw", "--worker-mode", "local", "--chunk-size", "64KiB",
+			"--sync-mode", "backend", "--maintenance-interval", "0", "--external-auth=false",
+			"--maintenance-gc=true", "--maintenance-gc-grace", "1ms", "--placement-prepare-ttl", "100ms",
+			"--gw", gatewayURL)
+	}
+	dataProcesses := make([]*metaRestartProcess, 3)
+	for i := range dataProcesses {
+		name := fmt.Sprintf("data-%d", i+1)
+		dataProcesses[i] = start(name,
+			"server", "data", "-c", emptyConfig, "--cluster-config", filepath.Join(credentials, name+".json"),
+			"--listen", dataInternal[i], "--advertise", dataURLs[i],
+			"--directory", filepath.Join(root, name), "--heartbeat", "100ms", "--request-timeout", "30s",
+			"--protection-ttl", "50ms", "--min-gc-age", "1ms", "--meta-server", metaURLs[0])
+	}
+	clientHTTP := &http.Client{Transport: metaRestartTransport(), Timeout: 2 * time.Second}
+	defer clientHTTP.CloseIdleConnections()
+	for i := range dataProcesses {
+		waitMetaRestartProcessHealth(t, ctx, "http://"+dataInternal[i], dataProcesses[i])
+	}
+	leader := waitMetaRuntimeLeader(t, ctx, metaAddresses, metaProcesses, clientHTTP)
+	t.Logf("initial leader meta-%d term=%d", leader.index+1, leader.status.Term)
+
+	dial := func(endpoint string) *clusterfs.Client {
+		t.Helper()
+		dialCtx, stop := context.WithTimeout(ctx, 10*time.Second)
+		defer stop()
+		client, err := clusterfs.Dial(dialCtx, clusterfs.ClientConfig{
+			Server: endpoint, DataRoute: "direct", HTTPClient: clientHTTP,
+			ClusterID: identity.ClusterID, NodeID: identity.MetaNodeID,
+			AccessKeyID: identity.AccessKeyID, SecretAccessKey: identity.SecretAccessKey,
+		})
+		if err != nil {
+			t.Fatalf("dial client through %s: %v", endpoint, err)
+		}
+		return client
+	}
+	baseline := metaRestartPayload("deletion fence baseline", 64<<10)
+	client := dial(metaURLs[leader.index])
+	writeMetaRestartFile(t, ctx, client, "fence-baseline.bin", baseline)
+	readMetaRestartFile(t, ctx, client, "fence-baseline.bin", baseline)
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	adminRPC := func(endpoint string) *cluster.RPCClient {
+		t.Helper()
+		rpc, err := cluster.DialRPC(ctx, endpoint+"/v1/control", admin.RPCConfig())
+		if err != nil {
+			t.Fatalf("dial admin control %s: %v", endpoint, err)
+		}
+		return rpc
+	}
+	status := func(endpoint string) cm.DeletionFenceAdminResult {
+		t.Helper()
+		rpc := adminRPC(endpoint)
+		defer rpc.Close()
+		var result cm.DeletionFenceAdminResult
+		callCtx, stop := context.WithTimeout(ctx, 5*time.Second)
+		defer stop()
+		if err := rpc.Call(callCtx, cm.MethodDeletionFenceStatus, struct{}{}, &result); err != nil {
+			t.Fatalf("deletion fence status %s: %v", endpoint, err)
+		}
+		return result
+	}
+	for _, endpoint := range metaURLs {
+		if result := status(endpoint); result.Fence != nil {
+			t.Fatalf("unexpected fence before GC at %s: %+v", endpoint, result.Fence)
+		}
+	}
+
+	// Stop one Data process after its baseline object is committed. The Meta GC
+	// inventory TCP connection is accepted by the kernel but never answered, so
+	// the sweep (and therefore the replicated fence) stays held while the test
+	// inspects all three Meta processes and attempts a publication.
+	if err := dataProcesses[0].cmd.Process.Signal(syscall.SIGSTOP); err != nil {
+		t.Fatalf("pause data-1: %v", err)
+	}
+	resumed := false
+	resumeData := func() {
+		if resumed {
+			return
+		}
+		resumed = true
+		if err := dataProcesses[0].cmd.Process.Signal(syscall.SIGCONT); err != nil {
+			t.Errorf("resume data-1: %v", err)
+		}
+	}
+	defer resumeData()
+	gcRPC := adminRPC(metaURLs[leader.index])
+	defer gcRPC.Close()
+	gcDone := make(chan error, 1)
+	go func() {
+		var reply maintenanceReply
+		err := gcRPC.Call(ctx, "authority.maintenance", maintenanceRequest{Operation: "gc", MaxObjects: 4, MaxBytes: 1 << 20, MaxDuration: 20 * time.Second, Grace: time.Millisecond}, &reply)
+		if err == nil && reply.Error != "" {
+			err = errors.New(reply.Error)
+		}
+		gcDone <- err
+	}()
+
+	deadline := time.Now().Add(15 * time.Second)
+	var active cm.DeletionFence
+	for time.Now().Before(deadline) {
+		result := status(metaURLs[leader.index])
+		if result.Fence != nil {
+			active = *result.Fence
+			break
+		}
+		select {
+		case err := <-gcDone:
+			t.Fatalf("online GC finished before the fence was observed: %v", err)
+		case <-ctx.Done():
+			t.Fatal(ctx.Err())
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	if active.ID == "" || active.Epoch == 0 {
+		t.Fatal("leader never published the deletion fence")
+	}
+	for _, endpoint := range metaURLs {
+		var matched cm.DeletionFence
+		for {
+			result := status(endpoint)
+			if result.Fence != nil && result.Fence.ID == active.ID && result.Fence.Epoch == active.Epoch {
+				matched = *result.Fence
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s did not apply fence %s/%d: %+v", endpoint, active.ID, active.Epoch, result.Fence)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		if matched.ID != active.ID || matched.Epoch != active.Epoch {
+			t.Fatalf("fence differs at %s: %+v want %+v", endpoint, matched, active)
+		}
+	}
+	t.Logf("all three Meta processes applied fence id=%s epoch=%d", active.ID, active.Epoch)
+
+	// The held sweep must stop a new publication. The write may fail at the
+	// lease/Authority prepare with EBUSY or wait on the placement operation
+	// gate until its own deadline; both prove it did not commit.
+	blocked := make(chan error, 1)
+	go func() {
+		client, err := clusterfs.Dial(ctx, clusterfs.ClientConfig{
+			Server: metaURLs[leader.index], DataRoute: "direct", HTTPClient: clientHTTP,
+			ClusterID: identity.ClusterID, NodeID: identity.MetaNodeID,
+			AccessKeyID: identity.AccessKeyID, SecretAccessKey: identity.SecretAccessKey,
+		})
+		if err != nil {
+			blocked <- err
+			return
+		}
+		defer client.Close()
+		writeCtx, stop := context.WithTimeout(ctx, 2*time.Second)
+		file, err := client.CreateData(writeCtx, 1, "fence-blocked.bin", 0)
+		stop()
+		if err == nil {
+			_ = file.Close(context.WithoutCancel(ctx))
+		}
+		blocked <- err
+	}()
+	select {
+	case err := <-blocked:
+		if err == nil {
+			t.Fatal("a new publication succeeded while the deletion fence was active")
+		}
+		t.Logf("publication refused during fence: %v", err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("publication did not fail within the bounded window")
+	}
+
+	resumeData()
+	select {
+	case err := <-gcDone:
+		if err != nil {
+			t.Fatalf("online GC after relay restore: %v", err)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatal("online GC did not finish after restoring Data relays")
+	}
+	for _, endpoint := range metaURLs {
+		for {
+			result := status(endpoint)
+			if result.Fence == nil {
+				break
+			}
+			if time.Now().After(deadline.Add(20 * time.Second)) {
+				t.Fatalf("fence remained active at %s: %+v", endpoint, result.Fence)
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	after := metaRestartPayload("publication after exact end", 64<<10)
+	client = dial(metaURLs[leader.index])
+	writeMetaRestartFile(t, ctx, client, "fence-after.bin", after)
+	readMetaRestartFile(t, ctx, client, "fence-after.bin", after)
+	if err := client.Close(); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("writes resumed after the exact end at all three Meta processes")
+}
