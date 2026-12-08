@@ -415,6 +415,9 @@ func TestMetaHashiCorpIptablesNetworkIsolationNetNS(t *testing.T) {
 	readMetaRestartFile(t, ctx, reader, "iptables-baseline.bin", baseline)
 	readMetaRestartFile(t, ctx, reader, "netns-majority.bin", metaRestartPayload("netns-majority", 4096))
 	_ = reader.Close()
+	if os.Getenv("CPFS_IPTABLES_ASYMMETRIC") == "1" {
+		assertHashiIptablesAsymmetric(t, ctx, addresses, metaProcesses, firewall, clientHTTP, identity)
+	}
 }
 
 func waitHashiIptablesExact(t *testing.T, ctx context.Context, addresses []string, processes []*metaRestartProcess, client *http.Client, want clustermeta.Status) {
@@ -440,6 +443,121 @@ func waitHashiIptablesExact(t *testing.T, ctx context.Context, addresses []strin
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatalf("HashiCorp iptables cluster did not exactly converge to leader cut: want=%+v", want)
+}
+
+// assertHashiIptablesAsymmetric appends one-way partition phases to the real
+// iptables gate. Both directions must be refused without advancing the
+// committed state, and the cluster must be usable again once the rule is
+// removed. A write accepted during a one-way partition would be a split-brain
+// commit even though the symmetric gate already rejects full isolation.
+func assertHashiIptablesAsymmetric(t *testing.T, ctx context.Context, addresses []string, processes []*metaRestartProcess, firewall *hashiIptablesFirewall, httpClient *http.Client, identity cluster.Config) {
+	t.Helper()
+	status := func(index int) clustermeta.Status {
+		t.Helper()
+		got, err := readMetaRuntimeStatus(ctx, "http://"+addresses[index], httpClient)
+		if err != nil {
+			t.Fatalf("read asymmetric status %d: %v", index, err)
+		}
+		return got
+	}
+	probe := func(index int, name string) error {
+		callCtx, cancel := context.WithTimeout(ctx, 8*time.Second)
+		defer cancel()
+		client, err := clusterfs.Dial(callCtx, clusterfs.ClientConfig{Server: "http://" + addresses[index], DataRoute: "direct", HTTPClient: httpClient,
+			ClusterID: identity.ClusterID, NodeID: identity.MetaNodeID, AccessKeyID: identity.AccessKeyID, SecretAccessKey: identity.SecretAccessKey})
+		if err != nil {
+			return err
+		}
+		_, writeErr := client.CreateData(callCtx, 1, name, 0)
+		_ = client.Close()
+		return writeErr
+	}
+	writeAndRead := func(index int, name string, body []byte) {
+		t.Helper()
+		callCtx, cancel := context.WithTimeout(ctx, 20*time.Second)
+		defer cancel()
+		client, err := clusterfs.Dial(callCtx, clusterfs.ClientConfig{Server: "http://" + addresses[index], DataRoute: "direct", HTTPClient: httpClient,
+			ClusterID: identity.ClusterID, NodeID: identity.MetaNodeID, AccessKeyID: identity.AccessKeyID, SecretAccessKey: identity.SecretAccessKey})
+		if err != nil {
+			t.Fatalf("dial asymmetric writer %d: %v", index, err)
+		}
+		defer client.Close()
+		writeMetaRestartFile(t, callCtx, client, name, body)
+		readMetaRestartFile(t, callCtx, client, name, body)
+	}
+
+	// Phase 1: the leader may receive but cannot send to any peer Raft port.
+	// It cannot replicate a new entry, and the other two voters elect a
+	// higher term from which it must step down once it hears their vote.
+	leader := waitMetaRuntimeLeader(t, ctx, addresses, processes, httpClient)
+	before := status(leader.index)
+	firewall.blockOutbound(leader.index)
+	writeErr := probe(leader.index, "asym-outbound-rejected.bin")
+	if writeErr == nil {
+		t.Fatal("outbound-isolated leader acknowledged a mutation")
+	}
+	after := status(leader.index)
+	if after.Committed != before.Committed || after.Applied != before.Applied || after.HeadHash != before.HeadHash {
+		firewall.allow(leader.index)
+		t.Fatalf("outbound-isolated leader advanced committed state: before=%+v after=%+v err=%v", before, after, writeErr)
+	}
+	// Keep the one-way partition in place until the peers have actually
+	// elected a higher term; healing earlier would only prove a timeout.
+	replacement := waitMetaRuntimeLeaderExcept(t, ctx, addresses, processes, httpClient, leader.index)
+	if replacement.index == leader.index {
+		firewall.allow(leader.index)
+		t.Fatal("outbound-isolated leader remained selected")
+	}
+	if replacement.status.Term <= before.Term {
+		firewall.allow(leader.index)
+		t.Fatalf("replacement term=%d did not advance beyond isolated term=%d", replacement.status.Term, before.Term)
+	}
+	firewall.allow(leader.index)
+	waitMetaRestartProcessHealth(t, ctx, "http://"+addresses[replacement.index], processes[replacement.index])
+	writeAndRead(replacement.index, "asym-outbound-committed.bin", metaRestartPayload("asym-outbound-committed", 4096))
+	replacementStatus := status(replacement.index)
+	waitMetaRuntimeProcessApplied(t, ctx, "http://"+addresses[leader.index], processes[leader.index], replacementStatus, httpClient)
+	t.Logf("outbound-only partition rejected term=%d node=%s write (%v) and replacement node=%s advanced to term=%d last=%d",
+		before.Term, before.NodeID, writeErr, replacementStatus.NodeID, replacementStatus.Term, replacementStatus.Last)
+
+	// Phase 2: the leader sends normally but every inbound packet from a peer on
+	// an established connection is dropped, including replies that arrive on the
+	// leader's ephemeral dial port rather than its Raft listener. It keeps the
+	// role while its committed/applied cutting edge stalls, so a write must be
+	// refused for lack of quorum rather than acknowledged local.
+	leader = waitMetaRuntimeLeader(t, ctx, addresses, processes, httpClient)
+	before = status(leader.index)
+	firewall.blockReplies(leader.index)
+	writeErr = probe(leader.index, "asym-inbound-rejected.bin")
+	if writeErr == nil {
+		firewall.allow(leader.index)
+		t.Fatal("inbound-isolated leader acknowledged a mutation")
+	}
+	after = status(leader.index)
+	if after.Committed != before.Committed || after.Applied != before.Applied || after.HeadHash != before.HeadHash {
+		firewall.allow(leader.index)
+		t.Fatalf("inbound-isolated leader advanced committed state: before=%+v after=%+v err=%v", before, after, writeErr)
+	}
+	firewall.allow(leader.index)
+	// Losing every inbound packet can also make raft declare the transport
+	// dead and step the member down. Either outcome is legal; the resumed
+	// write must go through whichever member now holds a published leadership,
+	// never through an assumed index.
+	resumed := waitMetaRuntimeLeader(t, ctx, addresses, processes, httpClient)
+	waitMetaRestartProcessHealth(t, ctx, "http://"+addresses[resumed.index], processes[resumed.index])
+	writeAndRead(resumed.index, "asym-inbound-resumed.bin", metaRestartPayload("asym-inbound-resumed", 4096))
+	readerCtx, stopReader := context.WithTimeout(ctx, 10*time.Second)
+	defer stopReader()
+	reader, err := clusterfs.Dial(readerCtx, clusterfs.ClientConfig{Server: "http://" + addresses[resumed.index], DataRoute: "direct", HTTPClient: httpClient,
+		ClusterID: identity.ClusterID, NodeID: identity.MetaNodeID, AccessKeyID: identity.AccessKeyID, SecretAccessKey: identity.SecretAccessKey})
+	if err != nil {
+		t.Fatalf("dial asymmetric absence reader: %v", err)
+	}
+	defer reader.Close()
+	if entry, lookupErr := reader.Lookup(readerCtx, 1, "asym-inbound-rejected.bin"); lookupErr == nil || entry.Inode != 0 {
+		t.Fatalf("inbound-isolated rejected write left a visible entry: %+v err=%v", entry, lookupErr)
+	}
+	t.Logf("inbound-only partition rejected write (%v) on node=%s term=%d; committed=%d applied=%d unchanged, resumed leader=%s term=%d", writeErr, before.NodeID, before.Term, before.Committed, before.Applied, resumed.status.NodeID, resumed.status.Term)
 }
 
 type hashiIptablesFirewall struct {
@@ -509,6 +627,45 @@ func (f *hashiIptablesFirewall) allow(index int) {
 	}
 	f.run(f.netns.t, index, "-F", f.chain)
 	f.blocked[index] = false
+}
+
+// blockOutbound drops only traffic this namespace sends to a peer Raft port.
+// Peer heartbeats and RequestVote still reach it, so the isolated member can
+// observe a higher term and step down even though it cannot replicate.
+func (f *hashiIptablesFirewall) blockOutbound(index int) {
+	if f.blocked[index] {
+		return
+	}
+	local := fmt.Sprintf("10.252.0.%d", index+1)
+	for peer := range f.netns.namespaces {
+		if peer == index {
+			continue
+		}
+		remote := fmt.Sprintf("10.252.0.%d", peer+1)
+		f.run(f.netns.t, index, "-A", f.chain, "-p", "tcp", "-s", local, "-d", remote, "--dport", strconv.Itoa(f.ports[peer]), "-j", "DROP")
+	}
+	f.blocked[index] = true
+}
+
+// blockReplies drops inbound established-connection traffic from peer
+// addresses. A leader dials followers from an ephemeral local port, so a rule
+// keyed on the Raft listener port would never match the replies it needs to
+// lose; conntrack matches the whole established flow. Outbound requests still
+// leave and followers still see a live leader, but this member can never
+// confirm a majority commit.
+func (f *hashiIptablesFirewall) blockReplies(index int) {
+	if f.blocked[index] {
+		return
+	}
+	local := fmt.Sprintf("10.252.0.%d", index+1)
+	for peer := range f.netns.namespaces {
+		if peer == index {
+			continue
+		}
+		remote := fmt.Sprintf("10.252.0.%d", peer+1)
+		f.run(f.netns.t, index, "-A", f.chain, "-p", "tcp", "-s", remote, "-d", local, "-m", "conntrack", "--ctstate", "ESTABLISHED", "-j", "DROP")
+	}
+	f.blocked[index] = true
 }
 
 func (f *hashiIptablesFirewall) requireTraffic(t *testing.T, index int) {

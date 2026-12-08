@@ -77,3 +77,35 @@ iptables DROP gate 的三次 run 同样记录到 3 次 stale 写被拒，且旧�
 - **仍 OPEN**：跨物理机、物理掉电、长时间分区、网络抖动/半分区、动态成员变更、
   外部 supervisor 编排、24h retention 与正式性能资格。同宿主 netns 结果不能外推。
 
+## 追加：单向分区（2026-12-09，`CPFS_IPTABLES_ASYMMETRIC=1`）
+
+同一 iptables gate 增加两段默认关闭的单向分区，仍然只使用真实产品 ELF 三 Meta
++ 三 RF3 Data，隔离根同上：
+
+```bash
+CGO_ENABLED=0 GOWORK=off \
+COMPACTFS_META_HASHICORP_IPTABLES_NETNS=1 \
+CPFS_IPTABLES_ASYMMETRIC=1 \
+CPFS_META_RESTART_BINARY=/root/compactfs/bin/compactfs \
+CPFS_META_HASHICORP_PROCESS_WORK_ROOT=/srv/compactfs-xfs/disk4/netns-head-570b006f \
+  go test ./cmd/server -run 'TestMetaHashiCorpIptablesNetworkIsolationNetNS$' -count=3 -timeout 30m
+```
+
+结果：`-count=3` PASS 12.47 / 12.37 / 13.40s（包 38.257s）。
+
+1. **只断出站**：被隔离 leader 的 AppendEntries/RequestVote 请求发不出去，但 peer 的
+   心跳仍能到达它。一次认证写被拒（`metadata authority is not the active leader` /
+   `leadership lost while committing log: input/output error`），拒绝前后
+   `Committed/Applied/HeadHash` 不变；隔离保持期间另外两 voter 选出更高 term 的
+   replacement（本 run term 4→5）；解除后经 replacement 写读成功，旧成员追平。
+2. **只断回包**：rule 是 `-m conntrack --ctstate ESTABLISHED -s <peer> -d <self> -j DROP`，
+   匹配 peer 发往被隔离节点的已建立连接的入站流量。这里有一个测试装置教训：最初按
+   `--dport <leader Raft 端口>` DROP 入站，leader 主动 dial 时的响应落在临时源端口上，
+   规则根本不匹配，于是“被隔离 leader 仍能写”是假阴性而不是产品 split-brain；改成
+   整条 established flow 后，写被拒且 `Committed/Applied/HeadHash` 不变，解除后集群
+   恢复可写、被拒文件不可见。失去全部入站回包也可能让 raft 判定 transport 失败并
+   step down，因此测试不假定角色不变，而是重新发现当前 published leader 后再写读。
+
+**边界**：这两段仍只是同宿主 netns/iptables、单次单向分区；不覆盖长时间单向分区、
+半开连接、跨物理机、物理掉电或动态成员。跨机与掉电仍 OPEN，不能用本段替代。
+
