@@ -3,9 +3,12 @@
 package authority
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -196,6 +199,71 @@ func TestRollbackAuthorityMigrationRejectsStartedThreeMemberSeededTarget(t *test
 		}
 	}
 	t.Logf("three-member seeded target refused legacy rollback on all %d members at sequence %d", len(ids), commit.Result.Sequence)
+
+	// A clean stop must not be a one-way door: the same durable member roots
+	// restart, re-elect and catch up the post-cut entry. This is the normal
+	// operator restart path after the rollback refusal above.
+	for i, id := range ids {
+		processes[id] = startAuthorityHCProcess(t, specs[i])
+	}
+	restartedLeader := waitAuthorityHCLeader(t, processes, 40*time.Second)
+	waitAuthorityHCConverged(t, processes, commit.Result.Sequence, 40*time.Second)
+	for id, process := range processes {
+		status := mustAuthorityHCStatus(t, process)
+		if status.Domains["namespace"] != commit.Result.Sequence {
+			t.Fatalf("%s restarted without the post-cut namespace entry: %+v", id, status.Domains)
+		}
+	}
+	t.Logf("restarted three-member target re-elected %s and caught up sequence %d", restartedLeader.spec.NodeID, commit.Result.Sequence)
+	for _, id := range ids {
+		shutdownAuthorityHCProcess(t, processes[id])
+	}
+
+	// Removing a member from the static set is not a restart. The target
+	// manifest still binds three members, so the reduced process must fail
+	// before opening Raft, never start with a two-member view of the same roots.
+	reduced := specs[0]
+	reduced.Members = []hashicorpraft.Member{runtimeMembers[0], runtimeMembers[1]}
+	reduced.Peers = map[string]string{
+		runtimeMembers[0].ID: tlsFixture.pins[runtimeMembers[0].ID],
+		runtimeMembers[1].ID: tlsFixture.pins[runtimeMembers[1].ID],
+	}
+	runAuthorityHCMemberExpectFailure(t, reduced, "target has 3 members but runtime has 2")
+}
+
+// runAuthorityHCMemberExpectFailure starts the real helper process with a
+// deliberately reduced static membership and requires it to exit before ready.
+// It is a negative path only: a successful start, a timeout, or a missing
+// preflight error is a test failure.
+func runAuthorityHCMemberExpectFailure(t *testing.T, spec authorityHCProcessSpec, want string) {
+	t.Helper()
+	_ = os.Remove(filepath.Join(spec.Directory, "ready"))
+	raw, err := json.Marshal(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	specFile := filepath.Join(spec.Directory, "process-spec-reduced.json")
+	if err := os.WriteFile(specFile, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestAuthorityHashiCorpProcessHelper$", "-test.count=1", "-test.timeout=25s")
+	cmd.Env = append(os.Environ(), authorityHCHelperEnv+"=1", authorityHCHelperSpec+"="+specFile, "GOMAXPROCS=2", authorityHCListenerFD+"=")
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	output, runErr := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		t.Fatalf("reduced-membership helper did not exit: %v\n%s", ctx.Err(), output)
+	}
+	if runErr == nil {
+		t.Fatalf("reduced-membership helper started successfully; want preflight failure")
+	}
+	if !strings.Contains(string(output), want) {
+		t.Fatalf("reduced-membership helper failed without %q: %v\n%s", want, runErr, output)
+	}
+	if _, err := os.Lstat(filepath.Join(spec.Directory, "ready")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("reduced-membership helper reached ready: %v", err)
+	}
 }
 
 // shutdownAuthorityHCProcess closes the helper's request pipe and requires a
