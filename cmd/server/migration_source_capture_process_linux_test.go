@@ -766,6 +766,63 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 	report["target_serving_release_plan_sha256"], report["target_serving_proof_sha256"] = plan.SHA256, hex.EncodeToString(proofSum[:])
 	report["target_pre_cut_entry"], report["target_pre_cut_size"] = preCut.Inode, preCut.Size
 	report["target_post_cut_write"] = true
+	// Real serving-leader SIGKILL over the same target. A published-but-
+	// uncommitted writer session stays on the old leader; the replacement must
+	// fence it before expiry, reject its handle/lease, and keep both the
+	// migrated pre-cut entry and the post-cut file readable after restart.
+	pausedCreds := filepath.Join(root, "paused-writer-creds")
+	if err := os.MkdirAll(pausedCreds, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	writeCredential := func(name string, config cluster.Config) {
+		raw, err := json.Marshal(config)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(pausedCreds, name+".json"), raw, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	clientCredential := cluster.Config{Version: cluster.ProtocolVersion, Role: "client", ClusterID: targetIdentity.ClusterID, Incarnation: targetIdentity.Incarnation,
+		AuthEpoch: targetIdentity.AuthEpoch, MetaNodeID: targetIdentity.MetaNodeID, MetaServer: targetMetaURLs[0], MetaServers: targetMetaURLs,
+		Namespaces: map[string]string{"": ""}, AccessKeyID: "client", SecretAccessKey: targetIdentity.Identities["client"].SecretAccessKey}
+	adminCredential := clientCredential
+	adminCredential.Role, adminCredential.AccessKeyID = "admin", "admin-ak"
+	adminCredential.SecretAccessKey = targetIdentity.Identities["admin-ak"].SecretAccessKey
+	writeCredential("client", clientCredential)
+	writeCredential("admin", adminCredential)
+	writeCredential("meta-1", targetSpecs[servedLeader].Config)
+	pausedWriter := prepareNamedHashiCorpPausedWriter(t, t.Context(), targetMetaURLs[servedLeader], pausedCreds, root, targetClient, "before-kill-target.bin", "serving-kill")
+	preKillStatus, err := metaFirstStartServingStatus(targetClient, targetMetaURLs[servedLeader])
+	if err != nil {
+		t.Fatalf("pre-kill served leader status: %v", err)
+	}
+	killedLeader := servedLeader
+	killMetaFirstStartServingProcess(t, targetNodes[killedLeader])
+	servedReplacement, replacementStatus := waitMetaFirstStartServingHealth(t, targetClient, targetNodes, preKillStatus.Last, servedStatus.Term)
+	if servedReplacement == killedLeader {
+		t.Fatal("SIGKILLed Meta still reports itself as serving leader")
+	}
+	pausedWriter.assertOldSessionFenced(t, t.Context(), targetMetaURLs[servedReplacement])
+	pausedWriter.assertReplacement(t, t.Context(), targetMetaURLs[servedReplacement])
+	targetNodes[killedLeader] = startMetaFirstStartServingProcess(t, root, targetSpecs[killedLeader])
+	recoveredLeader, recoveredStatus := waitMetaFirstStartServingHealth(t, targetClient, targetNodes, replacementStatus.Last, servedStatus.Term)
+	recovered, err := clusterfs.Dial(t.Context(), clusterfs.ClientConfig{Server: targetMetaURLs[recoveredLeader], DataRoute: "direct", HTTPClient: targetClient,
+		ClusterID: targetIdentity.ClusterID, NodeID: targetIdentity.MetaNodeID, AccessKeyID: "client", SecretAccessKey: targetIdentity.Identities["client"].SecretAccessKey})
+	if err != nil {
+		t.Fatalf("dial recovered actual target: %v", err)
+	}
+	t.Cleanup(func() { _ = recovered.Close() })
+	recoveredPreCut, err := recovered.Lookup(t.Context(), 1, "before-source-capture")
+	if err != nil || recoveredPreCut.Inode != preCut.Inode || recoveredPreCut.Size != 8192 {
+		t.Fatalf("recovered target changed the migrated pre-cut entry: %+v %v", recoveredPreCut, err)
+	}
+	readMetaRestartFile(t, t.Context(), recovered, "after-cut-target.bin", postCut)
+	readMetaRestartFile(t, t.Context(), recovered, "before-kill-target.bin", metaRestartPayload("netns-replacement-committed", 4096))
+	report["target_sigkill_old_leader_node"], report["target_sigkill_old_term"] = targetIDs[killedLeader], servedStatus.Term
+	report["target_sigkill_replacement_node"], report["target_sigkill_replacement_term"] = targetIDs[servedReplacement], replacementStatus.Term
+	report["target_sigkill_restarted_recovered_node"], report["target_sigkill_recovered_term"] = targetIDs[recoveredLeader], recoveredStatus.Term
+	report["target_sigkill_old_writer_rejected"], report["target_sigkill_readback"] = true, true
 	metaSourceCaptureWriteJSON(t, filepath.Join(root, "fresh-fence-rpc-result.json"), fenced)
 	finalCapture = &fresh
 	sourceDirectory = filepath.Join(root, cfg.ReplicaID, "authority")

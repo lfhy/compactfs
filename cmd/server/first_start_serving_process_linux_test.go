@@ -276,6 +276,38 @@ func pauseMetaMemberCaptureData(t *testing.T, data []*metaFirstStartServingProce
 	return resume
 }
 
+// killMetaFirstStartServingProcess SIGKILLs ONLY this fixture's owned running
+// child, unlike stop's graceful parent-EOF path. It waits for the real signal
+// exit and proves every listener was released. A clean exit is an error.
+func killMetaFirstStartServingProcess(t *testing.T, p *metaFirstStartServingProcess) {
+	t.Helper()
+	if p == nil || p.stopped || p.cmd == nil || p.cmd.Process == nil || p.spec.Config.Role != "meta" {
+		t.Fatal("SIGKILL requires this fixture's owned running Meta child")
+	}
+	p.stopped = true
+	_ = p.stdin.Close()
+	if err := p.cmd.Process.Signal(syscall.SIGKILL); err != nil {
+		t.Fatalf("SIGKILL owned Meta %s: %v", p.spec.Label, err)
+	}
+	select {
+	case <-p.done:
+		if p.err == nil {
+			t.Errorf("owned Meta %s exited cleanly instead of SIGKILL", p.spec.Label)
+		}
+	case <-time.After(12 * time.Second):
+		t.Fatalf("owned Meta %s stayed running after SIGKILL", p.spec.Label)
+	}
+	assertMetaFirstStartServingProcessLog(t, p.logPath)
+	for _, address := range p.spec.Ports {
+		listener, err := net.Listen("tcp", address)
+		if err != nil {
+			t.Errorf("SIGKILLed Meta product retained listener %s: %v", address, err)
+		} else {
+			_ = listener.Close()
+		}
+	}
+}
+
 func assertMetaFirstStartServingProcessLog(t *testing.T, path string) {
 	t.Helper()
 	raw, err := os.ReadFile(path)
