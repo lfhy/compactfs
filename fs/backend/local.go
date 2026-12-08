@@ -180,6 +180,12 @@ func (b *Local) ImportFile(ctx context.Context, key string, source *os.File, siz
 	if err != nil {
 		return err
 	}
+	// A hard link can never cross filesystems. Probing the devices first avoids
+	// syncing a staging file that can only be re-read and synced again inside
+	// the destination store by the streaming fallback.
+	if !importCanLink(info, directory) {
+		return fmt.Errorf("%w: import source is on a different filesystem", ErrNotSupported)
+	}
 	if err := source.Sync(); err != nil {
 		return err
 	}
