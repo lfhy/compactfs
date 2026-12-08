@@ -21,7 +21,7 @@ import (
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
-func newWholeFileClient(t *testing.T, f *directFixture, oldPeer bool, hook publishCommitHook) (*Client, *publishCommitCalls) {
+func newWholeFileClient(t testing.TB, f *directFixture, oldPeer bool, hook publishCommitHook) (*Client, *publishCommitCalls) {
 	t.Helper()
 	counts := &publishCommitCalls{methods: make(map[string]int)}
 	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{

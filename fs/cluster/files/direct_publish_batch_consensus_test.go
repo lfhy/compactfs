@@ -123,7 +123,7 @@ type cdcConsensusFixture struct {
 
 const cdcConsensusSecret = "cdc-consensus-test-secret-at-least-32-bytes-"
 
-func newCDCConsensusFixture(t *testing.T, batch bool) *cdcConsensusFixture {
+func newCDCConsensusFixture(t testing.TB, batch bool) *cdcConsensusFixture {
 	t.Helper()
 	return newConsensusFixture(t, true, batch, false, nil)
 }
@@ -131,7 +131,7 @@ func newCDCConsensusFixture(t *testing.T, batch bool) *cdcConsensusFixture {
 // newConsensusFixture builds the same three authenticated voters. cdc selects
 // the FastCDC format; allowNamespace admits one in-range namespace command so a
 // combined placement+mapping publication can be observed as one Raft group.
-func newConsensusFixture(t *testing.T, cdc, batch, allowNamespace bool, configureServer func(*ServerConfig)) *cdcConsensusFixture {
+func newConsensusFixture(t testing.TB, cdc, batch, allowNamespace bool, configureServer func(*ServerConfig)) *cdcConsensusFixture {
 	t.Helper()
 	return newConsensusFixtureMode(t, cdc, batch, allowNamespace, false, configureServer)
 }
@@ -139,7 +139,7 @@ func newConsensusFixture(t *testing.T, cdc, batch, allowNamespace bool, configur
 // newNativeBatchConsensusFixture preserves the ordinary fixture's topology and
 // original commands but explicitly registers placement's production native
 // ApplyBatch edge. Existing scalar fixtures keep their per-command semantics.
-func newNativeBatchConsensusFixture(t *testing.T, cdc, batch, allowNamespace bool, configureServer func(*ServerConfig)) *cdcConsensusFixture {
+func newNativeBatchConsensusFixture(t testing.TB, cdc, batch, allowNamespace bool, configureServer func(*ServerConfig)) *cdcConsensusFixture {
 	t.Helper()
 	return newConsensusFixtureMode(t, cdc, batch, allowNamespace, true, configureServer)
 }
@@ -150,7 +150,7 @@ type cdcConsensusNodeHooks struct {
 	AfterNativeBatch       func(string, *cdcConsensusNode, []cm.BatchCommand)
 }
 
-func newConsensusFixtureMode(t *testing.T, cdc, batch, allowNamespace, nativeBatch bool, configureServer func(*ServerConfig)) *cdcConsensusFixture {
+func newConsensusFixtureMode(t testing.TB, cdc, batch, allowNamespace, nativeBatch bool, configureServer func(*ServerConfig)) *cdcConsensusFixture {
 	t.Helper()
 	// Register TempDir cleanup before any owner cleanup, including early fatal paths.
 	return newConsensusFixtureAtRoot(t, t.TempDir(), true, cdc, batch, allowNamespace, nativeBatch, cdcConsensusNodeHooks{}, configureServer)
@@ -159,14 +159,14 @@ func newConsensusFixtureMode(t *testing.T, cdc, batch, allowNamespace, nativeBat
 // newConsensusFixtureAtRoot owns all services but borrows root. Reopen never
 // provisions voting identity or replaces the original durable databases. Hooks
 // observe only the public native callback edges, not Store's internal Tx/Sync.
-func newConsensusFixtureAtRoot(t *testing.T, root string, fresh, cdc, batch, allowNamespace, nativeBatch bool, hooks cdcConsensusNodeHooks, configureServer func(*ServerConfig)) *cdcConsensusFixture {
+func newConsensusFixtureAtRoot(t testing.TB, root string, fresh, cdc, batch, allowNamespace, nativeBatch bool, hooks cdcConsensusNodeHooks, configureServer func(*ServerConfig)) *cdcConsensusFixture {
 	t.Helper()
 	return newConsensusFixtureAtRootWithNativeRange(t, root, fresh, cdc, batch, allowNamespace, nativeBatch, false, hooks, configureServer)
 }
 
 // nativeRange independently opts into the production placement->namespace
 // Authority journal grouping. All original constructors retain old prefixes.
-func newConsensusFixtureAtRootWithNativeRange(t *testing.T, root string, fresh, cdc, batch, allowNamespace, nativeBatch, nativeRange bool, hooks cdcConsensusNodeHooks, configureServer func(*ServerConfig)) *cdcConsensusFixture {
+func newConsensusFixtureAtRootWithNativeRange(t testing.TB, root string, fresh, cdc, batch, allowNamespace, nativeBatch, nativeRange bool, hooks cdcConsensusNodeHooks, configureServer func(*ServerConfig)) *cdcConsensusFixture {
 	t.Helper()
 	if nativeRange && !nativeBatch {
 		t.Fatal("native range requires explicit native placement batching")
@@ -453,7 +453,7 @@ func newConsensusFixtureAtRootWithNativeRange(t *testing.T, root string, fresh, 
 	return f
 }
 
-func (f *cdcConsensusFixture) makeData(t *testing.T, cfg *ServerConfig, root string) []placement.Member {
+func (f *cdcConsensusFixture) makeData(t testing.TB, cfg *ServerConfig, root string) []placement.Member {
 	t.Helper()
 	var members []placement.Member
 	for _, id := range []string{"d0", "d1", "d2"} {
@@ -621,7 +621,7 @@ func (f *cdcConsensusFixture) groupSnapshot() []cdcConsensusGroup {
 	return append([]cdcConsensusGroup(nil), f.groups...)
 }
 
-func (f *cdcConsensusFixture) close(t *testing.T) {
+func (f *cdcConsensusFixture) close(t testing.TB) {
 	t.Helper()
 	f.once.Do(func() {
 		if f.files != nil {
