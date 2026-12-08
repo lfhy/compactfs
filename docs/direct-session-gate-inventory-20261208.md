@@ -174,8 +174,11 @@ Authority/lease/fencing 提供。目的是回答“剩余全局门禁到底缺�
    `TestMetaHashiCorpNetworkIsolationNetNS` 与
    `TestMetaHashiCorpIptablesNetworkIsolationNetNS` 的
    `assertOldSessionFenced`。
-2. 已闭合 scoped（2026-12-08）：已发布未提交对象的 placement index 由真实 GC
-   在 PrepareTTL 过期后删除（`RemovedPlacements=1`），live mapping 保留。仍未
-   执行物理副本 sweep（Data inventory + ProtectionTTL/24h grace）与崩溃换主组合。
+2. 已闭合 scoped（2026-12-08）：物理孤儿副本回收。`TestDirectOrphanObjectsDeletedOnAllMembersByRealGC`
+   在三个可用 Data 成员上跑真实 `Store.GC`，删除已发布未提交的 RF3 对象与 descriptor
+   （`RemovedPlacements=1`、`Deleted=3`、`Bytes=3×4096`），live 对象与 committed
+   mapping 保留。维护 fixture 新增可注入 Data 服务配置与响应签名校验；普通 fixture 不变。
+   仍 OPEN：崩溃/换主后组合、24 小时生产保留期演练、跨机、掉电。见
+   [记录](direct-orphan-physical-sweep-20261208.md)。
 3. 跨物理机与掉电继续保持 OPEN；本台账不改变确认边界、卷格式或 lease/RF3
    语义。

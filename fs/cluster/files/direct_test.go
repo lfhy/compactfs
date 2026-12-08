@@ -44,7 +44,7 @@ func newDirectFixtureConfigured(t testing.TB, cdc bool, configure func(*ServerCo
 }
 
 func newDirectFixtureConfigs(t testing.TB, cdc bool, configure func(*ServerConfig), configureStore func(*clusterstore.Config), names ...string) *directFixture {
-	return newDirectFixtureWithData(t, cdc, configure, configureStore, nil, names...)
+	return newDirectFixtureWithData(t, cdc, configure, configureStore, nil, nil, names...)
 }
 
 // newDirectDiskFixture keeps the same control plane as the ordinary fixture but
@@ -69,10 +69,10 @@ func newDirectDiskFixture(t testing.TB, root string, cdc bool, names ...string) 
 			tb.Fatalf("open local Data backend for %s: %v", node, err)
 		}
 		return local
-	}, names...)
+	}, nil, names...)
 }
 
-func newDirectFixtureWithData(t testing.TB, cdc bool, configure func(*ServerConfig), configureStore func(*clusterstore.Config), dataStore func(testing.TB, string) backend.Backend, names ...string) *directFixture {
+func newDirectFixtureWithData(t testing.TB, cdc bool, configure func(*ServerConfig), configureStore func(*clusterstore.Config), dataStore func(testing.TB, string) backend.Backend, configureData func(*clusterdata.ServerConfig), names ...string) *directFixture {
 	t.Helper()
 	ctx := context.Background()
 	keys := map[string]cluster.NodeKeys{}
@@ -101,16 +101,22 @@ func newDirectFixtureWithData(t testing.TB, cdc bool, configure func(*ServerConf
 			_, err := authority.VerifyRequest(r, tr.NodeID, string(op), clusterdata.TransferObject(tr))
 			return err
 		}
-		data, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: id, StorageIncarnation: "disk", Backend: objects, StagingDir: t.TempDir(), Authorize: auth.authorize, SignReceipt: func(r clusterdata.Receipt) (string, error) {
-			return cluster.SignReceipt(k.ReceiptKey, clusterdata.ReceiptBytes(r)), nil
-		}, SignResponse: func(r *http.Request, op clusterdata.Operation, tr clusterdata.Transfer, h http.Header) error {
-			_, secret, err := authority.VerifyCredentials(r.Header.Get(cluster.HeaderAccessKey), r.Header.Get(cluster.HeaderSecurityToken), id)
-			if err != nil {
-				return err
+		data, err := func() (*clusterdata.Server, error) {
+			dataCfg := clusterdata.ServerConfig{NodeID: id, StorageIncarnation: "disk", Backend: objects, StagingDir: t.TempDir(), Authorize: auth.authorize, SignReceipt: func(r clusterdata.Receipt) (string, error) {
+				return cluster.SignReceipt(k.ReceiptKey, clusterdata.ReceiptBytes(r)), nil
+			}, SignResponse: func(r *http.Request, op clusterdata.Operation, tr clusterdata.Transfer, h http.Header) error {
+				_, secret, err := authority.VerifyCredentials(r.Header.Get(cluster.HeaderAccessKey), r.Header.Get(cluster.HeaderSecurityToken), id)
+				if err != nil {
+					return err
+				}
+				h.Set(clusterdata.ResponseSignatureHeader, cluster.SignResponseProof(secret, clusterdata.ResponseProof(r, op, tr, h, 200)))
+				return nil
+			}}
+			if configureData != nil {
+				configureData(&dataCfg)
 			}
-			h.Set(clusterdata.ResponseSignatureHeader, cluster.SignResponseProof(secret, clusterdata.ResponseProof(r, op, tr, h, 200)))
-			return nil
-		}})
+			return clusterdata.NewServer(dataCfg)
+		}()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -134,6 +140,20 @@ func newDirectFixtureWithData(t testing.TB, cdc bool, configure func(*ServerConf
 		return cluster.SignRequest(r, cr, cluster.RequestScope{TargetNodeID: tr.NodeID, Operation: string(op), Object: clusterdata.TransferObject(tr), RequestID: "id"})
 	}, VerifyReceipt: func(r clusterdata.Receipt) error {
 		return cluster.VerifyReceipt(keys[r.NodeID].ReceiptKey, clusterdata.ReceiptBytes(r), r.Signature)
+	}, VerifyResponse: func(r *http.Response, op clusterdata.Operation, tr clusterdata.Transfer) error {
+		if configureData == nil {
+			// Ordinary fixtures never inspect maintenance responses; keep their
+			// existing client identity unchanged.
+			return nil
+		}
+		if r.Request == nil {
+			return errors.New("missing data request identity")
+		}
+		_, secret, err := authority.VerifyCredentials(r.Request.Header.Get(cluster.HeaderAccessKey), r.Request.Header.Get(cluster.HeaderSecurityToken), tr.NodeID)
+		if err != nil {
+			return err
+		}
+		return clusterdata.VerifyResponse(secret, r, op, tr)
 	}})
 	if err != nil {
 		t.Fatal(err)
