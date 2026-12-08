@@ -212,6 +212,41 @@ func TestDeletionFenceCorruptDurableRecordFailsClosed(t *testing.T) {
 	}
 }
 
+// TestDeletionFenceReplayRunsDurableHook pins the HashiCorp contract: an
+// idempotent duplicate begin/end still writes the caller's Raft watermark in
+// the same bbolt transaction. Skipping it would leave a committed Raft index
+// without its durable application proof.
+func TestDeletionFenceReplayRunsDurableHook(t *testing.T) {
+	a, _, _ := deletionFenceApplyFixture(t)
+	fence := testDeletionFence()
+	calls := 0
+	apply := func(command deletionFenceCommand, index uint64) error {
+		raw, err := encodeDeletionFenceCommand(command)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a.applyDeletionFenceCommand(context.Background(), command,
+			deletionFenceControlMetadata{Index: index, Term: 1, PayloadSHA256: migrationFencePayloadDigest(raw)},
+			func(tx *bolt.Tx) error { calls++; return nil })
+	}
+	begin := deletionFenceCommand{Format: deletionFenceFormat, Version: deletionFenceVersion,
+		Operation: deletionFenceCommandBegin, Fence: &fence}
+	if err := apply(begin, 1); err != nil || calls != 1 {
+		t.Fatalf("begin calls=%d err=%v", calls, err)
+	}
+	if err := apply(begin, 2); err != nil || calls != 2 {
+		t.Fatalf("duplicate begin calls=%d err=%v", calls, err)
+	}
+	end := deletionFenceCommand{Format: deletionFenceFormat, Version: deletionFenceVersion,
+		Operation: deletionFenceCommandEnd, ID: fence.ID, Epoch: fence.Epoch}
+	if err := apply(end, 3); err != nil || calls != 3 {
+		t.Fatalf("end calls=%d err=%v", calls, err)
+	}
+	if err := apply(end, 4); err != nil || calls != 4 {
+		t.Fatalf("duplicate end calls=%d err=%v", calls, err)
+	}
+}
+
 // TestDeletionFenceWeightedBatchDispatch pins the production-default weighted
 // dispatcher: the control record is recognized before an ordinary journal
 // entry is decoded, so it never consumes an application sequence.
