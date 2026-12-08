@@ -21,7 +21,7 @@ import (
 // local Files.Quiesce barrier for the fence path.
 func isMigrationAdminMethod(method string) bool {
 	switch method {
-	case cm.MethodMigrationFence, cm.MethodMigrationFenceBegin, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodDeletionFenceStatus, cm.MethodDeletionFenceEnd, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationOperationProof, cm.MethodMigrationCaptureSource, cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects, cm.MethodMigrationCaptureMember, cm.MethodMigrationCaptureInitTransition, cm.MethodMigrationCaptureMemberInitTransition, cm.MethodHashiCorpTargetStop, cm.MethodServingDrainBegin, cm.MethodServingDrainStatus, cm.MethodServingDrainEnd:
+	case cm.MethodMigrationFence, cm.MethodMigrationFenceBegin, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodDeletionFenceStatus, cm.MethodDeletionFenceEnd, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationOperationProof, cm.MethodMigrationCaptureSource, cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects, cm.MethodMigrationCaptureMember, cm.MethodMigrationCaptureInitTransition, cm.MethodMigrationCaptureMemberInitTransition, cm.MethodHashiCorpTargetStop, cm.MethodServingDrainBegin, cm.MethodServingDrainBeginUnderMigration, cm.MethodServingDrainStatus, cm.MethodServingDrainEnd:
 		return true
 	default:
 		return false
@@ -30,7 +30,7 @@ func isMigrationAdminMethod(method string) bool {
 
 func isServingDrainAdminMethod(method string) bool {
 	switch method {
-	case cm.MethodServingDrainBegin, cm.MethodServingDrainStatus, cm.MethodServingDrainEnd:
+	case cm.MethodServingDrainBegin, cm.MethodServingDrainBeginUnderMigration, cm.MethodServingDrainStatus, cm.MethodServingDrainEnd:
 		return true
 	default:
 		return false

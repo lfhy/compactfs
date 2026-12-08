@@ -19,6 +19,7 @@ import (
 	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
+	"github.com/lfhy/compactfs/utils/raft"
 )
 
 func newMetaServingDrainCLIService(t *testing.T, a *cm.Authority) (*clusterfs.Server, func() *clusterfs.Server) {
@@ -180,6 +181,169 @@ func TestServingDrainCLIParsesStrictIdentity(t *testing.T) {
 	if command.servingDrain == nil || command.servingDrain.action != "end" || command.servingDrain.epoch != 7 ||
 		command.servingDrain.nodeID != "meta-1" {
 		t.Fatalf("unexpected serving drain command: %+v", command.servingDrain)
+	}
+	for name, extra := range map[string][]string{
+		"begin id only":    {"--migration-id", strings.Repeat("1", 32)},
+		"begin token only": {"--token", strings.Repeat("a", 64)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var command Command
+			if err := command.Init(append([]string{"drain", "begin"}, withBase(extra...)...)...); err == nil {
+				t.Fatalf("args %q were accepted", extra)
+			}
+		})
+	}
+	var hold Command
+	if err := hold.Init(append([]string{"drain", "begin"}, withBase(
+		"--migration-id", strings.Repeat("1", 32), "--token", strings.Repeat("a", 64))...)...); err != nil {
+		t.Fatal(err)
+	}
+	if hold.servingDrain == nil || hold.servingDrain.migrationID != strings.Repeat("1", 32) ||
+		hold.servingDrain.token != strings.Repeat("a", 64) {
+		t.Fatalf("unexpected begin-under-migration command: %+v", hold.servingDrain)
+	}
+}
+
+// TestServingDrainCLIBeginUnderMigrationHoldThroughProductRoute exercises the
+// supervisor path: the member's serving generation was retired by an
+// operator-held migration fence, and the restarted process records its drain
+// against that exact applied hold without reopening the ordinary active lane.
+func TestServingDrainCLIBeginUnderMigrationHoldThroughProductRoute(t *testing.T) {
+	const secret = "ssssssssssssssssssssssssssssssss"
+	ctx, cancel := context.WithTimeout(t.Context(), 40*time.Second)
+	defer cancel()
+	root := t.TempDir()
+	cfg := cm.Config{
+		Directory: filepath.Join(root, "authority"), ClusterID: "serving-drain-hold-cluster",
+		NodeID: "meta-1", PeerNodeID: "raft:meta-1", Incarnation: "inc-1", Epoch: 1,
+		Role: cm.Leader, Weighted: true, ReplicationTimeout: 2 * time.Second,
+	}
+	a, err := cm.Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = a.Close() }()
+	raftConfig := raft.Config{
+		Directory: filepath.Join(root, "raft"), ClusterID: cfg.ClusterID, NodeID: cfg.NodeID,
+		Members:         []raft.Member{{ID: cfg.NodeID, Weight: 1, Priority: 100}},
+		ElectionTimeout: 100 * time.Millisecond, HeartbeatInterval: 20 * time.Millisecond, RPCTimeout: 100 * time.Millisecond,
+	}
+	if err := raft.Initialize(raftConfig); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.StartWeightedRaft(ctx, raftConfig, func(context.Context, cm.Status) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for !a.Status().Active && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if !a.Status().Active {
+		t.Fatalf("authority did not activate: %+v", a.Status())
+	}
+	template := cm.NewMigrationFenceTemplate(strings.Repeat("1", 32), strings.Repeat("2", 32), strings.Repeat("3", 32),
+		cm.MigrationEngine{Engine: cm.EngineHashiCorpRaft, Version: cm.EngineVersionV1})
+	token := strings.Repeat("a", 64)
+	evidence := json.RawMessage(`{"namespaces":[{"mutation_ops":0,"namespace_id":"root"}],"node_id":"meta-1","version":1}`)
+	operation, err := a.FenceAndBeginMigrationOperationWithEvidence(ctx, template, token, evidence)
+	if err != nil {
+		t.Fatalf("fence and begin with evidence: %v", err)
+	}
+	fenced := a.Status()
+	if fenced.Active || fenced.Role != cm.Leader || fenced.Activation == 0 {
+		t.Fatalf("fixture is not a retired stable leader: %+v", fenced)
+	}
+
+	handler := newMetaMigrationAdminHandlerWithOwnerDrain(a, nil, nil)
+	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID: a.Status().ClusterID, NodeID: a.Status().NodeID,
+		Keys:    map[string]cluster.Identity{"admin-ak": {Principal: "operator", SecretAccessKey: secret, Roles: []string{"admin"}}},
+		Handler: handler,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = rpc.Close(context.Background()) })
+	httpServer := httptest.NewServer(rpc)
+	t.Cleanup(httpServer.Close)
+	configPath := filepath.Join(root, "admin.json")
+	encoded, err := json.Marshal(cluster.Config{
+		Version: cluster.ProtocolVersion, Role: "admin", ClusterID: a.Status().ClusterID, Incarnation: "admin-inc",
+		MetaNodeID: a.Status().NodeID, MetaServer: httpServer.URL, AccessKeyID: "admin-ak", SecretAccessKey: secret,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath, encoded, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// The ordinary begin lane must stay closed on this fenced member.
+	var output strings.Builder
+	ordinary := &servingDrainCommand{action: "begin", config: configPath, timeout: 5 * time.Second}
+	var rpcErr *cluster.RPCError
+	if err := ordinary.run(ctx, &output); err == nil {
+		t.Fatal("ordinary drain begin on a fenced member was accepted")
+	} else if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeUnavailable {
+		t.Fatalf("ordinary begin on fenced member error=%v want unavailable", err)
+	}
+
+	output.Reset()
+	begin := &servingDrainCommand{
+		action: "begin", config: configPath, timeout: 5 * time.Second,
+		migrationID: operation.MigrationID, token: token,
+	}
+	if err := begin.run(ctx, &output); err != nil {
+		t.Fatalf("begin under applied hold: %v", err)
+	}
+	var begun cm.ServingDrainAdminResult
+	if err := json.Unmarshal([]byte(output.String()), &begun); err != nil {
+		t.Fatal(err)
+	}
+	canonicalEvidence, err := canonicalJSONObject(evidence)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if begun.Drain != nil {
+		var normalized json.RawMessage
+		normalized, err = canonicalJSONObject(begun.Drain.Evidence)
+		if err != nil {
+			t.Fatalf("normalize returned evidence: %v", err)
+		}
+		if string(normalized) != string(canonicalEvidence) {
+			t.Fatalf("begin under hold returned evidence %s want %s", normalized, canonicalEvidence)
+		}
+	}
+	if begun.Drain == nil || begun.Drain.NodeID != fenced.NodeID || begun.Drain.ID == "" || begun.Drain.Epoch == 0 ||
+		begun.Drain.Activation != fenced.Activation || begun.Drain.Applied != fenced.Applied {
+		t.Fatalf("begin under hold output=%q result=%+v fenced=%+v", output.String(), begun, fenced)
+	}
+	drain := *begun.Drain
+	if after := a.Status(); after.Active || after.Last != fenced.Last || after.Applied != fenced.Applied {
+		t.Fatalf("begin under hold reactivated serving or moved the cut: %+v", after)
+	}
+
+	output.Reset()
+	wrong := &servingDrainCommand{
+		action: "begin", config: configPath, timeout: 5 * time.Second,
+		migrationID: operation.MigrationID, token: strings.Repeat("b", 64),
+	}
+	if err := wrong.run(ctx, &output); err == nil {
+		t.Fatal("wrong hold token was accepted")
+	} else if !errors.As(err, &rpcErr) || rpcErr.Code != cluster.CodeConflict {
+		t.Fatalf("wrong hold token error=%v want conflict", err)
+	}
+
+	output.Reset()
+	exact := &servingDrainCommand{
+		action: "end", config: configPath, timeout: 5 * time.Second,
+		nodeID: drain.NodeID, id: drain.ID, epoch: drain.Epoch,
+	}
+	if err := exact.run(ctx, &output); err != nil {
+		t.Fatalf("exact end under hold: %v", err)
+	}
+	if _, ok := a.ServingDrain(drain.NodeID); ok {
+		t.Fatal("exact end under hold left the drain active")
 	}
 }
 

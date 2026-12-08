@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -160,5 +162,114 @@ func TestAdminServingDrainHandlerFailsClosedWithoutOwnerOrAuthority(t *testing.T
 	}
 	if result := value.(ServingDrainAdminResult); len(result.Drains) != 1 || !reflect.DeepEqual(result.Drains[0], drain) {
 		t.Fatalf("status omitted independent drain: %+v", result)
+	}
+}
+
+// TestAdminServingDrainHandlerBeginUnderMigrationRequiresExactAppliedHold
+// proves the product control method resolves the applied hold itself. The
+// caller supplies only the migration id and token; the contacted identity must
+// be the fenced, inactive member, and a wrong hold or malformed request must
+// leave no drain record behind.
+func TestAdminServingDrainHandlerBeginUnderMigrationRequiresExactAppliedHold(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	a := migrationFenceFixture(t, filepath.Join(t.TempDir(), "authority"))
+	defer a.Close()
+	if _, err := a.Commit(ctx, "domain", []byte("admin-drain-under-hold")); err != nil {
+		t.Fatal(err)
+	}
+	token := strings.Repeat("ab", 32)
+	template := testMigrationFence()
+	template.Source = MigrationCut{}
+	evidence := json.RawMessage(`{"namespaces":[{"mutation_ops":0,"namespace_id":"root"}],"node_id":"` + a.Status().NodeID + `","version":1}`)
+	operation, err := a.FenceAndBeginMigrationOperationWithEvidence(ctx, template, token, evidence)
+	if err != nil {
+		t.Fatalf("fence and begin: %v", err)
+	}
+	fenced := a.Status()
+	if fenced.Active || fenced.Role != Leader || fenced.Activation == 0 {
+		t.Fatalf("fixture is not a retired stable leader: %+v", fenced)
+	}
+	handler := AdminServingDrainHandler(a, nil)
+	admin := cluster.Principal{ID: "operator", Roles: []string{"admin"}}
+	writer := cluster.Principal{ID: "writer", Roles: []string{"client"}}
+
+	if _, err := handler(ctx, writer, MethodServingDrainBeginUnderMigration,
+		json.RawMessage(`{"migration_id":"`+operation.MigrationID+`","token":"`+token+`"}`)); err == nil {
+		t.Fatal("non-admin begin-under-migration was accepted")
+	} else {
+		adminDeletionFenceCode(t, err, cluster.CodePermissionDenied)
+	}
+	exact := json.RawMessage(`{"migration_id":"` + operation.MigrationID + `","token":"` + token + `"}`)
+	for name, raw := range map[string]json.RawMessage{
+		"empty":        json.RawMessage(`{}`),
+		"id only":      json.RawMessage(`{"migration_id":"` + operation.MigrationID + `"}`),
+		"token only":   json.RawMessage(`{"token":"` + token + `"}`),
+		"unknown":      json.RawMessage(`{"migration_id":"` + operation.MigrationID + `","token":"` + token + `","fence":{}}`),
+		"duplicate":    json.RawMessage(`{"migration_id":"` + operation.MigrationID + `","migration_id":"` + operation.MigrationID + `","token":"` + token + `"}`),
+		"empty token":  json.RawMessage(`{"migration_id":"` + operation.MigrationID + `","token":""}`),
+		"fake barrier": json.RawMessage(`{"migration_id":"` + operation.MigrationID + `","token":"` + token + `","evidence":{"version":1}}`),
+	} {
+		if _, err := handler(ctx, admin, MethodServingDrainBeginUnderMigration, raw); err == nil {
+			t.Fatalf("%s request was accepted", name)
+		} else {
+			adminDeletionFenceCode(t, err, cluster.CodeInvalidArgument)
+		}
+	}
+
+	for name, raw := range map[string]json.RawMessage{
+		"wrong token": json.RawMessage(`{"migration_id":"` + operation.MigrationID + `","token":"` + strings.Repeat("cd", 32) + `"}`),
+		"wrong id":    json.RawMessage(`{"migration_id":"` + strings.Repeat("ef", 16) + `","token":"` + token + `"}`),
+		"bad id":      json.RawMessage(`{"migration_id":"not-a-migration-id","token":"` + token + `"}`),
+	} {
+		value, err := handler(ctx, admin, MethodServingDrainBeginUnderMigration, raw)
+		if err == nil {
+			t.Fatalf("%s request was accepted", name)
+		}
+		adminDeletionFenceCode(t, err, cluster.CodeConflict)
+		if result := value.(ServingDrainAdminResult); result.Drain != nil {
+			t.Fatalf("%s refusal fabricated a drain: %+v", name, result)
+		}
+	}
+	if _, ok := a.ServingDrain(fenced.NodeID); ok {
+		t.Fatal("refused requests wrote a drain record")
+	}
+
+	value, err := handler(ctx, admin, MethodServingDrainBeginUnderMigration, exact)
+	if err != nil {
+		t.Fatalf("exact begin-under-migration: %v", err)
+	}
+	begun := value.(ServingDrainAdminResult)
+	if begun.Drain == nil || begun.Drain.NodeID != fenced.NodeID || begun.Drain.ID == "" ||
+		begun.Drain.Epoch == 0 || begun.Drain.Activation != fenced.Activation ||
+		begun.Drain.ConsensusEpoch != fenced.Epoch || begun.Drain.Applied != fenced.Applied {
+		t.Fatalf("begin-under-migration result=%+v fenced=%+v", begun, fenced)
+	}
+	drain := *begun.Drain
+	if len(begun.Drains) != 1 || begun.Drains[0].ID != drain.ID {
+		t.Fatalf("begin-under-migration active set=%+v", begun.Drains)
+	}
+	if current, ok := a.ServingDrain(drain.NodeID); !ok || !reflect.DeepEqual(current, drain) {
+		t.Fatalf("applied drain=%+v ok=%t want %+v", current, ok, drain)
+	}
+	if after := a.Status(); after.Last != fenced.Last || after.Applied != fenced.Applied || after.Active {
+		t.Fatalf("begin-under-migration changed the retired cut: after=%+v fenced=%+v", after, fenced)
+	}
+
+	value, err = handler(ctx, admin, MethodServingDrainBeginUnderMigration, exact)
+	if err == nil {
+		t.Fatal("repeated begin-under-migration was accepted without conflict")
+	}
+	adminDeletionFenceCode(t, err, cluster.CodeConflict)
+	if retry := value.(ServingDrainAdminResult); retry.Drain != nil {
+		t.Fatalf("repeated begin-under-migration fabricated a drain: %+v", retry)
+	}
+
+	endRequest, _ := json.Marshal(ServingDrainEndRequest{NodeID: drain.NodeID, ID: drain.ID, Epoch: drain.Epoch})
+	if _, err := handler(ctx, admin, MethodServingDrainEnd, endRequest); err != nil {
+		t.Fatalf("exact end after under-migration begin: %v", err)
+	}
+	if _, ok := a.ServingDrain(drain.NodeID); ok {
+		t.Fatal("exact end left the under-migration drain active")
 	}
 }

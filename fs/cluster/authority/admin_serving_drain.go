@@ -15,6 +15,11 @@ const (
 	// generation as drained. The product assembly supplies the owner barrier;
 	// Authority alone never invents quiesce evidence.
 	MethodServingDrainBegin = "authority.serving_drain.begin"
+	// MethodServingDrainBeginUnderMigration records a drain for a member whose
+	// serving generation was already retired by an operator-held migration
+	// fence. The request names the exact applied hold; the contacted leader
+	// resolves the fence and operation from its applied state.
+	MethodServingDrainBeginUnderMigration = "authority.serving_drain.begin_under_migration"
 	// MethodServingDrainStatus reads the local applied active-drain set. It is
 	// a diagnostic view on the contacted process, not a linearized quorum read.
 	MethodServingDrainStatus = "authority.serving_drain.status"
@@ -37,6 +42,15 @@ type ServingDrainEndRequest struct {
 	NodeID string `json:"node_id"`
 	ID     string `json:"id"`
 	Epoch  uint64 `json:"epoch"`
+}
+
+// ServingDrainBeginUnderMigrationRequest names the applied migration hold that
+// retired the contacted member's serving generation. The server resolves the
+// immutable fence and operation from its applied state; it never accepts a
+// caller-supplied fence digest or status snapshot.
+type ServingDrainBeginUnderMigrationRequest struct {
+	MigrationID string `json:"migration_id"`
+	Token       string `json:"token"`
 }
 
 // AdminServingDrainHandler exposes the authenticated per-member drain control
@@ -63,6 +77,27 @@ func AdminServingDrainHandler(a *Authority, begin func(context.Context) (Serving
 				result.Status = a.Status()
 				result.Drains = activeServingDrainList(a.ServingDrains())
 			}
+			if err == nil {
+				copy := drain
+				result.Drain = &copy
+			}
+			return result, servingDrainAdminError(err)
+		case MethodServingDrainBeginUnderMigration:
+			if a == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "authority serving drain service is unavailable")
+			}
+			var request ServingDrainBeginUnderMigrationRequest
+			if err := decodeMigrationObject(raw, &request); err != nil || request.MigrationID == "" || request.Token == "" {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid serving drain begin-under-migration request")
+			}
+			_, operation, evidence, err := a.MigrationFencedOperation(request.MigrationID, request.Token)
+			result := ServingDrainAdminResult{Status: a.Status(), Drains: activeServingDrainList(a.ServingDrains())}
+			if err != nil {
+				return result, servingDrainAdminError(err)
+			}
+			drain, err := a.BeginServingDrainUnderMigration(ctx, operation, evidence)
+			result.Status = a.Status()
+			result.Drains = activeServingDrainList(a.ServingDrains())
 			if err == nil {
 				copy := drain
 				result.Drain = &copy
@@ -127,7 +162,11 @@ func servingDrainAdminError(err error) error {
 		return err
 	case errors.Is(err, ErrServingDrained),
 		errors.Is(err, ErrServingDrainNotFound),
-		errors.Is(err, ErrServingDrainMismatch):
+		errors.Is(err, ErrServingDrainMismatch),
+		errors.Is(err, ErrMigrationOperationNotFound),
+		errors.Is(err, ErrMigrationOperationHeld),
+		errors.Is(err, ErrMigrationMismatch),
+		errors.Is(err, ErrMigrationEvidenceUnavailable):
 		return cluster.Error(cluster.CodeConflict, err.Error())
 	case errors.Is(err, ErrNotLeader),
 		errors.Is(err, ErrNotReady),

@@ -22,10 +22,15 @@ import (
 // servingDrainCommand exposes the authenticated per-member serving-drain
 // lifecycle. Begin must reach the target member itself because only that
 // process owns its Files barrier; end must reach the current Authority leader.
-// The command never infers a drain from a timeout or clears one by name alone.
+// Begin may additionally name the exact applied migration hold
+// (--migration-id with --token) for a member whose serving generation was
+// already retired by that fence; the contacted leader resolves the hold from
+// applied consensus state and the two flags must be supplied together. The
+// command never infers a drain from a timeout or clears one by name alone.
 type servingDrainCommand struct {
 	action, config, server string
 	nodeID, id             string
+	migrationID, token     string
 	epoch                  uint64
 	timeout                time.Duration
 }
@@ -47,6 +52,10 @@ func (c *servingDrainCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.config, "cluster-config", "serving_drain", "credentials", "", "admin.json identity")
 	f.StringConfigVar(&c.server, "server", "serving_drain", "server", "", "exact Meta control URL; defaults to the identity meta_server")
 	f.DurationConfigVar(&c.timeout, "timeout", "serving_drain", "timeout", 2*time.Minute, "whole RPC deadline")
+	if c.action == "begin" {
+		f.StringConfigVar(&c.migrationID, "migration-id", "serving_drain", "migration_id", "", "exact applied migration hold that retired this member's serving generation")
+		f.StringConfigVar(&c.token, "token", "serving_drain", "token", "", "exact operation token of that applied migration hold")
+	}
 	if c.action == "end" {
 		f.StringConfigVar(&c.nodeID, "node-id", "serving_drain", "node_id", "", "exact drained member NodeID from status")
 		f.StringConfigVar(&c.id, "id", "serving_drain", "id", "", "exact active drain ID from status")
@@ -65,6 +74,9 @@ func (c *servingDrainCommand) Init(args ...string) error {
 		if _, err := conf.NormalizeBaseURL(c.server, false); err != nil {
 			return err
 		}
+	}
+	if c.action == "begin" && (c.migrationID == "") != (c.token == "") {
+		return errors.New("server drain begin requires both --migration-id and --token, or neither")
 	}
 	if c.action == "end" && (c.nodeID == "" || c.id == "" || c.epoch == 0) {
 		return errors.New("server drain end requires --node-id, --id and --epoch from status")
@@ -105,7 +117,12 @@ func (c *servingDrainCommand) run(ctx context.Context, output io.Writer) error {
 	var request any = struct{}{}
 	switch c.action {
 	case "begin":
-		method = cm.MethodServingDrainBegin
+		if c.migrationID != "" {
+			method = cm.MethodServingDrainBeginUnderMigration
+			request = cm.ServingDrainBeginUnderMigrationRequest{MigrationID: c.migrationID, Token: c.token}
+		} else {
+			method = cm.MethodServingDrainBegin
+		}
 	case "status":
 		method = cm.MethodServingDrainStatus
 	case "end":
