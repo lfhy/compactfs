@@ -24,6 +24,7 @@ import (
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 	"github.com/lfhy/compactfs/fs/cluster/writerlease"
+	"github.com/lfhy/compactfs/utils/raftstore"
 )
 
 // Meta source capture uses actual product owners. The image is sensitive and
@@ -686,6 +687,85 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 	report["target_roots"], report["target_seed_inventory"] = targetRoots, seedInventory
 	report["target_restore_bundle"], report["target_activation_hold_sha256"] = bundlePath, holdSHA
 	report["target_native_roots_materialized"] = len(targetIDs)
+	sourceImagePath := filepath.Join(root, "captured-source-image.bin")
+	if err := os.WriteFile(sourceImagePath, fresh.SourceImage, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	// The target Data heartbeat is a real leader barrier every 40ms, so the
+	// live log can never hold last==commit==applied long enough for a whole
+	// member capture. Quiesce ONLY this fixture's owned Data children, then
+	// read the leader cut from the resulting stable window. This is a local
+	// capture quiescence, not a product drain or busy-cluster qualification.
+	resumeTargetData := pauseMetaMemberCaptureData(t, targetDataNodes)
+	targetLeader, targetActive = waitMetaFirstStartServingLeader(t, targetClient, targetNodes, targetImage.Last, true, 0)
+	// SIGSTOP freezes the Data children, but a few heartbeat requests already
+	// queued at the leader are still ordered and applied afterwards. Wait for
+	// that bounded in-flight burst to drain before fixing the capture cut.
+	stableSince, stableDeadline := time.Now(), time.Now().Add(15*time.Second)
+	stableLast := uint64(0)
+	var quiesced cm.Status
+	var statusErr error
+	for {
+		quiesced, statusErr = metaFirstStartServingStatus(targetClient, targetSpecs[targetLeader].Advertise)
+		if statusErr == nil && quiesced.Last != 0 && quiesced.Last == quiesced.Committed && quiesced.Committed == quiesced.Applied {
+			if quiesced.Last != stableLast {
+				stableLast, stableSince = quiesced.Last, time.Now()
+			}
+			if time.Since(stableSince) >= 250*time.Millisecond {
+				targetActive = quiesced
+				break
+			}
+		} else {
+			stableSince = time.Now()
+		}
+		if time.Now().After(stableDeadline) {
+			t.Fatalf("owned target Data did not quiesce to a stable Raft frontier: %+v %v", quiesced, statusErr)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	report["target_capture_quiesced_leader"], report["target_capture_quiesced_term"] = targetIDs[targetLeader], targetActive.Term
+	captureRequest := cm.ProductInitializationCaptureRequest{Version: cm.ProductInitializationCaptureVersion, AuthorityService: "meta", RolloutMigrationID: fenced.Fence.MigrationID, TargetDigest: target.TargetDigest,
+		ReceiptSHA256: conversion.ReceiptSHA256, ActivationHoldSHA256: holdSHA, SourceImageSHA256: cm.AuthoritySnapshotImageSHA256(fresh.SourceImage), SourceImage: fresh.SourceImage,
+		Limits: raftstore.ObservationLimits{Records: raftstore.MaxObservationRecords, Bytes: raftstore.MaxObservationBytes}}
+	expectedCut := cm.HashiCorpApplicationCut{Version: targetActive.Version, ClusterID: targetActive.ClusterID, NodeID: targetActive.NodeID, PeerNodeID: targetActive.PeerNodeID, Incarnation: targetActive.Incarnation,
+		Epoch: targetActive.Epoch, Last: targetActive.Last, Committed: targetActive.Committed, Applied: targetActive.Applied, HeadHash: targetActive.HeadHash, DomainApplied: targetActive.DomainApplied}
+	metaFirstStartCollectWholeInitializationTransition(t, root, targetIDs, targetRoots, targetStates, targetSpecs, targetLeader, captureRequest, expectedCut)
+	resumeTargetData()
+	proofPath := filepath.Join(root, "whole-initialization-transition-proof.json")
+	proofRaw, err := os.ReadFile(proofPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	planPath := filepath.Join(root, "serving-release-plan.json")
+	authorizedAt := time.Now().UTC()
+	plan, err := cm.PrepareHashiCorpFirstStartServingReleaseForVerifiedTransition(t.Context(), planPath, targetRoots, "meta", targetRoots[targetIDs[targetLeader]], proofRaw, authorizedAt)
+	if err != nil {
+		t.Fatalf("prepare real whole-transition serving release: %v", err)
+	}
+	releaseResult, err := cm.ResumeHashiCorpFirstStartServingRelease(t.Context(), planPath, targetRoots)
+	if err != nil || !releaseResult.Complete {
+		t.Fatalf("resume real whole-transition serving release: %+v %v", releaseResult, err)
+	}
+	servedLeader, servedStatus := waitMetaFirstStartServingHealth(t, targetClient, targetNodes, targetActive.Last, 0)
+	served, err := clusterfs.Dial(t.Context(), clusterfs.ClientConfig{Server: targetMetaURLs[servedLeader], DataRoute: "direct", HTTPClient: targetClient,
+		ClusterID: targetIdentity.ClusterID, NodeID: targetIdentity.MetaNodeID, AccessKeyID: "client", SecretAccessKey: targetIdentity.Identities["client"].SecretAccessKey})
+	if err != nil {
+		t.Fatalf("dial served actual target: %v", err)
+	}
+	t.Cleanup(func() { _ = served.Close() })
+	preCut, err := served.Lookup(t.Context(), 1, "before-source-capture")
+	if err != nil || preCut.Size != 8192 {
+		t.Fatalf("served target lost the migrated pre-cut namespace entry: %+v %v", preCut, err)
+	}
+	postCut := metaRestartPayload("post-cut target write", 4096)
+	writeMetaRestartFile(t, t.Context(), served, "after-cut-target.bin", postCut)
+	readMetaRestartFile(t, t.Context(), served, "after-cut-target.bin", postCut)
+	proofSum := sha256.Sum256(proofRaw)
+	report["target_serving"] = true
+	report["target_served_leader_node"], report["target_served_leader_term"] = targetIDs[servedLeader], servedStatus.Term
+	report["target_serving_release_plan_sha256"], report["target_serving_proof_sha256"] = plan.SHA256, hex.EncodeToString(proofSum[:])
+	report["target_pre_cut_entry"], report["target_pre_cut_size"] = preCut.Inode, preCut.Size
+	report["target_post_cut_write"] = true
 	metaSourceCaptureWriteJSON(t, filepath.Join(root, "fresh-fence-rpc-result.json"), fenced)
 	finalCapture = &fresh
 	sourceDirectory = filepath.Join(root, cfg.ReplicaID, "authority")

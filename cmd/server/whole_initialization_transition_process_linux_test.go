@@ -250,7 +250,7 @@ func metaFirstStartCollectWholeInitializationTransition(t *testing.T, root strin
 		t.Fatal(err)
 	}
 	if !metaFirstStartWholeSharedCut(initial.Product.Capture.Durable.Native.Application, expected) || !metaFirstStartWholeSharedCut(final.Product.Capture.Durable.Native.Application, expected) || initial.Product.Capture.Owner != final.Product.Capture.Owner {
-		t.Fatal("whole leader sandwich drifted from the original quiet-window cut")
+		t.Fatalf("whole leader sandwich drifted from the original quiet-window cut: expected=%+v initial=%+v final=%+v initial_owner=%+v final_owner=%+v", expected, initial.Product.Capture.Durable.Native.Application, final.Product.Capture.Durable.Native.Application, initial.Product.Capture.Owner, final.Product.Capture.Owner)
 	}
 	leaderSum := sha256.Sum256(decoded.InitialLeaderRaw)
 	anchor := hex.EncodeToString(leaderSum[:])
