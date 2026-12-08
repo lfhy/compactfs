@@ -62,8 +62,11 @@ entry 编成 canonical JSON 再 SHA-256；分配画像里 `core.ExternalVersion`
   bbolt，因此实测的是控制面；不含数据盘 fsync，不是耐久性结论。
 - micro 往同一文件递增 offset 写，entry 的 chunk 数随 b.N 增长，所以绝对 ms/op
   不是稳态值；这里只主张同窗口配对差的方向与量级。
-- 该 fixture 没有安装 batch committer，实测命中的是 scalar/fallback 通道；
-  prepared/batch 通道走同一快路径但**尚无配对 A/B**（OPEN，下一步在同一 fixture
-  安装 batch committer 后补测）。
+- 该 fixture 的元数据引擎是 bbolt，实测命中的是 scalar/fallback 通道。
+  prepared/batch 通道要求元数据引擎实现 `meta.ReplicationPreparer`（bbolt/Pebble
+  都不实现，生产用 `fs/replica.Engine`）；只装 batch committer 仍会在
+  `PrepareBatch` 报 “metadata engine cannot prepare a replicated namespace
+  modification”。因此 prepared/batch 走同一快路径但**尚无配对 A/B**（OPEN，
+  前置是 replica-engine fixture，不是 committer）。
 - 同宿主、单进程；不是跨机、掉电或正式性能资格。确认语义、RF3、Lease/Fencing、
   Sync 边界均未改动。
