@@ -9,11 +9,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -31,9 +33,16 @@ func metaStartedRollbackFullEnabled() bool {
 
 // runMetaStartedRollbackFullLifecycle continues the real product-ELF
 // started-rollback lane after prepare: it publishes one exact target-stop
-// intent per member, runs the product `started-rollback-target-proof` which
-// stops every target through the authenticated RPC and records completions,
-// copies the complete stopped Authority roots with the product
+// intent per member and runs the product `started-rollback-target-proof`
+// through three crash windows. First only one non-leader target can complete
+// its stop (the other two endpoints are held by test-owned listeners), and the
+// coordinator is SIGKILLed with exactly one target-owned stopped marker on
+// disk. The resumed coordinator must recover that member from its own marker
+// without redialing it, then stop the two members that never saw a request. It
+// is SIGKILLed again once all three markers exist but before any completion or
+// target proof, so the third invocation rebuilds the completions, post-stop
+// inventory and target proof offline from the durable stopped state. The run
+// then copies the complete stopped Authority roots with the product
 // `started-rollback-control`, starts three real control-only processes from
 // those copies, runs the control-bound `started-rollback-quarantine`, then the
 // control-bound `started-rollback-end` and requires the checkpoint to reach
@@ -143,6 +152,17 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		Authority: startedRollbackAuthorityDescriptor{Endpoint: strings.TrimRight(leaderEndpoint, "/") + "/v1/control", AdminConfig: adminPath},
 		Members:   members,
 	}
+	// The first crash window leaves exactly one member able to complete its
+	// stop. The other two endpoints point at test-owned listeners that accept
+	// the authenticated dial and then never forward it, so those real targets
+	// keep serving with no stop request, accepted marker or stopped marker.
+	partialVictim, partialHeld := startedRollbackPartialStopTargets(t, httpClient, specs, ids, leaderEndpoint)
+	hold := startStartedRollbackHoldEndpoints(t)
+	for _, index := range partialHeld {
+		descriptor := members[ids[index]]
+		descriptor.Endpoint = "http://" + hold.address + "/v1/control"
+		members[ids[index]] = descriptor
+	}
 	writeStartedRollbackJSON(t, runtimePath, runtime)
 
 	// Record the live fenced inventory immediately before the stop. The
@@ -176,7 +196,60 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		"--started-rollback-pre-stop-frontier=" + frontier,
 	}
 	targetArgs := append(append(append(append([]string{}, common...), "started-rollback-target-proof"), base...), append(ownerArgs, intentArgs...)...)
-	crashStartedRollbackTargetProofAfterTargetsStop(t, rollout.productBinary, root, "started-rollback-target-proof", targetArgs, nodes, targetProofPath, checkpointPath)
+	// Window 1: one target stopped, two held targets still serving.
+	partialRun := startStartedRollbackProductCommand(t, rollout.productBinary, root, targetArgs)
+	waitStartedRollbackNodeExit(t, nodes[partialVictim], 20*time.Second, "partial-stop target "+ids[partialVictim])
+	victimMarkerPath := cm.HashiCorpTargetStopStoppedMarkerPath(intentDirectories[ids[partialVictim]])
+	waitStartedRollbackRegularFile(t, victimMarkerPath, 10*time.Second)
+	victimMarkerSHA := startedRollbackFileSHA256(t, victimMarkerPath)
+	for _, index := range partialHeld {
+		nodes[index].assertAlive(t)
+		if _, err := os.Lstat(cm.HashiCorpTargetStopStoppedMarkerPath(intentDirectories[ids[index]])); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("held target %s published a stopped marker while only one target stopped: %v", ids[index], err)
+		}
+	}
+	assertStartedRollbackCompletionDirectoriesEmpty(t, ids, completionDirectories)
+	killStartedRollbackProductCommand(t, partialRun, "partial stopped-target window")
+	if crashed, err := clusterruntime.LoadMigrationStartedRollbackCheckpoint(checkpointPath); err != nil || crashed.Stage != "owner_drained" {
+		t.Fatalf("partial stopped-target crash advanced the checkpoint: %+v err=%v", crashed, err)
+	}
+	if _, err := os.Stat(targetProofPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("target proof was published in the partial stopped-target window: %v", err)
+	}
+	t.Logf("SIGKILL with only target %s stopped (%d held targets still serving), checkpoint owner_drained", ids[partialVictim], len(partialHeld))
+
+	// Window 2: the resumed coordinator must not redial the member that already
+	// owns a stopped marker. Restore the two held endpoints and give their real
+	// stop waits a five-second observation window before the second SIGKILL.
+	hold.close()
+	for _, index := range partialHeld {
+		descriptor := members[ids[index]]
+		descriptor.Endpoint = "http://" + specs[index].Ports[0] + "/v1/control"
+		members[ids[index]] = descriptor
+	}
+	writeStartedRollbackJSON(t, runtimePath, runtime)
+	resumeRun := startStartedRollbackProductCommand(t, rollout.productBinary, root, targetArgs)
+	for _, index := range partialHeld {
+		waitStartedRollbackNodeExit(t, nodes[index], 40*time.Second, "resumed stop target "+ids[index])
+	}
+	for _, id := range ids {
+		waitStartedRollbackRegularFile(t, cm.HashiCorpTargetStopStoppedMarkerPath(intentDirectories[id]), 10*time.Second)
+	}
+	killStartedRollbackProductCommand(t, resumeRun, "all-stopped pre-proof window")
+	if crashed, err := clusterruntime.LoadMigrationStartedRollbackCheckpoint(checkpointPath); err != nil || crashed.Stage != "owner_drained" {
+		t.Fatalf("all-stopped crash advanced the checkpoint before target proof: %+v err=%v", crashed, err)
+	}
+	if _, err := os.Stat(targetProofPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("target proof was published before the all-stopped SIGKILL: %v", err)
+	}
+	if got := startedRollbackFileSHA256(t, victimMarkerPath); got != victimMarkerSHA {
+		t.Fatalf("the resumed coordinator rewrote the stopped marker of %s: %s != %s", ids[partialVictim], got, victimMarkerSHA)
+	}
+	t.Logf("resumed coordinator recovered %s from its own stopped marker and stopped the two held targets; SIGKILL before target proof", ids[partialVictim])
+
+	// Window 3: every target stopped and the Authority writer is gone, so the
+	// product must rebuild completions, post-stop inventory and target proof
+	// offline from the durable stopped state.
 	runStartedRollbackProductCLI(t, rollout.productBinary, root, "started-rollback-target-proof", targetArgs, 120*time.Second)
 	targetProof, err := clusterruntime.LoadMigrationStartedRollbackProof(targetProofPath)
 	if err != nil {
@@ -364,53 +437,196 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	t.Logf("full started-rollback lifecycle closed: leader=%s term=%d checkpoint=%s", ids[controlLeader], controlStatuses[ids[controlLeader]].Term, final.Stage)
 }
 
-// crashStartedRollbackTargetProofAfterTargetsStop runs the real target-proof
-// product command, waits until every target process has published its durable
-// stopped marker and exited, then SIGKILLs the coordinator before it can
-// publish target proof. The process-local Authority Begin and target stop
-// state must be rebuilt from the exact durable operation and stopped markers.
-// This is a same-host process crash, not a power-loss qualification.
-func crashStartedRollbackTargetProofAfterTargetsStop(t *testing.T, binary, root, action string, args []string,
-	nodes []*metaFirstStartServingProcess, targetProofPath, checkpointPath string) {
+// startedRollbackProductRun is one running product ELF invocation whose
+// stdout/stderr stay readable after an injected SIGKILL.
+type startedRollbackProductRun struct {
+	command *exec.Cmd
+	stdout  bytes.Buffer
+	stderr  bytes.Buffer
+}
+
+func startStartedRollbackProductCommand(t *testing.T, binary, root string, args []string) *startedRollbackProductRun {
 	t.Helper()
-	callContext, cancel := context.WithTimeout(t.Context(), 120*time.Second)
-	defer cancel()
-	command := exec.CommandContext(callContext, binary, args...)
+	command := exec.Command(binary, args...)
 	command.Env = append(os.Environ(), "HOME="+filepath.Join(root, "home"), "GOMAXPROCS=2")
-	var stdout, stderr bytes.Buffer
-	command.Stdout, command.Stderr = &stdout, &stderr
+	run := &startedRollbackProductRun{command: command}
+	command.Stdout, command.Stderr = &run.stdout, &run.stderr
 	if err := command.Start(); err != nil {
-		t.Fatalf("%s crash process start: %v", action, err)
+		t.Fatalf("started-rollback product start: %v", err)
 	}
-	for i, node := range nodes {
-		select {
-		case <-node.done:
-		case <-time.After(20 * time.Second):
-			_ = command.Process.Kill()
-			_ = command.Wait()
-			t.Fatalf("target %d did not stop before the crash boundary: stdout=%s stderr=%s", i, stdout.String(), stderr.String())
+	t.Cleanup(func() {
+		if run.command.ProcessState != nil {
+			return
 		}
+		_ = run.command.Process.Kill()
+		_ = run.command.Wait()
+	})
+	return run
+}
+
+// killStartedRollbackProductCommand injects a real SIGKILL and requires that
+// the coordinator died from exactly that signal instead of finishing first.
+func killStartedRollbackProductCommand(t *testing.T, run *startedRollbackProductRun, boundary string) {
+	t.Helper()
+	if err := run.command.Process.Kill(); err != nil {
+		t.Fatalf("%s: coordinator finished before the crash boundary: %v; stdout=%s stderr=%s", boundary, err, run.stdout.String(), run.stderr.String())
 	}
-	if err := command.Process.Kill(); err != nil {
-		t.Fatalf("%s finished before the crash boundary: %v; stdout=%s stderr=%s", action, err, stdout.String(), stderr.String())
-	}
-	waitErr := command.Wait()
+	waitErr := run.command.Wait()
 	var exitErr *exec.ExitError
 	if !errors.As(waitErr, &exitErr) {
-		t.Fatalf("%s did not exit through the injected SIGKILL: %v; stdout=%s stderr=%s", action, waitErr, stdout.String(), stderr.String())
+		t.Fatalf("%s: coordinator did not exit through the injected SIGKILL: %v; stdout=%s stderr=%s", boundary, waitErr, run.stdout.String(), run.stderr.String())
 	}
 	status, ok := exitErr.Sys().(syscall.WaitStatus)
 	if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
-		t.Fatalf("%s crash exit is not Signaled/SIGKILL: %v; stderr=%s", action, waitErr, stderr.String())
+		t.Fatalf("%s: crash exit is not Signaled/SIGKILL: %v; stderr=%s", boundary, waitErr, run.stderr.String())
 	}
-	checkpoint, err := clusterruntime.LoadMigrationStartedRollbackCheckpoint(checkpointPath)
-	if err != nil || checkpoint.Stage != "owner_drained" {
-		t.Fatalf("crash advanced the checkpoint before target proof: %+v err=%v", checkpoint, err)
+}
+
+// startedRollbackPartialStopTargets picks a non-leader member as the only
+// target allowed to stop in the first window. The Authority endpoint must stay
+// on the serving leader so the resumed coordinator still sees the live held
+// operation instead of taking the offline path.
+func startedRollbackPartialStopTargets(t *testing.T, client *http.Client,
+	specs []metaFirstStartServingSpec, ids []string, leaderEndpoint string) (int, []int) {
+	t.Helper()
+	leader := -1
+	for index := range specs {
+		status, err := metaFirstStartServingStatus(client, specs[index].Advertise)
+		if err != nil {
+			t.Fatalf("partial-stop target %s status: %v", ids[index], err)
+		}
+		if status.Role != cm.Leader {
+			continue
+		}
+		if leader >= 0 {
+			t.Fatalf("partial-stop fixture observed two leaders: %s and %s", ids[leader], ids[index])
+		}
+		leader = index
 	}
-	if _, err := os.Stat(targetProofPath); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("target proof was already published when the coordinator was killed: %v", err)
+	if leader < 0 {
+		t.Fatal("partial-stop fixture found no serving leader")
 	}
-	t.Logf("SIGKILL target-proof coordinator after all %d target-owned stopped markers; checkpoint remains owner_drained", len(nodes))
+	if specs[leader].Advertise != leaderEndpoint {
+		t.Fatalf("started-rollback Authority endpoint %q is not the served leader %q", leaderEndpoint, specs[leader].Advertise)
+	}
+	victim := -1
+	for index := range specs {
+		if index != leader {
+			victim = index
+			break
+		}
+	}
+	if victim < 0 {
+		t.Fatal("partial-stop fixture requires a non-leader target")
+	}
+	held := make([]int, 0, len(specs)-1)
+	for index := range specs {
+		if index != victim {
+			held = append(held, index)
+		}
+	}
+	return victim, held
+}
+
+// startedRollbackHoldEndpoints accepts the authenticated target-stop dial and
+// never forwards it, so a real target stays serving without any stop request.
+// Closing it releases the killed coordinator's pending connections.
+type startedRollbackHoldEndpoints struct {
+	listener net.Listener
+	address  string
+	mu       sync.Mutex
+	conns    []net.Conn
+	closed   bool
+}
+
+func startStartedRollbackHoldEndpoints(t *testing.T) *startedRollbackHoldEndpoints {
+	t.Helper()
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	hold := &startedRollbackHoldEndpoints{listener: listener, address: listener.Addr().String()}
+	go func() {
+		for {
+			conn, acceptErr := listener.Accept()
+			if acceptErr != nil {
+				return
+			}
+			hold.mu.Lock()
+			if hold.closed {
+				hold.mu.Unlock()
+				_ = conn.Close()
+				continue
+			}
+			hold.conns = append(hold.conns, conn)
+			hold.mu.Unlock()
+		}
+	}()
+	t.Cleanup(hold.close)
+	return hold
+}
+
+func (h *startedRollbackHoldEndpoints) close() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.closed {
+		return
+	}
+	h.closed = true
+	_ = h.listener.Close()
+	for _, conn := range h.conns {
+		_ = conn.Close()
+	}
+}
+
+func waitStartedRollbackNodeExit(t *testing.T, node *metaFirstStartServingProcess, timeout time.Duration, what string) {
+	t.Helper()
+	select {
+	case <-node.done:
+	case <-time.After(timeout):
+		t.Fatalf("%s did not exit within %s", what, timeout)
+	}
+}
+
+func waitStartedRollbackRegularFile(t *testing.T, path string, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for {
+		info, err := os.Lstat(path)
+		if err == nil && info.Mode().IsRegular() {
+			return
+		}
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("observe %s: %v", path, err)
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("durable file %s was not published within %s", path, timeout)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func startedRollbackFileSHA256(t *testing.T, path string) string {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+func assertStartedRollbackCompletionDirectoriesEmpty(t *testing.T, ids []string, directories map[string]string) {
+	t.Helper()
+	for _, id := range ids {
+		entries, err := os.ReadDir(directories[id])
+		if err != nil {
+			t.Fatalf("completion directory for %s: %v", id, err)
+		}
+		if len(entries) != 0 {
+			t.Fatalf("completion evidence for %s exists before every target stopped: %v", id, entries)
+		}
+	}
 }
 
 func indexOfStartedRollbackMember(ids []string, id string) int {
