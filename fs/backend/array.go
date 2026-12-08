@@ -405,7 +405,16 @@ func (a *Array) beginMutation(ctx context.Context, key string, wait bool) (*arra
 	case stripe <- struct{}{}:
 	default:
 		if !wait {
-			return nil, fmt.Errorf("%w: logical object %q is already being modified", ErrArrayBusy, key)
+			// The in-process stripe is only a collision-resistant gate, not an
+			// ownership proof: unrelated keys can share it. Preserve the
+			// non-blocking mutable-write contract only when this exact object's
+			// persistent owner marker already exists. Otherwise wait for the
+			// unrelated stripe holder instead of reporting a false ErrArrayBusy.
+			indices := a.members(key)
+			_, markerErr := a.options.Members[indices[0]].Backend.Stat(ctx, lockKey)
+			if markerErr == nil || !errors.Is(markerErr, ErrNotFound) {
+				return nil, fmt.Errorf("%w: logical object %q is already being modified", ErrArrayBusy, key)
+			}
 		}
 		select {
 		case stripe <- struct{}{}:

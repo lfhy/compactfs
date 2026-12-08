@@ -58,3 +58,5 @@ syscall，跨实例/进程仍独立同步，不构造分布式一致性。详见
 - List 只有通过 superblock 校验的成员才能代表组内有效目录；空替换盘的成功空 List 不能证明丢失组不存在对象。任一条带组无有效成员目录时整次枚举失败，防止备份/修复误以为完整。
 
 - 分片上传失败窗口：`TestArrayPartUploadEIOLeavesNoCommitAndRetries` 在真实 Local 成员的其余分片已落盘后，对最后一个成员注入 `syscall.EIO`；要求所有选中成员都无 commit record、逻辑读 not-found，且恰好只有 `width-1` 个兄弟分片；清除故障后同一 `PutImmutable` 必须校验并复用分片、补齐缺失分片并逐字节读回。该测试是确定性注入，不是物理设备 EIO；commit record 复制不完整的回滚策略、rebuild 窗口持续写、降级写、torn write、跨机与掉电仍 OPEN。
+
+- 重建窗口持续写：`TestArrayRealLocalWritesDuringRebuild` 替换一个真实 Local 成员树，在替换成员 superblock 初始化后暂停后台 rebuild，让 4 个 writer 写 12 个新键（选中与不选中替换成员各 6 个）并与剩余重建重叠；全部写入、seed 与重新打开读回通过。`beginMutation` 的 256 槽进程内 stripe 仅是碰撞门禁，不能作为对象所有权证明：只有精确对象持久 owner marker 已存在时才返回 `ErrArrayBusy`，否则等待无关键释放 stripe。跨进程同对象争用仍由 `AcquireOwner` 返回 busy；不得引入 TTL、抢锁或格式变更。
