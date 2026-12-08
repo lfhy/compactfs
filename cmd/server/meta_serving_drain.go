@@ -43,9 +43,15 @@ func beginMetaServingDrain(ctx context.Context, authority *cm.Authority, files f
 		if err != nil {
 			return err
 		}
-		if proof.Version != clusterfs.QuiesceProofVersion || proof.ClusterID != status.ClusterID ||
-			proof.NodeID != status.NodeID || len(proof.Namespaces) == 0 {
-			return fmt.Errorf("%w: local Files quiesce proof differs from the Authority member", cm.ErrServingDrainMismatch)
+		// Files deliberately uses the stable Meta gateway identity ("meta"),
+		// while Authority names the voting member (for example "meta-2"). The
+		// callback itself is already bound to this process and Authority binds
+		// the drain record to status.NodeID, so requiring those two namespaces
+		// to be equal would reject every real multi-Meta process.
+		if proof.Version != clusterfs.QuiesceProofVersion || proof.NodeID == "" || proof.ClusterID != status.ClusterID ||
+			len(proof.Namespaces) == 0 {
+			return fmt.Errorf("%w: local Files quiesce proof differs from the Authority member: proof version=%d cluster=%q files_node=%q namespaces=%d; authority cluster=%q member=%q",
+				cm.ErrServingDrainMismatch, proof.Version, proof.ClusterID, proof.NodeID, len(proof.Namespaces), status.ClusterID, status.NodeID)
 		}
 		evidence, err := json.Marshal(proof)
 		if err != nil {

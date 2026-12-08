@@ -70,9 +70,11 @@ activation 拒绝。它没有把同宿主单进程测试冒充成三进程、外
 ## 明确 OPEN
 
 - follower drain：需要 follower 本地 owner barrier 与 leader 转发协议；当前拒绝。
-- 外部 supervisor 真实三进程：operator begin → 外部停止 leader → 同根重启不服务 →
-  replacement leader status/end → 原成员重新 activation 并写读。本记录只有单进程
-  真实组件测试。
+- 外部 supervisor 真实三进程：本记录只有单进程真实组件测试；同宿主三进程产品 ELF 的
+  begin → leader SIGKILL → same-root restart → replacement → 第二 leader SIGKILL →
+  drained leader 拒绝服务 → 精确 End → 重新 activation 与写读，已在
+  [三进程记录](authority-serving-drain-three-process-20261209.md) 中闭合。该记录同时
+  修复了“drained leader 无法 self-end”的活动性缺陷；外部 supervisor 编排仍 OPEN。
 - 跨物理机、物理掉电、24h retention、正式性能。
 - 进程被 SIGKILL 时已经进入 callback 但尚未 Apply 的 proposal 仍按 Authority 的
   indeterminate 规则处理；CLI 重启后应从 `status` 读取，不得按“没有 drain”处理。

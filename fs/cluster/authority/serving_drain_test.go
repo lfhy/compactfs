@@ -379,3 +379,56 @@ func TestServingDrainSnapshotRejectsOlderVersionField(t *testing.T) {
 		t.Fatalf("v3 drain field error = %v", err)
 	}
 }
+
+// TestServingDrainEndReleasesInactiveSelfLeader reproduces the failover shape
+// found by the three-process product drain test: after the drained member wins
+// a new election, its Files generation cannot activate while its own drain is
+// applied, so Authority reports Role=leader with Active=false. The contacted
+// leader must still be able to release exactly its own record, while ending
+// any other member's record keeps requiring a real activation.
+func TestServingDrainEndReleasesInactiveSelfLeader(t *testing.T) {
+	ctx := context.Background()
+	node := openLocalSnapshotNode(t, ctx, t.TempDir(), true, false)
+	defer node.authority.Close()
+	a := node.authority
+	drain, err := a.BeginServingDrain(ctx, nil)
+	if err != nil {
+		t.Fatalf("begin self drain: %v", err)
+	}
+	foreign := testServingDrain("meta-2", "fedcba9876543210fedcba9876543210", 1)
+	raw, err := encodeServingDrainCommand(servingDrainCommand{Format: servingDrainFormat,
+		Version: servingDrainVersion, Operation: servingDrainCommandBegin, Drain: &foreign})
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtime, err := a.weightedRuntime()
+	if err != nil {
+		t.Fatal(err)
+	}
+	engineStatus := runtime.engine.Status()
+	if done, err := a.applyWeightedBatch(ctx, []weightedraft.Entry{{Index: engineStatus.Last + 1, Term: engineStatus.Term, Data: raw}}); err != nil || done != 1 {
+		t.Fatalf("apply foreign drain done=%d err=%v", done, err)
+	}
+	// A new leadership term whose activation hook keeps failing because this
+	// member's own drain blocks Files publication. This is Active=false with a
+	// live, stable Raft leader, exactly the state the product process reports.
+	runtime.activeTerm.Store(engineStatus.Term + 1)
+	if status := a.Status(); status.Role != Leader || status.Active || !status.Ready {
+		t.Fatalf("fixture is not an unactivated drained leader: %+v", status)
+	}
+	if err := a.EndServingDrain(ctx, foreign.NodeID, foreign.ID, foreign.Epoch); !errors.Is(err, ErrNotReady) {
+		t.Fatalf("foreign drain end without activation err=%v", err)
+	}
+	if _, ok := a.ServingDrain(foreign.NodeID); !ok {
+		t.Fatal("refused foreign end changed the applied record")
+	}
+	if err := a.EndServingDrain(ctx, drain.NodeID, drain.ID, drain.Epoch); err != nil {
+		t.Fatalf("self drain end without activation: %v", err)
+	}
+	if _, ok := a.ServingDrain(drain.NodeID); ok {
+		t.Fatal("self end left the drain active")
+	}
+	if current, ok := a.ServingDrain(foreign.NodeID); !ok || current.ID != foreign.ID {
+		t.Fatalf("self end disturbed the foreign record: %+v ok=%t", current, ok)
+	}
+}

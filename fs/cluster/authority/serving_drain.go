@@ -366,7 +366,20 @@ func (a *Authority) EndServingDrain(ctx context.Context, nodeID, id string, epoc
 	if status.Role != Leader {
 		return fmt.Errorf("%w: serving drain end requires the current leader", ErrNotLeader)
 	}
-	if !status.Active || !status.Ready {
+	if !status.Ready {
+		return fmt.Errorf("%w: serving drain end requires a ready leader", ErrNotReady)
+	}
+	// A drained member cannot republish its Files generation, so after a
+	// failover its activation hook can never mark this exact term Active. When
+	// that member is the only surviving leader, requiring Active here would
+	// make its own durable drain impossible to clear. Permit the contacted
+	// leader to release exactly its own active drain without activation; ending
+	// any other member's record still requires an activated leader.
+	selfRelease := false
+	if current, ok := a.ServingDrain(nodeID); ok && nodeID == status.NodeID && current.ID == id && current.Epoch == epoch {
+		selfRelease = true
+	}
+	if !status.Active && !selfRelease {
 		return fmt.Errorf("%w: serving drain end requires an activated leader", ErrNotReady)
 	}
 	if status.Pending || status.Last != status.Committed || status.Committed != status.Applied {

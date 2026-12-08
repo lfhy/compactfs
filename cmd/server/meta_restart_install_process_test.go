@@ -634,7 +634,12 @@ func waitMetaRuntimeFollowerApplied(t *testing.T, ctx context.Context, endpoint 
 			lastErr = err
 		} else {
 			last, lastErr = status, nil
-			if status.Ready && !status.Pending && status.Last >= want.Last && status.Applied >= want.Applied &&
+			// The durable applied journal can already match from local state
+			// after a SIGKILL, so require an actual leadership binding too: a
+			// caught-up follower records the leader that sent the accepted
+			// AppendEntries. This keeps the helper from declaring a rejoin
+			// before the restarted member has contacted the leader at all.
+			if status.Ready && !status.Pending && status.LeaderID == want.NodeID && status.Last >= want.Last && status.Applied >= want.Applied &&
 				metaRuntimeDomainApplied(status, want) {
 				return status
 			}

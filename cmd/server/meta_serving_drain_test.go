@@ -47,7 +47,10 @@ func TestBeginMetaServingDrainSamplesBarrierAndClosesGenerationAdmission(t *test
 		t.Fatal(err)
 	}
 	service, err := clusterfs.NewServer(clusterfs.ServerConfig{
-		FileSystem: storage, Authority: tickets, ClusterID: "freeze-cluster", NodeID: "meta-1",
+		// Files uses the stable gateway identity; the Authority drain record
+		// names the voting member. The product must bind those two namespaces
+		// without requiring them to be byte-equal.
+		FileSystem: storage, Authority: tickets, ClusterID: "freeze-cluster", NodeID: "meta",
 		Keys: map[string]cluster.Identity{"admin": {Principal: "operator", SecretAccessKey: strings.Repeat("a", 32), Roles: []string{"admin"}}},
 	})
 	if err != nil {
@@ -77,7 +80,7 @@ func TestBeginMetaServingDrainSamplesBarrierAndClosesGenerationAdmission(t *test
 	if err := json.Unmarshal(drain.Evidence, &proof); err != nil {
 		t.Fatal(err)
 	}
-	if proof.Version != clusterfs.QuiesceProofVersion || proof.NodeID != status.NodeID ||
+	if proof.Version != clusterfs.QuiesceProofVersion || proof.NodeID != "meta" ||
 		proof.ClusterID != status.ClusterID || len(proof.Namespaces) == 0 || proof.Namespaces[0].MutationOps != 0 {
 		t.Fatalf("durable quiesce proof=%+v", proof)
 	}
