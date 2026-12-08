@@ -75,6 +75,10 @@ type Authority struct {
 	afterTransactStatus           func(Status)
 	afterJournalTxBeforeRAM       func()
 	beforeHashicorpRuntimePublish func()
+	// groupFirstHook is a package-private test observation point. It runs in
+	// the proposal collector after the first queued caller arrived and before
+	// its window opens. Production leaves it nil.
+	groupFirstHook func()
 
 	// Package-private transaction boundaries; production leaves both nil.
 	walOnlyCommitBefore func() error
@@ -84,6 +88,10 @@ type Authority struct {
 	// proposal, Apply, Sync or confirmation boundary.
 	proposalCalls   atomic.Uint64
 	proposalEntries atomic.Uint64
+	// group is the optional cross-caller proposal coalescer installed by
+	// EnableGroupCommit. It is scheduling state only; nil keeps the scalar
+	// proposal path byte-identical.
+	group atomic.Pointer[groupCommitter]
 }
 
 // ProposalCount reports the weighted/HashiCorp consensus proposal calls and
@@ -1049,6 +1057,10 @@ func (a *Authority) Activate(ctx context.Context, installDataGates func(context.
 	return a.saveState(s)
 }
 func (a *Authority) Close() error {
+	// Stop the proposal collector first: it must fail or finish its queued
+	// plans before Close takes the gate, otherwise a shared range could start
+	// after the Authority began closing.
+	a.stopGroupCommit()
 	<-a.gate
 	defer a.release()
 	a.mu.Lock()
