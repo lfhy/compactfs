@@ -38,6 +38,7 @@ type BoltEngine struct {
 	writeErr    error
 	closed      bool
 	db          *bolt.DB
+	fileSync    func() error
 	policy      SyncPolicy
 	interval    time.Duration
 	cancel      context.CancelFunc
@@ -46,6 +47,11 @@ type BoltEngine struct {
 	writerDone  chan struct{}
 	batchWindow time.Duration
 	pending     atomic.Int64
+	// commitSeq advances after every successful bbolt transaction. A file sync
+	// covers exactly the commits it observed; when no commit happened since the
+	// last successful sync, the database bytes are already durable.
+	commitSeq atomic.Uint64
+	syncedSeq atomic.Uint64
 }
 
 type boltUpdate struct {
@@ -102,6 +108,7 @@ func OpenBolt(path string, options BoltOptions) (*BoltEngine, error) {
 	}
 	engine := &BoltEngine{
 		db:          db,
+		fileSync:    db.Sync,
 		policy:      options.SyncPolicy,
 		interval:    options.SyncInterval,
 		done:        make(chan struct{}),
@@ -109,6 +116,9 @@ func OpenBolt(path string, options BoltOptions) (*BoltEngine, error) {
 		writerDone:  make(chan struct{}),
 		batchWindow: 1 * time.Millisecond,
 	}
+	// Force the first explicit Sync to issue a real file sync even if no user
+	// commit preceded it (bbolt may still have metadata from Open).
+	engine.syncedSeq.Store(^uint64(0))
 	go engine.updateLoop()
 	if options.SyncPolicy == SyncInterval {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -206,6 +216,8 @@ func (e *BoltEngine) commitUpdates(updates []*boltUpdate) {
 		if failed == nil {
 			if err != nil {
 				e.recordWriteError(err)
+			} else {
+				e.commitSeq.Add(1)
 			}
 			for _, update := range pending {
 				e.finishUpdate(update, err)
@@ -433,9 +445,20 @@ func (e *BoltEngine) Sync(ctx context.Context) error {
 	}
 	e.syncMu.Lock()
 	defer e.syncMu.Unlock()
-	if err := e.db.Sync(); err != nil {
+	// Pages are written by the commit itself; only the durability barrier was
+	// deferred by NoSync. If nothing committed since the last successful file
+	// sync, this boundary is already durable and another fdatasync would be
+	// redundant. A commit racing with the sync above/below either lands in this
+	// file sync or advances commitSeq past the stored sequence, so the next
+	// caller still syncs it.
+	commits := e.commitSeq.Load()
+	if commits == e.syncedSeq.Load() {
+		return nil
+	}
+	if err := e.fileSync(); err != nil {
 		return fmt.Errorf("sync metadata database: %w", err)
 	}
+	e.syncedSeq.Store(commits)
 	return nil
 }
 
