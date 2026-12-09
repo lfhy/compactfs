@@ -1,3 +1,5 @@
+2026-12-09 OPEN（HashiCorp 生产审批/审计/轮换）：systemd transient-unit 外部 supervisor 生命周期已 PASS scoped（三 Meta+三 RF3 Data，`-count=3` 20.420s，unit MainPID `ppid=1` + InvocationID 证据），但这不等于生产 K8s/operator/跨机编排，也没有双人审批、审计日志或在线证书热轮换。仍 OPEN：migrated-target 四成员冷重启 + started-rollback、双人审批/审计、证书热轮换、跨机、物理掉电、24h、正式性能。见 docs/authority-hashicorp-systemd-supervisor-20261209.md。
+
 2026-12-09 OPEN（Data 容量/32 writer）：重试预算仍为有界30次（约6.5s），持续过载会最终返回503；32 writer 仍仅在单次同宿主 fixture 通过，v4 尾延迟更高，生产 Data 默认16槽、跨机、掉电、24h 与正式性能均未资格。证据 docs/writepath-capacity-busy-budget-20261209.md。
 
 2026-12-09 RAID/EC rebuild commit-record replica EIO PASS scoped：raid10/ec 真实 Local 替换成员重建时，仅 record 写注入 EIO；failed/Failed=1、cursor空/processed0，兄弟record存在而替换缺失，fault中Stat fail closed；清除后同state续跑complete/Failed=0、9/9 processed、record全副本一致、live读回/tombstone隐藏/重开一致。`-count=3`0.662s、race1.341s、backend16.000s。物理EIO/热插拔/撕裂写/跨机/掉电/正式性能仍OPEN；不重复既有普通Put partial-record测试。见 docs/array-rebuild-record-replica-eio-20261209.md。

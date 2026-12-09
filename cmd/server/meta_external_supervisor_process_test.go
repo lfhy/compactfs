@@ -11,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -21,13 +23,15 @@ const (
 	metaExternalSupervisorHelperEnv = "CPFS_META_EXTERNAL_SUPERVISOR_HELPER"
 	metaExternalSupervisorRootEnv   = "CPFS_META_EXTERNAL_SUPERVISOR_ROOT"
 	metaExternalSupervisorTempEnv   = "CPFS_META_EXTERNAL_SUPERVISOR_TEMP"
+	metaSystemdSupervisorEnv        = "CPFS_META_SYSTEMD_SUPERVISOR"
 )
 
-// TestMetaExternalSupervisorHelperProcess is a test-only supervisor process.
-// The parent test owns its stdin/stdout JSON protocol, while this helper owns
-// every Meta child process and its SIGKILL/SIGTERM lifecycle. It is not the
-// production systemd/operator supervisor; it closes the narrower gap where the
-// lifecycle test itself previously signalled the Meta processes.
+// TestMetaExternalSupervisorHelperProcess is a test helper process. The parent
+// test owns its stdin/stdout JSON protocol, while this helper owns every Meta
+// child process and its SIGKILL/SIGTERM lifecycle. With
+// CPFS_META_SYSTEMD_SUPERVISOR=1 the children are real systemd transient units
+// (systemd-run + systemctl), so the host service manager - not this helper -
+// is their parent and reaper. It is still not Kubernetes/operator choreography.
 func TestMetaExternalSupervisorHelperProcess(t *testing.T) {
 	if os.Getenv(metaExternalSupervisorHelperEnv) != "1" {
 		t.Skip("external Meta supervisor helper process")
@@ -51,6 +55,7 @@ type metaExternalSupervisorRequest struct {
 type metaExternalSupervisorResponse struct {
 	PID       int    `json:"pid,omitempty"`
 	StartTime string `json:"start_time,omitempty"`
+	Unit      string `json:"unit,omitempty"`
 	Error     string `json:"error,omitempty"`
 }
 
@@ -61,24 +66,36 @@ type externalMetaChild struct {
 	log  *os.File
 	done chan struct{}
 
+	systemd bool
+	unit    string
+
 	mu      sync.Mutex
 	exited  bool
 	exiterr error
 }
 
 func (c *externalMetaChild) hasExited() bool {
+	if c.systemd {
+		return c.unit == "" || !systemdUnitActive(c.unit)
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.exited
 }
 
 func (c *externalMetaChild) exitError() error {
+	if c.systemd {
+		return nil
+	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.exiterr
 }
 
 func startExternalMetaChild(root, temp, name string, args []string) (*externalMetaChild, error) {
+	if os.Getenv(metaSystemdSupervisorEnv) == "1" {
+		return startExternalMetaChildSystemd(root, temp, name, args)
+	}
 	if name == "" || len(args) == 0 {
 		return nil, errors.New("external supervisor start requires name and child arguments")
 	}
@@ -107,6 +124,9 @@ func startExternalMetaChild(root, temp, name string, args []string) (*externalMe
 }
 
 func (c *externalMetaChild) wait(timeout time.Duration) error {
+	if c.systemd {
+		return waitSystemdUnitInactive(c.unit, timeout)
+	}
 	select {
 	case <-c.done:
 		return c.exitError()
@@ -121,6 +141,23 @@ func (c *externalMetaChild) wait(timeout time.Duration) error {
 
 func (c *externalMetaChild) stop(signal syscall.Signal) error {
 	if c == nil {
+		return nil
+	}
+	if c.systemd {
+		if c.unit == "" {
+			return nil
+		}
+		action := []string{"stop", c.unit}
+		if signal == syscall.SIGKILL {
+			action = []string{"kill", "--signal=KILL", c.unit}
+		}
+		if output, err := runSystemctl(action...); err != nil && systemdUnitActive(c.unit) {
+			return fmt.Errorf("systemctl %v for %s: %w: %s", action, c.unit, err, strings.TrimSpace(output))
+		}
+		if err := waitSystemdUnitInactive(c.unit, 15*time.Second); err != nil {
+			return err
+		}
+		_, _ = runSystemctl("reset-failed", c.unit)
 		return nil
 	}
 	if c.hasExited() {
@@ -138,6 +175,142 @@ func (c *externalMetaChild) stop(signal syscall.Signal) error {
 	err := c.wait(10 * time.Second)
 	_ = c.log.Close()
 	return err
+}
+
+func systemdUnitName(name string) string {
+	clean := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_', r == '.', r == ':':
+			return r
+		default:
+			return '-'
+		}
+	}, name)
+	return fmt.Sprintf("cpfs-mw-%d-%s", os.Getpid(), clean)
+}
+
+func runSystemctl(args ...string) (string, error) {
+	output, err := exec.Command("systemctl", args...).CombinedOutput()
+	return string(output), err
+}
+
+func systemdUnitActive(unit string) bool {
+	if unit == "" {
+		return false
+	}
+	return exec.Command("systemctl", "is-active", "--quiet", unit).Run() == nil
+}
+
+func waitSystemdUnitInactive(unit string, timeout time.Duration) error {
+	if unit == "" {
+		return nil
+	}
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		if !systemdUnitActive(unit) {
+			return nil
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return fmt.Errorf("systemd unit %s did not become inactive within %s", unit, timeout)
+}
+
+func startExternalMetaChildSystemd(root, temp, name string, args []string) (*externalMetaChild, error) {
+	if name == "" || len(args) == 0 {
+		return nil, errors.New("external supervisor start requires name and child arguments")
+	}
+	unit := systemdUnitName(name)
+	_, _ = runSystemctl("stop", unit)
+	_, _ = runSystemctl("reset-failed", unit)
+	logPath := filepath.Join(root, name+".log")
+	command := []string{
+		"--quiet",
+		"--unit=" + unit,
+		"--collect",
+		"--property=Type=exec",
+		"--property=WorkingDirectory=" + root,
+		"--property=StandardOutput=append:" + logPath,
+		"--property=StandardError=append:" + logPath,
+		"--property=TimeoutStopSec=10",
+	}
+	for _, value := range metaRestartEnvironment(os.Environ(), temp) {
+		switch {
+		case strings.HasPrefix(value, "PATH="),
+			strings.HasPrefix(value, "HOME="),
+			strings.HasPrefix(value, "TMPDIR="),
+			strings.HasPrefix(value, "LANG="),
+			strings.HasPrefix(value, "LC_ALL="),
+			strings.HasPrefix(value, "TZ="),
+			strings.HasPrefix(value, "GODEBUG="),
+			strings.HasPrefix(value, "GOTRACEBACK="),
+			strings.HasPrefix(value, "CPFS_"):
+			command = append(command, "--setenv="+value)
+		}
+	}
+	command = append(command, "--")
+	command = append(command, args...)
+	if output, err := exec.Command("systemd-run", command...).CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("systemd-run %s: %w: %s", name, err, strings.TrimSpace(string(output)))
+	}
+	child := &externalMetaChild{name: name, args: append([]string(nil), args...), systemd: true, unit: unit, done: make(chan struct{})}
+	deadline := time.Now().Add(10 * time.Second)
+	var pid int
+	for time.Now().Before(deadline) {
+		pidText, _ := runSystemctl("show", "-p", "MainPID", "--value", unit)
+		if parsed, parseErr := strconv.Atoi(strings.TrimSpace(pidText)); parseErr == nil && parsed > 0 {
+			pid = parsed
+			break
+		}
+		if !systemdUnitActive(unit) {
+			status, _ := runSystemctl("status", "--no-pager", unit)
+			_ = child.stop(syscall.SIGKILL)
+			return nil, fmt.Errorf("systemd unit %s exited during startup: %s", unit, strings.TrimSpace(status))
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if pid <= 0 {
+		status, _ := runSystemctl("status", "--no-pager", unit)
+		_ = child.stop(syscall.SIGKILL)
+		return nil, fmt.Errorf("systemd unit %s did not report a MainPID: %s", unit, strings.TrimSpace(status))
+	}
+	if ppid, err := metaRestartProcParentPID(pid); err != nil || ppid != 1 {
+		_ = child.stop(syscall.SIGKILL)
+		return nil, fmt.Errorf("systemd unit %s main pid %d is not reparented to init: ppid=%d err=%v", unit, pid, ppid, err)
+	}
+	invocation, _ := runSystemctl("show", "-p", "InvocationID", "--value", unit)
+	if err := appendSystemdUnitEvidence(root, unit, pid, 1, strings.TrimSpace(invocation)); err != nil {
+		_ = child.stop(syscall.SIGKILL)
+		return nil, err
+	}
+	child.cmd = &exec.Cmd{Process: &os.Process{Pid: pid}}
+	return child, nil
+}
+
+func appendSystemdUnitEvidence(root, unit string, pid, ppid int, invocation string) error {
+	path := filepath.Join(root, "systemd-units.log")
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	_, err = fmt.Fprintf(file, "%s unit=%s main_pid=%d ppid=%d invocation=%s\n", time.Now().UTC().Format(time.RFC3339Nano), unit, pid, ppid, invocation)
+	return err
+}
+
+func metaRestartProcParentPID(pid int) (int, error) {
+	body, err := os.ReadFile(filepath.Join("/proc", strconv.Itoa(pid), "stat"))
+	if err != nil {
+		return 0, err
+	}
+	end := strings.LastIndexByte(string(body), ')')
+	if end < 0 || end+2 >= len(body) {
+		return 0, errors.New("malformed /proc stat")
+	}
+	fields := strings.Fields(string(body[end+2:]))
+	if len(fields) < 2 {
+		return 0, errors.New("short /proc stat")
+	}
+	return strconv.Atoi(fields[1])
 }
 
 type externalMetaSupervisorState struct {
@@ -202,7 +375,7 @@ func (s *externalMetaSupervisorState) handle(request metaExternalSupervisorReque
 			delete(s.children, request.Name)
 			return metaExternalSupervisorResponse{Error: err.Error()}
 		}
-		return metaExternalSupervisorResponse{PID: child.cmd.Process.Pid, StartTime: startTime}
+		return metaExternalSupervisorResponse{PID: child.cmd.Process.Pid, StartTime: startTime, Unit: child.unit}
 	case "kill", "stop":
 		child := s.children[request.Name]
 		if child == nil {

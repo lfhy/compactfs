@@ -29,8 +29,11 @@ import (
 // through the elected leader. When the drained member wins it must reactivate
 // and serve; when a standby wins, the test proves the follower's applied
 // record is cleared and the elected leader serves new and previous data. This
-// is same-host multi-process evidence only; it is not cross-host, external
-// supervisor, power-loss or formal performance qualification.
+// is same-host multi-process evidence only; it is not cross-host, power-loss or
+// formal performance qualification. With
+// CPFS_META_SYSTEMD_SUPERVISOR=1 the same lifecycle runs under real systemd
+// transient units, which is an external service supervisor but not a
+// Kubernetes/operator production topology.
 func TestMetaHashiCorpServingDrainExternalProcessLifecycle(t *testing.T) {
 	if os.Getenv("COMPACTFS_META_HASHICORP_DRAIN") != "1" {
 		t.Skip("set COMPACTFS_META_HASHICORP_DRAIN=1 for the HashiCorp serving-drain process gate")
@@ -69,7 +72,11 @@ func TestMetaHashiCorpServingDrainExternalProcessLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	keep := os.Getenv("CPFS_META_HASHICORP_DRAIN_KEEP") == "1"
-	supervised := os.Getenv("CPFS_META_HASHICORP_EXTERNAL_SUPERVISOR") == "1"
+	systemdSupervised := os.Getenv(metaSystemdSupervisorEnv) == "1"
+	supervised := os.Getenv("CPFS_META_HASHICORP_EXTERNAL_SUPERVISOR") == "1" || systemdSupervised
+	if systemdSupervised {
+		t.Logf("running HashiCorp serving-drain under real systemd transient units")
+	}
 	var supervisor *externalMetaSupervisor
 	if supervised {
 		supervisor = startExternalMetaSupervisor(t, root, temp)
@@ -120,17 +127,23 @@ func TestMetaHashiCorpServingDrainExternalProcessLifecycle(t *testing.T) {
 		}
 		metaProcesses[index].killNine(t)
 	}
+	reserved := map[string]struct{}{}
 	reserve := func() string {
 		t.Helper()
-		listener, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
+		for {
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			address := listener.Addr().String()
+			if err := listener.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if _, exists := reserved[address]; !exists {
+				reserved[address] = struct{}{}
+				return address
+			}
 		}
-		address := listener.Addr().String()
-		if err := listener.Close(); err != nil {
-			t.Fatal(err)
-		}
-		return address
 	}
 	metaInternal := []string{reserve(), reserve(), reserve()}
 	dataAddresses := []string{reserve(), reserve(), reserve()}

@@ -1,3 +1,5 @@
+2026-12-09 Next: the HashiCorp serving-drain lifecycle now runs under real systemd transient units (three Meta + three RF3 Data; `-count=3` PASS 20.420s, `ppid=1` and InvocationID evidence), closing the external-service-supervisor gap without claiming Kubernetes/operator or dual-control approval/audit. Next HashiCorp production items: real migrated-target four-member cold restart + started-rollback (in progress), certificate hot rotation, and a dual-control approval/audit drill. Keep cross-host, physical power loss, 24h retention and formal performance OPEN.
+
 2026-12-09 Next: 32 writer K=8 v4 在延长确定性容量重试后已能 PASS，但单次64x中 files/s 与 p99 没有优于 off；下一步做重复轮次/生产默认 Data 16 槽的独立准入压测，不得把 fixture 128 槽外推为生产或正式性能。RAID/EC 普通 Put partial-record 已由既有测试覆盖，重建路径 record-EIO 已补，不重复。
 
 2026-12-09 Next: RAID/EC rebuild × commit-record replica EIO now passes scoped on real Local raid10/ec; do not repeat it. Remaining RAID/EC work is physical device EIO/hot-swap/torn-write, sustained long-steady matrix and cross-host/power-loss, which stay OPEN.
