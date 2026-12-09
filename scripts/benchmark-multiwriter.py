@@ -1403,6 +1403,7 @@ class Benchmark:
                 argv.extend(["--pprof-listen", f"127.0.0.1:{port}"])
             if self.args.profile == "writepath":
                 argv.extend(self.writepath_meta_group_commit_args())
+                argv.extend(self.writepath_meta_deferred_native_wal_args())
             process = self.start(f"meta-{i+1}", argv, role="meta")
             self.metas.append(process)
         self.data_ports = [self.port() for _ in range(3)]
@@ -2532,6 +2533,14 @@ class Benchmark:
             "--authority-group-commit-callers", str(group_commit["callers"]),
         ]
 
+    def writepath_deferred_native_wal(self):
+        return bool(getattr(self.args, "meta_deferred_native_wal", False))
+
+    def writepath_meta_deferred_native_wal_args(self):
+        if not self.writepath_deferred_native_wal():
+            return []
+        return ["--authority-deferred-native-wal"]
+
     def plan_writepath(self):
         files = self.writepath_file_count()
         writers = self.writepath_writer_counts()
@@ -2542,6 +2551,7 @@ class Benchmark:
             "client_processes": "one independent SDK process per writer within each cell",
             "whole_file_coalescing": "off",
             "meta_authority_group_commit": group_commit,
+            "meta_authority_deferred_native_wal": self.writepath_deferred_native_wal(),
             "purpose": (
                 "Same-host loopback write-path matrix: 10,000 new flat files per cell at 4 KiB, "
                 "c=1 and c=8 independent SDK writer processes, each process driving the scalar "
@@ -3956,6 +3966,8 @@ def parse_args(argv=None):
                         help="writepath profile: files per cell (100..100000)")
     parser.add_argument("--writepath-writers", default="1,8",
                         help="writepath profile: comma-separated independent writer counts (1..64, unique)")
+    parser.add_argument("--meta-deferred-native-wal", action="store_true",
+                        help="writepath profile: opt in to Authority deferred native/WAL journal (default off)")
     parser.add_argument("--meta-group-commit-window-us", type=int, default=0,
                         help="writepath profile: opt-in weighted Authority group-commit window in microseconds (0 keeps scalar scheduling)")
     parser.add_argument("--meta-group-commit-callers", type=int, default=8,
@@ -4007,6 +4019,8 @@ def parse_args(argv=None):
         parser.error("--meta-group-commit-callers must be 2..32")
     if args.profile != "writepath" and (args.meta_group_commit_window_us != 0 or args.meta_group_commit_callers != 8):
         parser.error("meta group-commit options are only for the writepath profile")
+    if args.profile != "writepath" and args.meta_deferred_native_wal:
+        parser.error("--meta-deferred-native-wal is only for the writepath profile")
     if args.profile == "oldcmp":
         if args.compare_scale is None:
             parser.error("--profile oldcmp requires one explicit --compare-scale")

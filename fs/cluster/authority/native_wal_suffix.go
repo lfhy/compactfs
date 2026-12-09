@@ -91,6 +91,9 @@ func (a *Authority) nativeWALSuffixEntries(commands []raft.Entry) ([]Entry, Stat
 // prefix on error as the original native-then-WAL adapter. In particular, a
 // failed suffix cannot erase a native prefix that already applied and synced.
 func (a *Authority) applyNativeWALSuffix(ctx context.Context, entries []Entry, s Status) (int, error) {
+	if a.deferredNativeWALJournalEnabled() {
+		return a.applyNativeWALSuffixDeferred(ctx, entries, s)
+	}
 	first := entries[0]
 	first.Decision = "commit"
 	committed, err := a.storeCommittedEntryWithStatusValidated(first, s)

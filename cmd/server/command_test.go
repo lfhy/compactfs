@@ -84,11 +84,15 @@ func TestMetaAuthorityGroupCommitFlags(t *testing.T) {
 	command := &Command{}
 	if err := command.Init("meta", "-c", config,
 		"--authority-group-commit-window", "25ms",
-		"--authority-group-commit-callers", "8"); err != nil {
+		"--authority-group-commit-callers", "8",
+		"--authority-deferred-native-wal"); err != nil {
 		t.Fatal(err)
 	}
 	if command.authorityGroupCommitWindow != 25*time.Millisecond || command.authorityGroupCommitCallers != 8 {
 		t.Fatalf("group commit flags window=%s callers=%d", command.authorityGroupCommitWindow, command.authorityGroupCommitCallers)
+	}
+	if !command.authorityDeferredNativeWAL {
+		t.Fatal("deferred native/WAL flag was not parsed")
 	}
 }
 

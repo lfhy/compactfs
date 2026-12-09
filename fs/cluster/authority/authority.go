@@ -40,20 +40,24 @@ type Authority struct {
 	// Serialized by raftApplyMu. These exact control-log identities exist only
 	// while the fresh runtime catches up to its independently proved durable
 	// frontier; they confer no permission for a new control command.
-	startupControlReplay        *startupControlReplay
-	cfg                         Config
-	db                          *bolt.DB
-	gate                        chan struct{}
-	mu                          sync.RWMutex
-	state                       Status
-	peer                        Peer
-	domains                     map[string]ApplyFunc
-	walOnly                     map[string]StageApplyFunc
-	walOnlyBatch                map[string]StageBatchApplyFunc
-	nativeBatch                 map[string]NativeBatchApplyFunc
-	nativeRanges                map[string][]string
-	nativeRangeWALSuffixes      map[string]nativeRangeWALSuffix
-	nativeWALSuffixes           map[string]string
+	startupControlReplay   *startupControlReplay
+	cfg                    Config
+	db                     *bolt.DB
+	gate                   chan struct{}
+	mu                     sync.RWMutex
+	state                  Status
+	peer                   Peer
+	domains                map[string]ApplyFunc
+	walOnly                map[string]StageApplyFunc
+	walOnlyBatch           map[string]StageBatchApplyFunc
+	nativeBatch            map[string]NativeBatchApplyFunc
+	nativeRanges           map[string][]string
+	nativeRangeWALSuffixes map[string]nativeRangeWALSuffix
+	nativeWALSuffixes      map[string]string
+	// deferNativeWALJournal merges the local journal and applied state into
+	// one bbolt transaction for the explicitly registered native/WAL suffix
+	// paths. It is opt-in, weighted-only and installed before consensus starts.
+	deferNativeWALJournal       bool
 	watermarks                  map[string]func(context.Context) (uint64, error)
 	releaseProbeMu              sync.Mutex
 	releaseProbeTerm            uint64

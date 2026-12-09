@@ -69,6 +69,7 @@ class WritePathProfileTest(unittest.TestCase):
         self.assertEqual(plan["whole_file_coalescing"], "off")
         self.assertEqual(plan["meta_authority_group_commit"]["enabled"], False)
         self.assertEqual(plan["meta_authority_group_commit"]["window_us"], 0)
+        self.assertEqual(plan["meta_authority_deferred_native_wal"], False)
         custom = self.runner("--writepath-files", "20000", "--writepath-writers", "1,2,8").plan_writepath()
         self.assertEqual(custom["matrix"]["files_per_cell"], 20000)
         self.assertEqual(custom["matrix"]["writers"], [1, 2, 8])
@@ -82,6 +83,14 @@ class WritePathProfileTest(unittest.TestCase):
         )
         self.assertEqual(self.runner().writepath_meta_group_commit_args(), [])
 
+    def test_deferred_native_wal_is_explicit_and_argv_bound(self):
+        runner = self.runner("--meta-deferred-native-wal")
+        self.assertEqual(runner.plan_writepath()["meta_authority_deferred_native_wal"], True)
+        self.assertEqual(runner.writepath_meta_deferred_native_wal_args(), ["--authority-deferred-native-wal"])
+        default = self.runner()
+        self.assertEqual(default.plan_writepath()["meta_authority_deferred_native_wal"], False)
+        self.assertEqual(default.writepath_meta_deferred_native_wal_args(), [])
+
     def test_rejects_unbounded_or_duplicate_matrix(self):
         for values in (("--writepath-files", "99"), ("--writepath-files", "100001"),
                        ("--writepath-writers", "0"), ("--writepath-writers", "65"),
@@ -92,7 +101,8 @@ class WritePathProfileTest(unittest.TestCase):
 
     def test_writepath_options_are_profile_scoped(self):
         for args in (["--writepath-files", "20000"], ["--writepath-writers", "1,2"],
-                     ["--meta-group-commit-window-us", "250"], ["--meta-group-commit-callers", "4"]):
+                     ["--meta-group-commit-window-us", "250"], ["--meta-group-commit-callers", "4"],
+                     ["--meta-deferred-native-wal"]):
             with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 BENCHMARK.parse_args(["--profile", "smoke", *args])
 

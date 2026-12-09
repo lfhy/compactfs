@@ -280,6 +280,11 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			return err
 		}
 	}
+	if c.authorityDeferredNativeWAL {
+		if err = authority.EnableDeferredNativeWALJournal(); err != nil {
+			return fmt.Errorf("enable deferred native/WAL journal: %w", err)
+		}
+	}
 	var active atomic.Pointer[metaPublishedFiles]
 	var backupMu sync.RWMutex
 	var backupHandler cluster.RPCHandler

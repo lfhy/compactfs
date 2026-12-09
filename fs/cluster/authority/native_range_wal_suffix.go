@@ -152,6 +152,9 @@ func (a *Authority) nativeRangeWALSuffixEntries(commands []raft.Entry) ([]Entry,
 // published. On a suffix failure the natively durable prefix is published and
 // the untouched suffix entries remain committed/Pending for scalar replay.
 func (a *Authority) applyNativeRangeWALSuffix(ctx context.Context, entries []Entry, status Status) (int, error) {
+	if a.deferredNativeWALJournalEnabled() {
+		return a.applyNativeRangeWALSuffixDeferred(ctx, entries, status)
+	}
 	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
