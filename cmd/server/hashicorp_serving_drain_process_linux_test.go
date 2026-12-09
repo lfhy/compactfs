@@ -288,10 +288,15 @@ func TestMetaHashiCorpServingDrainExternalProcessLifecycle(t *testing.T) {
 		return output
 	}
 
-	begin := runDrainCLI("drain-begin", "begin", "http://"+metaAddresses[leader.index])
+	// Send the mutation to a follower on purpose: server-side forwarding must
+	// resolve the exact applied leader term and execute the owner barrier on
+	// the leader, not on the contacted process.
+	follower := (leader.index + 1) % len(metaAddresses)
+	begin := runDrainCLI("drain-begin", "begin", "http://"+metaAddresses[follower])
 	if begin.Drain == nil {
 		t.Fatal("serving drain begin returned no record")
 	}
+	t.Logf("serving drain begin forwarded from follower meta-%d to leader meta-%d", follower+1, leader.index+1)
 	drain := *begin.Drain
 	if drain.NodeID != leader.status.NodeID || drain.ID == "" || drain.Epoch == 0 || len(drain.Evidence) == 0 {
 		t.Fatalf("unexpected drain record: %+v leader=%+v", drain, leader.status)

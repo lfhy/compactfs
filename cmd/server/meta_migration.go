@@ -21,7 +21,7 @@ import (
 // local Files.Quiesce barrier for the fence path.
 func isMigrationAdminMethod(method string) bool {
 	switch method {
-	case cm.MethodMigrationFence, cm.MethodMigrationFenceBegin, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodDeletionFenceStatus, cm.MethodDeletionFenceEnd, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationOperationProof, cm.MethodMigrationCaptureSource, cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects, cm.MethodMigrationCaptureMember, cm.MethodMigrationCaptureInitTransition, cm.MethodMigrationCaptureMemberInitTransition, cm.MethodHashiCorpTargetStop, cm.MethodServingDrainBegin, cm.MethodServingDrainBeginUnderMigration, cm.MethodServingDrainStatus, cm.MethodServingDrainEnd:
+	case cm.MethodMigrationFence, cm.MethodMigrationFenceBegin, cm.MethodMigrationClear, cm.MethodMigrationStatus, cm.MethodDeletionFenceStatus, cm.MethodDeletionFenceEnd, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd, cm.MethodMigrationOperationProof, cm.MethodMigrationCaptureSource, cm.MethodMigrationCaptureInit, cm.MethodMigrationCaptureInitEffects, cm.MethodMigrationCaptureMember, cm.MethodMigrationCaptureInitTransition, cm.MethodMigrationCaptureMemberInitTransition, cm.MethodHashiCorpTargetStop, cm.MethodServingDrainBegin, cm.MethodServingDrainBeginUnderMigration, cm.MethodServingDrainStatus, cm.MethodServingDrainEnd, methodServingDrainForward:
 		return true
 	default:
 		return false
@@ -177,6 +177,9 @@ func newMetaMigrationAdminHandlerWithOwnerDrain(authority *cm.Authority, files f
 				return nil, cluster.Error(cluster.CodeUnavailable, "Meta target stop supervisor is unavailable")
 			}
 			return targetStop[0](ctx, principal, method, raw)
+		}
+		if method == methodServingDrainForward {
+			return handleServingDrainForward(ctx, principal, raw, authority, servingDrain)
 		}
 		if isServingDrainAdminMethod(method) {
 			return servingDrain(ctx, principal, method, raw)

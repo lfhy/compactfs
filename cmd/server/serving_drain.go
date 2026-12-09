@@ -155,12 +155,16 @@ func (c *servingDrainCommand) run(ctx context.Context, output io.Writer) error {
 		method = cm.MethodServingDrainEnd
 		request = cm.ServingDrainEndRequest{NodeID: c.nodeID, ID: c.id, Epoch: c.epoch}
 	}
-	// A follower cannot sample the serving leader's owner barrier. Probe every
-	// configured seed with the read-only status method, choose exactly one
-	// highest-term leader, and only then send the mutation once. Ambiguous
-	// equal-term leaders are refused instead of guessing. Status remains a local
-	// view of whichever process answers first.
-	if c.action != "status" {
+	// A follower cannot sample the serving leader's owner barrier or propose a
+	// drain mutation, but it can forward the exact request once to the leader
+	// named by its applied Authority view. An explicit --server is therefore a
+	// single exact target: send the mutation there and let that process forward
+	// if it is a follower. Without --server, probe every configured seed with
+	// the read-only status method, choose exactly one highest-term leader, and
+	// only then send the mutation once. Ambiguous equal-term leaders are
+	// refused instead of guessing. Status remains a local view of whichever
+	// process answers first.
+	if c.action != "status" && c.server == "" {
 		type leaderView struct {
 			endpoint string
 			status   cm.Status

@@ -143,6 +143,7 @@ func (c *Command) runMetaAuthorityControl(ctx context.Context, cfg cluster.Confi
 	migrationAdmin := newMetaMigrationAdminHandlerWithOwnerDrain(authority, nil, func() *clusterruntime.MigrationOwnerDrainRegistry {
 		return registry
 	}, nil)
+	migrationAdmin = newMetaServingDrainForwarder(cfg, authority.Status, migrationAdmin)
 
 	other := func(callCtx context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if method == "authority.raft" {

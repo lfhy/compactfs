@@ -359,6 +359,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		}
 		return nil
 	}, func() *clusterruntime.MigrationOwnerDrainRegistry { return ownerDrainRegistry }, targetStop)
+	migrationAdmin = newMetaServingDrainForwarder(cfg, authority.Status, migrationAdmin)
 	raftCompactionAdmin := cm.AdminRaftWALCompactionHandler(authority, c.allowRaftWALCompaction)
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if method == cm.MethodMigrationCaptureMember || method == cm.MethodMigrationCaptureMemberInitTransition {
