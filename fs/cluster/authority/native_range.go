@@ -121,8 +121,20 @@ func (a *Authority) applyNativeRange(ctx context.Context, entries []Entry, s Sta
 	if err != nil {
 		return err
 	}
-	// journalStatusApply borrows DomainApplied. Private frontiers must never
-	// publish an Authority prefix before every original native callback syncs.
+	if _, err := a.applyNativeGroups(ctx, entries, s); err != nil {
+		return err
+	}
+	// As in the existing native batch path, caller cancellation is not a new
+	// boundary after all native callbacks succeeded. Finish the durable marker.
+	return a.markAppliedRange(entries, committed)
+}
+
+// applyNativeGroups runs each contiguous native domain run with its registered
+// Batch callback when it owns more than one command, otherwise with its
+// original Apply. It returns the private domain frontiers; callers publish them
+// only after their own completion transaction. Caller cancellation after the
+// last native callback is not a boundary.
+func (a *Authority) applyNativeGroups(ctx context.Context, entries []Entry, s Status) (map[string]uint64, error) {
 	frontiers := cloneDomainApplied(s.DomainApplied)
 	if frontiers == nil {
 		frontiers = make(map[string]uint64)
@@ -144,19 +156,17 @@ func (a *Authority) applyNativeRange(ctx context.Context, entries []Entry, s Sta
 				previous = entry.Sequence
 			}
 			if err := batch(ctx, commands); err != nil {
-				return err
+				return nil, err
 			}
 		} else {
 			for _, entry := range entries[start:end] {
 				if err := apply(ctx, entry.Sequence, entry.Payload); err != nil {
-					return err
+					return nil, err
 				}
 			}
 		}
 		frontiers[domain] = entries[end-1].Sequence
 		start = end
 	}
-	// As in the existing native batch path, caller cancellation is not a new
-	// boundary after all native callbacks succeeded. Finish the durable marker.
-	return a.markAppliedRange(entries, committed)
+	return frontiers, nil
 }

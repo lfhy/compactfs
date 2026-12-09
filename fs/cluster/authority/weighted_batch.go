@@ -158,6 +158,13 @@ func (a *Authority) applyNativeBatch(ctx context.Context, entries []Entry, batch
 func (a *Authority) applyWeightedBatch(ctx context.Context, commands []raft.Entry) (int, error) {
 	a.raftApplyMu.Lock()
 	defer a.raftApplyMu.Unlock()
+	if entries, status, ok := a.nativeRangeWALSuffixEntries(commands); ok {
+		n, err := a.applyNativeRangeWALSuffix(ctx, entries, status)
+		if err != nil {
+			return n, err
+		}
+		return n, nil
+	}
 	if entries, status, ok := a.nativeWALSuffixEntries(commands); ok {
 		return a.applyNativeWALSuffix(ctx, entries, status)
 	}

@@ -40,31 +40,32 @@ type Authority struct {
 	// Serialized by raftApplyMu. These exact control-log identities exist only
 	// while the fresh runtime catches up to its independently proved durable
 	// frontier; they confer no permission for a new control command.
-	startupControlReplay  *startupControlReplay
-	cfg                   Config
-	db                    *bolt.DB
-	gate                  chan struct{}
-	mu                    sync.RWMutex
-	state                 Status
-	peer                  Peer
-	domains               map[string]ApplyFunc
-	walOnly               map[string]StageApplyFunc
-	walOnlyBatch          map[string]StageBatchApplyFunc
-	nativeBatch           map[string]NativeBatchApplyFunc
-	nativeRanges          map[string][]string
-	nativeWALSuffixes     map[string]string
-	watermarks            map[string]func(context.Context) (uint64, error)
-	snapshots             map[string]SnapshotParticipant
-	restartMu             sync.RWMutex
-	restart               SnapshotRestartState
-	restartSet            bool
-	migrationFence        *MigrationFence
-	migrationFencePending atomic.Bool
-	deletionFence         *DeletionFence
-	servingDrains         map[string]*ServingDrain
-	closed                bool
-	raft                  *authorityRaft
-	hashicorp             *authorityHashiCorpRaft
+	startupControlReplay   *startupControlReplay
+	cfg                    Config
+	db                     *bolt.DB
+	gate                   chan struct{}
+	mu                     sync.RWMutex
+	state                  Status
+	peer                   Peer
+	domains                map[string]ApplyFunc
+	walOnly                map[string]StageApplyFunc
+	walOnlyBatch           map[string]StageBatchApplyFunc
+	nativeBatch            map[string]NativeBatchApplyFunc
+	nativeRanges           map[string][]string
+	nativeRangeWALSuffixes map[string]nativeRangeWALSuffix
+	nativeWALSuffixes      map[string]string
+	watermarks             map[string]func(context.Context) (uint64, error)
+	snapshots              map[string]SnapshotParticipant
+	restartMu              sync.RWMutex
+	restart                SnapshotRestartState
+	restartSet             bool
+	migrationFence         *MigrationFence
+	migrationFencePending  atomic.Bool
+	deletionFence          *DeletionFence
+	servingDrains          map[string]*ServingDrain
+	closed                 bool
+	raft                   *authorityRaft
+	hashicorp              *authorityHashiCorpRaft
 	// hashicorpPoison records a startup restore/apply failure after the
 	// HashiCorp node has been closed.  Retrying in the same Authority process
 	// could replay a partially restored native state, so callers must reopen
