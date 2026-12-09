@@ -8,10 +8,18 @@ import (
 
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 	"github.com/lfhy/compactfs/fs/core"
 )
 
 const maxDirectBeginPrepareBatch = 8
+
+// prepareVolumePrime is the test seam for the cold-slot capacity prime. It is
+// always the real Store call in production; tests may replace it to measure the
+// exact scalar allocation path or to inject a definite/indeterminate failure.
+var prepareVolumePrime = func(ctx context.Context, store *clusterstore.Store, requests []clusterstore.PrepareVolumeRequest) error {
+	return store.PrimePrepareVolumes(ctx, requests)
+}
 
 // handleDirectBeginPrepareBatch is a bounded transport fusion of the existing
 // per-file begin/prepare handler. It does not merge leases, placement, native
@@ -41,6 +49,26 @@ func (s *Server) handleDirectBeginPrepareBatch(ctx context.Context, p cluster.Pr
 	}
 	remaining := len(items)
 	defer func() { s.releaseDirectBeginPrepareBatchSlots(remaining) }()
+
+	// A cold namespace has no active volume in most of its hash slots, so the
+	// scalar prepares below would each commit their own volume allocation as a
+	// separate Authority transaction. Prime every distinct slot's capacity in
+	// one ordered placement range first. This is best effort: unsupported
+	// geometry falls back to the exact scalar allocation path, and the prime
+	// carries no descriptor, upload, plan, lease or ownership state.
+	if len(items) > 1 && s.cfg.Store != nil {
+		requests := make([]clusterstore.PrepareVolumeRequest, len(items))
+		for index, item := range items {
+			key, err := chunk.Key(item.Reference.ref().Hash)
+			if err != nil {
+				return directBeginPrepareBatchFailure(items, "rejected", err), nil
+			}
+			requests[index] = clusterstore.PrepareVolumeRequest{Key: key, Descriptor: *item.Descriptor}
+		}
+		if err := prepareVolumePrime(ctx, s.cfg.Store, requests); err != nil && !errors.Is(err, clusterstore.ErrPrimeUnsupported) {
+			return nil, err
+		}
+	}
 
 	answer := directBeginPrepareBatchReply{Items: make([]directBeginPrepareBatchItemReply, len(items))}
 	preparedIDs := make([]string, 0, len(items))

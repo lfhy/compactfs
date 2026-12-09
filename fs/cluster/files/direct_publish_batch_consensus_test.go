@@ -186,6 +186,12 @@ var cdcConsensusLeaseCapacity = 64
 // deliberately exceeds the production default of 64 live plans.
 var cdcConsensusMaxPlans int
 
+// cdcConsensusDataVolumeObjects/Slots override the fixture placement volume
+// geometry. Production defaults are 64 objects and 64 slots; tests keep the
+// historical single-slot 256-object fixture unless a matrix opts in.
+var cdcConsensusDataVolumeObjects = 256
+var cdcConsensusDataVolumeSlots = 1
+
 func newConsensusFixtureAtRootWithNativeRange(t testing.TB, root string, fresh, cdc, batch, allowNamespace, nativeBatch, nativeRange bool, hooks cdcConsensusNodeHooks, configureServer func(*ServerConfig)) *cdcConsensusFixture {
 	t.Helper()
 	if nativeRange && !nativeBatch {
@@ -249,7 +255,7 @@ func newConsensusFixtureAtRootWithNativeRange(t testing.TB, root string, fresh, 
 				t.Fatal(err)
 			}
 			n.store, err = placement.Open(placement.Config{Path: n.index, Nodes: func() []placement.Member { return members }, Client: f.client,
-				MaxObjectBytes: 64 << 10, DataVolumeBytes: 4 << 20, DataVolumeObjects: 256, DataVolumeSlots: 1})
+				MaxObjectBytes: 64 << 10, DataVolumeBytes: 4 << 20, DataVolumeObjects: cdcConsensusDataVolumeObjects, DataVolumeSlots: cdcConsensusDataVolumeSlots})
 			if err != nil {
 				t.Fatal(err)
 			}

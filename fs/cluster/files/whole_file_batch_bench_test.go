@@ -2,10 +2,14 @@ package files
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
+	"strconv"
 	"testing"
 	"time"
+
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 )
 
 // BenchmarkDirectWholeFileWriteLanes compares the scalar whole-file close
@@ -27,7 +31,29 @@ func BenchmarkDirectWholeFileWriteLanes(b *testing.B) {
 				b.Fatalf("create isolated fixture root: %v", err)
 			}
 			b.Cleanup(func() { _ = os.RemoveAll(dir) })
-			f := newConsensusFixtureAtRoot(b, dir, true, false, true, true, false, cdcConsensusNodeHooks{}, nil)
+			// Production always registers placement's explicit native batch
+			// edge. Set the env to 0 only to reproduce the scalar native-apply
+			// control that the original attribution mistook for product.
+			nativeBatch := os.Getenv("CPFS_WHOLEFILE_BENCH_NATIVE_BATCH") != "0"
+			// Production placement geometry: 64 objects and 64 hash slots. The
+			// defaults preserve the historical single-slot fixture; this lane
+			// opts in so cold volume allocation is not hidden by one slot.
+			previousObjects, previousSlots := cdcConsensusDataVolumeObjects, cdcConsensusDataVolumeSlots
+			previousPrime := prepareVolumePrime
+			if os.Getenv("CPFS_WHOLEFILE_BENCH_PRIME_PREPARE") == "0" {
+				prepareVolumePrime = func(context.Context, *clusterstore.Store, []clusterstore.PrepareVolumeRequest) error { return nil }
+				defer func() { prepareVolumePrime = previousPrime }()
+			}
+			if raw := os.Getenv("CPFS_WHOLEFILE_BENCH_DATA_SLOTS"); raw != "" {
+				slots, err := strconv.Atoi(raw)
+				if err != nil || slots < 1 || slots > 4096 {
+					b.Fatalf("invalid CPFS_WHOLEFILE_BENCH_DATA_SLOTS %q", raw)
+				}
+				cdcConsensusDataVolumeSlots = slots
+				cdcConsensusDataVolumeObjects = 64
+				defer func() { cdcConsensusDataVolumeObjects, cdcConsensusDataVolumeSlots = previousObjects, previousSlots }()
+			}
+			f := newConsensusFixtureAtRoot(b, dir, true, false, true, true, nativeBatch, cdcConsensusNodeHooks{}, nil)
 			var leader *cdcConsensusNode
 			var leaderID string
 			for _, node := range f.nodes {
@@ -52,6 +78,7 @@ func BenchmarkDirectWholeFileWriteLanes(b *testing.B) {
 			var lastBody []byte
 			commitsBefore, syncsBefore := leader.nativeNamespace.CommitCount(), leader.nativeNamespace.syncs.Load()
 			proposalsBefore, proposalEntriesBefore := leader.a.ProposalCount()
+			batchesBefore, appliesBefore := leader.nativeBatches.Load(), leader.nativeApplies.Load()
 			cutBefore, err := f.cut(leader)
 			if err != nil {
 				b.Fatalf("pre-benchmark transaction cut: %v", err)
@@ -115,6 +142,8 @@ func BenchmarkDirectWholeFileWriteLanes(b *testing.B) {
 			b.ReportMetric(float64(authorityTx)/float64(files), "authority-tx/file")
 			b.ReportMetric(float64(raftTx)/float64(files), "raft-tx/file")
 			b.ReportMetric(float64(namespaceTx)/float64(files), "ns-tx/file")
+			b.ReportMetric(float64(leader.nativeBatches.Load()-batchesBefore)/float64(files), "placement-batches/file")
+			b.ReportMetric(float64(leader.nativeApplies.Load()-appliesBefore)/float64(files), "placement-applies/file")
 			proposals, proposalEntries := leader.a.ProposalCount()
 			b.ReportMetric(float64(proposals-proposalsBefore)/float64(files), "proposals/file")
 			b.ReportMetric(float64(proposalEntries-proposalEntriesBefore)/float64(files), "proposal-entries/file")

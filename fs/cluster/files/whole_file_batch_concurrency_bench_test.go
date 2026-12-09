@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 	"github.com/lfhy/compactfs/fs/meta"
 )
@@ -62,6 +63,21 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 				productRange := os.Getenv("CPFS_WHOLEFILE_BENCH_PRODUCT_RANGE") == "1"
 				fusedRelease := os.Getenv("CPFS_WHOLEFILE_BENCH_FUSED_RELEASE") == "1"
 				fusedReleaseBatch := os.Getenv("CPFS_WHOLEFILE_BENCH_FUSED_RELEASE_BATCH") == "1"
+				previousObjects, previousSlots := cdcConsensusDataVolumeObjects, cdcConsensusDataVolumeSlots
+				if raw := os.Getenv("CPFS_WHOLEFILE_BENCH_DATA_SLOTS"); raw != "" {
+					parsed, err := strconv.Atoi(raw)
+					if err != nil || parsed < 1 || parsed > 4096 {
+						b.Fatalf("invalid CPFS_WHOLEFILE_BENCH_DATA_SLOTS %q", raw)
+					}
+					cdcConsensusDataVolumeObjects = 64
+					cdcConsensusDataVolumeSlots = parsed
+					defer func() { cdcConsensusDataVolumeObjects, cdcConsensusDataVolumeSlots = previousObjects, previousSlots }()
+				}
+				previousPrime := prepareVolumePrime
+				if os.Getenv("CPFS_WHOLEFILE_BENCH_PRIME_PREPARE") == "0" {
+					prepareVolumePrime = func(context.Context, *clusterstore.Store, []clusterstore.PrepareVolumeRequest) error { return nil }
+					defer func() { prepareVolumePrime = previousPrime }()
+				}
 				if fusedRelease && !productRange {
 					b.Fatal("fused release benchmark requires CPFS_WHOLEFILE_BENCH_PRODUCT_RANGE=1")
 				}
@@ -233,6 +249,11 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 				}
 				commitsBefore, syncsBefore := leader.nativeNamespace.CommitCount(), leader.nativeNamespace.syncs.Load()
 				proposalsBefore, entriesBefore := leader.a.ProposalCount()
+				leaderID := leader.a.Status().NodeID
+				cutBefore, err := f.cut(leader)
+				if err != nil {
+					b.Fatalf("pre-benchmark transaction cut: %v", err)
+				}
 				b.ReportAllocs()
 				b.ResetTimer()
 				start := time.Now()
@@ -298,10 +319,18 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 				p99 := latencies[len(latencies)-1-(len(latencies)-1)/100]
 				commits := leader.nativeNamespace.CommitCount() - commitsBefore
 				syncs := leader.nativeNamespace.syncs.Load() - syncsBefore
+				cutAfter, err := f.cut(leader)
+				if err != nil {
+					b.Fatalf("post-benchmark transaction cut: %v", err)
+				}
 				b.ReportMetric(float64(elapsed.Nanoseconds())/float64(files), "ns/file")
 				b.ReportMetric(float64(files)/elapsed.Seconds(), "files/s")
 				b.ReportMetric(float64(commits)/float64(files), "meta-commits/file")
 				b.ReportMetric(float64(syncs)/float64(files), "meta-syncs/file")
+				b.ReportMetric(float64(cutAfter.native[leaderID]-cutBefore.native[leaderID])/float64(files), "placement-tx/file")
+				b.ReportMetric(float64(cutAfter.authority[leaderID]-cutBefore.authority[leaderID])/float64(files), "authority-tx/file")
+				b.ReportMetric(float64(cutAfter.raft-cutBefore.raft)/float64(files), "raft-tx/file")
+				b.ReportMetric(float64(cutAfter.namespaceNative[leaderID]-cutBefore.namespaceNative[leaderID])/float64(files), "ns-tx/file")
 				b.ReportMetric(float64(p50.Nanoseconds()), "p50-ns")
 				b.ReportMetric(float64(p99.Nanoseconds()), "p99-ns")
 				proposalCalls, proposalEntries := leader.a.ProposalCount()
