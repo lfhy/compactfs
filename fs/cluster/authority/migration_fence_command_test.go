@@ -178,6 +178,21 @@ func TestMigrationFenceAtomicInstallHoldIsVersionedAndReplaySafe(t *testing.T) {
 	if current, ok := a.MigrationFence(); !ok || current != cleared {
 		t.Fatalf("ended fence=%+v present=%t", current, ok)
 	}
+	if err := validateMigrationFenceInstallTransition(&fenced, end); err != nil {
+		t.Fatalf("startup replay rejected the exact hold-release transition: %v", err)
+	}
+	unauthenticated := end
+	unauthenticated.HoldToken = ""
+	if err := validateMigrationFenceInstallTransition(&fenced, unauthenticated); !errors.Is(err, ErrMigrationOperationHeld) {
+		t.Fatalf("startup replay accepted token removal without the retained hold token: %v", err)
+	}
+	foreign := cleared
+	foreign.NativeMigrationID = strings.Repeat("f", 32)
+	foreignInstall := end
+	foreignInstall.Fence = &foreign
+	if err := validateMigrationFenceInstallTransition(&fenced, foreignInstall); !errors.Is(err, ErrMigrationFenced) {
+		t.Fatalf("startup replay accepted a different fence base: %v", err)
+	}
 	if err := a.replayOlderMigrationFenceCommand(atomic); err != nil {
 		t.Fatalf("atomic install replay after End: %v", err)
 	}

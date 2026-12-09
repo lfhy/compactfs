@@ -352,6 +352,41 @@ func validateMigrationFenceCommand(command migrationFenceCommand) error {
 	return nil
 }
 
+// validateMigrationFenceInstallTransition applies the exact hold-token rules
+// for replacing an already durable fence with a new install command. It is a
+// pure check shared by the live FSM transaction and cold-start control replay
+// so both paths accept and reject the same committed history.
+func validateMigrationFenceInstallTransition(current *MigrationFence, command migrationFenceCommand) error {
+	if command.Operation != migrationFenceCommandInstall || command.Fence == nil {
+		return errMigrationFenceCommand
+	}
+	next := command.Fence
+	if current != nil && !migrationFenceBaseEqual(*current, *next) {
+		return fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
+	}
+	if current == nil && next.OperationToken != "" {
+		// Only the versioned atomic install+hold shape may create a fresh
+		// fence with a token; the legacy shape still requires an existing
+		// fence before a hold can be added.
+		if command.Version < migrationFenceCommandHoldVersion || command.HoldToken != next.OperationToken {
+			return ErrMigrationOperationNotFound
+		}
+	}
+	if next.OperationToken == "" && command.HoldToken != "" && (current == nil || current.OperationToken != command.HoldToken) {
+		return ErrMigrationOperationNotFound
+	}
+	if current != nil && current.OperationToken != "" && next.OperationToken != "" && current.OperationToken != next.OperationToken {
+		return ErrMigrationOperationHeld
+	}
+	if current != nil && current.OperationToken != "" && next.OperationToken == "" && command.HoldToken != current.OperationToken {
+		// Only EndMigrationOperation may remove a token; this check is
+		// repeated in the caller, and this FSM-side guard closes the
+		// clear/update race at the committed log order.
+		return ErrMigrationOperationHeld
+	}
+	return nil
+}
+
 // applyMigrationFenceCommand atomically updates the durable fence bucket and
 // the Authority state. Every consensus member invokes this callback; the
 // caller pre-retires its own activation window, and the committed transaction
@@ -393,28 +428,8 @@ func (a *Authority) applyMigrationFenceCommand(ctx context.Context, command migr
 		}
 		switch command.Operation {
 		case migrationFenceCommandInstall:
-			if current != nil && !migrationFenceBaseEqual(*current, *command.Fence) {
-				return fmt.Errorf("%w: a different migration fence is already active", ErrMigrationFenced)
-			}
-			if current == nil && command.Fence.OperationToken != "" {
-				// Only the versioned atomic install+hold shape may create a
-				// fresh fence with a token; the legacy shape still requires an
-				// existing fence before a hold can be added.
-				if command.Version < migrationFenceCommandHoldVersion || command.HoldToken != command.Fence.OperationToken {
-					return ErrMigrationOperationNotFound
-				}
-			}
-			if command.Fence.OperationToken == "" && command.HoldToken != "" && (current == nil || current.OperationToken != command.HoldToken) {
-				return ErrMigrationOperationNotFound
-			}
-			if current != nil && current.OperationToken != "" && command.Fence.OperationToken != "" && current.OperationToken != command.Fence.OperationToken {
-				return ErrMigrationOperationHeld
-			}
-			if current != nil && current.OperationToken != "" && command.Fence.OperationToken == "" && command.HoldToken != current.OperationToken {
-				// Only EndMigrationOperation may remove a token; this check is
-				// repeated in the caller, and this FSM-side guard closes the
-				// clear/update race at the committed log order.
-				return ErrMigrationOperationHeld
+			if err := validateMigrationFenceInstallTransition(current, command); err != nil {
+				return err
 			}
 			raw, err := json.Marshal(command.Fence)
 			if err != nil {
