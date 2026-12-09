@@ -443,6 +443,38 @@ func (a *Authority) hashicorpSnapshotPeersIfPresent() (map[string]string, error)
 	return peers, nil
 }
 
+// hashicorpControlSourceMember reports whether nodeID is authorized to have
+// produced a migration-fence control command. The immutable static members
+// remain authoritative when no membership plan is installed. A plan-widened
+// runtime must instead use the complete planned voter history: an online
+// AddVoter may have installed the fence from a member absent from
+// hashicorp-target.json, while a removed voter can still own an older durable
+// control record. Plan history is never synthesized from live Raft status.
+func (a *Authority) hashicorpControlSourceMember(nodeID string) bool {
+	if a.cfg.Hashicorp == nil || nodeID == "" {
+		return false
+	}
+	if plan := a.cfg.Hashicorp.Membership; plan != nil {
+		for _, member := range plan.Members {
+			if member.ID == nodeID {
+				return true
+			}
+		}
+		for _, member := range plan.PreviousMembers {
+			if member.ID == nodeID {
+				return true
+			}
+		}
+		return false
+	}
+	for _, member := range a.cfg.Hashicorp.Members {
+		if member.ID == nodeID {
+			return true
+		}
+	}
+	return false
+}
+
 // validateHashiCorpConversionEvidence is an explicit opt-in gate for the
 // offline non-empty weighted-to-HashiCorp conversion path. Ordinary
 // already-materialized HashiCorp runtimes remain compatible when no receipt is

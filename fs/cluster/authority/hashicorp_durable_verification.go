@@ -399,10 +399,7 @@ func (a *Authority) verifyDurableInstallCut(f *MigrationFence, journal []Entry) 
 	if f == nil || f.Source.Engine != EngineHashiCorpRaft || f.Source.EngineVersion != EngineVersionV1 || f.Source.ClusterID != a.cfg.ClusterID || f.Source.Incarnation != a.cfg.Incarnation || f.Source.Epoch != a.cfg.Epoch || f.Source.Last > uint64(len(journal)) {
 		return ErrMigrationMismatch
 	}
-	member := false
-	for _, m := range a.cfg.Hashicorp.Members {
-		member = member || m.ID == f.Source.NodeID
-	}
+	member := a.hashicorpControlSourceMember(f.Source.NodeID)
 	head := ""
 	if f.Source.Last != 0 {
 		head = journal[f.Source.Last-1].Hash

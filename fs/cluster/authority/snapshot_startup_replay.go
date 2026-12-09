@@ -342,13 +342,7 @@ func (a *Authority) validateStartupControlTail(ctx context.Context, image Author
 		switch command.Operation {
 		case migrationFenceCommandInstall:
 			f := command.Fence
-			member := false
-			for _, m := range a.cfg.Hashicorp.Members {
-				if m.ID == f.Source.NodeID {
-					member = true
-					break
-				}
-			}
+			member := a.hashicorpControlSourceMember(f.Source.NodeID)
 			if !member || f.Source.Engine != EngineHashiCorpRaft || f.Source.EngineVersion != EngineVersionV1 || f.Source.ClusterID != a.cfg.ClusterID || f.Source.Incarnation != a.cfg.Incarnation || f.Source.Epoch != a.cfg.Epoch || f.Source.Last != sequence || f.Source.Committed != sequence || f.Source.Applied != sequence || f.Source.HeadHash != head {
 				return nil, fmt.Errorf("%w: startup install control contradicts its application cut", ErrMigrationMismatch)
 			}
