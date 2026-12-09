@@ -134,6 +134,11 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	}
 	adminConfig := load("admin")
 	identity := load("client")
+	approvalMode := os.Getenv("CPFS_META_MEMBERSHIP_APPROVAL") == "1"
+	var adminBConfig cluster.Config
+	if approvalMode {
+		adminBConfig = addSecondMetaAdminIdentity(t, credentials, metaCount)
+	}
 
 	ids := make([]string, metaCount)
 	tlsNames := make([]string, metaCount)
@@ -192,6 +197,9 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 		if join {
 			args = append(args, "--hashicorp-join-existing")
 		}
+		if approvalMode {
+			args = append(args, "--membership-approval", "required")
+		}
 		metaArgs[index] = args
 		metaProcesses[index] = start(name, args...)
 	}
@@ -234,11 +242,52 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 		}
 		return result
 	}
+	approve := func(index int, action, planDigest, target, evidence string) string {
+		t.Helper()
+		if !approvalMode {
+			return ""
+		}
+		endpoint, err := clusterruntime.ControlEndpoint("http://" + metaAddresses[index])
+		if err != nil {
+			t.Fatal(err)
+		}
+		call := func(cfg cluster.Config, wantPending bool) metaAuthorityApprovalResult {
+			t.Helper()
+			rpc, err := cluster.DialRPC(ctx, endpoint, cfg.RPCConfig())
+			if err != nil {
+				t.Fatalf("dial membership approval: %v", err)
+			}
+			defer rpc.Close()
+			var result metaAuthorityApprovalResult
+			if err := rpc.Call(ctx, "authority.membership.approve", metaAuthorityApprovalRequest{
+				Action: action, PlanDigest: planDigest, Target: target, EvidenceDigest: evidence,
+			}, &result); err != nil {
+				t.Fatalf("approve %s on meta-%d: %v", action, index+1, err)
+			}
+			if result.Pending != wantPending {
+				t.Fatalf("approve %s pending=%v, want %v", action, result.Pending, wantPending)
+			}
+			return result
+		}
+		call(adminConfig, true)
+		token := call(adminBConfig, false).Token
+		if token == "" {
+			t.Fatalf("approve %s returned no token", action)
+		}
+		return token
+	}
+	installPlan := func(index int, plan hashicorpraft.MembershipPlan) metaAuthorityMembershipResult {
+		t.Helper()
+		token := approve(index, metaApprovalActionPlan, plan.Digest, "", "")
+		return membership(index, "authority.membership.plan", metaAuthorityMembershipPlanRequest{Plan: plan, ApprovalToken: token})
+	}
 	before := membership(leader.index, "authority.membership.config", struct{}{})
 	if len(before.Members) != 3 {
 		t.Fatalf("initial committed membership = %+v, want 3 bootstrap voters", before.Members)
 	}
-	added := membership(leader.index, "authority.membership.add", metaAuthorityMembershipRequest{ID: ids[3], Address: hashicorpAddresses[3]})
+	addRequest := metaAuthorityMembershipRequest{ID: ids[3], Address: hashicorpAddresses[3]}
+	addRequest.ApprovalToken = approve(leader.index, metaApprovalActionAdd, "", addRequest.ID+"@"+addRequest.Address, "")
+	added := membership(leader.index, "authority.membership.add", addRequest)
 	if len(added.Members) != 4 {
 		t.Fatalf("membership after AddVoter = %+v, want 4 voters", added.Members)
 	}
@@ -286,7 +335,7 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 		t.Fatalf("decode plan revision 2: %v", err)
 	}
 	for _, index := range []int{0, 1, 3} {
-		installed := membership(index, "authority.membership.plan", metaAuthorityMembershipPlanRequest{Plan: plan2})
+		installed := installPlan(index, plan2)
 		if installed.PlanRevision != 2 || installed.PlanDigest != plan2.Digest || installed.PlanMemberCount != 3 {
 			t.Fatalf("meta-%d online plan install = %+v, want revision 2 digest %s with 3 members", index+1, installed, plan2.Digest)
 		}
@@ -301,7 +350,9 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 		metaProcesses[2] = nil
 		leader = waitMetaRuntimeLeaderExcept(t, ctx, metaAddresses, metaProcesses, clientHTTP, 2)
 	}
-	removed := membership(leader.index, "authority.membership.remove", metaAuthorityMembershipRequest{ID: ids[2]})
+	removeRequest := metaAuthorityMembershipRequest{ID: ids[2]}
+	removeRequest.ApprovalToken = approve(leader.index, metaApprovalActionRemove, "", ids[2], "")
+	removed := membership(leader.index, "authority.membership.remove", removeRequest)
 	if len(removed.Members) != 3 {
 		t.Fatalf("membership after RemoveServer = %+v, want 3 voters", removed.Members)
 	}
@@ -385,14 +436,15 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, index := range survivors {
-		installed := membership(index, "authority.membership.plan", metaAuthorityMembershipPlanRequest{Plan: plan3})
+		installed := installPlan(index, plan3)
 		if installed.PlanRevision != 3 || installed.PlanDigest != plan3.Digest {
 			t.Fatalf("meta-%d rotation plan install = %+v, want revision 3 digest %s", index+1, installed, plan3.Digest)
 		}
 	}
 	for _, index := range survivors {
+		certificateToken := approve(index, metaApprovalActionCertificate, plan3.Digest, "", newPins[ids[index]])
 		result := runMembershipCertificateCLI(t, ctx, root, temp, binary, filepath.Join(credentials, "admin.json"),
-			"http://"+metaAddresses[index], newCertFiles[index], newKeyFiles[index], plan3File, fmt.Sprintf("membership-certificate-%d", index+1))
+			"http://"+metaAddresses[index], newCertFiles[index], newKeyFiles[index], plan3File, certificateToken, fmt.Sprintf("membership-certificate-%d", index+1))
 		if result.CertificateFingerprint != newPins[ids[index]] || result.PlanRevision != 3 {
 			t.Fatalf("meta-%d certificate rotation = %+v, want fingerprint %s and plan 3", index+1, result, newPins[ids[index]])
 		}
@@ -431,7 +483,7 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, index := range survivors {
-		installed := membership(index, "authority.membership.plan", metaAuthorityMembershipPlanRequest{Plan: plan4})
+		installed := installPlan(index, plan4)
 		if installed.PlanRevision != 4 || installed.PlanDigest != plan4.Digest || installed.PlanMemberCount != 3 {
 			t.Fatalf("meta-%d new-only plan install = %+v, want revision 4 digest %s", index+1, installed, plan4.Digest)
 		}
@@ -494,15 +546,64 @@ func runMembershipPlanCertificateSetsCLI(t *testing.T, ctx context.Context, root
 	t.Logf("membership certificate plan r%d: %s", revision, strings.TrimSpace(string(result.stdout)))
 }
 
-func runMembershipCertificateCLI(t *testing.T, ctx context.Context, root, temp, binary, configPath, server, certFile, keyFile, planFile, label string) metaAuthorityMembershipResult {
+func runMembershipCertificateCLI(t *testing.T, ctx context.Context, root, temp, binary, configPath, server, certFile, keyFile, planFile, approvalToken, label string) metaAuthorityMembershipResult {
 	t.Helper()
-	result := runMetaRestartCLI(t, ctx, root, temp, label, binary, "server", "membership-certificate",
-		"--cluster-config", configPath, "--server", server, "--certificate", certFile, "--private-key", keyFile, "--plan", planFile)
+	args := []string{"server", "membership-certificate",
+		"--cluster-config", configPath, "--server", server, "--certificate", certFile, "--private-key", keyFile, "--plan", planFile}
+	if approvalToken != "" {
+		args = append(args, "--approval-token", approvalToken)
+	}
+	result := runMetaRestartCLI(t, ctx, root, temp, label, binary, args...)
 	var decoded metaAuthorityMembershipResult
 	if err := json.Unmarshal(result.stdout, &decoded); err != nil {
 		t.Fatalf("decode %s response: %v\n%s", label, err, result.stdout)
 	}
 	return decoded
+}
+
+func addSecondMetaAdminIdentity(t *testing.T, credentials string, count int) cluster.Config {
+	t.Helper()
+	accessKey, err := cluster.NewSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, err := cluster.NewSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var admin cluster.Config
+	for i := 1; i <= count; i++ {
+		path := filepath.Join(credentials, fmt.Sprintf("meta-%d.json", i))
+		cfg, err := cluster.LoadConfig(path)
+		if err != nil {
+			t.Fatalf("load %s: %v", path, err)
+		}
+		if cfg.Identities == nil {
+			cfg.Identities = make(map[string]cluster.Identity)
+		}
+		cfg.Identities[accessKey] = cluster.Identity{Principal: "admin-b", SecretAccessKey: secret, Roles: []string{"admin"}}
+		raw, err := json.MarshalIndent(cfg, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, raw, 0o600); err != nil {
+			t.Fatalf("write %s: %v", path, err)
+		}
+		if i == 1 {
+			admin = cfg
+		}
+	}
+	admin.Role = "admin"
+	admin.AccessKeyID = accessKey
+	admin.SecretAccessKey = secret
+	raw, err := json.MarshalIndent(admin, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(credentials, "admin-b.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return admin
 }
 
 func replaceFileAtomically(t *testing.T, destination, source string) {
