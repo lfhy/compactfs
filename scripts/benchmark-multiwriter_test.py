@@ -729,14 +729,21 @@ class PayloadConfigurationTest(unittest.TestCase):
         plan = runner.plan_coalesce()
         self.assertEqual(plan["whole_file_coalescing"], {"window_us": 200, "max_items": 4})
         self.assertEqual(plan["client_processes"], 1)
+        self.assertEqual(plan["matrix"]["files_per_cell"], 1_000)
         self.assertIn("Same-host", plan["purpose"])
         self.assertIn("not the formal", plan["scope"])
+        scaled = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        scaled.args = BENCHMARK.parse_args(["--profile", "coalesce", "--coalesce-files", "10000"])
+        self.assertEqual(scaled.coalesce_file_count(), 10_000)
+        self.assertEqual(scaled.plan_coalesce()["matrix"]["files_per_cell"], 10_000)
         unrun = runner.not_run()
         self.assertTrue(any("formal performance matrix" in row["actions"] for row in unrun))
         for argv in (
             ["--profile", "smoke", "--whole-file-coalesce-window-us", "200"],
             ["--profile", "coalesce", "--whole-file-coalesce-window-us", "25001"],
             ["--profile", "coalesce", "--whole-file-coalesce-max", "9"],
+            ["--profile", "coalesce", "--coalesce-files", "99"],
+            ["--profile", "smoke", "--coalesce-files", "10000"],
         ):
             with self.subTest(argv=argv):
                 with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):

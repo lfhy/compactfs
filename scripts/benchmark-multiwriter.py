@@ -1135,9 +1135,9 @@ class Benchmark:
             logical = 2 << 30
             metadata = 2 << 30
         elif self.args.profile == "coalesce":
-            # Four 1,000-file generations of 4 KiB bodies plus readback on one
-            # fresh RF3 cluster; the 100 GiB floor still bounds the work root.
-            logical = 64 << 20
+            # Four generations of 4 KiB bodies plus readback on one fresh RF3
+            # cluster; the 100 GiB floor still bounds the work root.
+            logical = max(64 << 20, 2 * 4 * self.coalesce_file_count() << 12)
             metadata = 256 << 20
         elif self.args.profile == "fuse":
             # Four 1,000-file generations of 4 KiB bodies written by independent
@@ -2440,10 +2440,17 @@ class Benchmark:
             "purpose": "real cluster lifecycle, SDK sessions, data checksums, API and resource plumbing; not a performance conclusion",
         }
 
+    def coalesce_file_count(self):
+        files = int(getattr(self.args, "coalesce_files", COALESCE_MATRIX["files_per_cell"]))
+        if not 100 <= files <= 100_000:
+            raise RuntimeError("coalesce file count must be 100..100000")
+        return files
+
     def plan_coalesce(self):
+        files = self.coalesce_file_count()
         return {
             "name": "coalesce",
-            "matrix": COALESCE_MATRIX,
+            "matrix": dict(COALESCE_MATRIX, files_per_cell=files),
             "client_processes": 1,
             "threads": COALESCE_MATRIX["threads"],
             "whole_file_coalescing": {
@@ -2453,7 +2460,7 @@ class Benchmark:
             "purpose": (
                 "Same-host loopback A/B of the product SDK scalar CreateDataWriteClose lane with "
                 "per-client whole-file aggregation off (window_us=0) versus on, using the same product "
-                "ELF, three Meta voters, three RF3 Data processes and 1,000 new files at c=1,2,4,8. "
+                f"ELF, three Meta voters, three RF3 Data processes and {files:,} new files at c=1,2,4,8. "
                 "Each cell is one SDK process whose concurrent goroutines share one Client, which is the "
                 "shape a FUSE/Afero mount presents; files are created under one shared parent because the "
                 "server batch method takes a single parent, bodies are 4 KiB and every file is read back."
@@ -2887,7 +2894,7 @@ class Benchmark:
             raise RuntimeError(f"{key}: expected {count}, got {operations}")
 
     def run_coalesce(self):
-        files = COALESCE_MATRIX["files_per_cell"]
+        files = self.coalesce_file_count()
         payload_bytes = COALESCE_MATRIX["payload_bytes"]
         for concurrency in COALESCE_MATRIX["threads"]:
             self.current_scale = files
@@ -3825,6 +3832,8 @@ def parse_args(argv=None):
                         help="coalesce profile: opt-in per-client scalar whole-file aggregation window in microseconds (0 keeps the scalar lane)")
     parser.add_argument("--whole-file-coalesce-max", type=int, default=8,
                         help="coalesce profile: whole-file aggregation group cap (2..8)")
+    parser.add_argument("--coalesce-files", type=int, default=1_000,
+                        help="coalesce profile: files per cell (100..100000)")
     parser.add_argument("--stage-timeout", type=int, default=6 * 60 * 60, help="seconds per writer stage / snapshot command")
     parser.add_argument("--max-total-hours", type=float, default=12.0,
                         help="stop before a new stage after this wall-time budget")
@@ -3850,8 +3859,12 @@ def parse_args(argv=None):
         parser.error("--whole-file-coalesce-window-us must be 0..25000")
     if not 2 <= args.whole_file_coalesce_max <= 8:
         parser.error("--whole-file-coalesce-max must be 2..8")
+    if not 100 <= args.coalesce_files <= 100_000:
+        parser.error("--coalesce-files must be 100..100000")
     if args.profile != "coalesce" and (args.whole_file_coalesce_window_us or args.whole_file_coalesce_max != 8):
         parser.error("whole-file coalescing options are only for the coalesce profile")
+    if args.profile != "coalesce" and args.coalesce_files != 1_000:
+        parser.error("--coalesce-files is only for the coalesce profile")
     if args.profile == "oldcmp":
         if args.compare_scale is None:
             parser.error("--profile oldcmp requires one explicit --compare-scale")
