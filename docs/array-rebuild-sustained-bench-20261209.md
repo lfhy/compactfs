@@ -110,6 +110,29 @@ this source, not that every cause of the old missing-part failure is understood.
 The result is still same-host directory replacement, not physical EIO,
 hot-swap, torn write, cross-host, power loss or formal performance evidence.
 
+## 100,000-object matrix at `d28dcf15` (8 concurrent writers)
+
+Source `d28dcf15b`, one run per layout on disk4, 100,000 seeded plus 100,000
+concurrent objects, 8 concurrent `Put` writers, 16 setup workers, 8 rebuild
+workers and a 30-minute rebuild deadline:
+
+| Layout | Seed | Write window | Rebuild | Readback | Concurrent files/s | Whole-run files/s | Total |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| raid10 (6 members) | 62.96 s | 103.46 s | 234.3 s | 33.75 s | 966.5 | 426.9 | 297.27 s |
+| ec(k=4,m=2) | 100.00 s | 183.77 s | 401.0 s | 94.33 s | 544.2 | 249.4 | 500.99 s |
+
+Both layouts completed 100,000/100,000 repairs with `Failed=0`,
+`Repaired=100000`, no unavailable members and no pending repairs. All 200,000
+objects per layout were read back byte-for-byte; no write failed. Benchmark
+binary wall time was 1,354.923 s. The retained log is
+`/srv/compactfs-xfs/disk4/rebuild-100k-d28dcf15b.log`; member trees were cleaned
+because `CPFS_ARRAY_REBUILD_BENCH_KEEP` was not set.
+
+This is an 8-writer rerun, not a controlled comparison against the 4-writer
+100,000-object section above. It remains a single-run same-host directory
+replacement diagnostic: not physical EIO, hot-swap, torn write, cross-host
+repair, power loss, 24-hour retention or a formal performance qualification.
+
 ## Reproduction
 
 ```bash
