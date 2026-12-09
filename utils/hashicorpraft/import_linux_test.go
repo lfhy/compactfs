@@ -100,6 +100,116 @@ func TestPrepareFreshStaticSnapshotRestoresBeforeServing(t *testing.T) {
 	}
 }
 
+// TestStartPrunesIndexOneBootstrapLogAfterImportedSnapshot pins the join
+// precondition: after the imported snapshot at index 1 has validated, Start
+// removes the duplicate configuration log at the same index. A fresh voter
+// then has no replayable index-1 log and must receive InstallSnapshot before
+// any later command. A normal (non-imported) bootstrap keeps its index-1
+// configuration log, so the prune is not a general log-compaction change.
+func TestStartPrunesIndexOneBootstrapLogAfterImportedSnapshot(t *testing.T) {
+	dir := t.TempDir()
+	addr := testTCPAddr(t)
+	payload := []byte("CPFSAIM1-prune-image")
+	digest := sha256.Sum256(payload)
+	spec := FreshSnapshotSpec{
+		Dir: dir,
+		Identity: IdentitySpec{
+			ClusterID: "prune-cluster", NodeID: "node-1", PeerNodeID: "raft:prune-cluster",
+			Incarnation: "incarnation-1", Epoch: 7, GroupID: "prune-group", Generation: 1,
+			Members: []Member{{ID: "node-1", Address: addr}},
+		},
+		Payload: payload, PayloadSHA256: hex.EncodeToString(digest[:]),
+	}
+	if _, err := PrepareFreshStaticSnapshot(spec); err != nil {
+		t.Fatal(err)
+	}
+	// The import primitive deliberately publishes both the snapshot and the
+	// upstream bootstrap configuration log at index 1.
+	store, err := raftstore.Open(filepath.Join(dir, storeFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := store.FirstIndex()
+	if err != nil || first != FreshSnapshotIndex {
+		_ = store.Close()
+		t.Fatalf("imported bootstrap first index=%d err=%v, want %d", first, err, FreshSnapshotIndex)
+	}
+	var bootstrapLog raft.Log
+	if err := store.GetLog(FreshSnapshotIndex, &bootstrapLog); err != nil || bootstrapLog.Type != raft.LogConfiguration {
+		_ = store.Close()
+		t.Fatalf("imported bootstrap log index=1 type=%d err=%v, want configuration", bootstrapLog.Type, err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	node, err := Open(Options{
+		Dir: dir, ClusterID: spec.Identity.ClusterID, NodeID: spec.Identity.NodeID,
+		PeerNodeID: spec.Identity.PeerNodeID, Incarnation: spec.Identity.Incarnation,
+		Epoch: spec.Identity.Epoch, GroupID: spec.Identity.GroupID, Generation: spec.Identity.Generation,
+		Bind: addr, Advertise: addr, Members: spec.Identity.Members,
+		MaxSnapshotBytes: 1 << 20, HeartbeatTimeout: 100 * time.Millisecond,
+		ElectionTimeout: 100 * time.Millisecond, LeaderLease: 50 * time.Millisecond,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	restored := make(chan struct{}, 1)
+	if err := node.Start(context.Background(), Hooks{
+		Apply:   func(context.Context, *raft.Log) any { return nil },
+		Capture: func(context.Context) ([]byte, error) { return payload, nil },
+		Restore: func(context.Context, SnapshotMeta, []byte) error {
+			restored <- struct{}{}
+			return nil
+		},
+	}); err != nil {
+		_ = node.Close()
+		t.Fatal(err)
+	}
+	select {
+	case <-restored:
+	case <-time.After(10 * time.Second):
+		_ = node.Close()
+		t.Fatal("imported snapshot was not restored")
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for node.Status().State != "Leader" && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if node.Status().State != "Leader" {
+		_ = node.Close()
+		t.Fatalf("imported target did not elect: %+v", node.Status())
+	}
+	proposal, err := node.Propose(context.Background(), []byte("after-prune"))
+	if err != nil {
+		_ = node.Close()
+		t.Fatal(err)
+	}
+	if proposal.Index <= FreshSnapshotIndex {
+		_ = node.Close()
+		t.Fatalf("first post-import proposal index=%d, must follow snapshot index %d", proposal.Index, FreshSnapshotIndex)
+	}
+	if err := node.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err = raftstore.Open(filepath.Join(dir, storeFileName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	first, err = store.FirstIndex()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first <= FreshSnapshotIndex {
+		t.Fatalf("durable first log index=%d after Start, want > %d (index-1 bootstrap log was not pruned)", first, FreshSnapshotIndex)
+	}
+	if err := store.GetLog(FreshSnapshotIndex, &bootstrapLog); err == nil {
+		t.Fatal("durable index-1 bootstrap configuration log still exists after Start")
+	}
+}
+
 func TestPrepareFreshStaticSnapshotRejectsPayloadDigestBeforePublishing(t *testing.T) {
 	payload := []byte("CPFSAIM1-digest-image")
 	addr := testTCPAddr(t)

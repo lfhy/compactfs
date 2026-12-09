@@ -485,6 +485,18 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 			return failTransport(fmt.Errorf("hashicorpraft: bootstrap static members: %w", err))
 		}
 	}
+	if decision.pruneBootstrapLog {
+		// The imported snapshot at index 1 is the sole carrier of the
+		// application base image. Removing the duplicate bootstrap log makes
+		// a fresh voter's first synchronization use InstallSnapshot instead of
+		// replaying index >= 2 against an empty FSM.
+		if err := store.DeleteRange(FreshSnapshotIndex, FreshSnapshotIndex+1); err != nil {
+			return failTransport(fmt.Errorf("hashicorpraft: prune imported bootstrap log: %w", err))
+		}
+		if first, err := store.FirstIndex(); err != nil || (first != 0 && first != FreshSnapshotIndex+1) {
+			return failTransport(bootstrapInconsistent("pruned bootstrap log left first index %d err=%v", first, err))
+		}
+	}
 	engine, err := raft.NewRaft(config, fsm, boundStore, store, snapshotStore, trans)
 	revokeReplay()
 	if err != nil {

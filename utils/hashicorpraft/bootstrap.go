@@ -49,6 +49,12 @@ type bootstrapDecision struct {
 	// publishComplete atomically replaces initializing with complete only
 	// after the durable configuration has been validated.
 	publishComplete bool
+	// pruneBootstrapLog removes the bootstrap configuration log after a
+	// validated imported snapshot at the same index. The snapshot already
+	// carries that configuration and the application base image; retaining
+	// the log makes an empty joiner replay later commands without the base
+	// image. Removing it forces upstream to install the snapshot first.
+	pruneBootstrapLog bool
 }
 
 // prepareBootstrap reconciles the durable marker with the actual Raft store.
@@ -76,6 +82,8 @@ func prepareBootstrap(dir string, identity Identity, store *raftstore.Store,
 	// Like upstream recovery, a rejected newer file may fall back to an older
 	// valid snapshot; only the index actually returned by Open is trusted.
 	var snapshotCut uint64
+	var snapshotConfiguration raft.Configuration
+	var snapshotConfigurationIndex uint64
 	for _, listed := range snapshotList {
 		meta, reader, err := snapshots.Open(listed.ID)
 		if err != nil {
@@ -88,6 +96,8 @@ func prepareBootstrap(dir string, identity Identity, store *raftstore.Store,
 		// which prioritizes term before index. A later higher-index file must
 		// not hide a gap after the snapshot upstream will actually restore.
 		snapshotCut = meta.Index
+		snapshotConfiguration = meta.Configuration
+		snapshotConfigurationIndex = meta.ConfigurationIndex
 		break
 	}
 	if err := validateDurableConfigurations(store, identity, snapshotCut, plan, bootstrap); err != nil {
@@ -183,6 +193,18 @@ func prepareBootstrap(dir string, identity Identity, store *raftstore.Store,
 			return bootstrapDecision{}, fmt.Errorf(
 				"%w: initializing bootstrap configuration does not match Options.Members",
 				ErrConfiguration)
+		}
+		// An imported target publishes a snapshot at index 1 that carries the
+		// converted application image and the same bootstrap configuration.
+		// The index-1 configuration log is only a creation witness. Replaying
+		// from it on an empty joining process would apply later commands
+		// without that image (whose sequence does not start at 1), so prune it
+		// once the snapshot and its configuration have both validated. Upstream
+		// then has no log at index 1 and must InstallSnapshot before sending
+		// index >= 2 to a fresh voter.
+		if snapshotCut == FreshSnapshotIndex && snapshotConfigurationIndex == FreshSnapshotIndex &&
+			sameConfiguration(snapshotConfiguration, want) {
+			return bootstrapDecision{publishComplete: true, pruneBootstrapLog: true}, nil
 		}
 		// The configuration log is already durable. NewRaft will validate the
 		// effective configuration again; only then is the marker completed.
