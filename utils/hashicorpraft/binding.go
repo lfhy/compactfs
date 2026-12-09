@@ -106,19 +106,21 @@ func validateConfigurationIdentity(configuration raft.Configuration, identity Id
 // AppendEntries request before the in-memory configuration can adopt it.
 type staticConfigurationLogStore struct {
 	*raftstore.Store
-	identity Identity
+	identity  Identity
+	plan      *MembershipPlan
+	bootstrap []Member
 }
 
-func newStaticConfigurationLogStore(store *raftstore.Store, identity Identity) *staticConfigurationLogStore {
-	return &staticConfigurationLogStore{Store: store, identity: identity}
+func newStaticConfigurationLogStore(store *raftstore.Store, identity Identity, plan *MembershipPlan, bootstrap []Member) *staticConfigurationLogStore {
+	return &staticConfigurationLogStore{Store: store, identity: identity, plan: plan, bootstrap: bootstrap}
 }
 
 // validateDurableConfigurations scans the persisted log before upstream
 // NewRaft. NewRaft panics when LogStore.GetLog returns an error, so validation
 // cannot be implemented by rejecting reads. Scanning also catches a foreign
 // historical configuration followed by a locally matching latest configuration.
-func validateDurableConfigurations(store *raftstore.Store, identity Identity, snapshotCut uint64) error {
-	validator := newStaticConfigurationLogStore(store, identity)
+func validateDurableConfigurations(store *raftstore.Store, identity Identity, snapshotCut uint64, plan *MembershipPlan, bootstrap []Member) error {
+	validator := newStaticConfigurationLogStore(store, identity, plan, bootstrap)
 	var previous uint64
 	err := store.VisitLogs(func(log *raft.Log) error {
 		// Subtraction avoids overflow at MaxUint64. This also checks the
@@ -166,12 +168,81 @@ func (s *staticConfigurationLogStore) validate(log *raft.Log) error {
 		if err != nil {
 			return fmt.Errorf("%w: reject configuration log %d: %v", ErrConfiguration, log.Index, err)
 		}
-		if err := validateConfigurationIdentity(configuration, s.identity); err != nil {
+		if s.plan == nil {
+			if err := validateConfigurationIdentity(configuration, s.identity); err != nil {
+				return fmt.Errorf("reject configuration log %d: %w", log.Index, err)
+			}
+		} else if err := validateConfigurationInHistory(configuration, *s.plan, s.bootstrap); err != nil {
 			return fmt.Errorf("reject configuration log %d: %w", log.Index, err)
 		}
 	case raft.LogAddPeerDeprecated, raft.LogRemovePeerDeprecated:
 		return fmt.Errorf("%w: reject deprecated membership change type %d at log %d",
 			ErrConfiguration, log.Type, log.Index)
+	}
+	return nil
+}
+
+func validateConfigurationInHistory(configuration raft.Configuration, plan MembershipPlan, bootstrap []Member) error {
+	if len(configuration.Servers) == 0 || len(configuration.Servers) > len(plan.Members)+len(plan.PreviousMembers)+len(bootstrap) {
+		return fmt.Errorf("%w: configuration has %d servers outside plan history", ErrConfiguration, len(configuration.Servers))
+	}
+	allowed := make(map[string]struct{}, len(plan.Members)+len(plan.PreviousMembers)+len(bootstrap))
+	for _, member := range plan.Members {
+		allowed[member.ID+"\x00"+member.Address] = struct{}{}
+	}
+	for _, member := range plan.PreviousMembers {
+		allowed[member.ID+"\x00"+member.Address] = struct{}{}
+	}
+	for _, member := range bootstrap {
+		allowed[member.ID+"\x00"+member.Address] = struct{}{}
+	}
+	ids := make(map[string]struct{}, len(configuration.Servers))
+	addresses := make(map[string]struct{}, len(configuration.Servers))
+	for _, server := range configuration.Servers {
+		if server.Suffrage != raft.Voter || server.ID == "" || server.Address == "" {
+			return fmt.Errorf("%w: configuration server is not a complete voter", ErrConfiguration)
+		}
+		if _, ok := allowed[string(server.ID)+"\x00"+string(server.Address)]; !ok {
+			return fmt.Errorf("%w: server %q at %q is outside the membership plan history", ErrConfiguration, server.ID, server.Address)
+		}
+		if _, exists := ids[string(server.ID)]; exists {
+			return fmt.Errorf("%w: duplicate server id %q", ErrConfiguration, server.ID)
+		}
+		if _, exists := addresses[string(server.Address)]; exists {
+			return fmt.Errorf("%w: duplicate server address %q", ErrConfiguration, server.Address)
+		}
+		ids[string(server.ID)] = struct{}{}
+		addresses[string(server.Address)] = struct{}{}
+	}
+	return nil
+}
+
+// validateConfigurationInPlan accepts any complete voter subset of the
+// operator-staged plan. The plan is the upper bound; an individual durable
+// configuration can still be the bootstrap set or an intermediate add/remove
+// shape. Membership itself is only changed by a Raft configuration log, so
+// this check authorizes but never creates a change.
+func validateConfigurationInPlan(configuration raft.Configuration, plan MembershipPlan) error {
+	if len(configuration.Servers) == 0 || len(configuration.Servers) > len(plan.Members) {
+		return fmt.Errorf("%w: configuration has %d servers for a %d-member plan", ErrConfiguration, len(configuration.Servers), len(plan.Members))
+	}
+	ids := make(map[string]struct{}, len(configuration.Servers))
+	addresses := make(map[string]struct{}, len(configuration.Servers))
+	for _, server := range configuration.Servers {
+		if server.Suffrage != raft.Voter || server.ID == "" || server.Address == "" {
+			return fmt.Errorf("%w: configuration server is not a complete voter", ErrConfiguration)
+		}
+		if !plan.hasMember(string(server.ID), string(server.Address)) {
+			return fmt.Errorf("%w: server %q at %q is outside the membership plan", ErrConfiguration, server.ID, server.Address)
+		}
+		if _, exists := ids[string(server.ID)]; exists {
+			return fmt.Errorf("%w: duplicate server id %q", ErrConfiguration, server.ID)
+		}
+		if _, exists := addresses[string(server.Address)]; exists {
+			return fmt.Errorf("%w: duplicate server address %q", ErrConfiguration, server.Address)
+		}
+		ids[string(server.ID)] = struct{}{}
+		addresses[string(server.Address)] = struct{}{}
 	}
 	return nil
 }

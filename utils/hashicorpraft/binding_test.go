@@ -84,7 +84,7 @@ func TestStaticConfigurationLogStoreAcceptsOnlyBoundVoters(t *testing.T) {
 	defer func() { _ = store.Close() }()
 
 	identity := snapshotTestIdentity("node-1")
-	bound := newStaticConfigurationLogStore(store, identity)
+	bound := newStaticConfigurationLogStore(store, identity, nil, nil)
 	good := raftConfiguration([]Member{{ID: "node-1", Address: "local"}})
 	wrong := raftConfiguration([]Member{{ID: "node-1", Address: "127.0.0.1:54321"}})
 
@@ -157,7 +157,7 @@ func TestStaticConfigurationValidationScansHistoricalReads(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := validateDurableConfigurations(store, identity, 0); !errors.Is(err, ErrConfiguration) {
+	if err := validateDurableConfigurations(store, identity, 0, nil, nil); !errors.Is(err, ErrConfiguration) {
 		t.Fatalf("historical wrong configuration err=%v", err)
 	}
 }
@@ -215,7 +215,7 @@ func TestDurableConfigurationCoverageUsesActualIndices(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			err = validateDurableConfigurations(store, snapshotTestIdentity("node-1"), tc.cut)
+			err = validateDurableConfigurations(store, snapshotTestIdentity("node-1"), tc.cut, nil, nil)
 			if tc.missing {
 				if !errors.Is(err, ErrConfiguration) || !errors.Is(err, raft.ErrLogNotFound) {
 					t.Fatalf("uncovered gap err=%v", err)
@@ -235,7 +235,7 @@ func TestDurableConfigurationScanPreservesNonMissingStoreError(t *testing.T) {
 	if err := store.Close(); err != nil {
 		t.Fatal(err)
 	}
-	err = validateDurableConfigurations(store, snapshotTestIdentity("node-1"), ^uint64(0))
+	err = validateDurableConfigurations(store, snapshotTestIdentity("node-1"), ^uint64(0), nil, nil)
 	if !errors.Is(err, ErrConfiguration) || errors.Is(err, raft.ErrLogNotFound) || err == nil {
 		t.Fatalf("closed store was hidden by cut: %v", err)
 	}

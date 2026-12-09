@@ -1,0 +1,320 @@
+package hashicorpraft
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"github.com/lfhy/compactfs/utils"
+)
+
+const (
+	membershipPlanFormat  = "compactfs-hashicorp-raft-membership"
+	membershipPlanVersion = uint32(1)
+	membershipPlanFile    = "membership-plan.json"
+	membershipPlanTemp    = ".membership-plan.tmp-"
+	maxMembershipPlanSize = 64 << 10
+)
+
+// ErrMembershipPlan reports a plan that cannot authorize the requested voter
+// set. A plan never changes membership by itself: AddVoter/RemoveServer still
+// go through the Raft configuration log.
+var ErrMembershipPlan = errors.New("hashicorpraft: membership plan rejected")
+
+var (
+	ErrMembershipPlanRequired = errors.New("hashicorpraft: membership change requires a plan")
+	ErrMemberNotPlanned       = errors.New("hashicorpraft: member is not in the plan")
+	ErrMemberStillPlanned     = errors.New("hashicorpraft: member is still in the plan")
+)
+
+// MembershipMember is one voter admitted by an operator-staged plan. Voters
+// only; the adapter deliberately does not support non-voters.
+type MembershipMember struct {
+	ID      string `json:"id"`
+	Address string `json:"address"`
+}
+
+// MembershipPlan is the versioned, operator-authored target voter set for one
+// engine directory. Revision increases by one per planned change. The plan is
+// not a consensus record; it authorizes the engine-side AddVoter/RemoveServer
+// call and binds the peer certificate pins used by the mTLS transport. The
+// Raft configuration log remains the only membership truth.
+type MembershipPlan struct {
+	Format           string             `json:"format"`
+	Version          uint32             `json:"version"`
+	ClusterID        string             `json:"cluster_id"`
+	GroupID          string             `json:"group_id"`
+	Revision         uint64             `json:"revision"`
+	BootstrapSHA256  string             `json:"bootstrap_sha256"`
+	PreviousSHA256   string             `json:"previous_sha256,omitempty"`
+	PreviousMembers  []MembershipMember `json:"previous_members,omitempty"`
+	Members          []MembershipMember `json:"members"`
+	PeerCertificates map[string]string  `json:"peer_certificates,omitempty"`
+	Digest           string             `json:"digest"`
+}
+
+func (p MembershipPlan) members() []Member {
+	members := make([]Member, len(p.Members))
+	for i, member := range p.Members {
+		members[i] = Member{ID: member.ID, Address: member.Address}
+	}
+	return members
+}
+
+func (p MembershipPlan) hasMember(id, address string) bool {
+	for _, member := range p.Members {
+		if member.ID == id && member.Address == address {
+			return true
+		}
+	}
+	return false
+}
+
+func (p MembershipPlan) canonicalDigest() (string, error) {
+	copy := p
+	copy.Digest = ""
+	raw, err := json.Marshal(copy)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+func (p MembershipPlan) validate() error {
+	if p.Format != membershipPlanFormat || p.Version != membershipPlanVersion {
+		return fmt.Errorf("%w: unsupported format or version", ErrMembershipPlan)
+	}
+	if strings.TrimSpace(p.ClusterID) == "" || strings.TrimSpace(p.GroupID) == "" || p.Revision == 0 {
+		return fmt.Errorf("%w: missing cluster, group or revision", ErrMembershipPlan)
+	}
+	if !validDigest(p.BootstrapSHA256) {
+		return fmt.Errorf("%w: invalid bootstrap digest", ErrMembershipPlan)
+	}
+	if p.PreviousSHA256 != "" && !validDigest(p.PreviousSHA256) {
+		return fmt.Errorf("%w: invalid previous digest", ErrMembershipPlan)
+	}
+	for _, member := range p.PreviousMembers {
+		if strings.TrimSpace(member.ID) == "" || strings.TrimSpace(member.Address) == "" {
+			return fmt.Errorf("%w: previous member id and address are required", ErrMembershipPlan)
+		}
+	}
+	if len(p.Members) == 0 || len(p.Members) > 1024 {
+		return fmt.Errorf("%w: member count %d", ErrMembershipPlan, len(p.Members))
+	}
+	ids := make(map[string]struct{}, len(p.Members))
+	addresses := make(map[string]struct{}, len(p.Members))
+	for _, member := range p.Members {
+		if strings.TrimSpace(member.ID) == "" || strings.TrimSpace(member.Address) == "" {
+			return fmt.Errorf("%w: member id and address are required", ErrMembershipPlan)
+		}
+		if _, exists := ids[member.ID]; exists {
+			return fmt.Errorf("%w: duplicate member id %q", ErrMembershipPlan, member.ID)
+		}
+		if _, exists := addresses[member.Address]; exists {
+			return fmt.Errorf("%w: duplicate member address %q", ErrMembershipPlan, member.Address)
+		}
+		ids[member.ID] = struct{}{}
+		addresses[member.Address] = struct{}{}
+	}
+	if len(p.PeerCertificates) != 0 {
+		if len(p.PeerCertificates) != len(p.Members) {
+			return fmt.Errorf("%w: peer certificate pins do not cover every member", ErrMembershipPlan)
+		}
+		for _, member := range p.Members {
+			fingerprint, ok := p.PeerCertificates[member.ID]
+			if !ok {
+				return fmt.Errorf("%w: member %q has no certificate pin", ErrMembershipPlan, member.ID)
+			}
+			if _, err := normalizeFingerprint(fingerprint); err != nil {
+				return fmt.Errorf("%w: member %q: %v", ErrMembershipPlan, member.ID, err)
+			}
+		}
+	}
+	if !validDigest(p.Digest) {
+		return fmt.Errorf("%w: invalid plan digest", ErrMembershipPlan)
+	}
+	expected, err := p.canonicalDigest()
+	if err != nil {
+		return fmt.Errorf("%w: digest: %v", ErrMembershipPlan, err)
+	}
+	if expected != p.Digest {
+		return fmt.Errorf("%w: digest mismatch", ErrMembershipPlan)
+	}
+	return nil
+}
+
+func validDigest(value string) bool {
+	if len(value) != sha256.Size*2 {
+		return false
+	}
+	raw, err := hex.DecodeString(value)
+	return err == nil && hex.EncodeToString(raw) == value
+}
+
+// validateFor checks that the plan belongs to the local engine identity and
+// authorizes this process. join is true only for a fresh member that is absent
+// from the bootstrap set and waits for an existing leader.
+func (p MembershipPlan) validateFor(clusterID, groupID, nodeID, advertise string, bootstrap []Member, join bool) error {
+	if err := p.validate(); err != nil {
+		return err
+	}
+	if p.ClusterID != clusterID || p.GroupID != groupID {
+		return fmt.Errorf("%w: plan belongs to cluster/group %q/%q, local is %q/%q",
+			ErrMembershipPlan, p.ClusterID, p.GroupID, clusterID, groupID)
+	}
+	bootstrapDigest, err := configurationDigest(raftConfiguration(bootstrap))
+	if err != nil {
+		return fmt.Errorf("%w: bootstrap digest: %v", ErrMembershipPlan, err)
+	}
+	if p.BootstrapSHA256 != bootstrapDigest {
+		return fmt.Errorf("%w: plan bootstrap digest does not match Options.Members", ErrMembershipPlan)
+	}
+	if !p.hasMember(nodeID, advertise) {
+		return fmt.Errorf("%w: local node %q at %q is not in the planned voter set", ErrMembershipPlan, nodeID, advertise)
+	}
+	inBootstrap := hasMember(bootstrap, nodeID, advertise)
+	if join && inBootstrap {
+		return fmt.Errorf("%w: join mode requires a member absent from the bootstrap set", ErrMembershipPlan)
+	}
+	if !join && !inBootstrap {
+		return fmt.Errorf("%w: a bootstrap member must be present in Options.Members", ErrMembershipPlan)
+	}
+	return nil
+}
+
+// LoadMembershipPlan reads and validates an optional plan file. A missing file
+// returns (nil, nil), preserving the static behavior.
+func LoadMembershipPlan(dir string) (*MembershipPlan, error) {
+	path := filepath.Join(dir, membershipPlanFile)
+	raw, err := readHashiCorpRegularFile(path, maxMembershipPlanSize)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%w: read %s: %v", ErrMembershipPlan, membershipPlanFile, err)
+	}
+	var plan MembershipPlan
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&plan); err != nil {
+		return nil, fmt.Errorf("%w: decode %s: %v", ErrMembershipPlan, membershipPlanFile, err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return nil, fmt.Errorf("%w: trailing %s data", ErrMembershipPlan, membershipPlanFile)
+	}
+	if err := plan.validate(); err != nil {
+		return nil, err
+	}
+	canonical, err := json.Marshal(plan)
+	if err != nil || !bytes.Equal(canonical, raw) {
+		return nil, fmt.Errorf("%w: %s is not canonical JSON", ErrMembershipPlan, membershipPlanFile)
+	}
+	return &plan, nil
+}
+
+// PublishMembershipPlan atomically installs a plan. When a plan already
+// exists, the new plan must be the immediate revision successor and name the
+// exact old digest; an identical plan is idempotent.
+func PublishMembershipPlan(dir string, plan MembershipPlan) error {
+	if err := plan.validate(); err != nil {
+		return err
+	}
+	existing, err := LoadMembershipPlan(dir)
+	if err != nil {
+		return err
+	}
+	if existing != nil {
+		if existing.Digest == plan.Digest {
+			return nil
+		}
+		if plan.Revision != existing.Revision+1 || plan.PreviousSHA256 != existing.Digest {
+			return fmt.Errorf("%w: plan revision %d does not extend %d", ErrMembershipPlan, plan.Revision, existing.Revision)
+		}
+		if len(plan.PreviousMembers) != len(existing.Members) {
+			return fmt.Errorf("%w: previous member set does not match the prior plan", ErrMembershipPlan)
+		}
+		for i := range plan.PreviousMembers {
+			if plan.PreviousMembers[i] != existing.Members[i] {
+				return fmt.Errorf("%w: previous member set does not match the prior plan", ErrMembershipPlan)
+			}
+		}
+	}
+	raw, err := json.Marshal(plan)
+	if err != nil {
+		return fmt.Errorf("%w: encode plan: %v", ErrMembershipPlan, err)
+	}
+	if len(raw) > maxMembershipPlanSize {
+		return fmt.Errorf("%w: encoded plan is %d bytes", ErrMembershipPlan, len(raw))
+	}
+	path := filepath.Join(dir, membershipPlanFile)
+	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
+		return fmt.Errorf("%w: %s is not a regular file", ErrMembershipPlan, membershipPlanFile)
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("%w: inspect %s: %v", ErrMembershipPlan, membershipPlanFile, err)
+	}
+	temp, err := os.CreateTemp(dir, membershipPlanTemp)
+	if err != nil {
+		return fmt.Errorf("%w: create plan temp: %v", ErrMembershipPlan, err)
+	}
+	tempName := temp.Name()
+	defer func() { _ = os.Remove(tempName) }()
+	if err := temp.Chmod(0o600); err != nil {
+		_ = temp.Close()
+		return fmt.Errorf("%w: chmod plan temp: %v", ErrMembershipPlan, err)
+	}
+	if _, err := temp.Write(raw); err != nil {
+		_ = temp.Close()
+		return fmt.Errorf("%w: write plan temp: %v", ErrMembershipPlan, err)
+	}
+	if err := temp.Sync(); err != nil {
+		_ = temp.Close()
+		return fmt.Errorf("%w: sync plan temp: %v", ErrMembershipPlan, err)
+	}
+	if err := temp.Close(); err != nil {
+		return fmt.Errorf("%w: close plan temp: %v", ErrMembershipPlan, err)
+	}
+	if err := os.Rename(tempName, path); err != nil {
+		return fmt.Errorf("%w: publish plan: %v", ErrMembershipPlan, err)
+	}
+	if err := utils.SyncDir(dir); err != nil {
+		return fmt.Errorf("%w: sync plan directory: %v", ErrMembershipPlan, err)
+	}
+	return nil
+}
+
+func newMembershipPlan(clusterID, groupID string, revision uint64, previous string, previousMembers, bootstrap, members []Member) (MembershipPlan, error) {
+	digest, err := configurationDigest(raftConfiguration(bootstrap))
+	if err != nil {
+		return MembershipPlan{}, err
+	}
+	plan := MembershipPlan{
+		Format: membershipPlanFormat, Version: membershipPlanVersion,
+		ClusterID: clusterID, GroupID: groupID, Revision: revision,
+		BootstrapSHA256: digest, PreviousSHA256: previous,
+	}
+	for _, member := range members {
+		plan.Members = append(plan.Members, MembershipMember{ID: member.ID, Address: member.Address})
+	}
+	for _, member := range previousMembers {
+		plan.PreviousMembers = append(plan.PreviousMembers, MembershipMember{ID: member.ID, Address: member.Address})
+	}
+	sort.Slice(plan.Members, func(i, j int) bool { return plan.Members[i].ID < plan.Members[j].ID })
+	sort.Slice(plan.PreviousMembers, func(i, j int) bool { return plan.PreviousMembers[i].ID < plan.PreviousMembers[j].ID })
+	plan.Digest, err = plan.canonicalDigest()
+	if err != nil {
+		return MembershipPlan{}, err
+	}
+	if err := plan.validate(); err != nil {
+		return MembershipPlan{}, err
+	}
+	return plan, nil
+}

@@ -564,7 +564,15 @@ func newTransport(bind, advertise string, opts Options, logger hclog.Logger) (*r
 		trans, err := raft.NewTCPTransportWithLogger(bind, advertiseAddr, defaultMaxPool, defaultTCPTimeout, logger)
 		return trans, nil, err
 	}
-	stream, err := newSecureStream(*opts.SecureTransport, bind, advertise, opts.Members,
+	secure := *opts.SecureTransport
+	members := opts.Members
+	if opts.Membership != nil {
+		members = opts.Membership.members()
+		if len(opts.Membership.PeerCertificates) != 0 {
+			secure.PeerCertificates = opts.Membership.PeerCertificates
+		}
+	}
+	stream, err := newSecureStream(secure, bind, advertise, members,
 		opts.NodeID, opts.ClusterID, opts.GroupID, opts.Incarnation, opts.Generation, opts.Epoch, logger)
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: open authenticated transport: %v", ErrTransportIdentity, err)

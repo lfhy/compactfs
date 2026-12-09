@@ -57,7 +57,7 @@ type bootstrapDecision struct {
 // state with exactly that one scalar is reset to an empty store and safely
 // bootstrapped again. Any other ambiguous state is rejected.
 func prepareBootstrap(dir string, identity Identity, store *raftstore.Store,
-	snapshots *callbackSnapshotStore, want raft.Configuration) (bootstrapDecision, error) {
+	snapshots *callbackSnapshotStore, want raft.Configuration, join bool, plan *MembershipPlan, bootstrap []Member) (bootstrapDecision, error) {
 	term, err := store.GetUint64(currentTermKey)
 	if err != nil {
 		return bootstrapDecision{}, bootstrapInconsistent("read CurrentTerm: %v", err)
@@ -90,10 +90,34 @@ func prepareBootstrap(dir string, identity Identity, store *raftstore.Store,
 		snapshotCut = meta.Index
 		break
 	}
-	if err := validateDurableConfigurations(store, identity, snapshotCut); err != nil {
+	if err := validateDurableConfigurations(store, identity, snapshotCut, plan, bootstrap); err != nil {
 		return bootstrapDecision{}, err
 	}
 	hasState := term > 0 || lastIndex > 0 || len(snapshotList) > 0
+	if join {
+		marker, present, err := loadBootstrapMarker(dir, identity)
+		if err != nil {
+			return bootstrapDecision{}, err
+		}
+		if !present {
+			// A joiner has no bootstrap marker until an existing leader
+			// replicates the configuration and state. Empty and crash-recovered
+			// stores are both valid as long as the plan authorized this node.
+			return bootstrapDecision{}, nil
+		}
+		if marker.State == bootstrapStateCompleted {
+			if term == 0 || (lastIndex == 0 && len(snapshotList) == 0) {
+				return bootstrapDecision{}, bootstrapInconsistent(
+					"joined marker is complete but durable Raft state is missing: term=%d last=%d snapshots=%d",
+					term, lastIndex, len(snapshotList))
+			}
+			return bootstrapDecision{}, nil
+		}
+		if marker.State != bootstrapStateInitial {
+			return bootstrapDecision{}, bootstrapInconsistent("unknown marker state %q", marker.State)
+		}
+		return bootstrapDecision{}, nil
+	}
 
 	marker, present, err := loadBootstrapMarker(dir, identity)
 	if err != nil {

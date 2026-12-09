@@ -85,6 +85,14 @@ type Options struct {
 	Bind        string
 	Advertise   string
 	Members     []Member
+	// Membership is an optional operator-staged target voter set. Nil keeps the
+	// original static behavior. When a membership-plan.json exists in Dir, Open
+	// loads it automatically; a caller-supplied plan must match that file.
+	Membership *MembershipPlan
+	// JoinExisting makes a fresh directory wait for an existing leader instead
+	// of bootstrapping a new cluster. It requires a Membership plan that places
+	// this node outside the bootstrap set.
+	JoinExisting bool
 
 	// SnapshotPeerNodeIDs optionally binds each snapshot producer's NodeID to
 	// its exact PeerNodeID from a trusted static-group manifest. The map must
@@ -186,6 +194,17 @@ type Node struct {
 func Open(opts Options) (*Node, error) {
 	opts = withDefaults(opts)
 	opts.Members = append([]Member(nil), opts.Members...)
+	if opts.Membership != nil {
+		plan := *opts.Membership
+		plan.Members = append([]MembershipMember(nil), opts.Membership.Members...)
+		if opts.Membership.PeerCertificates != nil {
+			plan.PeerCertificates = make(map[string]string, len(opts.Membership.PeerCertificates))
+			for id, fingerprint := range opts.Membership.PeerCertificates {
+				plan.PeerCertificates[id] = fingerprint
+			}
+		}
+		opts.Membership = &plan
+	}
 	if opts.SnapshotPeerNodeIDs != nil {
 		peers := make(map[string]string, len(opts.SnapshotPeerNodeIDs))
 		for node, peer := range opts.SnapshotPeerNodeIDs {
@@ -198,6 +217,18 @@ func Open(opts Options) (*Node, error) {
 		return nil, err
 	}
 	opts.Capabilities = capabilities
+	filePlan, err := LoadMembershipPlan(opts.Dir)
+	if err != nil {
+		return nil, err
+	}
+	if filePlan != nil {
+		if opts.Membership != nil && opts.Membership.Digest != filePlan.Digest {
+			return nil, fmt.Errorf("%w: caller plan does not match %s", ErrMembershipPlan, membershipPlanFile)
+		}
+		opts.Membership = filePlan
+	} else if opts.JoinExisting {
+		return nil, fmt.Errorf("%w: join mode requires %s", ErrMembershipPlan, membershipPlanFile)
+	}
 	if err := ValidateOptions(opts); err != nil {
 		return nil, err
 	}
@@ -289,12 +320,19 @@ func ValidateOptions(raw Options) error {
 	if err := validateMembers(opts.Members); err != nil {
 		return err
 	}
+	runtimeMembers := opts.Members
+	if opts.Membership != nil {
+		if err := opts.Membership.validateFor(opts.ClusterID, opts.GroupID, opts.NodeID, opts.Advertise, opts.Members, opts.JoinExisting); err != nil {
+			return err
+		}
+		runtimeMembers = opts.Membership.members()
+	}
 	if opts.SnapshotPeerNodeIDs != nil {
-		if len(opts.SnapshotPeerNodeIDs) != len(opts.Members) {
+		if len(opts.SnapshotPeerNodeIDs) != len(runtimeMembers) {
 			return fmt.Errorf("%w: snapshot producer map must cover the complete static membership", ErrIdentity)
 		}
 		seenPeers := make(map[string]string, len(opts.SnapshotPeerNodeIDs))
-		for _, member := range opts.Members {
+		for _, member := range runtimeMembers {
 			peer, ok := opts.SnapshotPeerNodeIDs[member.ID]
 			if !ok || peer == "" || peer == member.ID || member.ID == opts.NodeID && peer != opts.PeerNodeID {
 				return fmt.Errorf("%w: invalid snapshot producer binding for %q", ErrIdentity, member.ID)
@@ -306,11 +344,15 @@ func ValidateOptions(raw Options) error {
 		}
 	}
 	if opts.SecureTransport != nil {
-		if err := opts.SecureTransport.validate(opts.NodeID, opts.Members); err != nil {
+		transport := *opts.SecureTransport
+		if opts.Membership != nil && len(opts.Membership.PeerCertificates) != 0 {
+			transport.PeerCertificates = opts.Membership.PeerCertificates
+		}
+		if err := transport.validate(opts.NodeID, runtimeMembers); err != nil {
 			return err
 		}
 	}
-	if !hasMember(opts.Members, opts.NodeID, opts.Advertise) {
+	if !hasMember(runtimeMembers, opts.NodeID, opts.Advertise) {
 		return fmt.Errorf("hashicorpraft: local node %q at %q is not the advertised static member", opts.NodeID, opts.Advertise)
 	}
 	if _, err := identityFromSpec(opts.identitySpec()); err != nil {
@@ -382,7 +424,7 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 	if err != nil {
 		return err
 	}
-	boundStore := newStaticConfigurationLogStore(store, identity)
+	boundStore := newStaticConfigurationLogStore(store, identity, n.opts.Membership, n.opts.Members)
 	var snapshotRoot *os.Root
 	revokeReplay := func() {}
 	fail := func(startErr error) error {
@@ -427,7 +469,7 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 	fsm := newCallbackFSM(identity, hooks, replayCtx, n.opts.MaxSnapshotBytes)
 	fsm.snapshotPeerNodeIDs = n.opts.SnapshotPeerNodeIDs
 	snapshotStore := newCallbackSnapshotStore(snapshotFile, fsm)
-	decision, err := prepareBootstrap(n.opts.Dir, identity, store, snapshotStore, configuration)
+	decision, err := prepareBootstrap(n.opts.Dir, identity, store, snapshotStore, configuration, n.opts.JoinExisting, n.opts.Membership, n.opts.Members)
 	if err != nil {
 		return failTransport(err)
 	}
@@ -446,9 +488,9 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 		_ = engine.Shutdown().Error()
 		return failTransport(fmt.Errorf("hashicorpraft: read durable configuration: %w", err))
 	}
-	if !sameConfiguration(configurationFuture.Configuration(), configuration) {
+	if err := runtimeConfigurationAllowed(configurationFuture.Configuration(), configuration, n.opts.Membership, n.opts.JoinExisting); err != nil {
 		_ = engine.Shutdown().Error()
-		return failTransport(fmt.Errorf("%w: durable voters do not match Options.Members", ErrConfiguration))
+		return failTransport(err)
 	}
 	if decision.publishComplete {
 		if err := writeBootstrapMarker(n.opts.Dir, identity, bootstrapStateCompleted); err != nil {
@@ -788,6 +830,83 @@ func (n *Node) SnapshotInfo(ctx context.Context) (SnapshotInfo, error) {
 	}, nil
 }
 
+// Configuration returns the durable voter set currently known to the engine.
+// It is an observation of this process, not a quorum read.
+func (n *Node) Configuration(ctx context.Context) ([]Member, error) {
+	engine, err := n.running()
+	if err != nil {
+		return nil, err
+	}
+	future := engine.GetConfiguration()
+	if err := n.waitFuture(ctx, future, "read configuration"); err != nil {
+		return nil, err
+	}
+	configuration := future.Configuration()
+	members := make([]Member, 0, len(configuration.Servers))
+	for _, server := range configuration.Servers {
+		if server.Suffrage != raft.Voter {
+			continue
+		}
+		members = append(members, Member{ID: string(server.ID), Address: string(server.Address)})
+	}
+	sort.Slice(members, func(i, j int) bool { return members[i].ID < members[j].ID })
+	return members, nil
+}
+
+// AddVoter submits one planned voter addition through the Raft configuration
+// log. It succeeds only when this process currently leads and the addressed
+// server is present in the operator-staged plan. The caller must wait for the
+// returned future (done here) before treating the member as part of quorum.
+func (n *Node) AddVoter(ctx context.Context, id, address string) error {
+	if n == nil || n.opts.Membership == nil {
+		return ErrMembershipPlanRequired
+	}
+	if !n.opts.Membership.hasMember(id, address) {
+		return fmt.Errorf("%w: %q at %q", ErrMemberNotPlanned, id, address)
+	}
+	engine, err := n.running()
+	if err != nil {
+		return err
+	}
+	future := engine.AddVoter(raft.ServerID(id), raft.ServerAddress(address), 0, 0)
+	return n.waitFuture(ctx, future, "add voter")
+}
+
+// RemoveServer submits one planned voter removal. Only a current member that
+// the plan deliberately omits can be removed; removing a member still named by
+// the plan requires publishing a new plan first. This prevents an accidental
+// removal from silently leaving the plan and the durable set inconsistent.
+func (n *Node) RemoveServer(ctx context.Context, id string) error {
+	if n == nil || n.opts.Membership == nil {
+		return ErrMembershipPlanRequired
+	}
+	members, err := n.Configuration(ctx)
+	if err != nil {
+		return err
+	}
+	current := false
+	for _, member := range members {
+		if member.ID == id {
+			current = true
+			break
+		}
+	}
+	if !current {
+		return fmt.Errorf("%w: %q is not a current voter", ErrMemberNotPlanned, id)
+	}
+	for _, member := range n.opts.Membership.Members {
+		if member.ID == id {
+			return fmt.Errorf("%w: %q; publish the next plan first", ErrMemberStillPlanned, id)
+		}
+	}
+	engine, err := n.running()
+	if err != nil {
+		return err
+	}
+	future := engine.RemoveServer(raft.ServerID(id), 0, 0)
+	return n.waitFuture(ctx, future, "remove server")
+}
+
 func (n *Node) running() (*raft.Raft, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -893,6 +1012,27 @@ func raftConfiguration(members []Member) raft.Configuration {
 		})
 	}
 	return configuration
+}
+
+func runtimeConfigurationAllowed(got, bootstrap raft.Configuration, plan *MembershipPlan, join bool) error {
+	if plan == nil {
+		if !sameConfiguration(got, bootstrap) {
+			return fmt.Errorf("%w: durable voters do not match Options.Members", ErrConfiguration)
+		}
+		return nil
+	}
+	if len(got.Servers) == 0 {
+		if join {
+			// A fresh joiner has no configuration until the leader's AddVoter
+			// is committed and replicated. Waiting is the only valid state.
+			return nil
+		}
+		return fmt.Errorf("%w: existing member has an empty durable configuration", ErrConfiguration)
+	}
+	if err := validateConfigurationInHistory(got, *plan, nil); err != nil {
+		return err
+	}
+	return nil
 }
 
 func sameConfiguration(got, want raft.Configuration) bool {

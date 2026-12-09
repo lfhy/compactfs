@@ -55,7 +55,7 @@ func (n *Node) ObserveStore(ctx context.Context, limits raftstore.ObservationLim
 	if err != nil {
 		return zero, err
 	}
-	validator := newStaticConfigurationLogStore(store, identity)
+	validator := newStaticConfigurationLogStore(store, identity, n.opts.Membership, n.opts.Members)
 	for i := range observed.Logs {
 		if err := ctx.Err(); err != nil {
 			return zero, err
