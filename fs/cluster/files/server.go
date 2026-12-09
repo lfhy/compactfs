@@ -260,17 +260,24 @@ type transferPlan struct {
 type Server struct {
 	namespaceMu      sync.RWMutex
 	namespaceClosing bool
-	cfg              ServerConfig
-	rpc              *cluster.RPCServer
-	mu               sync.Mutex
-	files            map[uint64]*sharedFile
-	handles          map[string]remoteHandle
-	closedHandles    map[string]closedHandleTombstone
-	closedHandleFIFO []string
-	references       map[string]remoteReference
-	sessions         map[string]session
-	leases           map[string]*writeLease
-	pendingBegins    int // protected by mu; shares MaxPlans with leases
+	// retirementMu serializes the short retirement hold used by a control
+	// handler that has committed a replicated record but has not yet returned
+	// its acknowledgement to the RPC writer. Close waits for existing holds
+	// before canceling the RPC listener.
+	retirementMu      sync.Mutex
+	retirementHolds   int
+	retirementClosing bool
+	cfg               ServerConfig
+	rpc               *cluster.RPCServer
+	mu                sync.Mutex
+	files             map[uint64]*sharedFile
+	handles           map[string]remoteHandle
+	closedHandles     map[string]closedHandleTombstone
+	closedHandleFIFO  []string
+	references        map[string]remoteReference
+	sessions          map[string]session
+	leases            map[string]*writeLease
+	pendingBegins     int // protected by mu; shares MaxPlans with leases
 	// pendingBatchSlots is the plan budget already reserved by admitted
 	// direct.begin_prepare_batch requests that have not converted it into a
 	// pending begin or a lease yet. Protected by mu; shares MaxPlans with
@@ -445,6 +452,50 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
 	default:
 		http.NotFound(w, r)
+	}
+}
+
+// HoldRetirement lets a control handler register its intent before committing
+// a replicated record. Close must not cancel the Files-owned RPC listener until
+// the handler's acknowledgement has reached the writer; otherwise a durable
+// control record can be applied while its caller sees EOF. The returned
+// function is idempotent. Outside an RPC call the handler should release it
+// before returning.
+func (s *Server) HoldRetirement() func() {
+	s.retirementMu.Lock()
+	if s.retirementClosing {
+		s.retirementMu.Unlock()
+		return func() {}
+	}
+	s.retirementHolds++
+	s.retirementMu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			s.retirementMu.Lock()
+			if s.retirementHolds > 0 {
+				s.retirementHolds--
+			}
+			s.retirementMu.Unlock()
+		})
+	}
+}
+
+func (s *Server) awaitRetirementHolds(ctx context.Context) error {
+	ticker := time.NewTicker(time.Millisecond)
+	defer ticker.Stop()
+	for {
+		s.retirementMu.Lock()
+		holds := s.retirementHolds
+		s.retirementMu.Unlock()
+		if holds == 0 {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-ticker.C:
+		}
 	}
 }
 
@@ -1207,17 +1258,21 @@ func (s *Server) Close(ctx context.Context) error {
 	s.namespaceMu.Lock()
 	s.namespaceClosing = true
 	s.namespaceMu.Unlock()
+	s.retirementMu.Lock()
+	s.retirementClosing = true
+	s.retirementMu.Unlock()
+	holdErr := s.awaitRetirementHolds(ctx)
 	s.cancel()
 	if err := s.rpc.Close(ctx); err != nil {
-		return err
+		return errors.Join(holdErr, err)
 	}
 	for _, child := range s.namespaceChildren() {
 		if err := child.Close(ctx); err != nil {
-			return err
+			return errors.Join(holdErr, err)
 		}
 	}
 	if err := ctx.Err(); err != nil {
-		return err
+		return errors.Join(holdErr, err)
 	}
 	reaped := make(chan struct{})
 	go func() { s.wg.Wait(); close(reaped) }()

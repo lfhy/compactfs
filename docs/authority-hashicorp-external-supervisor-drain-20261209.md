@@ -62,21 +62,25 @@ CGO_ENABLED=0 GOWORK=off go test ./cmd/server \
 ```
 
 - normal `-count=3` PASS 20.653s；单次详细运行 6.688s。
-- focused race `-count=1` 首次出现一次失败：leader 已记录 drain（日志
+- focused race 首次出现一次失败：leader 已记录 drain（日志
   `Meta serving generation retired by drain`），但 CLI 在读取响应时得到
   `failed to read frame header: EOF`。随后 `-count=1` PASS 9.633s，
-  `-count=3` PASS 25.308s。该“命令已应用但响应丢失”的窗口被记录为仍 OPEN，
-  不以自动重试或改写测试冒充已解决。
+  `-count=3` PASS 25.308s。该记录先以 OPEN 提交为 `8ca81397`；随后
+  [Files retirement ACK hold](files-retirement-ack-hold-20261209.md) 修复了
+  Files generation retirement 丢弃已提交响应的真实缺陷。修复后同一
+  external-supervisor 生命周期 normal `-count=3` PASS 20.206s，focused race
+  `-count=3` PASS 26.271s；不以自动重试 begin 掩盖不确定结果。
 - 产品二进制 SHA-256：
-  `42e6b87f78056d264600b1405ec2bed76145b56e59c08b24887469e68b1f7b89`。
+  `34c8dfec631f1f79f2c70ca0c9c3b6263adb98b08de30f61707eb193162268e7`。
 
 ## 边界
 
 - supervisor helper 是测试二进制中的独立进程，不是生产编排器；生产 systemd /
   Kubernetes / 外部 operator 的 stop/restart、双人审批和真实业务 drain 仍 OPEN。
 - 同宿主 loopback/mTLS，不是跨物理机；进程 SIGKILL 不是物理掉电。
-- 未改变产品源码、卷格式、Sync、RF3、Lease/Fencing、serving-drain 记录格式或确认
-  边界；本步只增加跨进程 supervisor 生命周期证据。
+- supervisor 本步只增加跨进程生命周期证据；紧随的 ACK-flush 修复改变了 Files
+  retirement 的 RPC close 路径，但没有改变卷格式、RPC wire、Sync、RF3、
+  Lease/Fencing、serving-drain 记录格式或确认边界。
 - 动态 AddVoter/RemoveServer、>3 成员、started-rollback 四节点组合、24h retention、
   跨机和正式性能仍 OPEN。
 

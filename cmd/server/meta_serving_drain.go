@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
+	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 )
@@ -36,6 +37,23 @@ func beginMetaServingDrain(ctx context.Context, authority *cm.Authority, files f
 	service := files()
 	if service == nil {
 		return zero, fmt.Errorf("%w: Meta filesystem service is not published", cm.ErrNotReady)
+	}
+	// The applied drain retires this Files generation. Register the hold before
+	// the proposal so retirement cannot cancel the Files-owned control RPC
+	// between the durable apply and the caller's acknowledgement. The hold is
+	// released only after the writer attempts the response (or the connection
+	// ends); retrying begin would be wrong because the record already exists.
+	release := service.HoldRetirement()
+	if written := cluster.RPCResponseWritten(ctx); written != nil {
+		go func() {
+			select {
+			case <-written:
+			case <-ctx.Done():
+			}
+			release()
+		}()
+	} else {
+		defer release()
 	}
 	var drain cm.ServingDrain
 	err := service.Quiesce(ctx, func() error {
