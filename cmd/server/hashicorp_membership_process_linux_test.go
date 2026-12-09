@@ -180,10 +180,12 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	}
 	metaArgs := make([][]string, metaCount)
 	metaProcesses := make([]*metaRestartProcess, metaCount)
+	auditPaths := make([]string, metaCount)
 	startMeta := func(index int, plan string, join bool) {
 		t.Helper()
 		name := ids[index]
 		state := filepath.Join(root, name)
+		auditPaths[index] = filepath.Join(root, name+"-audit.jsonl")
 		args := []string{
 			"server", "meta", "-c", emptyConfig, "--cluster-config", filepath.Join(credentials, name+".json"),
 			"--listen", metaAddresses[index], "--advertise", "http://" + metaAddresses[index], "--metadata", filepath.Join(state, "namespace.db"),
@@ -196,6 +198,7 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 			"--hashicorp-members", strings.Join(hashicorpMembers[:3], ","),
 			"--hashicorp-peer-certificates", strings.Join(hashicorpPins(tlsFixture, ids), ","),
 			"--hashicorp-membership-plan", plan,
+			"--audit-log", auditPaths[index],
 		}
 		if join {
 			args = append(args, "--hashicorp-join-existing")
@@ -566,6 +569,23 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	if len(finalAfterRotation.Members) != 3 || finalAfterRotation.PlanRevision != 4 {
 		t.Fatalf("post-rotation membership = %+v, want 3 voters on plan revision 4", finalAfterRotation)
 	}
+	audited := map[string]int{}
+	for _, path := range auditPaths {
+		for _, event := range readMetaAuditEvents(t, path) {
+			if event.Phase == "end" && event.Outcome == "ok" {
+				audited[event.Method]++
+			}
+		}
+	}
+	for _, method := range []string{
+		"authority.membership.approve", "authority.membership.plan", "authority.membership.add",
+		"authority.membership.remove", "authority.membership.certificate",
+	} {
+		if audited[method] == 0 {
+			t.Fatalf("missing successful %s audit event across Meta processes: %+v", method, audited)
+		}
+	}
+	t.Logf("membership admin audit events: %+v", audited)
 }
 
 func runMembershipPlanCLI(t *testing.T, ctx context.Context, root, temp, binary, configPath string, revision uint64, previous, bootstrap, members string, pins map[string]string, out string) {
