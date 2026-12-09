@@ -1,3 +1,6 @@
+2026-12-10 P1 写路径 lane 覆盖闭合（scoped）：新增 `TestFusedWholeFileDeferredMergesProductionRanges`，按产品完全相同的 weighted 规则登记 native/WAL suffix 与 range+suffix，在真实 fused `direct.create_data_with_lease_begin_prepare` 与 `direct.publish_commit_close` 边界读取 leader `authority.db` TxID。唯一内容文件 journal 为 `namespace, writer-lease` 与 `placement, namespace, writer-lease`；baseline 2+2、deferred 1+1（4→2），逐字节读回与稳定 cut 通过。`-count=2` 2.331s、focused race 2.858s。结论：O1 确实覆盖当前 fused lane，既有约 1.17% A/B 说明本地 bbolt 事务数不是 wall 上限；下一步对产品 10k c8 采 block/off-CPU，不再凭事务数改协议。共享内容 reuse 发布未断言。同宿主进程内 fixture，不是正式性能/跨机/掉电。见 docs/writepath-fused-deferred-lane-20261210.md。
+
+
 2026-12-10 五条线复审与执行计划（HEAD `4a14a4f3`，无新增资格）：新增 docs/multiwriter-five-track-review-4a14a4f3-20261210.md，按用户点名顺序列出已闭合与仍缺项。P0 是单一真实多进程组合：migration→HashiCorp serving→started-rollback→weighted 恢复并逐字节读回，加上 migration prepare/rollback 的进程级中断与幂等；生产默认仍 weighted，默认切换保持 OPEN。P1 写路径：源码确认 weighted 生产注册覆盖 fused whole-file 的 `create_data_with_lease_begin_prepare`（namespace→writerlease suffix）与 `publish_commit_close`（placement→namespace→writerlease range），下一步在 fused 请求上断言 baseline 4 / O1 2 次 Authority bbolt 事务，并在生产 10k c8 采集 block/off-CPU，之后才允许协议融合。P2 RAID/EC 真实受控 ENOSPC 与有界重建期写满；P3 direct/session 有界 2–4h 重连/租约抖动；P4 分区期间成员变更。跨机、物理掉电、24h、K8s/HSM、远程审计与正式性能仍为外部 OPEN，未触碰 /data1。
 
 

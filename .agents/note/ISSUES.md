@@ -1,3 +1,6 @@
+2026-12-10 CLOSED scoped（fused lane deferred 覆盖）/ OPEN（写路径 wall）：唯一内容 fused whole-file 实测 baseline 4 / deferred 2 Authority bbolt tx（prepare 2→1、publish 2→1），读回与稳定 cut 通过；`-count=2` 2.331s、race 2.858s。结论：O1 覆盖当前 lane，事务数不是 wall 上限；下一步产品 10k c8 block/off-CPU。共享内容 placement-reuse 发布未断言；同宿主 fixture，非正式性能/跨机/掉电。见 docs/writepath-fused-deferred-lane-20261210.md。
+
+
 2026-12-10 REVIEW/PLAN（五条线，HEAD `4a14a4f3`，无新增资格）：新增 docs/multiwriter-five-track-review-4a14a4f3-20261210.md。P0 OPEN：单一真实多进程 migration→HashiCorp serving→started-rollback→weighted 读回组合；prepare/rollback 进程级中断与幂等；生产默认切换。P1 OPEN：fused whole-file lane 的 O1 事务覆盖运行期证据（源码注册已匹配）与生产 10k c8 block/off-CPU 归因；协议融合未开始，禁止减少 Sync/RF3/Lease/CAS。P2 OPEN：真实受控 ENOSPC、重建期写满、物理热插拔/撕裂写/24h。P3 OPEN：有界 2–4h reconnect/lease 抖动、24h、跨机。P4 OPEN：分区期间成员变更、长/部分分区、跨机。外部阻塞不变：跨物理机、物理掉电、K8s/operator、HSM/KMS、远程审计、正式性能。
 
 

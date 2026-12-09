@@ -1,3 +1,6 @@
+2026-12-10 Next（fused lane 覆盖已闭）：O1 的真实 fused whole-file 覆盖已证明（baseline 4 / deferred 2 Authority tx），因此下一步不再按事务数做协议融合。改为在产品 ELF、fresh 三 Meta + 三 RF3 Data、10k×4KiB c8 上同时采 leader/Data CPU、block/off-CPU、`/proc` 等待与 RF3 PUT/Sync 边界，定位 48.6ms p50 的最大等待项；只做一个保留 Sync/RF3/Lease/CAS/确认边界的改动，带 SIGKILL 前缀与同 ELF 两轮 A/B，负收益回退。并行 P0：迁移→HashiCorp serving→started-rollback→weighted 单一组合与 prepare/rollback 进程级中断。
+
+
 2026-12-10 Next（`4a14a4f3` 执行计划）：先做 P0 单一组合——真实迁移后的 HashiCorp 三/四进程 serving 进入 started-rollback，恢复后启动原始 weighted 源并逐字节读回 pre-cut 数据与新写；随后补 prepare/rollback 的 SIGKILL/重复调用/错误摘要。P0 期间不宣称生产默认切换。之后 P1：在 fs/cluster/files 的 fused whole-file fixture 上登记生产 `RegisterNativeWALSuffix(namespace, writerlease)` 与 `RegisterNativeRangeWALSuffix([placement,namespace], writerlease)`，断言 baseline 4 / deferred 2 次 Authority bbolt 事务并读回；再采 10k c8 block/off-CPU，只对最大等待项做一个保留 Sync/RF3/Lease/CAS 的改动，带 crash-prefix 与同 ELF A/B。P2 真实受控 ENOSPC；P3 有界重连抖动；P4 分区期间成员变更。跨机/掉电/24h/正式性能仍 OPEN。
 
 
