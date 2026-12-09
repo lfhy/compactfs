@@ -343,6 +343,103 @@ func TestSnapshotStartupControlRuntimeRetainsActiveFenceFromStaleSnapshot(t *tes
 	}
 }
 
+// TestSnapshotStartupControlOnlyAcceptsNewerRaftIndexAtSameApplicationCut
+// covers the operator-snapshot × started-rollback combination found by the
+// real three-process product lifecycle. HashiCorp's snapshot index includes
+// leader no-op/configuration indexes above the last application command, so a
+// control-only copy can restore a snapshot newer than its FSM watermark while
+// the durable application cut is unchanged. The narrower acceptance must not
+// rewrite the stopped root and must retain the exact fence/control record.
+func TestSnapshotStartupControlOnlyAcceptsNewerRaftIndexAtSameApplicationCut(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	f := newStartupControlRuntimeFixture(t, ctx, false)
+	normal, _ := f.reopen(t)
+	if err := normal.StartHashiCorpRaft(ctx, func(context.Context, Status) error { return nil }); err != nil {
+		t.Fatalf("restart fenced runtime for operator snapshot: %v", err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		v := normal.RaftStatus()
+		if v.Role == "leader" && v.Ready {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("fenced runtime did not regain leadership: %+v", v)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	info, err := normal.CreateHashiCorpSnapshotInfo(ctx)
+	if err != nil {
+		t.Fatalf("create operator snapshot after fence: %v", err)
+	}
+	if info.LastIncludedIndex == 0 || info.LastIncludedTerm == 0 || info.SHA256 == "" {
+		t.Fatalf("operator snapshot did not return a durable cut: %+v", info)
+	}
+	wantFence, wantHeld := normal.MigrationFence()
+	if !wantHeld {
+		t.Fatal("fixture lost its active fence before the operator snapshot")
+	}
+	sections, err := normal.captureAppliedImage(ctx, normal.Status())
+	if err != nil {
+		t.Fatalf("capture control-only startup image: %v", err)
+	}
+	payload, err := EncodeAuthoritySnapshotImage(sections.Image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := startupControlRuntimeDurableBytes(t, normal)
+	if err := normal.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	listener, err := net.Listen("tcp", f.address)
+	if err != nil {
+		t.Fatalf("reopen control-only listener: %v", err)
+	}
+	f.listener = listener
+	cfg := f.cfg
+	cfg.ControlOnly = true
+	control, err := Open(cfg)
+	if err != nil {
+		t.Fatalf("open control-only copy with newer operator snapshot: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := control.Close(); err != nil {
+			t.Errorf("close control-only copy: %v", err)
+		}
+	})
+	// Model HashiCorp's leader no-op/configuration gap: the snapshot index is
+	// above the last Authority command watermark while the captured application
+	// cut is exactly the durable one. The real three-process product lifecycle
+	// creates this same shape with an operator snapshot and restores it through
+	// StartHashiCorpRaft itself.
+	image, err := DecodeAuthoritySnapshotImage(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := control.validateControlOnlyNewerSnapshot(image, control.Status()); err != nil {
+		t.Fatalf("control-only validation rejected the application-equivalent newer snapshot: %v", err)
+	}
+	contradictory := image
+	contradictory.Last++
+	if err := control.validateControlOnlyNewerSnapshot(contradictory, control.Status()); !errors.Is(err, ErrRaftFSMRestoreOrder) {
+		t.Fatalf("control-only validation accepted an advanced application cut: %v", err)
+	}
+	status := control.Status()
+	cut := f.status
+	if !equalHashiCorpApplicationCuts(hashicorpApplicationCut(status), hashicorpApplicationCut(cut)) {
+		t.Fatalf("control-only newer snapshot changed the application cut: before=%+v after=%+v", cut, status)
+	}
+	fence, held := control.MigrationFence()
+	if !held || fence != wantFence {
+		t.Fatalf("control-only newer snapshot lost the exact fence: %+v/%v", fence, held)
+	}
+	if after := startupControlRuntimeDurableBytes(t, control); !reflect.DeepEqual(before, after) {
+		t.Fatal("control-only newer snapshot rewrote stopped authority bytes")
+	}
+}
+
 func TestSnapshotStartupControlRuntimeRejectsContradictoryDurableEvidence(t *testing.T) {
 	for _, name := range []string{"marker-index", "marker-term", "marker-payload", "marker-migration", "missing-install-log", "clear-as-noop", "foreign-install-log", "foreign-clear-log"} {
 		t.Run(name, func(t *testing.T) {

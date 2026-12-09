@@ -81,6 +81,32 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	if err != nil {
 		t.Fatalf("full lifecycle admin config: %v", err)
 	}
+	// A normal operator snapshot immediately before the rollback is part of the
+	// production path. HashiCorp snapshots include leader no-op/configuration
+	// indexes above the last Authority command, and the started-rollback control
+	// copies must be able to open that exact stopped root. Keep this on the
+	// actual three-process lifecycle instead of only a synthetic fixture.
+	snapshotTemp := filepath.Join(root, "tmp-started-rollback-snapshot")
+	if err := os.MkdirAll(snapshotTemp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	snapshotEmptyConfig := filepath.Join(root, "started-rollback-snapshot-empty.toml")
+	if err := os.WriteFile(snapshotEmptyConfig, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	snapshotResult := runMetaRestartCLI(t, t.Context(), root, snapshotTemp, "started-rollback-snapshot", rollout.productBinary,
+		"server", "snapshot", "create", "-c", snapshotEmptyConfig,
+		"--cluster-config", adminPath, "--server", leaderEndpoint, "--timeout", "1m")
+	var snapshot cm.SnapshotCreateResult
+	if err := json.Unmarshal(snapshotResult.stdout, &snapshot); err != nil {
+		t.Fatalf("decode started-rollback operator snapshot %q: %v", snapshotResult.stdout, err)
+	}
+	if snapshot.Generation == 0 || snapshot.LastIncludedIndex == 0 || snapshot.LastIncludedTerm == 0 ||
+		snapshot.Bytes <= 0 || len(snapshot.SHA256) != 64 || snapshot.Applied < snapshot.LastIncludedIndex {
+		t.Fatalf("invalid started-rollback operator snapshot: %+v", snapshot)
+	}
+	t.Logf("operator snapshot before started rollback: generation=%d index=%d term=%d bytes=%d sha256=%s",
+		snapshot.Generation, snapshot.LastIncludedIndex, snapshot.LastIncludedTerm, snapshot.Bytes, snapshot.SHA256)
 	authority := clusterruntime.MigrationAuthorityOperationRPC{Endpoint: strings.TrimRight(leaderEndpoint, "/") + "/v1/control", RPC: adminRPC}
 	liveBefore, err := authority.Status(t.Context())
 	if err != nil {

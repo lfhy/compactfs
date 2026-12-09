@@ -524,10 +524,21 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 		// A control-only copy registers no domain participants. The older
 		// startup snapshot plus retained tail was already validated above, so
 		// keep that durable cut instead of rebuilding native state. A snapshot
-		// that is not strictly older than the durable FSM watermark cannot
-		// prove the retained control tail and is refused.
+		// that is not strictly older than the durable FSM watermark cannot use
+		// the retained-tail proof; below, only an exactly equal application cut
+		// with identical control records may take the no-rewrite path.
 		if !retainStartupCut {
-			return fmt.Errorf("%w: control-only restore requires an older validated startup snapshot", ErrRaftFSMRestoreOrder)
+			// HashiCorp snapshots include leader no-op and configuration indexes
+			// that never advance the Authority application sequence. A forced
+			// operator snapshot can therefore have a Raft index above the last
+			// command watermark while carrying exactly the durable application
+			// cut. A control-only copy has no native participants to rebuild, so
+			// accept that shape only after proving every journal, fence, control
+			// and serving-drain record is identical to the durable local state.
+			if err := a.validateControlOnlyNewerSnapshot(image, status); err != nil {
+				return err
+			}
+			return ctx.Err()
 		}
 		if err := a.validateWatermarks(ctx); err != nil {
 			return err
@@ -607,6 +618,72 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 		return err
 	}
 	return nil
+}
+
+// validateControlOnlyNewerSnapshot accepts a startup snapshot whose Raft index
+// is ahead of the durable FSM watermark only when it carries no application or
+// control progress of its own. Control-only recovery cannot rebuild native
+// domains, so every durable byte that matters must already equal the snapshot.
+func (a *Authority) validateControlOnlyNewerSnapshot(image AuthoritySnapshotImage, status Status) error {
+	if image.Last != status.Last || image.Committed != status.Committed || image.Applied != status.Applied ||
+		image.HeadHash != status.HeadHash || !equalDomainWatermarks(image.DomainApplied, status.DomainApplied) {
+		return fmt.Errorf("%w: control-only newer snapshot application cut differs from durable state", ErrRaftFSMRestoreOrder)
+	}
+	if err := a.validateStartupReplayPrefix(image); err != nil {
+		return err
+	}
+	localFence, active := a.migrationFenceSnapshot()
+	if active != (image.Fence != nil) {
+		return fmt.Errorf("%w: control-only newer snapshot migration fence presence differs", ErrRaftFSMRestoreOrder)
+	}
+	if active {
+		if localFence != *image.Fence {
+			return fmt.Errorf("%w: control-only newer snapshot migration fence differs", ErrRaftFSMRestoreOrder)
+		}
+		control, err := a.migrationFenceSnapshotControl(localFence)
+		if err != nil {
+			return fmt.Errorf("%w: control-only newer snapshot control: %v", ErrRaftFSMRestoreOrder, err)
+		}
+		if !snapshotFenceControlEqual(control, image.FenceControl) {
+			return fmt.Errorf("%w: control-only newer snapshot migration control differs", ErrRaftFSMRestoreOrder)
+		}
+	} else if image.FenceControl != nil {
+		return fmt.Errorf("%w: control-only newer snapshot carries control without a fence", ErrRaftFSMRestoreOrder)
+	}
+	localDeletion, deletionActive := a.DeletionFenceState()
+	if deletionActive != (image.DeletionFence != nil) {
+		return fmt.Errorf("%w: control-only newer snapshot deletion fence presence differs", ErrRaftFSMRestoreOrder)
+	}
+	if deletionActive {
+		if !sameDeletionFence(localDeletion, *image.DeletionFence) {
+			return fmt.Errorf("%w: control-only newer snapshot deletion fence differs", ErrRaftFSMRestoreOrder)
+		}
+	}
+	drains := a.ServingDrains()
+	if len(drains) != len(image.ServingDrains) {
+		return fmt.Errorf("%w: control-only newer snapshot serving drains differ", ErrRaftFSMRestoreOrder)
+	}
+	for node, drain := range drains {
+		imageDrain, ok := image.ServingDrains[node]
+		if !ok || imageDrain == nil || !sameServingDrain(drain, *imageDrain) {
+			return fmt.Errorf("%w: control-only newer snapshot serving drain %q differs", ErrRaftFSMRestoreOrder, node)
+		}
+	}
+	return nil
+}
+
+func sameDeletionFence(left, right DeletionFence) bool {
+	return left.Format == right.Format && left.Version == right.Version && left.Epoch == right.Epoch &&
+		left.ID == right.ID && left.OwnerActivation == right.OwnerActivation && left.MinAge == right.MinAge &&
+		left.Started.Equal(right.Started)
+}
+
+func sameServingDrain(left, right ServingDrain) bool {
+	return left.Format == right.Format && left.Version == right.Version && left.Epoch == right.Epoch &&
+		left.ID == right.ID && left.NodeID == right.NodeID && left.Started.Equal(right.Started) &&
+		left.Incarnation == right.Incarnation && left.ConsensusEpoch == right.ConsensusEpoch &&
+		left.Term == right.Term && left.Activation == right.Activation && left.Applied == right.Applied &&
+		left.HeadHash == right.HeadHash && bytes.Equal(left.Evidence, right.Evidence)
 }
 
 func (a *Authority) hashicorpStartupReplay() bool {
