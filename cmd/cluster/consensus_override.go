@@ -23,6 +23,8 @@ type ConsensusOverrideOptions struct {
 	HashicorpServerName       string
 	HashicorpMembers          string
 	HashicorpPeerCertificates string
+	HashicorpMembershipPlan   string
+	HashicorpJoinExisting     bool
 }
 
 // BindConsensusOverrideFlags adds the shared engine flags to a real command
@@ -37,12 +39,14 @@ func BindConsensusOverrideFlags(flags *lfhflag.FlagSet, section string, options 
 	flags.StringConfigVar(&options.HashicorpServerName, "hashicorp-server-name", section+".consensus", "hashicorp_server_name", "", "HashiCorp Raft TLS server name")
 	flags.StringConfigVar(&options.HashicorpMembers, "hashicorp-members", section+".consensus", "hashicorp_members", "", "静态成员，逗号分隔 ID@host:port")
 	flags.StringConfigVar(&options.HashicorpPeerCertificates, "hashicorp-peer-certificates", section+".consensus", "hashicorp_peer_certificates", "", "成员证书 pin，逗号分隔 ID=sha256")
+	flags.StringConfigVar(&options.HashicorpMembershipPlan, "hashicorp-membership-plan", section+".consensus", "hashicorp_membership_plan", "", "canonical HashiCorp 成员计划 JSON 文件")
+	flags.BoolConfigVar(&options.HashicorpJoinExisting, "hashicorp-join-existing", section+".consensus", "hashicorp_join_existing", false, "新目录加入现有 HashiCorp 集群，不引导新集群")
 }
 
 func (o ConsensusOverrideOptions) hasDetails() bool {
 	return o.HashicorpBind != "" || o.HashicorpAdvertise != "" || o.HashicorpCAFile != "" ||
 		o.HashicorpCertificateFile != "" || o.HashicorpPrivateKeyFile != "" || o.HashicorpServerName != "" ||
-		o.HashicorpMembers != "" || o.HashicorpPeerCertificates != ""
+		o.HashicorpMembers != "" || o.HashicorpPeerCertificates != "" || o.HashicorpMembershipPlan != "" || o.HashicorpJoinExisting
 }
 
 // ApplyConsensusOverride applies a command-level engine selection and
@@ -117,6 +121,12 @@ func ApplyConsensusOverride(cfg *cluster.Config, options ConsensusOverrideOption
 			return err
 		}
 		h.PeerCertificates = pins
+	}
+	if options.HashicorpMembershipPlan != "" {
+		h.MembershipPlanFile = options.HashicorpMembershipPlan
+	}
+	if options.HashicorpJoinExisting {
+		h.JoinExisting = true
 	}
 	cfg.Consensus.Engine = engine
 	cfg.Consensus.Hashicorp = h

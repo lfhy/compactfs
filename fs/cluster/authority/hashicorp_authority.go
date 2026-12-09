@@ -901,6 +901,45 @@ func (a *Authority) HashiCorpStatus() (hashicorpraft.Status, error) {
 	return r.node.Status(), nil
 }
 
+// HashiCorpConfiguration reads the committed voter set from the Raft
+// configuration log. It is read-only and never uses the operator plan as a
+// substitute for consensus state.
+func (a *Authority) HashiCorpConfiguration(ctx context.Context) ([]hashicorpraft.Member, error) {
+	r, err := a.hashicorpRuntime()
+	if err != nil {
+		return nil, err
+	}
+	return r.node.Configuration(ctx)
+}
+
+// HashiCorpMembershipPlan returns the staged plan loaded by this process. A
+// nil result preserves the original static-membership behavior.
+func (a *Authority) HashiCorpMembershipPlan() *hashicorpraft.MembershipPlan {
+	if a == nil || a.cfg.Hashicorp == nil {
+		return nil
+	}
+	return a.cfg.Hashicorp.Membership
+}
+
+// AddHashiCorpVoter commits one planned voter addition. The Raft configuration
+// log remains the only membership truth; the plan merely authorizes it.
+func (a *Authority) AddHashiCorpVoter(ctx context.Context, id, address string) error {
+	r, err := a.hashicorpRuntime()
+	if err != nil {
+		return err
+	}
+	return r.node.AddVoter(ctx, id, address)
+}
+
+// RemoveHashiCorpServer commits one planned voter removal.
+func (a *Authority) RemoveHashiCorpServer(ctx context.Context, id string) error {
+	r, err := a.hashicorpRuntime()
+	if err != nil {
+		return err
+	}
+	return r.node.RemoveServer(ctx, id)
+}
+
 func (a *Authority) hashicorpTransact(ctx context.Context, domain string, prepare PrepareFunc, bootstrap bool) (Result, error) {
 	if err := a.acquire(ctx); err != nil {
 		return Result{}, err

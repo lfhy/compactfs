@@ -18,22 +18,29 @@ func (h *HashicorpConfig) validate(authority Config) error {
 	if h == nil {
 		return fmt.Errorf("%w: missing HashiCorp runtime configuration", ErrEngineIdentity)
 	}
+	effectiveMembers := h.Members
+	if h.Membership != nil {
+		effectiveMembers = make([]hashicorpraft.Member, len(h.Membership.Members))
+		for i, member := range h.Membership.Members {
+			effectiveMembers[i] = hashicorpraft.Member{ID: member.ID, Address: member.Address}
+		}
+	}
 	if strings.TrimSpace(h.GroupID) == "" || h.Generation == 0 {
 		return fmt.Errorf("%w: HashiCorp group id and nonzero generation are required", ErrEngineIdentity)
 	}
 	if strings.TrimSpace(h.Bind) == "" || strings.TrimSpace(h.Advertise) == "" {
 		return fmt.Errorf("%w: HashiCorp bind and advertise addresses are required", ErrEngineIdentity)
 	}
-	if len(h.Members) == 0 {
-		return fmt.Errorf("%w: HashiCorp static members are required", ErrEngineIdentity)
+	if len(effectiveMembers) == 0 {
+		return fmt.Errorf("%w: HashiCorp planned or static members are required", ErrEngineIdentity)
 	}
 	if h.Transport == nil {
 		return fmt.Errorf("%w: HashiCorp mutual-TLS transport is required", ErrEngineIdentity)
 	}
-	ids := make(map[string]struct{}, len(h.Members))
-	addresses := make(map[string]struct{}, len(h.Members))
+	ids := make(map[string]struct{}, len(effectiveMembers))
+	addresses := make(map[string]struct{}, len(effectiveMembers))
 	local := false
-	for _, member := range h.Members {
+	for _, member := range effectiveMembers {
 		if member.ID == "" || member.Address == "" {
 			return fmt.Errorf("%w: HashiCorp member id and address are required", ErrEngineIdentity)
 		}
@@ -50,7 +57,7 @@ func (h *HashicorpConfig) validate(authority Config) error {
 	if !local {
 		return fmt.Errorf("%w: HashiCorp local node %q at %q is not a static member", ErrEngineIdentity, authority.NodeID, h.Advertise)
 	}
-	if err := h.Transport.Validate(authority.NodeID, h.Members); err != nil {
+	if err := h.Transport.Validate(authority.NodeID, effectiveMembers); err != nil {
 		return fmt.Errorf("%w: invalid HashiCorp mutual-TLS transport: %v", ErrEngineIdentity, err)
 	}
 	if h.Timeout < 0 || h.Heartbeat < 0 || h.Election < 0 || h.Commit < 0 || h.LeaderLease < 0 || h.SnapshotInterval < 0 {
@@ -71,6 +78,7 @@ func (h *HashicorpConfig) options(authority Config, directory string) hashicorpr
 		PeerNodeID: authority.PeerNodeID, Incarnation: authority.Incarnation, Epoch: authority.Epoch,
 		GroupID: h.GroupID, Generation: h.Generation, Bind: h.Bind, Advertise: h.Advertise,
 		Members: append([]hashicorpraft.Member(nil), h.Members...), SecureTransport: h.Transport,
+		Membership: h.Membership, JoinExisting: h.JoinExisting,
 		Capabilities: append(append([]hashicorpraft.Capability(nil), hashicorpCrossEngineFenceCapabilities...), hashicorpraft.Capability{Name: "compactfs.authority.migration-operation-hold", Version: 1}),
 		Timeout:      h.Timeout, HeartbeatTimeout: h.Heartbeat, ElectionTimeout: h.Election,
 		CommitTimeout: h.Commit, LeaderLease: h.LeaderLease, MaxAppendEntries: h.MaxAppendEntries,

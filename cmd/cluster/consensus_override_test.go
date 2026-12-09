@@ -72,6 +72,22 @@ func TestApplyConsensusOverrideRejectsIncompleteAndDowngrade(t *testing.T) {
 	}
 }
 
+func TestApplyConsensusOverrideAcceptsMembershipPlanWithoutStaticMembers(t *testing.T) {
+	cfg := consensusOverrideConfig()
+	options := ConsensusOverrideOptions{
+		Engine: "hashicorp-raft", HashicorpBind: "127.0.0.1:17410", HashicorpAdvertise: "meta-a:17410",
+		HashicorpCAFile: "ca.pem", HashicorpCertificateFile: "meta-a.pem", HashicorpPrivateKeyFile: "meta-a.key",
+		HashicorpServerName: "compactfs-raft", HashicorpMembershipPlan: "/tmp/plan.json", HashicorpJoinExisting: true,
+	}
+	if err := ApplyConsensusOverride(&cfg, options); err != nil {
+		t.Fatal(err)
+	}
+	h := cfg.Consensus.Hashicorp
+	if h == nil || h.MembershipPlanFile != "/tmp/plan.json" || !h.JoinExisting || len(h.Members) != 0 {
+		t.Fatalf("membership plan override not applied: %+v", h)
+	}
+}
+
 func TestParseHashicorpOverrideMaterial(t *testing.T) {
 	members, err := parseHashicorpMembers("a@[::1]:17410,b@127.0.0.1:17411")
 	if err != nil || len(members) != 2 {

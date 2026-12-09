@@ -42,6 +42,20 @@ func AuthorityConfigChecked(cfg cluster.Config, directory string) (cm.Config, er
 		return cm.Config{}, fmt.Errorf("unsupported consensus engine %q", cfg.Consensus.Engine)
 	}
 	h := cfg.Consensus.Hashicorp
+	var membership *hashicorpraft.MembershipPlan
+	if h.MembershipPlanFile != "" {
+		var err error
+		membership, err = hashicorpraft.LoadMembershipPlanFile(conf.ExpandUser(h.MembershipPlanFile))
+		if err != nil {
+			return cm.Config{}, fmt.Errorf("load HashiCorp membership plan: %w", err)
+		}
+		if membership == nil {
+			return cm.Config{}, fmt.Errorf("HashiCorp membership plan file %q does not exist", h.MembershipPlanFile)
+		}
+		if membership.ClusterID != cfg.ClusterID || membership.GroupID != h.GroupID {
+			return cm.Config{}, fmt.Errorf("HashiCorp membership plan does not match cluster %q group %q", cfg.ClusterID, h.GroupID)
+		}
+	}
 	peerNodeID, err := resolveHashiCorpPeerNodeID(directory, cfg, h)
 	if err != nil {
 		return cm.Config{}, err
@@ -72,12 +86,27 @@ func AuthorityConfigChecked(cfg cluster.Config, directory string) (cm.Config, er
 		members = append(members, hashicorpraft.Member{ID: member.ID, Address: member.Address})
 	}
 	pins := make(map[string]string, len(h.PeerCertificates))
-	for id, pin := range h.PeerCertificates {
-		pins[id] = pin
+	if membership != nil {
+		for id, pin := range membership.PeerCertificates {
+			pins[id] = pin
+		}
+		for id, pin := range h.PeerCertificates {
+			planned, ok := pins[id]
+			if !ok {
+				continue
+			}
+			if !strings.EqualFold(strings.TrimSpace(planned), strings.TrimSpace(pin)) {
+				return cm.Config{}, fmt.Errorf("HashiCorp certificate pin for %s differs between config and membership plan", id)
+			}
+		}
+	} else {
+		for id, pin := range h.PeerCertificates {
+			pins[id] = pin
+		}
 	}
 	transport := &hashicorpraft.SecureTransport{Certificate: certificate, RootCAs: roots, ServerName: h.ServerName, PeerCertificates: pins}
 	base.Engine, base.Weighted = cm.EngineHashiCorpRaft, false
-	base.Hashicorp = &cm.HashicorpConfig{GroupID: h.GroupID, Generation: h.Generation, Bind: h.Bind, Advertise: h.Advertise, Members: members, Transport: transport}
+	base.Hashicorp = &cm.HashicorpConfig{GroupID: h.GroupID, Generation: h.Generation, Bind: h.Bind, Advertise: h.Advertise, Members: members, Membership: membership, JoinExisting: h.JoinExisting, Transport: transport}
 	return base, nil
 }
 

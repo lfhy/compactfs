@@ -262,7 +262,4 @@ channel-owned Meta/Auth owner-drain session and samples local QuiesceProof
 only while that barrier is held. Exact operation/fence/evidence validation is
 required; this is not target/quarantine or cross-host qualification. See
 `../../docs/migration-rollout-owner-proof-rpc-20261207.md`.
-2026-12-07 Rollout owner-proof materialization retains callback-scoped evidence
-bytes no-replace and binds them to the exact operation/fence digest; it adds no
-filesystem or Authority lifecycle side effect. See
-`../../docs/migration-rollout-owner-proof-materializer-20261207.md`.
+2026-12-09 HashiCorp membership plans are now carried through the product config path: `membership_plan_file`/`join_existing` install the caller-validated plan in `authority.HashicorpConfig`, plan pins replace the static pin table for the planned voter set, and `authority.membership.config|add|remove` expose admin-only Raft configuration changes over authenticated control RPC. `authority.membership.*` still commits through the upstream configuration log; the plan is authorization only. Real four-process product evidence covers bootstrap 3 → AddVoter meta-4 → rolling plan revision 2 → RemoveServer meta-3 → leader SIGKILL and continued writes (PASS 5.66s on disk4). Plan authoring CLI and online pin rotation remain OPEN; same-host loopback only, not cross-host/power-loss qualification.

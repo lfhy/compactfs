@@ -194,29 +194,40 @@ func (p MembershipPlan) validateFor(clusterID, groupID, nodeID, advertise string
 // LoadMembershipPlan reads and validates an optional plan file. A missing file
 // returns (nil, nil), preserving the static behavior.
 func LoadMembershipPlan(dir string) (*MembershipPlan, error) {
-	path := filepath.Join(dir, membershipPlanFile)
+	return loadMembershipPlanFile(filepath.Join(dir, membershipPlanFile), membershipPlanFile)
+}
+
+// LoadMembershipPlanFile reads one explicit operator-selected plan file. The
+// bytes are the same canonical format as membership-plan.json; the caller is
+// responsible for placing the plan in the engine directory when the engine
+// must also reload it after a restart.
+func LoadMembershipPlanFile(path string) (*MembershipPlan, error) {
+	return loadMembershipPlanFile(path, path)
+}
+
+func loadMembershipPlanFile(path, display string) (*MembershipPlan, error) {
 	raw, err := readHashiCorpRegularFile(path, maxMembershipPlanSize)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%w: read %s: %v", ErrMembershipPlan, membershipPlanFile, err)
+		return nil, fmt.Errorf("%w: read %s: %v", ErrMembershipPlan, display, err)
 	}
 	var plan MembershipPlan
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&plan); err != nil {
-		return nil, fmt.Errorf("%w: decode %s: %v", ErrMembershipPlan, membershipPlanFile, err)
+		return nil, fmt.Errorf("%w: decode %s: %v", ErrMembershipPlan, display, err)
 	}
 	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
-		return nil, fmt.Errorf("%w: trailing %s data", ErrMembershipPlan, membershipPlanFile)
+		return nil, fmt.Errorf("%w: trailing %s data", ErrMembershipPlan, display)
 	}
 	if err := plan.validate(); err != nil {
 		return nil, err
 	}
 	canonical, err := json.Marshal(plan)
 	if err != nil || !bytes.Equal(canonical, raw) {
-		return nil, fmt.Errorf("%w: %s is not canonical JSON", ErrMembershipPlan, membershipPlanFile)
+		return nil, fmt.Errorf("%w: %s is not canonical JSON", ErrMembershipPlan, display)
 	}
 	return &plan, nil
 }
@@ -315,6 +326,40 @@ func newMembershipPlan(clusterID, groupID string, revision uint64, previous stri
 	}
 	if err := plan.validate(); err != nil {
 		return MembershipPlan{}, err
+	}
+	return plan, nil
+}
+
+// BuildMembershipPlan constructs one canonical staged plan. previous must be
+// the exact prior plan for revisions above one; bootstrap is the original
+// cluster voter set whose digest the plan permanently binds. Peer certificate
+// pins are optional but, when present, become authoritative for the planned
+// member set.
+func BuildMembershipPlan(clusterID, groupID string, revision uint64, previous *MembershipPlan, bootstrap, members []Member, peerCertificates map[string]string) (MembershipPlan, error) {
+	var previousDigest string
+	var previousMembers []Member
+	if previous != nil {
+		previousDigest = previous.Digest
+		for _, member := range previous.Members {
+			previousMembers = append(previousMembers, Member{ID: member.ID, Address: member.Address})
+		}
+	}
+	plan, err := newMembershipPlan(clusterID, groupID, revision, previousDigest, previousMembers, bootstrap, members)
+	if err != nil {
+		return MembershipPlan{}, err
+	}
+	if len(peerCertificates) != 0 {
+		plan.PeerCertificates = make(map[string]string, len(peerCertificates))
+		for id, pin := range peerCertificates {
+			plan.PeerCertificates[id] = pin
+		}
+		plan.Digest, err = plan.canonicalDigest()
+		if err != nil {
+			return MembershipPlan{}, err
+		}
+		if err := plan.validate(); err != nil {
+			return MembershipPlan{}, err
+		}
 	}
 	return plan, nil
 }

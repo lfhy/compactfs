@@ -226,7 +226,7 @@ func Open(opts Options) (*Node, error) {
 			return nil, fmt.Errorf("%w: caller plan does not match %s", ErrMembershipPlan, membershipPlanFile)
 		}
 		opts.Membership = filePlan
-	} else if opts.JoinExisting {
+	} else if opts.JoinExisting && opts.Membership == nil {
 		return nil, fmt.Errorf("%w: join mode requires %s", ErrMembershipPlan, membershipPlanFile)
 	}
 	if err := ValidateOptions(opts); err != nil {

@@ -90,3 +90,43 @@ in-process adapter 测试，不是真实三进程、SIGKILL、跨机或掉电资
 
 卷格式、wire protocol、Sync、RF3、Lease/Fencing 和 application journal 均未改变。
 
+
+## 产品接线与真实四进程生命周期（2026-12-09）
+
+- `cluster.HashicorpConsensusConfig` 新增 `membership_plan_file` / `join_existing`，
+  可经 `--hashicorp-membership-plan` / `--hashicorp-join-existing` 或 TOML
+  `hashicorp_membership_plan` / `hashicorp_join_existing` 设置。
+- `cmd/cluster.AuthorityConfigChecked` 加载并校验 canonical plan（cluster/group 绑定），
+  plan 的 peer pins 成为 transport 的唯一精确 pin 集；配置里的额外 pin 只在计划成员上
+  做一致性比较，不再要求与过渡期静态列表等长。
+- `authority.HashicorpConfig` 携带 `Membership`/`JoinExisting`；`hashiCorp Members` 仍
+  表示本次启动的 bootstrap 集，运行 voter 集由 plan 授权、Raft configuration log 决定。
+- 管理面新增 admin-only 控制 RPC：`authority.membership.config`、
+  `authority.membership.add`、`authority.membership.remove`，分别读取已提交 voter 集、
+  调用 `AddVoter`/`RemoveServer`。结果返回提交后的配置；plan 本身不改配置。
+- `JoinExisting` 允许由调用方传入已校验 plan（不再要求 engine 目录里也有
+  `membership-plan.json`）；没有 plan 仍拒绝。
+
+### 真实四进程产品证据
+
+`cmd/server/hashicorp_membership_process_linux_test.go`（opt-in）使用真实产品 ELF、
+四个独立 Meta 进程、三 RF3 Data 进程、mTLS：
+
+1. plan revision 1（bootstrap 3，目标 4）启动 meta-1..3；meta-4 以 `join_existing`
+   空目录启动并等待现有 leader。
+2. leader `authority.membership.add` 提交 meta-4，读回 4 voters；写入并读回 32KiB。
+3. 发布 revision 2（成员 1/2/4），优雅停止并重启三个幸存者加载新 plan；
+   `authority.membership.remove` 移除 meta-3，读回 3 voters；meta-3 随后停止。
+4. 写入/读回，再对当前 leader `SIGKILL`，剩余两 voter 选出新 leader，写入/读回
+   32KiB；重启旧 leader 并追上 applied cut；最终配置仍为 3 voters。
+
+结果：`PASS 5.66s`，工作根 `/srv/compactfs-xfs/disk4/compactfs-hashicorp-membership-*`，
+产品 ELF SHA-256 `1834b486e2...`。这是同宿主 loopback 真实多进程证据，不是跨物理机、
+物理掉电、24h retention 或正式性能资格。
+
+## 仍 OPEN（更新）
+
+- plan 的 operator CLI（生成/revision 发布/审计）与在线安装；当前新 plan 需滚动重启
+  使每个进程加载新的精确 transport pin 集；
+- 动态 mTLS 证书轮换；
+- 跨物理机、物理掉电、24h retention 与正式性能。

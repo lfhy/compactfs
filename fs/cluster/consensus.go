@@ -34,6 +34,11 @@ type HashicorpConsensusConfig struct {
 	PrivateKeyFile   string                     `json:"private_key_file"`
 	ServerName       string                     `json:"server_name"`
 	PeerCertificates map[string]string          `json:"peer_certificates"`
+	// MembershipPlanFile optionally points at a canonical staged voter plan.
+	// When set, a fresh join can start without a local static member list and
+	// membership changes are authorized by the plan revision chain.
+	MembershipPlanFile string `json:"membership_plan_file,omitempty"`
+	JoinExisting       bool   `json:"join_existing,omitempty"`
 }
 
 type HashicorpConsensusMember struct {
@@ -76,54 +81,61 @@ func (c Config) validateConsensus() error {
 		if h == nil || h.GroupID != g.GroupID || h.Generation != g.Generation || h.Bind == "" || h.Advertise == "" || h.CAFile == "" || h.CertificateFile == "" || h.PrivateKeyFile == "" || h.ServerName == "" {
 			return errors.New("HashiCorp Raft requires matching group, addresses and TLS files")
 		}
-		if len(h.Members) == 0 || len(h.Members) != len(g.Members) {
-			return errors.New("HashiCorp Raft static members must match the consensus group")
+		if len(h.Members) == 0 && h.MembershipPlanFile == "" {
+			return errors.New("HashiCorp Raft requires static members or a membership plan")
 		}
-		seen := map[string]bool{}
-		addresses := map[string]bool{}
-		localAddress := ""
-		for _, member := range h.Members {
-			if member.ID == "" || member.Address == "" || seen[member.ID] || addresses[member.Address] {
-				return errors.New("invalid or duplicate HashiCorp Raft member")
+		if len(h.Members) > 0 && h.MembershipPlanFile == "" {
+			if len(h.Members) != len(g.Members) {
+				return errors.New("HashiCorp Raft static members must match the consensus group")
 			}
-			seen[member.ID], addresses[member.Address] = true, true
-			if member.ID == c.ReplicaID {
-				localAddress = member.Address
+			seen := map[string]bool{}
+			addresses := map[string]bool{}
+			localAddress := ""
+			for _, member := range h.Members {
+				if member.ID == "" || member.Address == "" || seen[member.ID] || addresses[member.Address] {
+					return errors.New("invalid or duplicate HashiCorp Raft member")
+				}
+				seen[member.ID], addresses[member.Address] = true, true
+				if member.ID == c.ReplicaID {
+					localAddress = member.Address
+				}
+				if h.MembershipPlanFile == "" {
+					if _, ok := h.PeerCertificates[member.ID]; !ok {
+						return fmt.Errorf("missing HashiCorp certificate pin for %s", member.ID)
+					}
+				}
 			}
-			if _, ok := h.PeerCertificates[member.ID]; !ok {
-				return fmt.Errorf("missing HashiCorp certificate pin for %s", member.ID)
+			if h.MembershipPlanFile == "" && len(h.PeerCertificates) != len(h.Members) {
+				return errors.New("HashiCorp certificate pins must match static members")
 			}
-		}
-		if len(h.PeerCertificates) != len(h.Members) {
-			return errors.New("HashiCorp certificate pins must match static members")
-		}
-		if !seen[c.ReplicaID] {
-			return errors.New("HashiCorp Raft requires local static membership")
-		}
-		if h.Advertise != localAddress {
-			return errors.New("HashiCorp advertise address must match local static member")
-		}
-		consensusIDs := map[string]bool{}
-		var voterWeight uint64
-		for index, member := range g.Members {
-			if member.ID == "" || consensusIDs[member.ID] {
-				return errors.New("invalid or duplicate consensus member")
+			if !seen[c.ReplicaID] {
+				return errors.New("HashiCorp Raft requires local static membership")
 			}
-			consensusIDs[member.ID] = true
-			if !seen[member.ID] {
-				return fmt.Errorf("HashiCorp members omit consensus member %s", member.ID)
+			if h.Advertise != localAddress {
+				return errors.New("HashiCorp advertise address must match local static member")
 			}
-			if member.Weight == 0 || member.Weight > 1_000_000 || member.Priority == 0 || member.Priority > 10_000 {
-				return errors.New("HashiCorp Raft requires positive bounded voter weight and priority")
+			consensusIDs := map[string]bool{}
+			var voterWeight uint64
+			for index, member := range g.Members {
+				if member.ID == "" || consensusIDs[member.ID] {
+					return errors.New("invalid or duplicate consensus member")
+				}
+				consensusIDs[member.ID] = true
+				if !seen[member.ID] {
+					return fmt.Errorf("HashiCorp members omit consensus member %s", member.ID)
+				}
+				if member.Weight == 0 || member.Weight > 1_000_000 || member.Priority == 0 || member.Priority > 10_000 {
+					return errors.New("HashiCorp Raft requires positive bounded voter weight and priority")
+				}
+				if index == 0 {
+					voterWeight = member.Weight
+				} else if member.Weight != voterWeight {
+					return errors.New("HashiCorp Raft static voters must have equal weight")
+				}
 			}
-			if index == 0 {
-				voterWeight = member.Weight
-			} else if member.Weight != voterWeight {
-				return errors.New("HashiCorp Raft static voters must have equal weight")
+			if len(consensusIDs) != len(seen) {
+				return errors.New("HashiCorp and consensus member IDs must match exactly")
 			}
-		}
-		if len(consensusIDs) != len(seen) {
-			return errors.New("HashiCorp and consensus member IDs must match exactly")
 		}
 	default:
 		return fmt.Errorf("unsupported consensus engine %q", g.Engine)

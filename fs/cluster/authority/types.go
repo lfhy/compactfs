@@ -166,17 +166,19 @@ type Config struct {
 // enclosing Config. The leader and election timers are part of the persisted
 // deployment identity even though Raft itself does not store them.
 type HashicorpConfig struct {
-	GroupID     string
-	Generation  uint64
-	Bind        string
-	Advertise   string
-	Members     []hashicorpraft.Member
-	Transport   *hashicorpraft.SecureTransport
-	Timeout     time.Duration
-	Heartbeat   time.Duration
-	Election    time.Duration
-	Commit      time.Duration
-	LeaderLease time.Duration
+	GroupID      string
+	Generation   uint64
+	Bind         string
+	Advertise    string
+	Members      []hashicorpraft.Member
+	Membership   *hashicorpraft.MembershipPlan
+	JoinExisting bool
+	Transport    *hashicorpraft.SecureTransport
+	Timeout      time.Duration
+	Heartbeat    time.Duration
+	Election     time.Duration
+	Commit       time.Duration
+	LeaderLease  time.Duration
 
 	MaxAppendEntries  int
 	SnapshotThreshold uint64
