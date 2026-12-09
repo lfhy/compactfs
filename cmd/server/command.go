@@ -69,6 +69,8 @@ type Command struct {
 	authorityControlOnly                                                                                         bool
 	auditLog                                                                                                     string
 	membershipApproval                                                                                           string
+	authorityGroupCommitWindow                                                                                   time.Duration
+	authorityGroupCommitCallers                                                                                  int
 	dataWeight                                                                                                   float64
 	dataDraining                                                                                                 bool
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
@@ -485,6 +487,8 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 			flags.BoolConfigVar(&c.allowRaftWALCompaction, "allow-raft-wal-compaction", "meta.raft", "allow_wal_compaction", false, "显式允许 admin Raft WAL 前缀回收；默认关闭，不自动触发")
 			flags.BoolConfigVar(&c.authorityControlOnly, "authority-control-only", "meta.authority", "control_only", false, "只启动已持有迁移 fence+operation 的 Authority 控制面，供 stopped-target rollback 恢复；默认关闭，不打开 Files/store/lease")
 			flags.StringConfigVar(&c.auditLog, "audit-log", "meta.audit", "log", "", "高风险 admin 变更的追加审计日志路径；每次先 fsync intent 再执行")
+			flags.DurationConfigVar(&c.authorityGroupCommitWindow, "authority-group-commit-window", "meta.authority.group_commit", "window", 0, "weighted Authority 跨调用方提案合并窗口；0关闭，最大100ms，不改变逐命令 Apply/Sync 边界")
+			flags.IntConfigVar(&c.authorityGroupCommitCallers, "authority-group-commit-callers", "meta.authority.group_commit", "callers", 8, "group commit 每批最大调用方数（2..32）；仅窗口非0时生效")
 			flags.StringConfigVar(&c.membershipApproval, "membership-approval", "meta.membership", "approval", "off", "HashiCorp 成员变更双人审批：off|required；required 时 plan/certificate/add/remove 需要两个不同 admin principal 的绑定令牌")
 			clusterruntime.BindConsensusOverrideFlags(flags, "meta", &c.consensusOverride)
 		}

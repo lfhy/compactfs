@@ -181,9 +181,11 @@ func TestEnableGroupCommitRejectsNonWeightedAuthority(t *testing.T) {
 
 // Two callers planning the same state-reading domain must not share a range:
 // both prepares see the same applied state, and the first application would
-// invalidate the second plan. The later caller has to be refused before any of
-// its commands is encoded, while the earlier caller still commits normally.
-func TestGroupCommitRefusesSharedDomainBeforeProposal(t *testing.T) {
+// invalidate the second plan. The later caller is refused before any of its
+// commands is encoded, then retried alone, while the earlier caller still
+// commits normally. The retry is safe because the refusal is definite and
+// pre-proposal.
+func TestGroupCommitRetriesSharedDomainInOwnRange(t *testing.T) {
 	f := newPostCommitTestCluster(t)
 	a := f.nodes["a"].authority
 	firstCollected := make(chan struct{})
@@ -216,19 +218,15 @@ func TestGroupCommitRefusesSharedDomainBeforeProposal(t *testing.T) {
 	waitGroupQueued(t, a.groupCommit())
 	close(release)
 	one, two := <-first, <-second
-	accepted, refused := one, two
-	if one.err != nil {
-		accepted, refused = two, one
+	if one.err != nil || len(one.results) != 1 {
+		t.Fatalf("first caller results=%+v err=%v", one.results, one.err)
 	}
-	if accepted.err != nil || len(accepted.results) != 1 {
-		t.Fatalf("accepted caller results=%+v err=%v; refused=%v", accepted.results, accepted.err, refused.err)
-	}
-	if !errors.Is(refused.err, ErrGroupCommitDomainConflict) || len(refused.results) != 0 {
-		t.Fatalf("shared-domain refusal results=%+v err=%v", refused.results, refused.err)
+	if two.err != nil || len(two.results) != 1 {
+		t.Fatalf("shared-domain caller did not retry successfully: results=%+v err=%v", two.results, two.err)
 	}
 	afterCalls, afterEntries := a.ProposalCount()
-	if afterCalls-calls != 1 || afterEntries-entries != 1 {
-		t.Fatalf("shared-domain batch proposals=%d entries=%d, want 1/1", afterCalls-calls, afterEntries-entries)
+	if afterCalls-calls != 2 || afterEntries-entries != 2 {
+		t.Fatalf("shared-domain retry proposals=%d entries=%d, want 2/2", afterCalls-calls, afterEntries-entries)
 	}
 }
 

@@ -75,6 +75,23 @@ func TestMigrationAuthorityFirstStartCommandParsesOfflineBoundary(t *testing.T) 
 	}
 }
 
+func TestMetaAuthorityGroupCommitFlags(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	config := filepath.Join(t.TempDir(), "meta.toml")
+	if err := os.WriteFile(config, []byte("[meta]\ncredentials='/unused/meta.json'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command := &Command{}
+	if err := command.Init("meta", "-c", config,
+		"--authority-group-commit-window", "25ms",
+		"--authority-group-commit-callers", "8"); err != nil {
+		t.Fatal(err)
+	}
+	if command.authorityGroupCommitWindow != 25*time.Millisecond || command.authorityGroupCommitCallers != 8 {
+		t.Fatalf("group commit flags window=%s callers=%d", command.authorityGroupCommitWindow, command.authorityGroupCommitCallers)
+	}
+}
+
 func TestClusterInitScopedIdentitiesAndNoOverwrite(t *testing.T) {
 	dir := initializedCluster(t)
 	meta, err := cluster.LoadConfig(filepath.Join(dir, "meta.json"))

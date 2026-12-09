@@ -184,6 +184,11 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			return err
 		}
 	}
+	if c.authorityGroupCommitWindow > 0 {
+		if err = authority.EnableGroupCommit(c.authorityGroupCommitWindow, c.authorityGroupCommitCallers); err != nil {
+			return fmt.Errorf("enable Meta Authority group commit: %w", err)
+		}
+	}
 	serving, err := cm.NewHashiCorpFirstStartServingGate(paths.Authority, authorityCfg.NodeID, "meta")
 	if err != nil {
 		return fmt.Errorf("prepare Meta first-start serving gate: %w", err)

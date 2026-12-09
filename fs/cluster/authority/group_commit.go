@@ -16,9 +16,9 @@ var ErrGroupCommitClosed = errors.New("authority group commit is closed")
 // ErrGroupCommitDomainConflict is a definite pre-proposal refusal: another
 // caller in the same shared range already planned the same authority domain.
 // Domain prepares read the applied state, so merging two callers of one domain
-// would let the first application invalidate the second caller's plan. Such a
-// caller must retry in its own range until the engine can thread planned domain
-// state between prepares; no command of the refused caller is proposed.
+// would let the first application invalidate the second caller's plan.
+// TransactBatch retries such a caller in its own range; no command of the
+// refused caller was proposed, so the retry cannot duplicate a mutation.
 var ErrGroupCommitDomainConflict = errors.New("authority group commit callers share a domain")
 
 // maxGroupCommitWindow bounds the scheduling delay a caller may accept to join
@@ -142,6 +142,13 @@ func (g *groupCommitter) submit(ctx context.Context, prepare PrepareDomainBatchF
 	}
 	select {
 	case out := <-req.done:
+		if errors.Is(out.err, ErrGroupCommitDomainConflict) {
+			// A shared-domain caller was refused before any of its commands
+			// entered the shared range. Running its plan alone is definite and
+			// preserves the scalar prepare/apply/confirmation contract.
+			single := g.a.transactBatchMany(ctx, []batchCaller{{ctx: ctx, prepare: prepare, mint: mint}})
+			return single[0].results, single[0].proof, single[0].err
+		}
 		return out.results, out.proof, out.err
 	case <-ctx.Done():
 		if req.state.CompareAndSwap(0, 3) {
