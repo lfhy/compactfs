@@ -149,7 +149,7 @@ func TestArrayOnlineRebuildCLI(t *testing.T) {
 	}
 	stateDir := filepath.Join(t.TempDir(), "rebuild-state")
 	rebuild := &Command{}
-	if err := rebuild.Init("rebuild", "-c", file, "--state-dir", stateDir); err != nil {
+	if err := rebuild.Init("rebuild", "-c", file, "--state-dir", stateDir, "--rebuild-workers", "4"); err != nil {
 		t.Fatal(err)
 	}
 	if err := rebuild.Run(); err != nil {
@@ -210,5 +210,9 @@ func TestArrayOnlineRebuildCLI(t *testing.T) {
 	}
 	if err := overlap.Run(); err == nil {
 		t.Fatal("rebuild accepted a state directory inside a member namespace")
+	}
+	badWorkers := &Command{}
+	if err := badWorkers.Init("rebuild", "-c", file, "--state-dir", stateDir, "--rebuild-workers", "33"); err == nil {
+		t.Fatal("rebuild accepted --rebuild-workers outside 1..32")
 	}
 }

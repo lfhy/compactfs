@@ -26,6 +26,7 @@ type Command struct {
 	unavailableMembers       []string
 	all, block, json, yes    bool
 	status, restart          bool
+	workers                  int
 	timeout                  time.Duration
 }
 
@@ -38,6 +39,7 @@ func (c *Command) Init(args ...string) error {
 	c.unavailableMembers = nil
 	c.all, c.block, c.json, c.yes = false, false, false, false
 	c.status, c.restart = false, false
+	c.workers = 1
 	c.storage = nil
 	if len(args) == 0 {
 		return errors.New("array 子命令为 repair、rebuild 或 lock inspect/remove")
@@ -94,6 +96,7 @@ func (c *Command) Init(args ...string) error {
 	flags.StringsVar(&c.unavailableMembers, "unavailable-member", "", "array rebuild 显式声明不可用的成员 ID（可重复；仅这些成员可被跳过，其他错误仍失败关闭）")
 	flags.BoolVar(&c.status, "status", false, "array rebuild 只读取并打印持久进度，不扫描对象")
 	flags.BoolVar(&c.restart, "restart", false, "array rebuild 忽略已完成进度，从头重新扫描")
+	flags.IntVar(&c.workers, "rebuild-workers", 1, "array rebuild 并发修复对象数（1..32；不影响确认/Sync 边界）")
 	flags.DurationVar(&c.timeout, "timeout", time.Hour, "整次离线操作超时")
 	if err := flags.Parse(args); err != nil {
 		return err
@@ -133,6 +136,9 @@ func (c *Command) Init(args ...string) error {
 		}
 		if c.status && len(c.unavailableMembers) != 0 {
 			return errors.New("array rebuild --status 不能与 --unavailable-member 同时使用")
+		}
+		if c.workers < 1 || c.workers > 32 {
+			return errors.New("array rebuild --rebuild-workers 必须在 1..32")
 		}
 	case "lock-inspect":
 		if c.key == "" {
@@ -207,7 +213,7 @@ func (c *Command) runRebuild() error {
 	if !ok {
 		return errors.New("array rebuild requires an array backend")
 	}
-	options := backend.ArrayRebuildOptions{StateDirectory: c.stateDir, Restart: c.restart, UnavailableMembers: c.unavailableMembers}
+	options := backend.ArrayRebuildOptions{StateDirectory: c.stateDir, Restart: c.restart, UnavailableMembers: c.unavailableMembers, Workers: c.workers}
 	var status backend.ArrayRebuildStatus
 	if c.status {
 		status, err = array.ReadRebuildStatus(options)

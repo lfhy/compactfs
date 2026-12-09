@@ -1,5 +1,7 @@
 # cmd/array：阵列修复命令
 
+2026-12-09 `array rebuild --rebuild-workers <1..32>` 暴露 `ArrayRebuildOptions.Workers`（默认1）；不改变写确认/Sync/卷格式。真实 RAID5 CLI 替换成员后 `--rebuild-workers 4` 完成17/17、failed=0并全读回，`--rebuild-workers 33` 被拒绝。验证：`CGO_ENABLED=0 GOWORK=off go test ./cmd/array -run TestArrayOnlineRebuildCLI -count=1` PASS。并行修复仍只是同宿主重建诊断，不是物理故障/性能资格。
+
 继承[命令约定](../AGENTS.md)。
 - 2026-12-09 `array rebuild --unavailable-member <id>` 接受可重复的显式不可用成员声明，写入 `ArrayRebuildOptions.UnavailableMembers`；只有这些成员会跳过 superblock/分片/record 写，未声明的任何错误仍 fail closed；`--status` 不能与该参数同用。v2 sidecar 保留 `pending_repairs`，成员恢复后同一 state-dir 无声明重跑会重访 pending。真实 RAID5 产品 CLI 替换成员为空目录：首次 complete、pending=9、全部读回；重跑后 pending=0、unavailable 为空、读回一致（0.148s）。见[记录](../../docs/array-tolerant-rebuild-20261209.md)。
 
