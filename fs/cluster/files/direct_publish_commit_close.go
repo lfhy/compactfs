@@ -105,7 +105,7 @@ func (s *Server) publishCommitCloseDirect(ctx context.Context, p cluster.Princip
 		// new-object final request; ordinary direct.publish_commit retains the
 		// existing helper and its full post-Publish durability path.
 		publicationStarted = true
-		record, err := s.publishCommitCombinedWithProof(ctx, file, l, q, obj)
+		record, fusedRelease, err := s.publishCommitCombinedWithProof(ctx, file, l, q, obj)
 		if err != nil {
 			status := wholeFileRejected
 			if errors.Is(err, clustermeta.ErrIndeterminate) {
@@ -116,7 +116,11 @@ func (s *Server) publishCommitCloseDirect(ctx context.Context, p cluster.Princip
 		}
 		obj.ref = record.Reference()
 		obj.published = true
-		s.dropLease(q.Lease)
+		if fusedRelease {
+			s.dropLeaseCommitted(q.Lease)
+		} else {
+			s.dropLease(q.Lease)
+		}
 		committed.Object = &directObject{ID: q.ObjectID, Ref: toWire(obj.ref), Existing: true}
 	}
 	if committed.Object == nil || committed.Object.ID != q.ObjectID || !committed.Object.Existing {

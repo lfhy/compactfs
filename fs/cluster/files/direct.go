@@ -202,6 +202,24 @@ func (s *Server) dropLease(id string) {
 	delete(s.leases, id)
 }
 
+// dropLeaseCommitted removes a lease whose exact relocatable release was
+// already applied inside the publish range. It releases local prepared objects
+// and returns the reserved cleanup permit, but must not enqueue a second
+// durable release or goroutine.
+func (s *Server) dropLeaseCommitted(id string) {
+	if l := s.leases[id]; l != nil {
+		if s.cfg.Store != nil {
+			for _, obj := range l.objects {
+				s.cfg.Store.ReleasePrepared(obj.prepared)
+			}
+		}
+		if l.cleanupSlot {
+			<-s.cleanupSlots
+		}
+	}
+	delete(s.leases, id)
+}
+
 // releaseDurableLease runs off the server request lock. A failed release is
 // safe because admission rejects the plan at its recorded expiry.
 func (s *Server) releaseDurableLease(record writerlease.Record, reserved bool) {

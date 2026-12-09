@@ -29,9 +29,11 @@ import (
 // Exercise the production MetaServer.Run registration, not a second assembly
 // that opts in only inside a test. One voter and three real Data services are
 // sufficient to distinguish the two Authority transactions saved by the scalar
-// placement+namespace final range. This is mechanism evidence, not throughput,
-// three-voter quorum, crash recovery, cross-host or power-loss qualification.
-func TestMetaRaftNativeRangeWiringScalarWholeFile(t *testing.T) {
+// placement+namespace final range and prove the final writerlease v3 release is
+// carried in that same range instead of a later proposal. This is mechanism
+// evidence, not throughput, three-voter quorum, crash recovery, cross-host or
+// power-loss qualification.
+func TestMetaRaftNativeRangeWiringScalarWholeFileFusedRelease(t *testing.T) {
 	root := t.TempDir()
 	roles := filepath.Join(root, "roles")
 	address := backupFreeAddress(t)
@@ -174,6 +176,7 @@ func TestMetaRaftNativeRangeWiringScalarWholeFile(t *testing.T) {
 			return fmt.Errorf("incomplete stopped journal: %+v", status)
 		}
 		var native, wal, pairs, createPairs, added uint64
+		var domains []string
 		previous := before.HeadHash
 		previousDomain := ""
 		bucket := tx.Bucket([]byte("authority-entries-v1"))
@@ -213,19 +216,21 @@ func TestMetaRaftNativeRangeWiringScalarWholeFile(t *testing.T) {
 				createPairs++
 			}
 			added++
+			domains = append(domains, entry.Domain)
 			previous, previousDomain = entry.Hash, entry.Domain
 		}
-		if pairs != 1 || createPairs != 1 || native < 3 || wal == 0 || status.Last != before.Last+added || status.HeadHash != previous {
-			return fmt.Errorf("unexpected scalar command shape: native=%d WAL-only=%d pairs=%d added=%d status=%+v", native, wal, pairs, added, status)
+		if pairs != 1 || createPairs != 2 || native < 4 || wal < 2 || status.Last != before.Last+added || status.HeadHash != previous {
+			return fmt.Errorf("unexpected scalar command shape: native=%d WAL-only=%d pairs=%d createPairs=%d added=%d domains=%v status=%+v", native, wal, pairs, createPairs, added, domains, status)
 		}
-		// The final native range saves two journal transactions. The native
-		// create prefix plus WAL-only acquire saves one more completion Tx;
-		// its original committed/Pending and native Sync edges remain.
+		// The final mixed native range saves two journal transactions while its
+		// writerlease suffix is the exact v3 release, so no separate release
+		// proposal follows. The create prefix's native namespace + WAL-only
+		// acquire saves one more completion Tx.
 		wantTx := 2*native + wal - 2 - createPairs
 		if gotTx := uint64(tx.ID()) - beforeTx; gotTx != wantTx {
-			return fmt.Errorf("production native range not used: Authority Tx delta=%d want=%d (native=%d WAL-only=%d final pairs=%d)", gotTx, wantTx, native, wal, pairs)
+			return fmt.Errorf("production native range not used: Authority Tx delta=%d want=%d (native=%d WAL-only=%d final pairs=%d fused release pairs=%d)", gotTx, wantTx, native, wal, pairs, createPairs)
 		}
-		t.Logf("production scalar final pair saved 2 and create prefix saved 1 Authority transactions; delta=%d native=%d WAL-only=%d; 64KiB backend readback passed", wantTx, native, wal)
+		t.Logf("production final mixed pair carried v3 release: delta=%d native=%d WAL-only=%d; 64KiB backend readback passed", wantTx, native, wal)
 		return nil
 	})
 	if err != nil {

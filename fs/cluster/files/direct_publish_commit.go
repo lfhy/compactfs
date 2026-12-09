@@ -12,6 +12,7 @@ import (
 	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
+	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
 )
@@ -71,7 +72,7 @@ type preparedDirectFile interface {
 // as one ordered weighted-Raft range. Each native domain still performs its own
 // Apply and Sync, so this removes one proposal round instead of a durability
 // step. Unsupported peers keep the scalar publication path.
-func (s *Server) publishCommitCombined(ctx context.Context, file externalFile, l *writeLease, q request, obj *preparedObject) (clusterstore.Record, error) {
+func (s *Server) publishCommitCombined(ctx context.Context, file externalFile, l *writeLease, q request, obj *preparedObject) (clusterstore.Record, bool, error) {
 	return s.publishCommitCombinedMode(ctx, file, l, q, obj, false)
 }
 
@@ -80,22 +81,40 @@ func (s *Server) publishCommitCombined(ctx context.Context, file externalFile, l
 // post-Publish fresh barrier and native metadata Sync. The ordered range's own
 // placement and namespace Apply/Sync, RF3 receipts and lease/CAS admission are
 // unchanged.
-func (s *Server) publishCommitCombinedWithProof(ctx context.Context, file externalFile, l *writeLease, q request, obj *preparedObject) (clusterstore.Record, error) {
+func (s *Server) publishCommitCombinedWithProof(ctx context.Context, file externalFile, l *writeLease, q request, obj *preparedObject) (clusterstore.Record, bool, error) {
 	if s.cfg.Store == nil || !s.cfg.Store.SupportsPublishBatchWithProof() {
 		return s.publishCommitCombined(ctx, file, l, q, obj)
 	}
 	return s.publishCommitCombinedMode(ctx, file, l, q, obj, true)
 }
 
-func (s *Server) publishCommitCombinedMode(ctx context.Context, file externalFile, l *writeLease, q request, obj *preparedObject, withProof bool) (clusterstore.Record, error) {
+func (s *Server) fusedReleasePayloads(ctx context.Context, leases ...*writeLease) ([][]byte, bool) {
+	if s.cfg.FusedRelease == nil || len(leases) == 0 {
+		return nil, false
+	}
+	payloads := make([][]byte, len(leases))
+	for index, lease := range leases {
+		if lease == nil || lease.durable == nil {
+			return nil, false
+		}
+		payload, ok := s.cfg.FusedRelease(ctx, *lease.durable)
+		if !ok || len(payload) == 0 {
+			return nil, false
+		}
+		payloads[index] = payload
+	}
+	return payloads, true
+}
+
+func (s *Server) publishCommitCombinedMode(ctx context.Context, file externalFile, l *writeLease, q request, obj *preparedObject, withProof bool) (clusterstore.Record, bool, error) {
 	prepared, ok := file.(preparedDirectFile)
 	if !ok {
-		return clusterstore.Record{}, core.ErrPreparedExternalUnsupported
+		return clusterstore.Record{}, false, core.ErrPreparedExternalUnsupported
 	}
 	// Signature verification is the client's proof boundary and is not implied
 	// by the placement plan's receipt-field checks.
 	if err := s.verifyDirectReceipts(q); err != nil {
-		return clusterstore.Record{}, err
+		return clusterstore.Record{}, false, err
 	}
 	descriptor := obj.prepared.Record.Descriptor
 	key, _ := chunk.Key(descriptor.RawHash)
@@ -104,20 +123,21 @@ func (s *Server) publishCommitCombinedMode(ctx context.Context, file externalFil
 	switch {
 	case err == nil:
 		if existing.Descriptor.RawHash != descriptor.RawHash || existing.Descriptor.RawSize != descriptor.RawSize {
-			return clusterstore.Record{}, syscall.EIO
+			return clusterstore.Record{}, false, syscall.EIO
 		}
 		canonical = existing.Reference()
 	case errors.Is(err, backend.ErrNotFound):
 	default:
-		return clusterstore.Record{}, err
+		return clusterstore.Record{}, false, err
 	}
 	size := l.plan.Size
 	if !l.window {
 		size = max(l.plan.Size, l.end)
 	}
+	releasePayloads, fusedRelease := s.fusedReleasePayloads(ctx, l)
 	plan, err := prepared.PrepareExternalDirectAdmitted(ctx, l.plan.Version, size, l.plan.Ref.ref(), l.plan.Index, l.window, l.plan.Expires, s.leaseAdmission(l))
 	if err != nil {
-		return clusterstore.Record{}, err
+		return clusterstore.Record{}, false, err
 	}
 	defer plan.Abort()
 	extend := func(call context.Context, got []clusterstore.Record, first uint64) (clusterstore.BatchDependency, error) {
@@ -135,8 +155,14 @@ func (s *Server) publishCommitCombinedMode(ctx context.Context, file externalFil
 		if err := plan.BindWindow(call, ref, first); err != nil {
 			return clusterstore.BatchDependency{}, err
 		}
+		commands := []clustermeta.DomainPayload{{Domain: "namespace", Payload: plan.Payload()}}
+		if fusedRelease {
+			for _, payload := range releasePayloads {
+				commands = append(commands, clustermeta.DomainPayload{Domain: writerlease.Domain, Payload: payload})
+			}
+		}
 		dependency := clusterstore.BatchDependency{
-			Commands: []clustermeta.DomainPayload{{Domain: "namespace", Payload: plan.Payload()}},
+			Commands: commands,
 			Publish:  func() error { return plan.Publish(ctx, first) },
 			Abort:    plan.Abort,
 		}
@@ -165,12 +191,12 @@ func (s *Server) publishCommitCombinedMode(ctx context.Context, file externalFil
 		records, err = s.cfg.Store.PublishBatchWith(ctx, publications, extend)
 	}
 	if err != nil {
-		return clusterstore.Record{}, err
+		return clusterstore.Record{}, false, err
 	}
 	if len(records) != 1 {
-		return clusterstore.Record{}, errors.Join(clustermeta.ErrIndeterminate, errors.New("combined publication returned no canonical record"))
+		return clusterstore.Record{}, false, errors.Join(clustermeta.ErrIndeterminate, errors.New("combined publication returned no canonical record"))
 	}
-	return records[0], nil
+	return records[0], fusedRelease, nil
 }
 
 // publishCommitDirect saves one control request. When the weighted batch
@@ -195,11 +221,15 @@ func (s *Server) publishCommitDirect(ctx context.Context, file externalFile, l *
 	descriptor := obj.prepared.Record.Descriptor
 	if s.cfg.Store.SupportsPublishBatch() {
 		if _, ok := file.(preparedDirectFile); ok {
-			record, err := s.publishCommitCombined(ctx, file, l, q, obj)
+			record, fusedRelease, err := s.publishCommitCombined(ctx, file, l, q, obj)
 			if err == nil {
 				obj.ref = record.Reference()
 				obj.published = true
-				s.dropLease(q.Lease)
+				if fusedRelease {
+					s.dropLeaseCommitted(q.Lease)
+				} else {
+					s.dropLease(q.Lease)
+				}
 				return reply{Object: &directObject{ID: q.ObjectID, Ref: toWire(obj.ref), Existing: true}}
 			}
 			if !errors.Is(err, core.ErrPreparedExternalUnsupported) {

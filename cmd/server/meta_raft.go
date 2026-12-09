@@ -265,6 +265,12 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		if err = authority.RegisterNativeWALSuffix("namespace", writerlease.Domain); err != nil {
 			return err
 		}
+		// The mixed pattern shares its exact native prefix with the original
+		// placement->namespace range above. Ranges with an exact v3 release tail
+		// use one completion; native-only publishes keep the original path.
+		if err = authority.RegisterNativeRangeWALSuffix([]string{clusterstore.SnapshotDomain, "namespace"}, writerlease.Domain); err != nil {
+			return err
+		}
 	}
 	var active atomic.Pointer[metaPublishedFiles]
 	var backupMu sync.RWMutex

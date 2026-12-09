@@ -37,6 +37,31 @@ func stageMixedBatch(t *testing.T) ([]authority.BatchCommand, Record) {
 		event{Version: 1, Operation: "acquire", Fence: 3, Epoch: 10, Record: d}), d
 }
 
+func TestStageBatchAppliesRelocatableReleases(t *testing.T) {
+	m := stageLeaseManager()
+	a, b := m.state.leases["a"], m.state.leases["b"]
+	first, err := RelocatableReleasePayload(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := RelocatableReleasePayload(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staged, err := m.stageBatchApply(t.Context(), []authority.BatchCommand{
+		{Sequence: 11, Payload: first},
+		{Sequence: 12, Payload: second},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	staged.Publish()
+	state := m.SnapshotState()
+	if state.Epoch != 4 || state.Fence != 2 || state.Applied != 12 || len(state.Leases) != 0 {
+		t.Fatalf("batch relocatable release state=%+v", state)
+	}
+}
+
 func TestStageBatchPublishAndDiscardOwnOneCompletePrivateState(t *testing.T) {
 	for _, publish := range []bool{false, true} {
 		t.Run(fmt.Sprint(publish), func(t *testing.T) {

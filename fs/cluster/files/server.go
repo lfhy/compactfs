@@ -115,6 +115,12 @@ type ServerConfig struct {
 	// TransactBatch and return every planned result identity. Nil disables the
 	// protocol capability and keeps create_data plus direct.begin unchanged.
 	CreateLeaseBatch func(context.Context, func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) ([]clustermeta.Result, error)
+	// FusedRelease optionally encodes one exact durable writer lease as a
+	// relocatable v3 release payload for the same placement+namespace publish
+	// range. It must return false unless every voter advertises the v3
+	// capability and the record still names the local exact token; nil keeps
+	// the scalar release proposal and asynchronous cleanup.
+	FusedRelease func(context.Context, writerlease.Record) ([]byte, bool)
 	// Issue may be called concurrently for independently admitted plans; it
 	// must honor context cancellation and must not panic.
 	Issue cluster.Issuer

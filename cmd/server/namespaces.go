@@ -340,6 +340,16 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 				fileConfig.CreateLeaseBatch = func(ctx context.Context, prepare func(context.Context, uint64) ([]cm.DomainPayload, error)) ([]cm.Result, error) {
 					return scope.authority.TransactBatch(ctx, prepare)
 				}
+				fileConfig.FusedRelease = func(ctx context.Context, record writerlease.Record) ([]byte, bool) {
+					if !scope.authority.RelocatableReleaseReady(ctx) {
+						return nil, false
+					}
+					payload, err := writerlease.RelocatableReleasePayload(record)
+					if err != nil {
+						return nil, false
+					}
+					return payload, true
+				}
 				fileConfig.EntryGateFold.CreateLeaseAdmission = scope.createLeaseAdmission
 				if fileConfig.Store != nil && fileConfig.Store.SupportsPublishBatch() {
 					fileConfig.EntryGateFold.PublishCommitClose = true

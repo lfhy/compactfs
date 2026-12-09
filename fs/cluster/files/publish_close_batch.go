@@ -14,6 +14,7 @@ import (
 	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
+	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 	"github.com/lfhy/compactfs/fs/core"
 )
 
@@ -234,7 +235,7 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 		}
 	}
 	publicationStarted = true
-	records, err := s.publishCommitCombinedBatch(ctx, publishItems)
+	records, fusedRelease, err := s.publishCommitCombinedBatch(ctx, publishItems)
 	if err != nil {
 		status := wholeFileRejected
 		if errors.Is(err, clustermeta.ErrIndeterminate) {
@@ -262,7 +263,11 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 		obj := objects[index]
 		ref := records[index].Reference()
 		obj.ref, obj.published = ref, true
-		s.dropLease(item.Lease)
+		if fusedRelease {
+			s.dropLeaseCommitted(item.Lease)
+		} else {
+			s.dropLease(item.Lease)
+		}
 		committed := &directObject{ID: item.ObjectID, Ref: toWire(ref), Existing: true}
 		answer.Items[index] = publishCloseBatchItemResult{Status: wholeFileDurableClosed, Object: committed}
 		if closeErr := s.closeHandleLocked(ctx, request{Session: q.Session, Handle: item.Handle}, files[index], "file.close"); closeErr != nil {
@@ -310,23 +315,23 @@ func (s *Server) validatePublishCloseBatchItem(l *writeLease, f *sharedFile, ite
 // Placement emits one command per object; extend binds the K prepared namespace
 // mappings to the exact following application sequences and publishes all of
 // them after the single range succeeds. Any planning failure proposes nothing.
-func (s *Server) publishCommitCombinedBatch(ctx context.Context, items []publishCommitBatchItem) ([]clusterstore.Record, error) {
+func (s *Server) publishCommitCombinedBatch(ctx context.Context, items []publishCommitBatchItem) ([]clusterstore.Record, bool, error) {
 	if len(items) < 1 || len(items) > maxCreateBatchItems {
-		return nil, syscall.EINVAL
+		return nil, false, syscall.EINVAL
 	}
 	if s.cfg.Store == nil || !s.cfg.Store.SupportsPublishBatch() {
-		return nil, clusterstore.ErrPublishBatchUnsupported
+		return nil, false, clusterstore.ErrPublishBatchUnsupported
 	}
 	publications := make([]clusterstore.Publication, len(items))
 	canonicals := make([]chunk.Ref, len(items))
 	targets := make([]core.ExternalDirectBatchItem, len(items))
 	for index, item := range items {
 		if err := s.verifyReceiptList(item.receipts); err != nil {
-			return nil, err
+			return nil, false, err
 		}
 		obj := item.object
 		if obj == nil || obj.published {
-			return nil, syscall.EINVAL
+			return nil, false, syscall.EINVAL
 		}
 		descriptor := obj.prepared.Record.Descriptor
 		key, _ := chunk.Key(descriptor.RawHash)
@@ -335,12 +340,12 @@ func (s *Server) publishCommitCombinedBatch(ctx context.Context, items []publish
 		switch {
 		case err == nil:
 			if existing.Descriptor.RawHash != descriptor.RawHash || existing.Descriptor.RawSize != descriptor.RawSize {
-				return nil, syscall.EIO
+				return nil, false, syscall.EIO
 			}
 			canonical = existing.Reference()
 		case errors.Is(err, backend.ErrNotFound):
 		default:
-			return nil, err
+			return nil, false, err
 		}
 		canonicals[index] = canonical
 		targets[index] = item.file.DirectBatchItem(item.lease.plan.Version, item.lease.plan.Size, item.lease.plan.Ref.ref(), item.lease.plan.Index, item.lease.window, item.lease.plan.Expires, s.leaseAdmission(item.lease))
@@ -348,9 +353,14 @@ func (s *Server) publishCommitCombinedBatch(ctx context.Context, items []publish
 	}
 	prepared, err := core.PrepareExternalDirectBatchAdmitted(ctx, targets)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer prepared.Abort()
+	leases := make([]*writeLease, len(items))
+	for index := range items {
+		leases[index] = items[index].lease
+	}
+	releasePayloads, fusedRelease := s.fusedReleasePayloads(ctx, leases...)
 	extend := func(call context.Context, got []clusterstore.Record, first uint64) (clusterstore.BatchDependency, error) {
 		if len(got) != len(items) {
 			return clusterstore.BatchDependency{}, errors.New("placement batch returned an unexpected record count")
@@ -370,8 +380,14 @@ func (s *Server) publishCommitCombinedBatch(ctx context.Context, items []publish
 		if err := prepared.BindWindows(call, refs, first); err != nil {
 			return clusterstore.BatchDependency{}, err
 		}
+		commands := []clustermeta.DomainPayload{{Domain: "namespace", Payload: prepared.Payload()}}
+		if fusedRelease {
+			for _, payload := range releasePayloads {
+				commands = append(commands, clustermeta.DomainPayload{Domain: writerlease.Domain, Payload: payload})
+			}
+		}
 		return clusterstore.BatchDependency{
-			Commands: []clustermeta.DomainPayload{{Domain: "namespace", Payload: prepared.Payload()}},
+			Commands: commands,
 			Publish:  func() error { return prepared.Publish(ctx, first) },
 			PublishWithProof: func(proof *clustermeta.PostCommitProof) error {
 				if proof == nil {
@@ -393,12 +409,12 @@ func (s *Server) publishCommitCombinedBatch(ctx context.Context, items []publish
 		records, err = s.cfg.Store.PublishBatchWith(ctx, publications, extend)
 	}
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	if len(records) != len(items) {
-		return nil, errors.Join(clustermeta.ErrIndeterminate, errors.New("combined publication batch returned an unexpected record count"))
+		return nil, false, errors.Join(clustermeta.ErrIndeterminate, errors.New("combined publication batch returned an unexpected record count"))
 	}
-	return records, nil
+	return records, fusedRelease, nil
 }
 
 func publishCloseBatchFailure(items []publishCloseBatchItemRequest, errno syscall.Errno) publishCloseBatchReply {
