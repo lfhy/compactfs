@@ -35,18 +35,28 @@ type createWriteLease struct {
 }
 
 func (s *Server) createWithLeaseEnabled() bool {
-	if s == nil || s.cfg.CreateLeaseBatch == nil || s.cfg.Store == nil || s.cfg.Leases == nil ||
+	if s == nil || (s.cfg.CreateLeaseBatch == nil && s.cfg.CreateLeaseBatchHinted == nil) || s.cfg.Store == nil || s.cfg.Leases == nil ||
 		s.cfg.Encoder != "raw" || s.cfg.FileSystem == nil || s.cfg.FileSystem.Format().Chunking != "fixed" {
-		return false
-	}
-	if history, ok := s.cfg.FileSystem.(interface{ HistoryEnabled() bool }); !ok || history.HistoryEnabled() {
 		return false
 	}
 	if _, ok := s.cfg.FileSystem.(preparedCreateAccess); !ok {
 		return false
 	}
+	if history, ok := s.cfg.FileSystem.(interface{ HistoryEnabled() bool }); !ok || history.HistoryEnabled() {
+		return false
+	}
 	_, ok := s.cfg.Leases.(preparedWriterLeases)
 	return ok && s.publishCommitEnabled() && s.beginPrepareEnabled()
+}
+
+// commitCreateLeaseBatch prefers the hinted committer so group commit can
+// isolate a shared namespace/writerlease caller before prepare. The legacy
+// callback stays for test fixtures and older product assembly.
+func (s *Server) commitCreateLeaseBatch(ctx context.Context, prepare func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) ([]clustermeta.Result, error) {
+	if s.cfg.CreateLeaseBatchHinted != nil {
+		return s.cfg.CreateLeaseBatchHinted(ctx, []string{"namespace", writerlease.Domain}, prepare)
+	}
+	return s.cfg.CreateLeaseBatch(ctx, prepare)
 }
 
 // handleCreateDataWithLease is an optional replacement for create_data. It
@@ -235,7 +245,7 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 	// that the proposal did not reach Raft.
 	failClosed = true
 	proposalPossible = true
-	results, err := s.cfg.CreateLeaseBatch(ctx, func(call context.Context, sequence uint64) ([]clustermeta.DomainPayload, error) {
+	results, err := s.commitCreateLeaseBatch(ctx, func(call context.Context, sequence uint64) ([]clustermeta.DomainPayload, error) {
 		if first != 0 || acquired != nil {
 			return nil, errors.New("create-with-lease prepare called more than once")
 		}

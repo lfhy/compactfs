@@ -39,6 +39,7 @@ type groupRequest struct {
 	ctx     context.Context
 	prepare PrepareDomainBatchFunc
 	mint    bool
+	domains []string
 	state   atomic.Int32
 	done    chan batchCallerOutcome
 }
@@ -125,10 +126,14 @@ func (a *Authority) stopGroupCommit() {
 }
 
 func (g *groupCommitter) submit(ctx context.Context, prepare PrepareDomainBatchFunc, mint bool) ([]Result, *PostCommitProof, error) {
+	return g.submitHinted(ctx, nil, prepare, mint)
+}
+
+func (g *groupCommitter) submitHinted(ctx context.Context, domains []string, prepare PrepareDomainBatchFunc, mint bool) ([]Result, *PostCommitProof, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	req := &groupRequest{ctx: ctx, prepare: prepare, mint: mint, done: make(chan batchCallerOutcome, 1)}
+	req := &groupRequest{ctx: ctx, prepare: prepare, mint: mint, domains: domains, done: make(chan batchCallerOutcome, 1)}
 	queued, err := g.enqueue(req)
 	if err != nil {
 		return nil, nil, err
@@ -137,16 +142,22 @@ func (g *groupCommitter) submit(ctx context.Context, prepare PrepareDomainBatchF
 		// A full collector queue is backpressure, not an admission failure.
 		// This caller runs its own single-caller proposal; the shared gate and
 		// the ordinary confirmation boundary are unchanged.
-		out := g.a.transactBatchMany(ctx, []batchCaller{{ctx: ctx, prepare: prepare, mint: mint}})
+		out := g.a.transactBatchMany(ctx, []batchCaller{{ctx: ctx, prepare: prepare, mint: mint, domains: domains}})
 		return out[0].results, out[0].proof, out[0].err
 	}
 	select {
 	case out := <-req.done:
 		if errors.Is(out.err, ErrGroupCommitDomainConflict) {
-			// A shared-domain caller was refused before any of its commands
-			// entered the shared range. Running its plan alone is definite and
-			// preserves the scalar prepare/apply/confirmation contract.
-			single := g.a.transactBatchMany(ctx, []batchCaller{{ctx: ctx, prepare: prepare, mint: mint}})
+			if len(domains) == 0 {
+				// Unhinted prepare is documented as at-most-once. It already
+				// ran in the shared range, so the collector cannot call it
+				// again; return the definite pre-proposal refusal.
+				return out.results, out.proof, out.err
+			}
+			// A hinted caller is refused before prepare, so running it alone
+			// now invokes prepare exactly once and preserves the scalar
+			// prepare/apply/confirmation contract.
+			single := g.a.transactBatchMany(ctx, []batchCaller{{ctx: ctx, prepare: prepare, mint: mint, domains: domains}})
 			return single[0].results, single[0].proof, single[0].err
 		}
 		return out.results, out.proof, out.err
@@ -222,7 +233,7 @@ func (g *groupCommitter) execute(batch []*groupRequest) {
 			continue
 		}
 		active = append(active, req)
-		callers = append(callers, batchCaller{ctx: req.ctx, prepare: req.prepare, mint: req.mint})
+		callers = append(callers, batchCaller{ctx: req.ctx, prepare: req.prepare, mint: req.mint, domains: req.domains})
 	}
 	if len(callers) == 0 {
 		return

@@ -3,6 +3,7 @@ package authority
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 )
 
@@ -39,6 +40,24 @@ func (a *Authority) TransactBatchWithPostCommitProof(ctx context.Context, prepar
 	return a.transactBatch(ctx, prepare, true)
 }
 
+// TransactBatchHinted is TransactBatch for a prepare callback that must be
+// invoked at most once. domains is a conservative superset of every Authority
+// domain the callback can return. The collector checks those hints under its
+// gate before calling prepare, so a caller that shares a domain with an earlier
+// caller in the same collection is refused without invoking prepare and can be
+// retried alone. A planned command outside the declared hints is a definite
+// planning error and is never proposed.
+func (a *Authority) TransactBatchHinted(ctx context.Context, domains []string, prepare PrepareDomainBatchFunc) ([]Result, error) {
+	results, _, err := a.transactBatchHinted(ctx, domains, prepare, false)
+	return results, err
+}
+
+// TransactBatchWithPostCommitProofHinted is the exact-proof form of
+// TransactBatchHinted. The proof and error contract is unchanged.
+func (a *Authority) TransactBatchWithPostCommitProofHinted(ctx context.Context, domains []string, prepare PrepareDomainBatchFunc) ([]Result, *PostCommitProof, error) {
+	return a.transactBatchHinted(ctx, domains, prepare, true)
+}
+
 // batchCaller is one caller-owned ordered command plan. Grouping another
 // caller's plan into the same proposal never merges their identities: each
 // plan keeps its own contiguous sequences, entries, results and error outcome.
@@ -48,6 +67,10 @@ type batchCaller struct {
 	ctx     context.Context
 	prepare PrepareDomainBatchFunc
 	mint    bool
+	// domains is the caller-declared conservative domain superset. When it is
+	// non-empty, the collector can refuse a shared-domain caller before calling
+	// prepare; an empty hint keeps the legacy prepare-first path.
+	domains []string
 }
 
 // batchCallerOutcome is returned per caller, in submission order. results and
@@ -63,6 +86,14 @@ func (a *Authority) transactBatch(ctx context.Context, prepare PrepareDomainBatc
 		return group.submit(ctx, prepare, mint)
 	}
 	out := a.transactBatchMany(ctx, []batchCaller{{ctx: ctx, prepare: prepare, mint: mint}})
+	return out[0].results, out[0].proof, out[0].err
+}
+
+func (a *Authority) transactBatchHinted(ctx context.Context, domains []string, prepare PrepareDomainBatchFunc, mint bool) ([]Result, *PostCommitProof, error) {
+	if group := a.groupCommit(); group != nil {
+		return group.submitHinted(ctx, domains, prepare, mint)
+	}
+	out := a.transactBatchMany(ctx, []batchCaller{{ctx: ctx, prepare: prepare, mint: mint, domains: domains}})
 	return out[0].results, out[0].proof, out[0].err
 }
 
@@ -143,6 +174,31 @@ func (a *Authority) transactBatchMany(ctx context.Context, callers []batchCaller
 				continue
 			}
 		}
+		hinted := make(map[string]struct{}, len(c.domains))
+		if len(c.domains) > 0 {
+			conflict := false
+			for _, domain := range c.domains {
+				if domain == "" {
+					out[i].err = errors.New("authority domain hint is empty")
+					conflict = true
+					break
+				}
+				if _, duplicate := hinted[domain]; duplicate {
+					out[i].err = errors.New("authority domain hint is duplicated")
+					conflict = true
+					break
+				}
+				if _, used := usedDomains[domain]; used {
+					out[i].err = ErrGroupCommitDomainConflict
+					conflict = true
+					break
+				}
+				hinted[domain] = struct{}{}
+			}
+			if conflict {
+				continue
+			}
+		}
 		call, cancel := prepareContext(c.ctx, deadline)
 		planned, err := c.prepare(call, base)
 		cancel()
@@ -172,6 +228,12 @@ func (a *Authority) transactBatchMany(ctx context.Context, callers []batchCaller
 			if !registered {
 				invalid = errors.New("batch command requires a registered authority domain")
 				break
+			}
+			if len(hinted) > 0 {
+				if _, declared := hinted[command.Domain]; !declared {
+					invalid = fmt.Errorf("batch command domain %q was not declared before prepare", command.Domain)
+					break
+				}
 			}
 			if len(command.Payload) > a.cfg.MaxEntryBytes {
 				invalid = errors.New("authority proposal batch exceeds byte limit")

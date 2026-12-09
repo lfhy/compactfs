@@ -22,6 +22,7 @@ import (
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
+	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 	"github.com/lfhy/compactfs/fs/meta"
 	"github.com/lfhy/compactfs/fs/replica"
 	"github.com/lfhy/compactfs/utils"
@@ -208,12 +209,17 @@ func registerPlacement(a *cm.Authority, store *clusterstore.Store) error {
 	// Consensus is the immutable engine identity bound by Authority.Open, not
 	// transient readiness. Unsupported engines keep the scalar publication API.
 	if a.Status().Consensus == string(cm.EngineWeightedRaft) {
+		// Placement publication may carry one dependent namespace and/or
+		// writerlease command. Declare the conservative superset before prepare
+		// so group commit can isolate a shared-domain caller without invoking a
+		// once-only prepare again.
+		domains := []string{"placement", "namespace", writerlease.Domain}
 		store.SetBatchCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]cm.DomainPayload, error)) error {
-			_, err := a.TransactBatch(ctx, prepare)
+			_, err := a.TransactBatchHinted(ctx, domains, prepare)
 			return err
 		})
 		store.SetBatchWithProofCommitter(func(ctx context.Context, prepare func(context.Context, uint64) ([]cm.DomainPayload, error)) (*cm.PostCommitProof, error) {
-			_, proof, err := a.TransactBatchWithPostCommitProof(ctx, prepare)
+			_, proof, err := a.TransactBatchWithPostCommitProofHinted(ctx, domains, prepare)
 			return proof, err
 		})
 	}

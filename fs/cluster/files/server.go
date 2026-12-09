@@ -115,6 +115,10 @@ type ServerConfig struct {
 	// TransactBatch and return every planned result identity. Nil disables the
 	// protocol capability and keeps create_data plus direct.begin unchanged.
 	CreateLeaseBatch func(context.Context, func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) ([]clustermeta.Result, error)
+	// CreateLeaseBatchHinted declares the namespace/writerlease domains before
+	// prepare so group commit can refuse a shared-domain caller without calling
+	// prepare a second time. Nil falls back to CreateLeaseBatch.
+	CreateLeaseBatchHinted func(context.Context, []string, func(context.Context, uint64) ([]clustermeta.DomainPayload, error)) ([]clustermeta.Result, error)
 	// FusedRelease optionally encodes one exact durable writer lease as a
 	// relocatable v3 release payload for the same placement+namespace publish
 	// range. It must return false unless every voter advertises the v3
@@ -378,11 +382,11 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 			return nil, errors.New("direct commit admission requires an admission-aware namespace engine")
 		}
 	}
-	if cfg.EntryGateFold.CreateLeaseAdmission != nil && (cfg.CreateLeaseBatch == nil || !cfg.RequireDurableLeases || cfg.Leases == nil) {
+	if cfg.EntryGateFold.CreateLeaseAdmission != nil && ((cfg.CreateLeaseBatch == nil && cfg.CreateLeaseBatchHinted == nil) || !cfg.RequireDurableLeases || cfg.Leases == nil) {
 		return nil, errors.New("create entry-gate fold requires the exact weighted batch committer and durable writer leases")
 	}
 	if cfg.EntryGateFold.PublishCommitClose {
-		if cfg.DirectCommitAdmission == nil || cfg.Store == nil || !cfg.Store.SupportsPublishBatch() || !cfg.RequireDurableLeases || cfg.Leases == nil || cfg.CreateLeaseBatch == nil {
+		if cfg.DirectCommitAdmission == nil || cfg.Store == nil || !cfg.Store.SupportsPublishBatch() || !cfg.RequireDurableLeases || cfg.Leases == nil || (cfg.CreateLeaseBatch == nil && cfg.CreateLeaseBatchHinted == nil) {
 			return nil, errors.New("publish-close entry-gate fold requires strict generation, durable-lease and publication-batch admission")
 		}
 		direct, ok := cfg.FileSystem.(interface{ PreparedExternalDirectSupported() bool })

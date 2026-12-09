@@ -3,6 +3,7 @@ package authority
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -204,7 +205,11 @@ func TestGroupCommitRetriesSharedDomainInOwnRange(t *testing.T) {
 	run := func() <-chan answer {
 		ch := make(chan answer, 1)
 		go func() {
-			results, err := a.TransactBatch(f.ctx, func(_ context.Context, seq uint64) ([]DomainPayload, error) {
+			var calls atomic.Int32
+			results, err := a.TransactBatchHinted(f.ctx, []string{"alpha"}, func(_ context.Context, seq uint64) ([]DomainPayload, error) {
+				if calls.Add(1) != 1 {
+					return nil, errors.New("hinted prepare ran more than once")
+				}
 				return mixedBatchCommands(t, seq, "alpha"), nil
 			})
 			ch <- answer{results, err}
@@ -257,5 +262,77 @@ func TestTransactBatchFailedCallerDoesNotReserveDomain(t *testing.T) {
 	}
 	if out[1].err != nil || len(out[1].results) != 1 {
 		t.Fatalf("same-domain caller after a refused oversize caller: results=%+v err=%v", out[1].results, out[1].err)
+	}
+}
+
+// Unhinted prepare is documented as at-most-once. When two callers share a
+// domain, the later caller must get a definite pre-proposal refusal instead of
+// Authority calling its prepare a second time.
+func TestGroupCommitUnhintedConflictDoesNotRetryPrepare(t *testing.T) {
+	f := newPostCommitTestCluster(t)
+	a := f.nodes["a"].authority
+	firstCollected := make(chan struct{})
+	release := make(chan struct{})
+	a.groupFirstHook = func() {
+		close(firstCollected)
+		<-release
+	}
+	if err := a.EnableGroupCommit(20*time.Millisecond, 8); err != nil {
+		t.Fatal(err)
+	}
+	var secondCalls atomic.Int32
+	run := func(second bool) <-chan struct {
+		results []Result
+		err     error
+	} {
+		ch := make(chan struct {
+			results []Result
+			err     error
+		}, 1)
+		go func() {
+			results, err := a.TransactBatch(f.ctx, func(_ context.Context, seq uint64) ([]DomainPayload, error) {
+				if second && secondCalls.Add(1) != 1 {
+					return nil, errors.New("unhinted prepare ran more than once")
+				}
+				return mixedBatchCommands(t, seq, "alpha"), nil
+			})
+			ch <- struct {
+				results []Result
+				err     error
+			}{results, err}
+		}()
+		return ch
+	}
+	first := run(false)
+	<-firstCollected
+	second := run(true)
+	waitGroupQueued(t, a.groupCommit())
+	close(release)
+	one, two := <-first, <-second
+	if one.err != nil || len(one.results) != 1 {
+		t.Fatalf("first caller results=%+v err=%v", one.results, one.err)
+	}
+	if !errors.Is(two.err, ErrGroupCommitDomainConflict) || len(two.results) != 0 {
+		t.Fatalf("unhinted shared-domain caller results=%+v err=%v, want definite conflict", two.results, two.err)
+	}
+	if got := secondCalls.Load(); got != 1 {
+		t.Fatalf("unhinted prepare calls=%d, want 1", got)
+	}
+}
+
+// A hint is a conservative superset. A plan returning an undeclared domain is a
+// planning error and must never be proposed.
+func TestTransactBatchHintedRejectsUndeclaredDomain(t *testing.T) {
+	f := newPostCommitTestCluster(t)
+	a := f.nodes["a"].authority
+	f.transact(t, "alpha")
+	out := a.transactBatchMany(f.ctx, []batchCaller{{
+		ctx: f.ctx, domains: []string{"alpha"},
+		prepare: func(_ context.Context, seq uint64) ([]DomainPayload, error) {
+			return mixedBatchCommands(t, seq, "beta"), nil
+		},
+	}})
+	if out[0].err == nil || len(out[0].results) != 0 {
+		t.Fatalf("undeclared domain was proposed: results=%+v err=%v", out[0].results, out[0].err)
 	}
 }

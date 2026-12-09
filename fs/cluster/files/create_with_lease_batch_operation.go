@@ -414,7 +414,7 @@ func (s *Server) handleCreateDataWithLeaseBatchMode(ctx context.Context, p clust
 
 	var first uint64
 	proposalPossible = true
-	results, err := s.cfg.CreateLeaseBatch(ctx, func(call context.Context, sequence uint64) ([]clustermeta.DomainPayload, error) {
+	results, err := s.commitCreateLeaseBatch(ctx, func(call context.Context, sequence uint64) ([]clustermeta.DomainPayload, error) {
 		if first != 0 || acquired != nil {
 			return nil, errors.New("create-with-lease batch prepare called more than once")
 		}
