@@ -40,6 +40,7 @@ func TestRemoteWholeFileCoalesceConfiguration(t *testing.T) {
 	for _, args := range [][]string{
 		{"--client-whole-file-coalesce-window=26ms"},
 		{"--client-whole-file-coalesce-window=-1ms"},
+		{"--client-whole-file-coalesce=bogus"},
 		{"--client-whole-file-coalesce-window=1ms", "--client-whole-file-coalesce-max=1"},
 		{"--client-whole-file-coalesce-window=1ms", "--client-whole-file-coalesce-max=9"},
 	} {
@@ -61,8 +62,21 @@ func TestRemoteWholeFileCoalesceConfiguration(t *testing.T) {
 	if err := flags.Parse([]string{"--config=", "--cluster-credentials", credentials}); err != nil {
 		t.Fatal(err)
 	}
+	if coalesce, err := p.RemoteWholeFileCoalesce(); err != nil || coalesce == nil || coalesce.Window != 25*time.Microsecond || coalesce.MaxItems != 8 {
+		t.Fatalf("default coalescing is not the 25µs auto policy: %+v %v", coalesce, err)
+	}
+	p, flags, err = Flags("compactfs mount", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := flags.Parse([]string{"--config=", "--cluster-credentials", credentials, "--client-whole-file-coalesce=off"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.Validate(); err != nil {
+		t.Fatal(err)
+	}
 	if coalesce, err := p.RemoteWholeFileCoalesce(); err != nil || coalesce != nil {
-		t.Fatalf("default coalescing not off: %+v %v", coalesce, err)
+		t.Fatalf("explicit off did not restore the scalar lane: %+v %v", coalesce, err)
 	}
 	p, flags, err = Flags("compactfs mount", false)
 	if err != nil {

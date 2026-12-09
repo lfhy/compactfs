@@ -1,6 +1,6 @@
 # cmd/storage：共享存储配置与实际组装
 
-2026-12-09 产品接线 opt-in whole-file coalescing：`--client-whole-file-coalesce-window`（默认 0 关闭，最大 25ms）与 `--client-whole-file-coalesce-max`（默认 8，2..8），TOML 为 `whole_file_coalesce_window` / `whole_file_coalesce_max`（mount 在 `storage.remote`，blk 在 `block.storage.remote`）。`RemoteWholeFileCoalesce` 先校验窗口并让 window=0 直接返回 nil，再校验容量；`OpenExport` 把策略交给 `clusterfs.Open`，服务端不通告 capability 时 Open 返回 ENOTSUP 并关闭 client。仅远程 mount/blk 接受，本地 profile 显式设置正窗口报错；默认关闭，未改变持久化边界。见[写路径记录](../../docs/writepath-scalar-coalescing-20261209.md)。
+2026-12-09 远程 scalar whole-file 聚合默认 `auto`（25 µs、max 8）：`--client-whole-file-coalesce=auto|on|off`（TOML `whole_file_coalesce`，mount 在 `storage.remote`，blk 在 `block.storage.remote`）；`auto`/`on` 下 `--client-whole-file-coalesce-window=0` 解释为 25 µs，最大 25 ms，`--client-whole-file-coalesce-max` 仍为 2..8。`RemoteWholeFileCoalesce` 对非 mount/blk 拒绝该参数；不带远端 endpoint 的本地 mount 返回 nil，不安装策略；`off` 保持 scalar lane。`OpenExport` 只在真实远程分支把策略交给 `clusterfs.Open`，服务端不通告 capability 时 Open 返回 ENOTSUP 并关闭 client。未改变持久化边界或 FUSE 分块写路径。见[默认策略记录](../../docs/writepath-coalesce-default-20261209.md)。
 
 `--client-metadata-cache-{ttl,entries,bytes}` 对应 storage.remote / block.storage.remote 的 metadata_cache_*，默认 TTL=0 严格查询。`--consistency strict|eventual` 以及可选的 `--home-epoch`、`--min-seq` 绑定同一远端 policy；默认 strict，Home writer fence 在 volume 握手/重连时校验。MetadataClientCache 统一校验并在 OpenExport 传入 RemoteConfig.MetadataCache；不与 Pebble 的 --metadata-cache-bytes 混用。不在 FUSE/blk 各复制配置，见[缓存说明](../../docs/metadata-client-cache.md)。
 

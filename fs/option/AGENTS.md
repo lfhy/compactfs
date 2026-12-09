@@ -1,6 +1,6 @@
 # option：共享存储配置与选项
 
-2026-12-09 `RemoteConfig.WholeFileCoalesce`：opt-in 的客户端 scalar whole-file 聚合策略（`Window` 1ns..25ms、`MaxItems` 2..8）。`WithRemote` 在安装和每次 apply 时深拷贝，caller 与不同 runtime 不共享可变策略；nil 保持 scalar lane，不改变 wire、卷格式、Sync 或 `durable_closed`。
+2026-12-09 `RemoteConfig.WholeFileCoalesce`：opt-in 的客户端 scalar whole-file 聚合策略（`Window` 1ns..25ms、`MaxItems` 2..8）。`cmd/storage` 的远程 mount/blk 默认构造 25 µs/max 8 的配置；nil 仍保持 scalar lane，不改变 wire、卷格式、Sync 或 `durable_closed`。`WithRemote` 在安装和每次 apply 时深拷贝，caller 与不同 runtime 不共享可变策略。
 
 远端 `RemoteConfig.MetadataCache` 使用共享 `MetadataCacheConfig`；nil 关闭客户端元数据缓存，但服务端是否严格仍由独立的一致性策略决定。`RemoteConfig.Consistency` 默认 `strict`，可显式设为 `eventual`；`HomeEpoch`/`MinSeq` 是连接和重连时的 authority fence，不启动本地 outbox，也不改变 fsync 边界。`WithRemote` 复制策略值，选项本身不启动订阅；FUSE/Afero/blk 均由 files.Client 执行同一缓存。FUSE 普通路径的内核租约与该缓存可能叠加；TTL 不是无条件端到端时限。条目/字节预算、TTL 和跨导出验证见 metadata_cache_test.go、remote_namespaces_test.go 与[使用说明](../../docs/metadata-client-cache.md)。
 

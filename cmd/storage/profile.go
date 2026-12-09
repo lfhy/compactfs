@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/lfhy/compactfs/codec"
@@ -118,20 +119,50 @@ func (p *Profile) Remote() RemoteConfig {
 	return RemoteConfig{Server: p.remoteServer, Credentials: p.remoteCredentials, DataRoute: p.remoteDataRoute, Consistency: option.ConsistencyConfig{Mode: option.ConsistencyMode(p.remoteConsistency), HomeEpoch: p.remoteHomeEpoch, MinSeq: p.remoteMinSeq}, WholeFileCoalesce: coalesce}
 }
 
-// RemoteWholeFileCoalesce validates the opt-in scalar whole-file aggregation
-// lane. A zero window keeps the scalar lane and returns nil even if the max
-// retains its default; a positive window requires 2..8 items and at most 25ms.
+// RemoteWholeFileCoalesce validates the bounded scalar whole-file aggregation
+// lane. Remote exports default to the "auto" 25µs window; "off" preserves the
+// scalar lane explicitly. "on" requires the same window/max bounds. Local
+// profiles never install this remote-only policy.
 func (p *Profile) RemoteWholeFileCoalesce() (*option.WholeFileCoalesceConfig, error) {
+	mode := strings.ToLower(strings.TrimSpace(p.remoteWholeFileMode))
+	if !p.allowRemote {
+		if mode == "" {
+			mode = "off"
+		}
+		if mode != "off" || p.remoteWholeFileWindow != 0 {
+			return nil, errors.New("client-whole-file-coalesce 仅用于远程 mount/blk")
+		}
+		return nil, nil
+	}
+	if mode == "" {
+		mode = "auto"
+	}
+	if mode != "auto" && mode != "on" && mode != "off" {
+		return nil, errors.New("client-whole-file-coalesce 必须为 auto、on 或 off")
+	}
 	if p.remoteWholeFileWindow < 0 || p.remoteWholeFileWindow > 25*time.Millisecond {
 		return nil, errors.New("client-whole-file-coalesce-window 必须在 0..25ms")
 	}
-	if p.remoteWholeFileWindow == 0 {
+	if mode == "off" {
 		return nil, nil
+	}
+	if p.remoteServer == "" && p.remoteCredentials == "" {
+		// A local mount keeps the scalar lane. Only an explicit request is a
+		// configuration error here; the auto default never installs a policy
+		// without a remote endpoint.
+		if p.remoteWholeFileWindow != 0 || mode == "on" {
+			return nil, errors.New("client-whole-file-coalesce 仅用于远程 mount/blk")
+		}
+		return nil, nil
+	}
+	window := p.remoteWholeFileWindow
+	if window == 0 {
+		window = 25 * time.Microsecond
 	}
 	if p.remoteWholeFileMax < 2 || p.remoteWholeFileMax > 8 {
 		return nil, errors.New("client-whole-file-coalesce-max 必须在 2..8")
 	}
-	return &option.WholeFileCoalesceConfig{Window: p.remoteWholeFileWindow, MaxItems: p.remoteWholeFileMax}, nil
+	return &option.WholeFileCoalesceConfig{Window: window, MaxItems: p.remoteWholeFileMax}, nil
 }
 
 // RemoteConsistency validates the authority policy before a remote open.
@@ -173,6 +204,7 @@ type Profile struct {
 	remoteMetadataBytes   string
 	remoteWholeFileWindow time.Duration
 	remoteWholeFileMax    int
+	remoteWholeFileMode   string
 	injectBackend         backend.Backend
 	chunkAdmission        func(context.Context) (func(), error)
 	injectMetadata        meta.Engine
