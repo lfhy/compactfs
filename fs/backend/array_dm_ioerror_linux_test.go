@@ -12,8 +12,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // TestArrayMemberDeviceIOErrorFailsClosedAndRecovers places exactly one array
@@ -185,6 +188,7 @@ func TestArrayMemberDeviceIOErrorFailsClosedAndRecovers(t *testing.T) {
 
 type dMIOMember struct {
 	root            string
+	name            string
 	image           string
 	loop            string
 	device          string
@@ -197,11 +201,19 @@ type dMIOMember struct {
 
 func newDMIOMember(t *testing.T, root string) *dMIOMember {
 	t.Helper()
-	member := &dMIOMember{root: root}
-	member.image = filepath.Join(root, "member-0.img")
-	member.device = "/dev/mapper/" + dmIOName(root)
-	member.mountPoint = filepath.Join(root, "member-0-mnt")
-	member.memberDirectory = filepath.Join(member.mountPoint, "member-0")
+	return newDMIOMemberNamed(t, root, "member-0")
+}
+
+// newDMIOMemberNamed creates one independent loop+dm+ext4 member. A test that
+// needs two real devices must use distinct names so their mapper names, loop
+// images and mount points never alias.
+func newDMIOMemberNamed(t *testing.T, root, name string) *dMIOMember {
+	t.Helper()
+	member := &dMIOMember{root: root, name: name}
+	member.image = filepath.Join(root, name+".img")
+	member.device = "/dev/mapper/" + dmIOMemberName(root, name)
+	member.mountPoint = filepath.Join(root, name+"-mnt")
+	member.memberDirectory = filepath.Join(member.mountPoint, name)
 	file, err := os.OpenFile(member.image, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 	if err != nil {
 		t.Fatal(err)
@@ -277,6 +289,55 @@ func (m *dMIOMember) recover(t *testing.T) {
 	}
 }
 
+// assertError proves the device-mapper error table is live with a direct
+// block-device read. A mounted ext4 may still satisfy reads from its page cache,
+// so read-path assertions must not rely on the table alone.
+func (m *dMIOMember) assertError(t *testing.T) {
+	t.Helper()
+	file, err := os.OpenFile(m.device, os.O_RDONLY, 0)
+	if err != nil {
+		t.Fatalf("open dm device %s: %v", m.device, err)
+	}
+	var buffer [4096]byte
+	_, readErr := file.ReadAt(buffer[:], 0)
+	closeErr := file.Close()
+	if !errors.Is(readErr, syscall.EIO) {
+		t.Fatalf("dm device %s returned read error %v, want EIO (close=%v)", m.device, readErr, closeErr)
+	}
+	if closeErr != nil {
+		t.Fatalf("close dm device %s: %v", m.device, closeErr)
+	}
+}
+
+// evictDMIOMemberCache drops clean page-cache pages for every file below a
+// mounted member. The files were already made durable by the Local backend, so
+// the advisory DONTNEED cannot lose acknowledged data; it only forces later
+// reads to cross the error device-mapper table.
+func evictDMIOMemberCache(t *testing.T, m *dMIOMember) {
+	t.Helper()
+	walkErr := filepath.Walk(m.memberDirectory, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		file, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		fadviseErr := unix.Fadvise(int(file.Fd()), 0, 0, unix.FADV_DONTNEED)
+		closeErr := file.Close()
+		if fadviseErr != nil {
+			return fadviseErr
+		}
+		return closeErr
+	})
+	if walkErr != nil {
+		t.Fatalf("evict dm member page cache %s: %v", m.memberDirectory, walkErr)
+	}
+}
+
 func (m *dMIOMember) withTable(kind string) error {
 	command := exec.Command("dmsetup", "create", strings.TrimPrefix(m.device, "/dev/mapper/"))
 	command.Stdin = strings.NewReader(m.table(kind) + "\n")
@@ -323,16 +384,28 @@ func (m *dMIOMember) cleanup(t *testing.T) {
 }
 
 func dmIOName(root string) string {
-	suffix := strings.Map(func(r rune) rune {
-		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
-			return r
-		}
-		return -1
-	}, strings.ToLower(filepath.Base(root)))
+	suffix := dmIOSuffix(filepath.Base(root))
 	if len(suffix) > 20 {
 		suffix = suffix[len(suffix)-20:]
 	}
 	return "cpfsio" + strconv.Itoa(os.Getpid()) + suffix
+}
+
+func dmIOMemberName(root, name string) string {
+	suffix := dmIOSuffix(name)
+	if suffix == "" {
+		suffix = "member"
+	}
+	return dmIOName(root) + "m" + suffix
+}
+
+func dmIOSuffix(value string) string {
+	return strings.Map(func(r rune) rune {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			return r
+		}
+		return -1
+	}, strings.ToLower(value))
 }
 
 func dmIOCommand(t *testing.T, name string, args ...string) string {

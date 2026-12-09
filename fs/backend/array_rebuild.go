@@ -279,7 +279,18 @@ func (a *Array) RunRebuild(ctx context.Context, options ArrayRebuildOptions) (Ar
 
 	keys, err := a.rebuildInventory(ctx)
 	if err != nil {
-		return state.status(), err
+		state.State = arrayRebuildFailed
+		state.Failed = 1
+		state.LastError = err.Error()
+		if exists {
+			state.Total = previous.Total
+			state.Processed = previous.Processed
+		}
+		state.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+		if persistErr := publishArrayRebuildState(path, state); persistErr != nil {
+			return state.status(), errors.Join(err, persistErr)
+		}
+		return state.status(), fmt.Errorf("array rebuild inventory: %w", err)
 	}
 	keys = unionArrayRebuildKeys(keys, previousPending)
 	state.Total = len(keys)
@@ -541,6 +552,13 @@ func (a *Array) rebuildInventory(ctx context.Context) ([]string, error) {
 	}
 	keys := make(map[string]struct{})
 	reachable := 0
+	// A rebuild inventory is only complete when every stripe group contributes
+	// at least one enumerable member. Empty replacement members are skipped by
+	// checkMember, which is fine while a sibling in the same group can still
+	// enumerate every key. If the whole group is unreadable, its keys are
+	// invisible; silently shrinking the scan would later publish complete and
+	// skip those objects forever.
+	availableGroups := make([]bool, len(a.options.Members)/a.width)
 	for index := range a.options.Members {
 		if err := ctx.Err(); err != nil {
 			return nil, err
@@ -553,6 +571,7 @@ func (a *Array) rebuildInventory(ctx context.Context) ([]string, error) {
 		if err != nil {
 			continue
 		}
+		availableGroups[index/a.width] = true
 		for _, object := range objects {
 			if err := ctx.Err(); err != nil {
 				return nil, err
@@ -566,6 +585,11 @@ func (a *Array) rebuildInventory(ctx context.Context) ([]string, error) {
 	}
 	if reachable == 0 {
 		return nil, fmt.Errorf("%w: no array member can enumerate objects", ErrArrayUnavailable)
+	}
+	for group, available := range availableGroups {
+		if !available {
+			return nil, fmt.Errorf("%w: array stripe group %d has no enumerable member", ErrArrayUnavailable, group)
+		}
 	}
 	result := make([]string, 0, len(keys))
 	for key := range keys {
