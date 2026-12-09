@@ -37,7 +37,22 @@ func decodeLeaseEvent(payload []byte) (event, error) {
 	if err := json.Unmarshal(payload, &e); err != nil {
 		return event{}, err
 	}
-	if (e.Version != eventVersion && e.Version != revokeEventVersion) || e.Operation == "revoke" && e.Version != revokeEventVersion || e.Version == revokeEventVersion && e.Operation != "revoke" || e.Epoch == 0 {
+	switch e.Version {
+	case eventVersion:
+		if e.Operation == "revoke" || e.Epoch == 0 {
+			return event{}, errors.New("unsupported writerlease event")
+		}
+	case revokeEventVersion:
+		if e.Operation != "revoke" || e.Epoch == 0 {
+			return event{}, errors.New("unsupported writerlease event")
+		}
+	case relocatableReleaseVersion:
+		// Epoch is deliberately zero: this event must remain valid at whatever
+		// Authority sequence the enclosing range receives.
+		if e.Operation != "release" || e.Epoch != 0 || e.Record.ID == "" || e.Record.Epoch == 0 || e.Record.Fence == 0 || e.Fence == 0 {
+			return event{}, errors.New("unsupported writerlease event")
+		}
+	default:
 		return event{}, errors.New("unsupported writerlease event")
 	}
 	return e, nil
@@ -70,6 +85,16 @@ func (m *Manager) stageEvent(sequence uint64, payload []byte, replay bool) (auth
 // stageLeaseDelta validates without locking or changing s. Both scalar staging
 // and batch virtual-state validation use the same ownership/fence boundaries.
 func (m *Manager) stageLeaseDelta(s state, e event) (leaseDelta, error) {
+	if e.Version == relocatableReleaseVersion {
+		if e.Fence != s.fence || e.Record.Fence != e.Fence {
+			return leaseDelta{}, ErrStale
+		}
+		old, ok := s.leases[e.Record.ID]
+		if !ok || !sameOwner(old, e.Record) || old.Epoch != e.Record.Epoch || old.Fence != e.Record.Fence {
+			return leaseDelta{}, ErrStale
+		}
+		return leaseDelta{remove: map[string]struct{}{e.Record.ID: {}}}, nil
+	}
 	if e.Epoch != s.epoch+1 || (e.Operation != "fence" && e.Fence != s.fence) {
 		return leaseDelta{}, errors.New("writerlease event sequence or fence mismatch")
 	}
@@ -159,6 +184,13 @@ func publishLeaseDelta(s *state, delta leaseDelta, e event, sequence uint64) {
 		if delta.put {
 			s.leases[delta.record.ID] = delta.record
 		}
+	}
+	if e.Version == relocatableReleaseVersion {
+		// The relocatable release is ordered by the Authority sequence but owns
+		// no domain epoch; consuming one here would make the epoch depend on
+		// where an enclosing range happened to place this command.
+		s.applied = sequence
+		return
 	}
 	s.fence, s.epoch, s.applied = e.Fence, e.Epoch, sequence
 }
