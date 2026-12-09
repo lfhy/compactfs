@@ -56,6 +56,52 @@ class WorkRootTest(unittest.TestCase):
             self.assertEqual(list(outside.iterdir()), [])
 
 
+class WritePathProfileTest(unittest.TestCase):
+    def runner(self, *extra):
+        runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        runner.args = BENCHMARK.parse_args(["--profile", "writepath", *extra])
+        return runner
+
+    def test_plan_binds_default_population_and_independent_writers(self):
+        plan = self.runner().plan_writepath()
+        self.assertEqual(plan["matrix"]["files_per_cell"], 10000)
+        self.assertEqual(plan["matrix"]["writers"], [1, 8])
+        self.assertEqual(plan["whole_file_coalescing"], "off")
+        custom = self.runner("--writepath-files", "20000", "--writepath-writers", "1,2,8").plan_writepath()
+        self.assertEqual(custom["matrix"]["files_per_cell"], 20000)
+        self.assertEqual(custom["matrix"]["writers"], [1, 2, 8])
+
+    def test_rejects_unbounded_or_duplicate_matrix(self):
+        for values in (("--writepath-files", "99"), ("--writepath-files", "100001"),
+                       ("--writepath-writers", "0"), ("--writepath-writers", "65"),
+                       ("--writepath-writers", "1,1"), ("--writepath-writers", "1,,8"),
+                       ("--writepath-writers", "abc")):
+            with self.subTest(values=values), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                BENCHMARK.parse_args(["--profile", "writepath", *values])
+
+    def test_writepath_options_are_profile_scoped(self):
+        for args in (["--writepath-files", "20000"], ["--writepath-writers", "1,2"]):
+            with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                BENCHMARK.parse_args(["--profile", "smoke", *args])
+
+    def test_run_uses_one_process_per_declared_writer(self):
+        runner = self.runner("--writepath-files", "1000")
+        calls = []
+        runner.run_workers = lambda *args, **kwargs: calls.append((args, kwargs))
+        runner.backend_roots = lambda: []
+        runner.usage = mock.Mock()
+        runner.assert_rf3_replication = mock.Mock()
+        runner.run_writepath()
+        self.assertEqual([args[3] for args, _ in calls], [1, 8])
+        for args, kwargs in calls:
+            self.assertEqual(args[1], "write")
+            self.assertEqual(args[2], 1000)
+            self.assertTrue(kwargs["flat"])
+            self.assertTrue(kwargs["full_readback"])
+            self.assertEqual(kwargs["payload_bytes"], 4096)
+        self.assertNotEqual(calls[0][0][0], calls[1][0][0])
+
+
 class BatchComparisonEvidenceTest(unittest.TestCase):
     def plan(self, files=4000, order="scalar-first"):
         runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)

@@ -410,6 +410,12 @@ COALESCE_MATRIX = {
     "payload_bytes": 4_096,
     "full_readback": True,
 }
+WRITEPATH_MATRIX = {
+    "files_per_cell": 10_000,
+    "writers": [1, 8],
+    "payload_bytes": 4_096,
+    "full_readback": True,
+}
 FUSE_MATRIX = {
     "files_per_cell": 1_000,
     "processes": [1, 2, 4, 8],
@@ -1140,6 +1146,10 @@ class Benchmark:
             # cluster; the 100 GiB floor still bounds the work root.
             logical = max(64 << 20, 2 * 4 * self.coalesce_file_count() << 12)
             metadata = 256 << 20
+        elif self.args.profile == "writepath":
+            # Two generations of 4 KiB bodies (c=1 and c=8) plus full readback.
+            logical = max(64 << 20, 2 * self.writepath_file_count() << 12)
+            metadata = 512 << 20
         elif self.args.profile == "fuse":
             # Four 1,000-file generations of 4 KiB bodies written by independent
             # POSIX processes through one kernel FUSE mount, plus readback.
@@ -1257,8 +1267,8 @@ class Benchmark:
             raise RuntimeError("executing harness differs from the clean tracked source tree")
 
     def build(self):
-        if self.args.profile in ("evidence", "full", "cap1m", "oldcmp", "coalesce", "fuse") and not self.args.build_binary:
-            raise RuntimeError("evidence/full/cap1m/oldcmp/coalesce/fuse runs require --build-binary from the clean source tree")
+        if self.args.profile in ("evidence", "full", "cap1m", "oldcmp", "coalesce", "writepath", "fuse") and not self.args.build_binary:
+            raise RuntimeError("evidence/full/cap1m/oldcmp/coalesce/writepath/fuse runs require --build-binary from the clean source tree")
         self.binary_built_by_runner = bool(self.args.build_binary)
         if self.args.build_binary:
             self.binary.parent.mkdir(parents=True, exist_ok=True)
@@ -2474,6 +2484,50 @@ class Benchmark:
             ),
         }
 
+    def writepath_file_count(self):
+        files = int(getattr(self.args, "writepath_files", WRITEPATH_MATRIX["files_per_cell"]))
+        if not 100 <= files <= 100_000:
+            raise RuntimeError("writepath file count must be 100..100000")
+        return files
+
+    def writepath_writer_counts(self):
+        raw = str(getattr(self.args, "writepath_writers", "1,8"))
+        values = []
+        for part in raw.split(","):
+            part = part.strip()
+            if not part or not part.isdigit():
+                raise RuntimeError("writepath writers must be comma-separated integers")
+            value = int(part)
+            if not 1 <= value <= 64:
+                raise RuntimeError("writepath writers must be 1..64")
+            if value in values:
+                raise RuntimeError("writepath writers must be unique")
+            values.append(value)
+        if not values:
+            raise RuntimeError("writepath writers must not be empty")
+        return values
+
+    def plan_writepath(self):
+        files = self.writepath_file_count()
+        writers = self.writepath_writer_counts()
+        return {
+            "name": "writepath",
+            "matrix": dict(WRITEPATH_MATRIX, files_per_cell=files, writers=writers),
+            "client_processes": "one independent SDK process per writer within each cell",
+            "whole_file_coalescing": "off",
+            "purpose": (
+                "Same-host loopback write-path matrix: 10,000 new flat files per cell at 4 KiB, "
+                "c=1 and c=8 independent SDK writer processes, each process driving the scalar "
+                "CreateDataWriteClose lane over a disjoint slice and every file read back."
+            ),
+            "scope": (
+                "Diagnostic product-wiring and throughput evidence only: one host, loopback TCP, "
+                "no crash or power loss, no RAID/EC layout, and not the formal old/current matrix "
+                "or a cross-host qualification. One fresh cluster and work root per invocation; "
+                "cells are not pooled with different populations."
+            ),
+        }
+
     def plan_batchcmp(self):
         return {
             "name": "batchcmp",
@@ -2531,6 +2585,8 @@ class Benchmark:
             return self.run_fuse()
         if self.args.profile == "coalesce":
             return self.run_coalesce()
+        if self.args.profile == "writepath":
+            return self.run_writepath()
         if self.args.profile == "batchcmp":
             return self.run_batchcmp()
         if self.args.profile == "evidence":
@@ -2906,6 +2962,20 @@ class Benchmark:
                 salt=0x7770 + concurrency, sample_every=0, full_readback=True,
             )
         self.usage("coalesce-final")
+
+    def run_writepath(self):
+        files = self.writepath_file_count()
+        payload_bytes = WRITEPATH_MATRIX["payload_bytes"]
+        before_backends = [backend_relative_files(root) for root in self.backend_roots()]
+        for concurrency in self.writepath_writer_counts():
+            self.current_scale = files
+            self.run_workers(
+                f"writepath-write-n{files}-c{concurrency}", "write", files, concurrency,
+                prefix=f"wp{files}c{concurrency}", payload_bytes=payload_bytes,
+                salt=0x8800 + concurrency, sample_every=0, flat=True, full_readback=True,
+            )
+        self.usage("writepath-final")
+        self.assert_rf3_replication(before_backends, self.backend_roots(), "writepath RF3")
 
     def run_batchcmp(self):
         files = self.args.batchcmp_files
@@ -3594,6 +3664,24 @@ class Benchmark:
                     ),
                 },
             ]
+        if self.args.profile == "writepath":
+            return [
+                {
+                    "actions": ["formal performance matrix", "old/current comparison", "cross-host", "power loss"],
+                    "scales": [100_000, 1_000_000],
+                    "reason": (
+                        "writepath is a bounded same-host product write matrix at one declared "
+                        "population (default 10,000 files) with c=1 and c=8 independent SDK processes; "
+                        "it is not a 100k/1M qualification, a formal old/current comparison, a "
+                        "cross-host run or a power-loss test"
+                    ),
+                },
+                {
+                    "actions": ["RAID/EC layout"],
+                    "scales": [],
+                    "reason": "the reproducible RF3 topology uses three Local backend directories and does not exercise RAID/EC layouts",
+                },
+            ]
         if self.args.profile == "full":
             return [
                 {
@@ -3752,6 +3840,8 @@ class Benchmark:
                 self.plan = self.plan_fuse()
             elif self.args.profile == "coalesce":
                 self.plan = self.plan_coalesce()
+            elif self.args.profile == "writepath":
+                self.plan = self.plan_writepath()
             elif self.args.profile == "evidence":
                 self.plan = self.plan_evidence()
             elif self.args.profile == "cap1m":
@@ -3810,7 +3900,7 @@ def parse_args(argv=None):
     parser.add_argument("--summary-report", help="compact JSON; default is <report>-summary.json")
     parser.add_argument("--overwrite-artifacts", action="store_true",
                         help="allow explicit replacement of existing report/summary/manifest destinations")
-    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "oldcmp", "full", "batchcmp", "coalesce", "fuse"), default="full")
+    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "oldcmp", "full", "batchcmp", "coalesce", "writepath", "fuse"), default="full")
     parser.add_argument("--batchcmp-files", type=int, default=4000,
                         help="files per batchcmp measured branch (8..10000, divisible by 8)")
     parser.add_argument("--batchcmp-order", choices=("scalar-first", "batch-first"),
@@ -3835,6 +3925,10 @@ def parse_args(argv=None):
                         help="coalesce profile: whole-file aggregation group cap (2..8)")
     parser.add_argument("--coalesce-files", type=int, default=1_000,
                         help="coalesce profile: files per cell (100..100000)")
+    parser.add_argument("--writepath-files", type=int, default=10_000,
+                        help="writepath profile: files per cell (100..100000)")
+    parser.add_argument("--writepath-writers", default="1,8",
+                        help="writepath profile: comma-separated independent writer counts (1..64, unique)")
     parser.add_argument("--stage-timeout", type=int, default=6 * 60 * 60, help="seconds per writer stage / snapshot command")
     parser.add_argument("--max-total-hours", type=float, default=12.0,
                         help="stop before a new stage after this wall-time budget")
@@ -3866,6 +3960,16 @@ def parse_args(argv=None):
         parser.error("whole-file coalescing options are only for the coalesce profile")
     if args.profile != "coalesce" and args.coalesce_files != 1_000:
         parser.error("--coalesce-files is only for the coalesce profile")
+    if not 100 <= args.writepath_files <= 100_000:
+        parser.error("--writepath-files must be 100..100000")
+    writepath_writers = []
+    for part in str(args.writepath_writers).split(","):
+        part = part.strip()
+        if not part or not part.isdigit() or not 1 <= int(part) <= 64 or int(part) in writepath_writers:
+            parser.error("--writepath-writers must be unique comma-separated integers in 1..64")
+        writepath_writers.append(int(part))
+    if args.profile != "writepath" and (args.writepath_files != 10_000 or args.writepath_writers != "1,8"):
+        parser.error("--writepath-files and --writepath-writers are only for the writepath profile")
     if args.profile == "oldcmp":
         if args.compare_scale is None:
             parser.error("--profile oldcmp requires one explicit --compare-scale")
