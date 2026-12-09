@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -23,6 +24,7 @@ import (
 	clusterruntime "github.com/lfhy/compactfs/cmd/cluster"
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 )
 
 const metaStartedRollbackFullEnv = "COMPACTFS_META_STARTED_ROLLBACK_FULL"
@@ -52,7 +54,7 @@ func metaStartedRollbackFullEnabled() bool {
 // the process stop is the real target-stop RPC rather than a parent EOF. It is
 // not cross-host or power-loss evidence.
 func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *metaInitializationTransitionRollout,
-	nodes, dataNodes []*metaFirstStartServingProcess, specs []metaFirstStartServingSpec, ids []string,
+	nodes, dataNodes []*metaFirstStartServingProcess, specs, dataSpecs []metaFirstStartServingSpec, ids []string,
 	roots, states map[string]string, target cm.HashiCorpTargetManifest, identity cluster.Config,
 	leaderID, leaderEndpoint string, httpClient *http.Client) {
 	t.Helper()
@@ -454,6 +456,9 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	if err != nil || liveAfter.Operation != nil {
 		t.Fatalf("post-End control Authority still holds the operation: %+v err=%v", liveAfter.Operation, err)
 	}
+	postClosed := runMetaStartedRollbackPostClosedServing(t, root, rollout.productBinary,
+		specs, dataSpecs, ids, controlRoots, controlSpecs, controlProcesses, controlLeader,
+		controlStatuses[ids[controlLeader]].Term, identity, operation, adminPath, adminRPC, httpClient)
 	record := map[string]any{
 		"scope":                  "same-host real product ELF target-stop RPC -> target-proof -> whole-root control copies -> three control-only -> quarantine -> End -> closed",
 		"product_binary":         rollout.productBinary,
@@ -466,6 +471,7 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		"control_term":           controlStatuses[ids[controlLeader]].Term,
 		"checkpoint_stage":       final.Stage,
 		"quarantine_digests":     originalDigests,
+		"post_closed_serving":    postClosed,
 	}
 	raw, err := json.Marshal(record)
 	if err != nil {
@@ -475,6 +481,134 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		t.Fatal(err)
 	}
 	t.Logf("full started-rollback lifecycle closed: leader=%s term=%d checkpoint=%s", ids[controlLeader], controlStatuses[ids[controlLeader]].Term, final.Stage)
+}
+
+// runMetaStartedRollbackPostClosedServing is the explicit post-`closed`
+// recovery plan: stop the control-only copies, restart the verified complete
+// control roots as full Meta processes, restart the same RF3 Data roots, clear
+// the exact ended migration fence, and serve a read/new-write probe. It also
+// proves the ended operation token is absent from the reactivated Authority.
+func runMetaStartedRollbackPostClosedServing(t *testing.T, root, binary string,
+	specs, dataSpecs []metaFirstStartServingSpec, ids []string, controlRoots map[string]string,
+	controlSpecs []metaFirstStartServingSpec, controlProcesses []*metaRestartProcess,
+	controlLeader int, controlTerm uint64, identity cluster.Config, operation cm.MigrationOperation,
+	adminPath string, adminRPC cluster.RPCClientConfig, httpClient *http.Client) map[string]any {
+	t.Helper()
+	if len(specs) != len(ids) || len(controlSpecs) != len(ids) || len(controlProcesses) != len(ids) || len(dataSpecs) == 0 {
+		t.Fatalf("post-closed recovery fixture mismatch: specs=%d controlSpecs=%d controlProcesses=%d ids=%d data=%d",
+			len(specs), len(controlSpecs), len(controlProcesses), len(ids), len(dataSpecs))
+	}
+	for _, process := range controlProcesses {
+		process.terminate(t)
+	}
+	for i := range ids {
+		waitMetaRestartPortFree(t, controlSpecs[i].Ports[0], 10*time.Second)
+		waitMetaRestartPortFree(t, controlSpecs[i].Ports[1], 10*time.Second)
+	}
+	emptyConfig := filepath.Join(root, "started-rollback-post-closed-empty.toml")
+	if err := os.WriteFile(emptyConfig, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	temp := filepath.Join(root, "started-rollback-post-closed-tmp")
+	if err := os.MkdirAll(temp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	postSpecs := make([]metaFirstStartServingSpec, len(ids))
+	postNodes := make([]*metaFirstStartServingProcess, len(ids))
+	for i, id := range ids {
+		post := specs[i]
+		post.TargetStop = false
+		post.AuthorityDirectory = controlRoots[id]
+		post.Args = replaceStartedRollbackArg(post.Args, "--authority-directory", controlRoots[id])
+		postSpecs[i] = post
+		postNodes[i] = startMetaFirstStartServingProcess(t, root, post)
+	}
+	heldLeader, heldStatus := waitMetaFirstStartServingLeader(t, httpClient, postNodes, 0, false, controlTerm)
+	for _, dataSpec := range dataSpecs {
+		_ = startMetaFirstStartServingProcess(t, root, dataSpec)
+	}
+	clear := runMetaRestartCLI(t, t.Context(), root, temp, "started-rollback-post-closed-fence-clear", binary,
+		"server", "migration-fence", "clear", "-c", emptyConfig,
+		"--cluster-config", adminPath, "--server", postSpecs[heldLeader].Advertise,
+		"--migration-id", operation.MigrationID, "--timeout", "1m")
+	var cleared cm.MigrationAdminResult
+	if err := json.Unmarshal(clear.stdout, &cleared); err != nil || cleared.Fence != nil {
+		t.Fatalf("post-closed fence clear output drift: %+v err=%v raw=%s", cleared, err, clear.stdout)
+	}
+	leader, status := waitMetaFirstStartServingHealth(t, httpClient, postNodes, heldStatus.Last, controlTerm)
+	for _, dataSpec := range dataSpecs {
+		waitStartedRollbackHTTPHealth(t, httpClient, dataSpec.Advertise+"/healthz", 30*time.Second)
+	}
+	ended, err := (clusterruntime.MigrationAuthorityOperationRPC{
+		Endpoint: strings.TrimRight(postSpecs[leader].Advertise, "/") + "/v1/control",
+		RPC:      adminRPC,
+	}).Status(t.Context())
+	if err != nil || ended.Operation != nil || ended.Fence != nil {
+		t.Fatalf("post-closed serving reuse of ended operation/fence: fence=%+v operation=%+v err=%v", ended.Fence, ended.Operation, err)
+	}
+	servingHTTP := &http.Client{Transport: metaRestartTransport(), Timeout: 5 * time.Second}
+	defer servingHTTP.CloseIdleConnections()
+	client, err := clusterfs.Dial(t.Context(), clusterfs.ClientConfig{
+		Server: postSpecs[leader].Advertise, DataRoute: "direct", HTTPClient: servingHTTP,
+		ClusterID: identity.ClusterID, NodeID: identity.MetaNodeID,
+		AccessKeyID: "client", SecretAccessKey: identity.Identities["client"].SecretAccessKey,
+	})
+	if err != nil {
+		t.Fatalf("dial post-closed serving cluster: %v", err)
+	}
+	defer client.Close()
+	baseline := metaRestartPayload("Meta actual first-start baseline", 8192)
+	sourceMarker := metaRestartPayload("first-start reuses source lease range", 4096)
+	readMetaRestartFile(t, t.Context(), client, "authorized-first-start.bin", baseline)
+	readMetaRestartFile(t, t.Context(), client, "source-native-marker", sourceMarker)
+	postRollback := metaRestartPayload("post-closed started rollback serving", 16384)
+	writeMetaRestartFile(t, t.Context(), client, "post-closed-rollback.bin", postRollback)
+	readMetaRestartFile(t, t.Context(), client, "post-closed-rollback.bin", postRollback)
+	token := sha256.Sum256([]byte(operation.Token))
+	t.Logf("post-closed recovery served from control roots: leader=%s term=%d cut=%d; pre-cut reads and new write succeeded; ended token=%s absent",
+		ids[leader], status.Term, status.Last, hex.EncodeToString(token[:]))
+	return map[string]any{
+		"scope":                        "same-host real product ELF control-root restart -> exact fence clear -> active serving -> pre-cut readback/new write -> ended-token absence",
+		"leader":                       ids[leader],
+		"term":                         status.Term,
+		"applied":                      status.Last,
+		"pre_cut_reads":                []string{"authorized-first-start.bin", "source-native-marker"},
+		"new_write":                    "post-closed-rollback.bin",
+		"ended_operation_token_sha256": hex.EncodeToString(token[:]),
+		"fence_cleared":                true,
+		"operation_absent":             true,
+	}
+}
+
+func replaceStartedRollbackArg(args []string, name, value string) []string {
+	result := append([]string(nil), args...)
+	for i := 0; i+1 < len(result); i++ {
+		if result[i] == name {
+			result[i+1] = value
+			return result
+		}
+	}
+	panic("started-rollback argument not found: " + name)
+}
+
+func waitStartedRollbackHTTPHealth(t *testing.T, client *http.Client, endpoint string, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	var last error
+	for time.Now().Before(deadline) {
+		response, err := client.Get(endpoint)
+		if err == nil {
+			_ = response.Body.Close()
+			if response.StatusCode == http.StatusOK {
+				return
+			}
+			last = fmt.Errorf("HTTP %d", response.StatusCode)
+		} else {
+			last = err
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("post-closed endpoint %s did not become healthy within %s: %v", endpoint, timeout, last)
 }
 
 // startedRollbackProductRun is one running product ELF invocation whose
