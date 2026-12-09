@@ -1,3 +1,5 @@
+2026-12-09 Next（五条线，基于 `ce8f7aac`）：old/current 2×(1k/10k) 已在 `156a34a0` 产品树上 PASS 并写入 docs；下一项转到写路径 K=8 产品多进程 10k/1 writer 与 8 writer 独立配对矩阵，之后 RAID/EC 有界长稳态、direct/session 客户端 ESTALE 恢复。仍不得把同宿主 1k/10k 当 100k/1M 或正式性能。
+
 2026-12-09 Next（五条线，基于 `52b637ea`）：四成员 started-rollback 已在同宿主真实 systemd transient unit 下闭合 scoped（含 control-only 与 post-closed）；下一项是 K=8 产品多进程 10k/1 writer 与 8 writer 独立配对矩阵，随后 RAID/EC 有界长稳态和 direct/session 客户端 ESTALE 恢复。不得把同宿主 systemd 当 K8s/operator，不得把 1k/10k 当 100k/1M 或正式性能。
 
 2026-12-09 Next（五条线，基于 `ae78beed`）：membership approval 换主/重启旧 token 负例已闭合 scoped；下一项是四成员 migrated started-rollback 交给真实 systemd transient unit 外部 supervisor，覆盖 target stop、control-only、quarantine、End 与 post-closed 写读；随后 K=8 产品 10k/8 writer、RAID/EC 有界长稳态、direct/session 客户端 ESTALE 恢复。不得把同宿主 systemd 当 K8s/operator，不得把 1k/10k 当 100k/1M 或正式性能。
