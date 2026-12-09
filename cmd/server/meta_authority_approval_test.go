@@ -42,6 +42,25 @@ func TestMetaAuthorityApprovalRequiresTwoDistinctPrincipals(t *testing.T) {
 	}
 }
 
+func TestMetaAuthorityApprovalTokenIsProcessLocal(t *testing.T) {
+	oldStore := newMetaAuthorityApprovalStore()
+	binding := testMetaApprovalBinding(metaApprovalActionPlan)
+	if _, _, err := oldStore.approve("admin-a", binding); err != nil {
+		t.Fatal(err)
+	}
+	token, complete, err := oldStore.approve("admin-b", binding)
+	if err != nil || !complete || token == "" {
+		t.Fatalf("complete approval = %q/%v/%v", token, complete, err)
+	}
+	// A leader change or restart constructs a new process-local store. The old
+	// token must never be accepted by that new store, even though its bytes are
+	// still well-formed.
+	replacementStore := newMetaAuthorityApprovalStore()
+	if err := replacementStore.consume(token, binding); err == nil || !strings.Contains(err.Error(), "unknown or already used") {
+		t.Fatalf("replacement store consume err=%v, want unknown-token refusal", err)
+	}
+}
+
 func TestMetaAuthorityApprovalHandlerRequiresAdminAndTwoPrincipals(t *testing.T) {
 	store := newMetaAuthorityApprovalStore()
 	handler := newMetaAuthorityMembershipHandler(nil, store, true)

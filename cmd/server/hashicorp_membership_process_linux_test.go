@@ -26,10 +26,13 @@ import (
 // Meta processes: initial three-voter bootstrap from plan revision 1, join and
 // AddVoter of meta-4, online plan revision 2 installation on every survivor
 // through the admin RPC (no process restart), RemoveServer of meta-3, then
-// SIGKILL of the leader with writes before and after. The staged plan only
-// authorizes changes; every voter set is read back from the Raft configuration
-// log. This is same-host loopback evidence, not a cross-machine or power-loss
-// qualification.
+// SIGKILL of the leader with writes before and after. With
+// CPFS_META_MEMBERSHIP_APPROVAL=1 it also proves that a two-principal token
+// issued by the old leader is rejected by both the replacement and the
+// restarted old process, because approval state is process-local. The staged
+// plan only authorizes changes; every voter set is read back from the Raft
+// configuration log. This is same-host loopback evidence, not a cross-machine
+// or power-loss qualification.
 func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	if os.Getenv("COMPACTFS_META_HASHICORP_MEMBERSHIP_PROCESS") != "1" {
 		t.Skip("set COMPACTFS_META_HASHICORP_MEMBERSHIP_PROCESS=1 for the HashiCorp membership lifecycle gate")
@@ -242,6 +245,26 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 		}
 		return result
 	}
+	membershipExpectFailure := func(index int, method string, request any, want string) {
+		t.Helper()
+		endpoint, err := clusterruntime.ControlEndpoint("http://" + metaAddresses[index])
+		if err != nil {
+			t.Fatal(err)
+		}
+		rpc, err := cluster.DialRPC(ctx, endpoint, adminConfig.RPCConfig())
+		if err != nil {
+			t.Fatalf("dial membership control: %v", err)
+		}
+		defer rpc.Close()
+		var result metaAuthorityMembershipResult
+		err = rpc.Call(ctx, method, request, &result)
+		if err == nil {
+			t.Fatalf("%s unexpectedly succeeded: %+v", method, result)
+		}
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("%s err=%v, want %q", method, err, want)
+		}
+	}
 	approve := func(index int, action, planDigest, target, evidence string) string {
 		t.Helper()
 		if !approvalMode {
@@ -292,6 +315,32 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 		t.Fatalf("membership after AddVoter = %+v, want 4 voters", added.Members)
 	}
 
+	// Plan revision 2 removes meta-3. Build it into a separate file before the
+	// leader kill so a real approval token can be issued by the old leader and
+	// then presented to the replacement. The store is process-local by design:
+	// leader change and process restart must both invalidate the token and force
+	// re-approval. Keeping revision 1 at planFile also means a restarted voter
+	// cannot accidentally load the narrower successor as its startup plan.
+	plan2Pins := map[string]string{ids[0]: memberPins[ids[0]], ids[1]: memberPins[ids[1]], ids[3]: memberPins[ids[3]]}
+	plan2File := filepath.Join(planDir, "membership-plan-r2.json")
+	runMembershipPlanCLI(t, ctx, root, temp, binary, filepath.Join(credentials, "meta-1.json"), 2, planFile,
+		hashicorpVoterSpec(bootstrap), hashicorpVoterSpec([]hashicorpraft.Member{target[0], target[1], target[3]}), plan2Pins, plan2File)
+	rawPlan2, err := os.ReadFile(plan2File)
+	if err != nil {
+		t.Fatalf("read plan revision 2: %v", err)
+	}
+	var plan2 hashicorpraft.MembershipPlan
+	if err := json.Unmarshal(rawPlan2, &plan2); err != nil {
+		t.Fatalf("decode plan revision 2: %v", err)
+	}
+	stalePlanToken := ""
+	if approvalMode {
+		stalePlanToken = approve(leader.index, metaApprovalActionPlan, plan2.Digest, "", "")
+		if stalePlanToken == "" {
+			t.Fatal("old leader issued no plan approval token")
+		}
+	}
+
 	client := dialMetaFilesClient(t, ctx, metaAddresses, clientHTTP, identity)
 	baseline := metaRestartPayload("hashicorp membership four voters", 1<<15)
 	writeMetaRestartFile(t, ctx, client, "four-voters.bin", baseline)
@@ -313,27 +362,30 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	metaProcesses[oldLeader] = nil
 	replacement := waitMetaRuntimeLeaderExcept(t, ctx, metaAddresses, metaProcesses, clientHTTP, oldLeader)
 	waitMetaRestartProcessHealth(t, ctx, "http://"+metaAddresses[replacement.index], metaProcesses[replacement.index])
+	if approvalMode {
+		membershipExpectFailure(replacement.index, "authority.membership.plan",
+			metaAuthorityMembershipPlanRequest{Plan: plan2, ApprovalToken: stalePlanToken}, "unknown or already used")
+		if state := membership(replacement.index, "authority.membership.config", struct{}{}); state.PlanRevision != 1 {
+			t.Fatalf("stale approval changed replacement plan revision to %d, want 1", state.PlanRevision)
+		}
+		t.Logf("old-leader approval token rejected by replacement meta-%d before plan revision changed", replacement.index+1)
+	}
 	paused.assertOldSessionFenced(t, ctx, "http://"+metaAddresses[replacement.index])
 	paused.assertReplacement(t, ctx, "http://"+metaAddresses[replacement.index])
 	metaProcesses[oldLeader] = start(fmt.Sprintf("meta-%d-direct-restart", oldLeader+1), metaArgs[oldLeader]...)
 	waitMetaRuntimeProcessApplied(t, ctx, "http://"+metaAddresses[oldLeader], metaProcesses[oldLeader], replacement.status, clientHTTP)
+	if approvalMode {
+		membershipExpectFailure(oldLeader, "authority.membership.plan",
+			metaAuthorityMembershipPlanRequest{Plan: plan2, ApprovalToken: stalePlanToken}, "unknown or already used")
+		t.Logf("old-leader approval token still rejected after meta-%d restart and catch-up", oldLeader+1)
+	}
 	leader = replacement
 
-	// Plan revision 2 removes meta-3. Install it online on the three survivors
-	// through the authenticated admin RPC; no process restarts. meta-3 keeps
-	// running on revision 1 until the Raft configuration log removes it, which
-	// proves the plan is authorization rather than membership truth.
-	plan2Pins := map[string]string{ids[0]: memberPins[ids[0]], ids[1]: memberPins[ids[1]], ids[3]: memberPins[ids[3]]}
-	runMembershipPlanCLI(t, ctx, root, temp, binary, filepath.Join(credentials, "meta-1.json"), 2, planFile,
-		hashicorpVoterSpec(bootstrap), hashicorpVoterSpec([]hashicorpraft.Member{target[0], target[1], target[3]}), plan2Pins, planFile)
-	rawPlan2, err := os.ReadFile(planFile)
-	if err != nil {
-		t.Fatalf("read plan revision 2: %v", err)
-	}
-	var plan2 hashicorpraft.MembershipPlan
-	if err := json.Unmarshal(rawPlan2, &plan2); err != nil {
-		t.Fatalf("decode plan revision 2: %v", err)
-	}
+	// Plan revision 2 removes meta-3. It was built before the leader kill for the
+	// stale-token negative; install it online on the three survivors through the
+	// authenticated admin RPC. meta-3 keeps running on revision 1 until the Raft
+	// configuration log removes it, which proves the plan is authorization rather
+	// than membership truth.
 	for _, index := range []int{0, 1, 3} {
 		installed := installPlan(index, plan2)
 		if installed.PlanRevision != 2 || installed.PlanDigest != plan2.Digest || installed.PlanMemberCount != 3 {
@@ -387,7 +439,11 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	readMetaRestartFile(t, ctx, client, "after-kill.bin", afterKill)
 	_ = client.Close()
 
-	restarted := start(fmt.Sprintf("meta-%d-restarted", finalOldLeader+1), metaArgs[finalOldLeader]...)
+	// The survivors installed revision 2 before the kill; a same-root restart
+	// must present that exact plan, not the bootstrap revision 1 file still
+	// kept at planFile for the pre-successor restarts above.
+	restarted := start(fmt.Sprintf("meta-%d-restarted", finalOldLeader+1),
+		replaceMembershipPlanArgument(metaArgs[finalOldLeader], plan2File)...)
 	metaProcesses[finalOldLeader] = restarted
 	waitMetaRuntimeProcessApplied(t, ctx, "http://"+metaAddresses[finalOldLeader], restarted, finalNewLeader.status, clientHTTP)
 
@@ -425,7 +481,7 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan3File := filepath.Join(rotationDir, "membership-plan-r3.json")
-	runMembershipPlanCertificateSetsCLI(t, ctx, root, temp, binary, filepath.Join(credentials, "meta-1.json"), 3, planFile,
+	runMembershipPlanCertificateSetsCLI(t, ctx, root, temp, binary, filepath.Join(credentials, "meta-1.json"), 3, plan2File,
 		hashicorpVoterSpec(bootstrap), hashicorpVoterSpec(survivorMembers), setsPath, plan3File)
 	var plan3 hashicorpraft.MembershipPlan
 	rawPlan3, err := os.ReadFile(plan3File)
