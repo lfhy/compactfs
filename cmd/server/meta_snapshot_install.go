@@ -138,6 +138,24 @@ func installNamespaceSnapshotTarget(ctx context.Context, image clustermeta.Snaps
 }
 
 func installNamespaceSnapshotTargetWithOps(ctx context.Context, image clustermeta.SnapshotDomain, options meta.Options, ops snapshotTargetOps) (snapshotTargetInstallResult, error) {
+	return installNamespaceSnapshotTargetWithIdentityOps(ctx, image, options, "", "", ops)
+}
+
+// installNamespaceSnapshotTargetWithIdentityOps is the fresh-migration variant.
+// The namespace image was captured with the source placement store's backend
+// identity. A destination installs placement under its own path-bound identity,
+// so the namespace copy must carry that local identity too; otherwise the first
+// service open fails with "backend array identity differs from volume". The
+// source value must match exactly and every other record is still compared to
+// the payload.
+func installNamespaceSnapshotTargetWithIdentityOps(ctx context.Context, image clustermeta.SnapshotDomain,
+	options meta.Options, sourceIdentity, localIdentity string, ops snapshotTargetOps) (snapshotTargetInstallResult, error) {
+	if (sourceIdentity == "") != (localIdentity == "") {
+		return snapshotTargetInstallResult{}, errors.New("namespace snapshot rebase requires both source and local backend identities")
+	}
+	if sourceIdentity != "" && sourceIdentity == localIdentity {
+		return snapshotTargetInstallResult{}, errors.New("namespace snapshot rebase requires distinct source and local backend identities")
+	}
 	if err := ctx.Err(); err != nil {
 		return snapshotTargetInstallResult{}, err
 	}
@@ -214,14 +232,42 @@ func installNamespaceSnapshotTargetWithOps(ctx context.Context, image clustermet
 			candidateOptions.Path = candidate
 			candidateOptions.Engine = engine
 			info, installErr := meta.InstallFreshNamespace(ctx, bytes.NewReader(image.Payload), candidateOptions, expected, meta.NamespaceLimits{})
-			return snapshotCandidatePublication{Published: info.Published, Durable: info.Durable}, installErr
+			if installErr != nil {
+				return snapshotCandidatePublication{Published: info.Published, Durable: info.Durable}, installErr
+			}
+			if sourceIdentity != "" {
+				if err := rebaseNamespaceCandidateIdentity(ctx, candidate, engine, sourceIdentity, localIdentity); err != nil {
+					return snapshotCandidatePublication{Published: info.Published, Durable: info.Durable}, err
+				}
+			}
+			return snapshotCandidatePublication{Published: info.Published, Durable: info.Durable}, nil
 		},
 		VerifyCandidate: func(ctx context.Context, candidate string) (snapshotCandidateMetadata, error) {
+			if localIdentity != "" {
+				return verifyNamespaceSnapshotTargetWithIdentity(ctx, candidate, engine, image, localIdentity)
+			}
 			return verifyNamespaceSnapshotTarget(ctx, candidate, engine, image)
 		},
 		Ops: ops,
 	}
 	return replaceSnapshotTarget(ctx, plan)
+}
+
+func rebaseNamespaceCandidateIdentity(ctx context.Context, candidate, engine, sourceIdentity, localIdentity string) (err error) {
+	options := meta.Options{Path: candidate, Engine: engine, SyncPolicy: meta.SyncNever}
+	handle, err := meta.Open(options)
+	if err != nil {
+		return fmt.Errorf("open namespace candidate for identity rebase: %w", err)
+	}
+	defer func() { err = errors.Join(err, handle.Close()) }()
+	if err := meta.RebaseBackendIdentity(ctx, handle, sourceIdentity, localIdentity); err != nil {
+		return fmt.Errorf("rebase namespace backend identity: %w", err)
+	}
+	identity, found, readErr := meta.ReadBackendIdentity(ctx, handle)
+	if readErr != nil || !found || identity != localIdentity {
+		return fmt.Errorf("read back rebased namespace identity=%q found=%v err=%v", identity, found, readErr)
+	}
+	return nil
 }
 
 // verifyNamespaceSnapshotTarget proves that an installed target is both the
@@ -232,6 +278,17 @@ func installNamespaceSnapshotTargetWithOps(ctx context.Context, image clustermet
 // deliberately not trusted: InstallFreshNamespace may rebuild a native or
 // Pebble database into a different but equivalent canonical bbolt file.
 func verifyNamespaceSnapshotTarget(ctx context.Context, path, engine string, image clustermeta.SnapshotDomain) (snapshotCandidateMetadata, error) {
+	return verifyNamespaceSnapshotTargetWithLocalIdentity(ctx, path, engine, image, "")
+}
+
+func verifyNamespaceSnapshotTargetWithIdentity(ctx context.Context, path, engine string, image clustermeta.SnapshotDomain, localIdentity string) (snapshotCandidateMetadata, error) {
+	if localIdentity == "" {
+		return snapshotCandidateMetadata{}, errors.New("namespace target identity verification requires a local identity")
+	}
+	return verifyNamespaceSnapshotTargetWithLocalIdentity(ctx, path, engine, image, localIdentity)
+}
+
+func verifyNamespaceSnapshotTargetWithLocalIdentity(ctx context.Context, path, engine string, image clustermeta.SnapshotDomain, localIdentity string) (snapshotCandidateMetadata, error) {
 	if err := ctx.Err(); err != nil {
 		return snapshotCandidateMetadata{}, err
 	}
@@ -241,6 +298,17 @@ func verifyNamespaceSnapshotTarget(ctx context.Context, path, engine string, ima
 	target, err := meta.Open(meta.Options{Path: path, Engine: engine, SyncPolicy: meta.SyncNever})
 	if err != nil {
 		return snapshotCandidateMetadata{}, err
+	}
+	if localIdentity != "" {
+		identity, found, identityErr := meta.ReadBackendIdentity(ctx, target)
+		if identityErr != nil {
+			_ = target.Close()
+			return snapshotCandidateMetadata{}, fmt.Errorf("read namespace target backend identity: %w", identityErr)
+		}
+		if !found || identity != localIdentity {
+			_ = target.Close()
+			return snapshotCandidateMetadata{}, fmt.Errorf("namespace target backend identity %q found=%v, want %q", identity, found, localIdentity)
+		}
 	}
 	closeTarget := func() error {
 		if target == nil {
@@ -288,11 +356,11 @@ func verifyNamespaceSnapshotTarget(ctx context.Context, path, engine string, ima
 	if err = errors.Join(checkErr, closeErr); err != nil {
 		return snapshotCandidateMetadata{}, fmt.Errorf("validate current namespace canonical image: %w", err)
 	}
-	got, err := namespaceCanonicalFingerprint(ctx, pathCurrent)
+	got, err := namespaceCanonicalFingerprintFiltered(ctx, pathCurrent, localIdentity != "")
 	if err != nil {
 		return snapshotCandidateMetadata{}, err
 	}
-	expected, err := namespacePayloadFingerprint(ctx, image.Payload)
+	expected, err := namespacePayloadFingerprintFiltered(ctx, image.Payload, localIdentity != "")
 	if err != nil {
 		return snapshotCandidateMetadata{}, err
 	}
@@ -311,6 +379,10 @@ type namespaceCanonicalState struct {
 }
 
 func namespacePayloadFingerprint(ctx context.Context, payload []byte) (namespaceCanonicalState, error) {
+	return namespacePayloadFingerprintFiltered(ctx, payload, false)
+}
+
+func namespacePayloadFingerprintFiltered(ctx context.Context, payload []byte, skipBackendIdentity bool) (namespaceCanonicalState, error) {
 	file, err := os.CreateTemp("", ".compactfs-namespace-payload-verify-*")
 	if err != nil {
 		return namespaceCanonicalState{}, err
@@ -338,7 +410,7 @@ func namespacePayloadFingerprint(ctx context.Context, payload []byte) (namespace
 	if err := errors.Join(writeErr, closeErr); err != nil {
 		return namespaceCanonicalState{}, err
 	}
-	return namespaceCanonicalFingerprint(ctx, path)
+	return namespaceCanonicalFingerprintFiltered(ctx, path, skipBackendIdentity)
 }
 
 func hashSnapshotFile(ctx context.Context, path string) (int64, string, error) {
@@ -356,6 +428,10 @@ func hashSnapshotFile(ctx context.Context, path string) (int64, string, error) {
 }
 
 func namespaceCanonicalFingerprint(ctx context.Context, path string) (namespaceCanonicalState, error) {
+	return namespaceCanonicalFingerprintFiltered(ctx, path, false)
+}
+
+func namespaceCanonicalFingerprintFiltered(ctx context.Context, path string, skipBackendIdentity bool) (namespaceCanonicalState, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return namespaceCanonicalState{}, err
@@ -384,6 +460,9 @@ func namespaceCanonicalFingerprint(ctx context.Context, path string) (namespaceC
 			return bucket.ForEach(func(key, value []byte) error {
 				if err := ctx.Err(); err != nil {
 					return err
+				}
+				if skipBackendIdentity && string(name) == "format" && string(key) == "backend_identity" {
+					return nil
 				}
 				if bucket.Bucket(key) != nil {
 					return errors.New("namespace canonical image contains a nested bucket")

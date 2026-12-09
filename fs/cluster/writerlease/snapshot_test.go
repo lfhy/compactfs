@@ -2,6 +2,7 @@ package writerlease
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -283,5 +284,38 @@ func TestManagerParticipatesInAuthorityLocalSnapshot(t *testing.T) {
 	}
 	if second.authority.RaftStatus().SnapshotIndex != snapshot.LastIncludedIndex {
 		t.Fatalf("restart did not restore the Raft snapshot: %+v", second.authority.RaftStatus())
+	}
+}
+
+func TestManagerFreshValidatesImageAndEmptyState(t *testing.T) {
+	ctx := context.Background()
+	a, m := openInactiveLeaseManager(t, t.TempDir())
+	defer a.Close()
+	image := SnapshotState{Version: snapshotVersion, Applied: 10, Epoch: 2, Fence: 1}
+	payload, err := json.Marshal(image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	domain := authority.SnapshotDomain{Version: authority.SnapshotDomainVersion, Domain: Domain, Applied: 10, Payload: payload}
+	fresh, err := m.Fresh(ctx, domain)
+	if err != nil || !fresh {
+		t.Fatalf("empty manager fresh=%v err=%v", fresh, err)
+	}
+	wrong := domain
+	wrong.Domain = "other"
+	if _, err := m.Fresh(ctx, wrong); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("wrong domain err=%v", err)
+	}
+	mismatch := domain
+	mismatch.Applied = 11
+	if _, err := m.Fresh(ctx, mismatch); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("watermark mismatch err=%v", err)
+	}
+	if err := m.RestoreSnapshotState(image); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err = m.Fresh(ctx, domain)
+	if err != nil || fresh {
+		t.Fatalf("non-empty manager fresh=%v err=%v", fresh, err)
 	}
 }

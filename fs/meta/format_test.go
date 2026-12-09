@@ -94,6 +94,36 @@ func TestEnsureBackendIdentity(t *testing.T) {
 	}
 }
 
+func TestRebaseBackendIdentityRequiresExactSource(t *testing.T) {
+	ctx := context.Background()
+	engine := NewMemoryEngine()
+	if err := EnsureBackendIdentity(ctx, engine, "clusterstore/v1:/source/placement.db"); err != nil {
+		t.Fatal(err)
+	}
+	if err := RebaseBackendIdentity(ctx, engine, "clusterstore/v1:/other/placement.db", "clusterstore/v1:/target/placement.db"); err == nil {
+		t.Fatal("rebase accepted a drifted source identity")
+	}
+	if identity, found, err := ReadBackendIdentity(ctx, engine); err != nil || !found || identity != "clusterstore/v1:/source/placement.db" {
+		t.Fatalf("failed rebase changed identity: %q %t %v", identity, found, err)
+	}
+	if err := RebaseBackendIdentity(ctx, engine, "clusterstore/v1:/source/placement.db", "clusterstore/v1:/target/placement.db"); err != nil {
+		t.Fatal(err)
+	}
+	if identity, found, err := ReadBackendIdentity(ctx, engine); err != nil || !found || identity != "clusterstore/v1:/target/placement.db" {
+		t.Fatalf("rebased identity = %q %t %v", identity, found, err)
+	}
+	if err := RebaseBackendIdentity(ctx, engine, "", "clusterstore/v1:/target/placement.db"); err == nil {
+		t.Fatal("rebase accepted an empty source over an existing binding")
+	}
+	legacy := NewMemoryEngine()
+	if err := RebaseBackendIdentity(ctx, legacy, "", "clusterstore/v1:/target/placement.db"); err != nil {
+		t.Fatalf("rebase of unbound legacy image: %v", err)
+	}
+	if identity, found, err := ReadBackendIdentity(ctx, legacy); err != nil || !found || identity != "clusterstore/v1:/target/placement.db" {
+		t.Fatalf("legacy rebased identity = %q %t %v", identity, found, err)
+	}
+}
+
 func TestReadBackendIdentityDoesNotCreateBinding(t *testing.T) {
 	ctx := context.Background()
 	engine := NewMemoryEngine()

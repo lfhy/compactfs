@@ -52,6 +52,42 @@ func EnsureBackendIdentity(ctx context.Context, engine Engine, identity string) 
 	return nil
 }
 
+// RebaseBackendIdentity replaces one exact source array identity with the
+// destination-local identity after a namespace snapshot has been copied into a
+// fresh file. A legacy namespace image may predate backend binding and carry no
+// value; a present value must equal source exactly. It refuses any other drift,
+// so it can only rewrite the one field that a path rebase is expected to
+// change. The caller must still verify every other namespace record against the
+// source payload.
+func RebaseBackendIdentity(ctx context.Context, engine Engine, source, local string) error {
+	if engine == nil {
+		return errors.New("backend identity rebase requires engine")
+	}
+	if local == "" || source == local {
+		return errors.New("backend identity rebase requires a non-empty local identity distinct from source")
+	}
+	if err := engine.Update(ctx, func(tx Tx) error {
+		old, err := tx.Get([]byte(formatBucket), []byte(backendIdentityKey))
+		switch {
+		case err == nil && len(old) != 0:
+			if source == "" || string(old) != source {
+				return fmt.Errorf("backend identity %q differs from expected source %q", old, source)
+			}
+		case err == nil, errors.Is(err, ErrNotFound):
+			// A legacy image without a binding is safe to bind locally.
+		default:
+			return fmt.Errorf("read backend identity for rebase: %w", err)
+		}
+		return tx.Put([]byte(formatBucket), []byte(backendIdentityKey), []byte(local))
+	}); err != nil {
+		return err
+	}
+	if syncer, ok := engine.(Syncer); ok {
+		return syncer.Sync(ctx)
+	}
+	return nil
+}
+
 // ReadBackendIdentity reports the persisted array binding without creating or
 // changing metadata. found is false for a volume which has not bound an array
 // identity yet.

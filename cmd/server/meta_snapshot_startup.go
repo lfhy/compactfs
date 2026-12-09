@@ -117,6 +117,10 @@ type preparedMetaSnapshotStartup struct {
 	Info                  clustermeta.LocalSnapshotInfo
 	InstallAuthorityBase  bool
 	PreparedNativeInstall *preparedMetaSnapshotInstall
+	// PlacementSourceIdentity is the independently validated stream identity
+	// needed by the placement participant even when this startup does not
+	// reinstall native state. It never substitutes for the local identity.
+	PlacementSourceIdentity string
 }
 
 // prepareMetaSnapshotStartup validates the durable pending Raft payload twice:
@@ -126,6 +130,9 @@ type preparedMetaSnapshotStartup struct {
 func prepareMetaSnapshotStartup(ctx context.Context, authority *clustermeta.Authority, authorityCfg clustermeta.Config, raftCfg raft.Config, metadataOptions meta.Options, indexPath string) (*preparedMetaSnapshotStartup, error) {
 	if authority == nil {
 		return nil, errors.New("Meta snapshot startup requires authority")
+	}
+	if authorityCfg.Hashicorp != nil {
+		return prepareHashiCorpMetaSnapshotStartup(ctx, authority, authorityCfg, metadataOptions, indexPath)
 	}
 	pending, err := authority.PendingWeightedSnapshot(ctx, raftCfg)
 	if err != nil {
@@ -155,8 +162,225 @@ func prepareMetaSnapshotStartup(ctx context.Context, authority *clustermeta.Auth
 	}
 	return &preparedMetaSnapshotStartup{
 		Snapshot: *pending, Info: info, InstallAuthorityBase: installBase,
-		PreparedNativeInstall: prepared,
+		PreparedNativeInstall: prepared, PlacementSourceIdentity: prepared.PlacementSourceIdentity,
 	}, nil
+}
+
+// prepareHashiCorpMetaSnapshotStartup validates the durable adapter snapshot
+// that upstream will restore on the next Start. A brand-new voter has an empty
+// Authority and receives a snapshot after joining; only that exact empty state
+// may install native bases before Raft opens. Existing members keep their
+// native paths and let the authoritative FSM Restore verify them against the
+// same durable payload and retained tail.
+func prepareHashiCorpMetaSnapshotStartup(ctx context.Context, authority *clustermeta.Authority, cfg clustermeta.Config, metadataOptions meta.Options, indexPath string) (*preparedMetaSnapshotStartup, error) {
+	pending, err := authority.PendingHashiCorpSnapshot(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if pending == nil {
+		return nil, nil
+	}
+	info, err := clustermeta.InspectHashiCorpSnapshotForConfig(ctx, cfg, *pending)
+	if err != nil {
+		return nil, fmt.Errorf("validate pending HashiCorp snapshot identity and cut: %w", err)
+	}
+	prepared, err := prepareMetaSnapshotInstallFromInfo(ctx, info, metadataOptions, indexPath)
+	if err != nil {
+		return nil, err
+	}
+	result := &preparedMetaSnapshotStartup{Info: info, PlacementSourceIdentity: prepared.PlacementSourceIdentity}
+	status := authority.Status()
+	if status.Last != 0 || status.Committed != 0 || status.Applied != 0 || status.HeadHash != "" {
+		return result, nil
+	}
+	install, err := validateFreshMetaSnapshotTargets(ctx, prepared)
+	if err != nil {
+		return nil, err
+	}
+	if install {
+		namespaceIdentity, identityFound, identityErr := namespaceSnapshotBackendIdentity(ctx, prepared.Namespace.Payload)
+		if identityErr != nil {
+			return nil, fmt.Errorf("read fresh HashiCorp namespace backend identity: %w", identityErr)
+		}
+		// A migrated target's native placement copies retain the source
+		// storage identity, and the namespace backend binding is a replicated
+		// cluster record written by whichever member first serves. A fresh
+		// voter must adopt that exact target identity; rebasing only its local
+		// placement file to a path-derived identity would diverge from every
+		// existing member and fail the first leader service open closed. An
+		// imported legacy image may predate the binding entirely; a present
+		// value must still match the placement source exactly.
+		if err := validateFreshHashiCorpBackendIdentity(namespaceIdentity, identityFound, prepared.PlacementSourceIdentity); err != nil {
+			return nil, err
+		}
+		prepared.PlacementStorageIdentity = prepared.PlacementSourceIdentity
+		result.PreparedNativeInstall = prepared
+	}
+	return result, nil
+}
+
+// validateFreshHashiCorpBackendIdentity pins a new voter to the placement
+// stream identity already retained by the migrated target. An imported legacy
+// namespace image may have no binding, but a present binding must match exactly.
+func validateFreshHashiCorpBackendIdentity(namespaceIdentity string, found bool, placementSource string) error {
+	if placementSource == "" {
+		return errors.New("fresh HashiCorp placement source identity is empty")
+	}
+	if found && namespaceIdentity != placementSource {
+		return fmt.Errorf("fresh HashiCorp namespace backend identity %q differs from placement source identity %q",
+			namespaceIdentity, placementSource)
+	}
+	return nil
+}
+
+// namespaceSnapshotBackendIdentity reads the exact local storage binding stored
+// inside one already validated namespace snapshot image. The image is a
+// canonical bbolt interchange. A malformed image or read error fails closed;
+// found=false is retained only for a legacy image that predates the binding.
+func namespaceSnapshotBackendIdentity(ctx context.Context, payload []byte) (_ string, found bool, err error) {
+	if len(payload) == 0 {
+		return "", false, errors.New("namespace snapshot payload is empty")
+	}
+	file, err := os.CreateTemp("", ".compactfs-namespace-identity-*")
+	if err != nil {
+		return "", false, err
+	}
+	path := file.Name()
+	defer func() { err = errors.Join(err, os.Remove(path)) }()
+	if _, err = file.Write(payload); err != nil {
+		return "", false, errors.Join(err, file.Close())
+	}
+	if err = file.Close(); err != nil {
+		return "", false, err
+	}
+	engine, err := meta.OpenReadOnly(meta.Options{Path: path, Engine: meta.EngineBolt})
+	if err != nil {
+		return "", false, err
+	}
+	identity, found, readErr := meta.ReadBackendIdentity(ctx, engine)
+	closeErr := engine.Close()
+	if err := errors.Join(readErr, closeErr); err != nil {
+		return "", false, err
+	}
+	return identity, found, nil
+}
+
+// validateFreshMetaSnapshotTargets permits the first native install only when
+// each final path is absent, exact idempotent retry state, an unfinished
+// install journal, or a provably empty database. Any other pre-existing native
+// state fails closed instead of being replaced from an older snapshot.
+func validateFreshMetaSnapshotTargets(ctx context.Context, prepared *preparedMetaSnapshotInstall) (bool, error) {
+	if prepared == nil {
+		return false, nil
+	}
+	engine, err := prepared.MetadataOptions.Kind()
+	if err != nil {
+		return false, err
+	}
+	kind, err := snapshotKindForEngine(engine)
+	if err != nil {
+		return false, err
+	}
+	namespaceInstall, err := inspectFreshNamespaceSnapshotTarget(ctx, prepared.MetadataOptions.Path, engine, kind, prepared.Namespace)
+	if err != nil {
+		return false, err
+	}
+	placementInstall, err := inspectFreshPlacementSnapshotTarget(ctx, prepared)
+	if err != nil {
+		return false, err
+	}
+	return namespaceInstall || placementInstall, nil
+}
+
+func inspectFreshNamespaceSnapshotTarget(ctx context.Context, path, engine string, kind snapshotTargetKind, image clustermeta.SnapshotDomain) (install bool, err error) {
+	if _, found, err := readSnapshotInstallJournal(path); err != nil {
+		return false, err
+	} else if found {
+		return true, nil
+	}
+	exists, err := validateSnapshotTargetEntry(path, kind)
+	if err != nil {
+		return false, err
+	}
+	if !exists {
+		return true, nil
+	}
+	engineHandle, err := meta.OpenReadOnly(meta.Options{Path: path, Engine: engine})
+	if err != nil {
+		return false, fmt.Errorf("inspect existing namespace target: %w", err)
+	}
+	sequence, readErr := meta.ReadReplicatedSequence(ctx, engineHandle, image.Domain)
+	closeErr := engineHandle.Close()
+	if err := errors.Join(readErr, closeErr); err != nil {
+		return false, fmt.Errorf("read existing namespace target watermark: %w", err)
+	}
+	if sequence >= image.Applied {
+		// The authoritative startup FSM Restore validates the complete native
+		// fingerprint against this exact payload (and retained tail when the
+		// native cut is ahead). Existing migration-seeded state is not
+		// replaced merely because its on-disk framing is not canonical.
+		return false, nil
+	}
+	if sequence != 0 {
+		return false, fmt.Errorf("fresh HashiCorp bootstrap refuses namespace target applied %d below snapshot cut %d", sequence, image.Applied)
+	}
+	if engine != meta.EngineBolt {
+		return false, fmt.Errorf("fresh HashiCorp bootstrap cannot prove %s namespace target empty", engine)
+	}
+	inspection, err := meta.InspectBoltFile(ctx, path)
+	if errors.Is(err, meta.ErrLegacyVolume) {
+		// meta.Open creates a valid zero-bucket bbolt file before the first
+		// activation reaches EnsureFormat. A process that stopped on a
+		// controlled snapshot restart leaves exactly that file. Accept only a
+		// structurally valid, zero-bucket image; any legacy data still fails.
+		empty, emptyErr := meta.InspectBoltFileEmpty(ctx, path)
+		if emptyErr != nil {
+			return false, fmt.Errorf("inspect unformatted namespace target: %w", emptyErr)
+		}
+		if !empty {
+			return false, errors.New("fresh HashiCorp bootstrap refuses unformatted non-empty namespace target")
+		}
+		return true, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("inspect existing namespace target: %w", err)
+	}
+	if inspection.Entries != 0 || inspection.HistoryEntries != 0 || inspection.StagedChunks != 0 {
+		return false, fmt.Errorf("fresh HashiCorp bootstrap refuses non-empty namespace target: entries=%d history=%d staged=%d",
+			inspection.Entries, inspection.HistoryEntries, inspection.StagedChunks)
+	}
+	return true, nil
+}
+
+func inspectFreshPlacementSnapshotTarget(ctx context.Context, prepared *preparedMetaSnapshotInstall) (install bool, err error) {
+	path := prepared.IndexPath
+	if _, found, err := readSnapshotInstallJournal(path); err != nil {
+		return false, err
+	} else if found {
+		return true, nil
+	}
+	exists, err := validateSnapshotTargetEntry(path, snapshotTargetFile)
+	if err != nil {
+		return false, err
+	}
+	if !exists {
+		return true, nil
+	}
+	info, err := clusterstore.CheckSnapshot(ctx, path, prepared.PlacementLimits)
+	if err != nil {
+		return false, fmt.Errorf("inspect existing placement target: %w", err)
+	}
+	if info.AppliedSequence >= prepared.Placement.Applied {
+		// Exact logical comparison belongs to the authoritative startup FSM
+		// Restore callback. This preflight only distinguishes an empty target
+		// that must be installed from existing state at or beyond the cut.
+		return false, nil
+	}
+	if info.Records != 0 || info.AppliedSequence != 0 {
+		return false, fmt.Errorf("fresh HashiCorp bootstrap refuses placement target applied %d below snapshot cut %d: records=%d",
+			info.AppliedSequence, prepared.Placement.Applied, info.Records)
+	}
+	return true, nil
 }
 
 func verifyMetaAuthorityBaseCut(status clustermeta.Status, info clustermeta.LocalSnapshotInfo, destinationNodeID string) error {
@@ -399,7 +623,14 @@ func installPreparedMetaSnapshot(ctx context.Context, prepared *preparedMetaSnap
 	if prepared == nil {
 		return nil
 	}
-	if _, err := installNamespaceSnapshotTarget(ctx, prepared.Namespace, prepared.MetadataOptions); err != nil {
+	namespaceInstall := func() (snapshotTargetInstallResult, error) {
+		if prepared.PlacementSourceIdentity != "" && prepared.PlacementSourceIdentity != prepared.PlacementStorageIdentity {
+			return installNamespaceSnapshotTargetWithIdentityOps(ctx, prepared.Namespace, prepared.MetadataOptions,
+				prepared.PlacementSourceIdentity, prepared.PlacementStorageIdentity, snapshotTargetOps{})
+		}
+		return installNamespaceSnapshotTarget(ctx, prepared.Namespace, prepared.MetadataOptions)
+	}
+	if _, err := namespaceInstall(); err != nil {
 		return fmt.Errorf("install pending namespace snapshot: %w", err)
 	}
 	if _, err := installPlacementSnapshotTarget(ctx, prepared, snapshotTargetOps{}); err != nil {

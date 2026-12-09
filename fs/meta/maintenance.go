@@ -76,6 +76,46 @@ func InspectBoltFile(ctx context.Context, filename string) (BoltInspection, erro
 	return inspectBoltNamespace(ctx, filename, "", false)
 }
 
+// InspectBoltFileEmpty reports whether filename is a structurally valid bbolt
+// database with no top-level buckets. A product process that opened a fresh
+// metadata path but stopped before EnsureFormat leaves exactly this shape. The
+// check is deliberately format-agnostic but requires a valid bbolt image and
+// zero buckets, so a legacy image with any data is never classified as empty.
+// It never initializes, repairs or writes the file.
+func InspectBoltFileEmpty(ctx context.Context, filename string) (bool, error) {
+	if ctx == nil {
+		return false, errors.New("empty bbolt inspection requires context")
+	}
+	if err := precheckBoltImage(ctx, filename, 0, false); err != nil {
+		return false, fmt.Errorf("inspect empty bbolt image: %w", err)
+	}
+	db, err := bolt.Open(filename, 0o600, &bolt.Options{ReadOnly: true, Timeout: time.Second})
+	if err != nil {
+		return false, fmt.Errorf("open empty bbolt image: %w", err)
+	}
+	defer db.Close()
+	empty := true
+	err = db.View(func(tx *bolt.Tx) error {
+		var first error
+		for checkErr := range tx.Check() {
+			if first == nil {
+				first = checkErr
+			}
+		}
+		if first != nil {
+			return first
+		}
+		return tx.ForEach(func(_ []byte, _ *bolt.Bucket) error {
+			empty = false
+			return nil
+		})
+	})
+	if err != nil {
+		return false, fmt.Errorf("validate empty bbolt image: %w", err)
+	}
+	return empty, nil
+}
+
 // InspectBoltNamespace validates one namespace view and the complete scope
 // catalog without changing the image. Nondefault views require catalog entries.
 func InspectBoltNamespace(ctx context.Context, filename, namespaceID string) (BoltInspection, error) {

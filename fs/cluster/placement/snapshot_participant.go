@@ -101,7 +101,7 @@ func NewSnapshotParticipant(cfg SnapshotParticipantConfig) (*SnapshotParticipant
 
 // Callbacks returns the callbacks accepted by Authority.RegisterSnapshotParticipant.
 func (p *SnapshotParticipant) Callbacks() authority.SnapshotParticipant {
-	return authority.SnapshotParticipant{Capture: p.Capture, Restore: p.Restore, Verify: p.Verify, ClassifyInitialization: p.ClassifyInitialization}
+	return authority.SnapshotParticipant{Capture: p.Capture, Restore: p.Restore, Fresh: p.Fresh, Verify: p.Verify, ClassifyInitialization: p.ClassifyInitialization}
 }
 
 // Capture validates the Authority cut against the live placement watermark and
@@ -271,6 +271,65 @@ func (p *SnapshotParticipant) Restore(ctx context.Context, image authority.Snaps
 		return fmt.Errorf("%w: store changed before local identity pin", ErrSnapshotIdentity)
 	}
 	return nil
+}
+
+// Fresh reports an empty placement Store that has never applied a command. It
+// validates the complete incoming payload before allowing a controlled
+// runtime-install restart; it never replaces or advances the live Store.
+func (p *SnapshotParticipant) Fresh(ctx context.Context, image authority.SnapshotDomain) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if err := validatePlacementSnapshotDomain(image); err != nil {
+		return false, err
+	}
+	if len(image.Payload) == 0 || int64(len(image.Payload)) > p.limits.MaxBytes || image.Applied == 0 {
+		return false, nil
+	}
+	if err := p.store.beginOperation(ctx); err != nil {
+		return false, err
+	}
+	defer p.store.endOperation()
+	if err := p.store.lockApply(ctx); err != nil {
+		return false, err
+	}
+	defer p.store.unlockApply()
+	current, err := p.store.appliedSequence(ctx)
+	if err != nil {
+		return false, err
+	}
+	if current != 0 {
+		return false, nil
+	}
+	// Validate the complete payload independently of the local source-identity
+	// expectation. A joining member does not know the producer's storage path
+	// until the durable startup snapshot is inspected; the authoritative FSM
+	// Restore later performs the exact source/local rebase comparison.
+	file, err := os.CreateTemp("", ".compactfs-placement-fresh-*")
+	if err != nil {
+		return false, err
+	}
+	path := file.Name()
+	defer os.Remove(path)
+	digest := sha256.Sum256(image.Payload)
+	writeErr := error(nil)
+	if _, err := file.Write(image.Payload); err != nil {
+		writeErr = err
+	}
+	closeErr := file.Close()
+	if err := errors.Join(writeErr, closeErr); err != nil {
+		return false, err
+	}
+	info, err := CheckSnapshot(ctx, path, p.limits)
+	if err != nil {
+		return false, err
+	}
+	if info.Bytes != int64(len(image.Payload)) || info.AppliedSequence != image.Applied ||
+		(info.SHA256 != "" && !strings.EqualFold(info.SHA256, hex.EncodeToString(digest[:]))) {
+		return false, fmt.Errorf("%w: fresh payload metadata differs: bytes=%d applied=%d sha=%s",
+			ErrSnapshotIntegrity, info.Bytes, info.AppliedSequence, info.SHA256)
+	}
+	return true, nil
 }
 
 // restoreStartupReplay runs with the live Store's operation and apply guards

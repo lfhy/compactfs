@@ -473,6 +473,33 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 	revokeReplay := func() {}
 	retainStartupCut := false
 	defer func() { revokeReplay() }()
+	if !a.hashicorpStartupReplay() && meta.AppliedIndex > previous.Index &&
+		status.Last == 0 && status.Committed == 0 && status.Applied == 0 && status.HeadHash == "" {
+		// A brand-new voter has an empty Authority and native state. The
+		// authoritative InstallSnapshot payload is durable before this callback,
+		// but a running native engine cannot be replaced. Only when every
+		// participant independently proves an empty, validated native state do
+		// we classify the exact cut as requiring a controlled startup install.
+		// Any disagreement, invalid payload or partially initialized domain is
+		// an ordinary fail-closed error and never a restart request.
+		fresh, err := freshRuntimeSnapshotDomains(ctx, image.Domains, participants)
+		if err != nil {
+			return err
+		}
+		if fresh {
+			sum := sha256.Sum256(payload)
+			state := SnapshotRestartState{
+				Generation: meta.Generation, LastIncludedIndex: meta.AppliedIndex,
+				LastIncludedTerm: meta.AppliedTerm, Commit: image.Committed, Applied: image.Applied,
+				PayloadSHA256: hex.EncodeToString(sum[:]), SourceNodeID: image.SourceNodeID,
+				DestinationNodeID: a.cfg.NodeID, LocalCommitted: status.Committed,
+			}
+			a.setSnapshotRestartRequired(state)
+			return fmt.Errorf("%w: generation=%d index=%d term=%d source=%s destination=%s native=fresh",
+				ErrSnapshotRestartRequired, state.Generation, state.LastIncludedIndex, state.LastIncludedTerm,
+				state.SourceNodeID, state.DestinationNodeID)
+		}
+	}
 	if meta.AppliedIndex < previous.Index {
 		// On startup HashiCorp Raft restores its latest durable snapshot before
 		// replaying the committed tail above it. The Authority watermark may be
@@ -725,6 +752,41 @@ func (a *Authority) hashicorpStartupReplay() bool {
 	r := a.hashicorp
 	a.mu.RUnlock()
 	return r != nil && r.replaying.Load()
+}
+
+// freshRuntimeSnapshotDomains returns true only when at least one registered
+// participant proves an empty native state and every participant that exposes
+// a Fresh callback agrees. A disagreement indicates a partial or ambiguous
+// initialization and is returned as an error rather than a restart request.
+func freshRuntimeSnapshotDomains(ctx context.Context, domains []SnapshotDomain, participants map[string]SnapshotParticipant) (bool, error) {
+	reported := 0
+	fresh := 0
+	for _, domain := range domains {
+		participant, ok := participants[domain.Domain]
+		if !ok {
+			return false, fmt.Errorf("authority snapshot has unregistered domain %q", domain.Domain)
+		}
+		if participant.Fresh == nil {
+			continue
+		}
+		copied := SnapshotDomain{Version: domain.Version, Domain: domain.Domain, Applied: domain.Applied,
+			Payload: append([]byte(nil), domain.Payload...)}
+		ok, err := participant.Fresh(ctx, copied)
+		if err != nil {
+			return false, fmt.Errorf("inspect fresh authority domain %q: %w", domain.Domain, err)
+		}
+		reported++
+		if ok {
+			fresh++
+		}
+	}
+	if reported == 0 {
+		return false, nil
+	}
+	if fresh != reported {
+		return false, fmt.Errorf("authority native domains disagree on fresh state: %d of %d participants are empty", fresh, reported)
+	}
+	return true, nil
 }
 
 // validateStartupReplayPrefix proves that the durable journal still contains

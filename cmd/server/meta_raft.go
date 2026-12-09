@@ -151,9 +151,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		}
 	}()
 	var pendingStartup *preparedMetaSnapshotStartup
-	if !clusterruntime.UsesHashicorpConsensus(cfg) {
-		pendingStartup, err = prepareMetaSnapshotStartup(ctx, authority, authorityCfg, raftCfg, selection, paths.Index)
-	}
+	pendingStartup, err = prepareMetaSnapshotStartup(ctx, authority, authorityCfg, raftCfg, selection, paths.Index)
 	if err != nil {
 		return err
 	}
@@ -234,8 +232,8 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		return err
 	}
 	placementSourceIdentity := ""
-	if pendingStartup != nil && pendingStartup.PreparedNativeInstall != nil {
-		placementSourceIdentity = pendingStartup.PreparedNativeInstall.PlacementSourceIdentity
+	if pendingStartup != nil {
+		placementSourceIdentity = pendingStartup.PlacementSourceIdentity
 	}
 	placementParticipant, err := clusterstore.NewSnapshotParticipant(clusterstore.SnapshotParticipantConfig{
 		Store: store, StorageIdentity: store.StorageIdentity(), SourceStorageIdentity: placementSourceIdentity,

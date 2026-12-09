@@ -75,6 +75,14 @@ type LocalSnapshotInfo struct {
 type SnapshotParticipant struct {
 	Capture func(context.Context, SnapshotDomain) ([]byte, error)
 	Restore func(context.Context, SnapshotDomain) error
+	// Fresh reports whether this participant holds an empty, installable native
+	// state that has never applied any command. It is consulted only for a
+	// runtime InstallSnapshot whose durable authority cut is still empty. A true
+	// result permits a controlled restart so the startup path can install the
+	// validated native base; it never permits an in-process replace. A false
+	// result keeps the ordinary exact-state restore requirements. Errors are
+	// fail-closed and never classified as a restart.
+	Fresh func(context.Context, SnapshotDomain) (bool, error)
 	// Verify reconstructs an original image plus an exact committed domain
 	// tail and compares complete current native contents without changing the
 	// active owner. It must not call back into Authority. Its explicit owned

@@ -173,6 +173,38 @@ func (e *Engine) restoreSnapshot(ctx context.Context, image clustermeta.Snapshot
 	return nil
 }
 
+// freshSnapshot reports an empty native namespace that has never applied a
+// replicated command. It validates the incoming domain and its canonical
+// payload before allowing the Authority to classify a runtime InstallSnapshot
+// as requiring a controlled startup install. It never changes native state.
+func (e *Engine) freshSnapshot(ctx context.Context, image clustermeta.SnapshotDomain) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if err := e.validateSnapshotDomain(image); err != nil {
+		return false, err
+	}
+	if len(image.Payload) == 0 || int64(len(image.Payload)) > clustermeta.MaxSnapshotBytes {
+		return false, fmt.Errorf("%w: invalid payload size %d", errNamespaceSnapshot, len(image.Payload))
+	}
+	if image.Applied == 0 {
+		return false, nil
+	}
+	e.snapshotMu.Lock()
+	defer e.snapshotMu.Unlock()
+	applied, err := meta.ReadReplicatedSequence(ctx, e.base, e.domain)
+	if err != nil {
+		return false, err
+	}
+	if applied != 0 {
+		return false, nil
+	}
+	if _, err := fingerprintSnapshotBytes(ctx, image.Payload); err != nil {
+		return false, fmt.Errorf("validate fresh namespace snapshot payload: %w", err)
+	}
+	return true, nil
+}
+
 func (e *Engine) validateSnapshotDomain(image clustermeta.SnapshotDomain) error {
 	if image.Version != clustermeta.SnapshotDomainVersion || image.Domain != e.domain {
 		return fmt.Errorf("%w: version=%d domain=%q, want version=%d domain=%q", errNamespaceSnapshot,
@@ -275,6 +307,13 @@ func fingerprintSnapshotFile(ctx context.Context, path string) (namespaceSnapsho
 			return bucket.ForEach(func(key, value []byte) error {
 				if err := ctx.Err(); err != nil {
 					return err
+				}
+				// The namespace backend identity binds the local placement
+				// store path, not user data. A migrated/fresh voter rewrites
+				// it to its own path while the Authority snapshot retains the
+				// source binding; compare every other record exactly.
+				if string(name) == "format" && string(key) == "backend_identity" {
+					return nil
 				}
 				if bucket.Bucket(key) != nil {
 					return errors.New("namespace interchange contains an unsupported nested bucket")

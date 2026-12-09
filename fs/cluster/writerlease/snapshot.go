@@ -42,6 +42,39 @@ func (m *Manager) CaptureSnapshot(ctx context.Context, cut authority.SnapshotDom
 	return json.Marshal(image)
 }
 
+// Fresh reports an empty writerlease manager that can accept this exact
+// domain image at startup. It independently decodes and validates the complete
+// payload (version, watermark agreement, fence/epoch/lease invariants) without
+// changing any state. Any malformed or mismatched image fails closed; a
+// non-empty manager returns false so Authority keeps the ordinary exact-state
+// restore requirements.
+func (m *Manager) Fresh(ctx context.Context, image authority.SnapshotDomain) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if image.Version != authority.SnapshotDomainVersion || image.Domain != Domain {
+		return false, fmt.Errorf("%w: invalid writerlease snapshot domain", ErrInvalid)
+	}
+	if len(image.Payload) == 0 {
+		return false, fmt.Errorf("%w: empty writerlease snapshot payload", ErrInvalid)
+	}
+	var state SnapshotState
+	decoder := json.NewDecoder(bytes.NewReader(image.Payload))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&state); err != nil {
+		return false, fmt.Errorf("%w: decode writerlease snapshot: %v", ErrInvalid, err)
+	}
+	if state.Applied != image.Applied {
+		return false, fmt.Errorf("%w: writerlease payload watermark differs from snapshot cut", ErrInvalid)
+	}
+	if err := m.validateSnapshotState(state); err != nil {
+		return false, err
+	}
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.state.applied == 0 && m.state.epoch == 0 && m.state.fence == 0 && len(m.state.leases) == 0, nil
+}
+
 // RestoreSnapshot validates and installs the writerlease participant payload.
 // A fresh manager is mandatory; the Authority callback supplies the same
 // domain-applied value that CaptureSnapshot received.
