@@ -26,8 +26,9 @@ import (
 )
 
 const (
-	metaMigratedAddVoterEnv = "COMPACTFS_META_MIGRATED_ADD_VOTER"
-	metaMigratedAddVoterID  = "meta-4"
+	metaMigratedAddVoterEnv        = "COMPACTFS_META_MIGRATED_ADD_VOTER"
+	metaMigratedStartedRollbackEnv = "COMPACTFS_META_MIGRATED_STARTED_ROLLBACK"
+	metaMigratedAddVoterID         = "meta-4"
 )
 
 // TestMetaMigratedHashiCorpAddVoterColdRestartProcesses is intentionally an
@@ -41,6 +42,25 @@ func TestMetaMigratedHashiCorpAddVoterColdRestartProcesses(t *testing.T) {
 	if os.Getenv(metaMigratedAddVoterEnv) != "1" {
 		t.Skip("set COMPACTFS_META_MIGRATED_ADD_VOTER=1 and COMPACTFS_META_FIRST_START_SERVING_ROOT to an owned disk2/disk4 root")
 	}
+	runMetaFirstStartServingWeightedToHashiCorpProcesses(t, false)
+}
+
+// TestMetaMigratedHashiCorpStartedRollbackProcesses is the opt-in, same-host
+// loopback four-member started-rollback lane. It reuses the real migrated
+// three-member target and the online AddVoter lane, then exercises the full
+// started-rollback lifecycle over all four effective voters: fence/begin,
+// target stop + proof with real SIGKILL windows, four whole-root control
+// copies, four control-only processes, quarantine, End -> closed, and a full
+// Meta restart from the control roots with an exact fence clear plus a
+// pre-cut readback and new write. The immutable target manifest and conversion
+// receipt remain three-member; only the derived rollback plan and live
+// membership plan describe four. This is not cross-host or power-loss
+// evidence.
+func TestMetaMigratedHashiCorpStartedRollbackProcesses(t *testing.T) {
+	if os.Getenv(metaMigratedStartedRollbackEnv) != "1" {
+		t.Skip("set COMPACTFS_META_MIGRATED_STARTED_ROLLBACK=1, COMPACTFS_META_FIRST_START_SERVING_ROOT to an owned disk2/disk4 root and CPFS_META_ROLLOUT_PRODUCT_BINARY to a product ELF")
+	}
+	t.Setenv(metaMigratedAddVoterEnv, "1")
 	runMetaFirstStartServingWeightedToHashiCorpProcesses(t, false)
 }
 
@@ -239,12 +259,16 @@ func runMetaMigratedAddVoterColdRestart(
 	meta4Spec metaFirstStartServingSpec,
 	ids []string,
 	target cm.HashiCorpTargetManifest,
+	fence cm.MigrationFence,
 	planPath string,
 	roots map[string]string,
 	identity cluster.Config,
 	httpClient *http.Client,
 	leader int,
 	client *clusterfs.Client,
+	rollout *metaInitializationTransitionRollout,
+	dataNodes []*metaFirstStartServingProcess,
+	dataSpecs []metaFirstStartServingSpec,
 ) {
 	t.Helper()
 	if len(nodes) != 3 || len(specs) != 3 || len(ids) != 3 || meta4 == nil {
@@ -473,6 +497,23 @@ func runMetaMigratedAddVoterColdRestart(
 		warmDuration, coldDuration, plan.Digest, allIDs, coldSpecs[coldLeader].Label, evidencePath)
 	for _, node := range coldNodes {
 		node.stop(t)
+	}
+	if os.Getenv(metaMigratedStartedRollbackEnv) == "1" {
+		// The full four-member started-rollback lane needs the same four real
+		// processes running again after the cold-restart proof above stopped
+		// them to inspect their native files. This restart is still part of the
+		// already-required AddVoter -> cold restart -> started-rollback flow.
+		finalSpecs := append([]metaFirstStartServingSpec(nil), coldSpecs...)
+		for i := range finalSpecs {
+			finalSpecs[i].TargetStop = true
+			finalSpecs[i].AuthorityDirectory = filepath.Join(root, finalSpecs[i].Label, "authority")
+		}
+		finalNodes := make([]*metaFirstStartServingProcess, len(finalSpecs))
+		for i, spec := range finalSpecs {
+			finalNodes[i] = startMetaFirstStartServingProcess(t, root, spec)
+		}
+		finalLeader, finalStatus := waitMetaFirstStartServingLeader(t, httpClient, finalNodes, coldStatus.Last, true, coldStatus.Term)
+		runMetaMigratedStartedRollbackFourMember(t, root, rollout, finalNodes, finalSpecs, dataNodes, dataSpecs, allIDs, roots, identity, finalLeader, finalStatus, httpClient, fence, planPath)
 	}
 }
 

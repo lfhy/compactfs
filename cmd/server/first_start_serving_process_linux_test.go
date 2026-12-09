@@ -916,6 +916,13 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 			}
 		})
 		hold = rollout.start(t)
+	} else if addVoter && os.Getenv(metaMigratedStartedRollbackEnv) == "1" {
+		// The four-member started-rollback lane only needs the durable
+		// product configuration paths and admin identity that the real
+		// started-rollback CLI stages consume. It deliberately does not run
+		// the legacy Step/Start lifecycle: all four real Meta processes are
+		// already owned by this fixture.
+		rollout = newMetaMigratedStartedRollbackRollout(t, root, sourceAuthorityDirectory, nativePath, imageDirectory, membershipPath, receiptPath, manifest, target, roots, states, identity)
 	}
 	httpClient := &http.Client{Transport: metaRestartTransport(), Timeout: 500 * time.Millisecond}
 	t.Cleanup(httpClient.CloseIdleConnections)
@@ -2162,7 +2169,7 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 	}
 	t.Logf("actual Meta partial release resumed after business: plan=%s completion=%s members=%d", plan.SHA256, completionNodeID, len(ids))
 	if addVoter {
-		runMetaMigratedAddVoterColdRestart(t, root, nodes, specs, metaAddVoterNode, meta4Spec, ids, target, addVoterPlanPath, roots, identity, httpClient, leader, client)
+		runMetaMigratedAddVoterColdRestart(t, root, nodes, specs, metaAddVoterNode, meta4Spec, ids, target, fence, addVoterPlanPath, roots, identity, httpClient, leader, client, rollout, dataNodes, dataSpecs)
 		return
 	}
 	if err := client.Close(); err != nil {
@@ -2260,7 +2267,7 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 	}
 	if os.Getenv(metaStartedRollbackPrepareEnv) == "1" {
 		rollbackLeader, _ := waitMetaFirstStartServingLeader(t, httpClient, nodes, recoveredStatus.Last, true, oldTerm)
-		runMetaStartedRollbackPrepareOwnerProduct(t, httpClient, root, rollout, ids[rollbackLeader], specs[rollbackLeader].Advertise, identity, target)
+		runMetaStartedRollbackPrepareOwnerProduct(t, httpClient, root, rollout, ids[rollbackLeader], specs[rollbackLeader].Advertise, identity, target, rollout.cfg.HashiCorpInitializationTransition.Endpoints)
 		if metaStartedRollbackFullEnabled() {
 			runMetaStartedRollbackFullLifecycle(t, root, rollout, nodes, dataNodes, specs, dataSpecs, ids, roots, states, target, identity, ids[rollbackLeader], specs[rollbackLeader].Advertise, httpClient)
 			return

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -30,7 +31,7 @@ const metaStartedRollbackPrepareEnv = "COMPACTFS_META_STARTED_ROLLBACK_PREPARE"
 // deliberately not attempted here: this fixture's target process also owns
 // Authority, so stopping every target member would remove the quorum needed by
 // the explicit End stage. That boundary is recorded rather than simulated.
-func runMetaStartedRollbackPrepareOwnerProduct(t *testing.T, httpClient *http.Client, root string, rollout *metaInitializationTransitionRollout, leaderID, leaderEndpoint string, identity cluster.Config, target cm.HashiCorpTargetManifest) {
+func runMetaStartedRollbackPrepareOwnerProduct(t *testing.T, httpClient *http.Client, root string, rollout *metaInitializationTransitionRollout, leaderID, leaderEndpoint string, identity cluster.Config, target cm.HashiCorpTargetManifest, endpoints map[string]string) {
 	t.Helper()
 	if rollout == nil || rollout.productBinary == "" {
 		t.Fatal("started-rollback product lifecycle requires the product ELF lane")
@@ -49,7 +50,10 @@ func runMetaStartedRollbackPrepareOwnerProduct(t *testing.T, httpClient *http.Cl
 		Members:   map[string]startedRollbackMemberDescriptor{},
 	}
 	for _, member := range target.Members {
-		advertise := rollout.cfg.HashiCorpInitializationTransition.Endpoints[member.NodeID]
+		advertise, ok := endpoints[member.NodeID]
+		if !ok || strings.TrimSpace(advertise) == "" {
+			t.Fatalf("started-rollback runtime endpoint is missing for target member %s", member.NodeID)
+		}
 		runtime.Members[member.NodeID] = startedRollbackMemberDescriptor{
 			Endpoint: advertise + "/v1/control", AdminConfig: adminPath,
 			CompletionDirectory: filepath.Join(root, "started-rollback-completions", member.NodeID),
@@ -185,7 +189,7 @@ func runMetaStartedRollbackPrepareOwnerProduct(t *testing.T, httpClient *http.Cl
 // explicit paths owned by the fixture; no stage infers an endpoint or root.
 func startedRollbackProductBaseArgs(t *testing.T, root string, rollout *metaInitializationTransitionRollout, adminPath, runtimePath, operationPath, checkpointPath string) []string {
 	t.Helper()
-	return []string{
+	args := []string{
 		"--authority-service=meta",
 		"--state=" + rollout.cfg.StatePath,
 		"--authority-source=" + rollout.cfg.AuthoritySourceDirectory,
@@ -206,20 +210,31 @@ func startedRollbackProductBaseArgs(t *testing.T, root string, rollout *metaInit
 		"--hashicorp-conversion-receipt=" + rollout.cfg.HashiCorpConversionReceiptPath,
 		"--hashicorp-first-start-serving-hold=true",
 		"--hashicorp-first-start-serving-history=true",
-		"--hashicorp-initialization-transition=true",
-		"--hashicorp-initialization-source-image=" + rollout.cfg.HashiCorpInitializationTransition.SourceImageDirectory,
-		"--hashicorp-activation-intent=" + rollout.cfg.HashiCorpInitializationTransition.ActivationIntentPath,
-		"--hashicorp-initialization-proof=" + rollout.cfg.HashiCorpInitializationTransition.ProofPath,
-		"--hashicorp-serving-release-plan=" + rollout.cfg.HashiCorpInitializationTransition.ServingReleasePlanPath,
-		"--hashicorp-initialization-endpoints=" + mustStartedRollbackMap(t, root, "started-rollback-initialization-endpoints.json", rollout.cfg.HashiCorpInitializationTransition.Endpoints),
-		"--hashicorp-initialization-admin-config=" + adminPath,
-		"--destination-engine=" + string(rollout.cfg.Destination.Engine),
-		"--destination-version=" + itoa(rollout.cfg.Destination.Version),
-		"--timeout=" + rollout.cfg.OperationTimeout.String(),
-		"--started-rollback-runtime=" + runtimePath,
-		"--started-rollback-operation=" + operationPath,
-		"--started-rollback-checkpoint=" + checkpointPath,
 	}
+	if rollout.cfg.HashiCorpInitializationTransition != nil {
+		args = append(args,
+			"--hashicorp-initialization-transition=true",
+			"--hashicorp-initialization-source-image="+rollout.cfg.HashiCorpInitializationTransition.SourceImageDirectory,
+			"--hashicorp-activation-intent="+rollout.cfg.HashiCorpInitializationTransition.ActivationIntentPath,
+			"--hashicorp-initialization-proof="+rollout.cfg.HashiCorpInitializationTransition.ProofPath,
+			"--hashicorp-serving-release-plan="+rollout.cfg.HashiCorpInitializationTransition.ServingReleasePlanPath,
+			"--hashicorp-initialization-endpoints="+mustStartedRollbackMap(t, root, "started-rollback-initialization-endpoints.json", rollout.cfg.HashiCorpInitializationTransition.Endpoints),
+			"--hashicorp-initialization-admin-config="+adminPath)
+	}
+	args = append(args,
+		"--destination-engine="+string(rollout.cfg.Destination.Engine),
+		"--destination-version="+itoa(rollout.cfg.Destination.Version),
+		"--timeout="+rollout.cfg.OperationTimeout.String(),
+		"--started-rollback-runtime="+runtimePath,
+		"--started-rollback-operation="+operationPath,
+		"--started-rollback-checkpoint="+checkpointPath,
+	)
+	if rollout.cfg.HashiCorpStartedRollbackPlanPath != "" {
+		args = append(args,
+			"--hashicorp-started-rollback-plan="+rollout.cfg.HashiCorpStartedRollbackPlanPath,
+			"--hashicorp-membership-plan="+rollout.cfg.HashiCorpMembershipPlanPath)
+	}
+	return args
 }
 
 func mustStartedRollbackMap(t *testing.T, root, name string, value map[string]string) string {

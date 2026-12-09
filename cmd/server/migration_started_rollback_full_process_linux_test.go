@@ -25,6 +25,7 @@ import (
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
 )
 
 const metaStartedRollbackFullEnv = "COMPACTFS_META_STARTED_ROLLBACK_FULL"
@@ -45,8 +46,8 @@ func metaStartedRollbackFullEnabled() bool {
 // target proof, so the third invocation rebuilds the completions, post-stop
 // inventory and target proof offline from the durable stopped state. The run
 // then copies the complete stopped Authority roots with the product
-// `started-rollback-control`, starts three real control-only processes from
-// those copies, runs the control-bound `started-rollback-quarantine`, then the
+// `started-rollback-control`, starts the real control-only process for every
+// copied root, runs the control-bound `started-rollback-quarantine`, then the
 // control-bound `started-rollback-end` and requires the checkpoint to reach
 // `closed`.
 //
@@ -64,6 +65,17 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	if len(nodes) != len(ids) || len(specs) != len(ids) || len(dataNodes) == 0 {
 		t.Fatalf("full lifecycle fixture mismatch: nodes=%d specs=%d ids=%d data=%d", len(nodes), len(specs), len(ids), len(dataNodes))
 	}
+	binding, err := metaStartedRollbackEffectiveTarget(t, rollout)
+	if err != nil {
+		t.Fatalf("full lifecycle effective target: %v", err)
+	}
+	if len(binding.Target.Members) != len(ids) {
+		t.Fatalf("full lifecycle effective target has %d members, process set has %d", len(binding.Target.Members), len(ids))
+	}
+	target = binding.Target
+	roots = binding.Destinations
+	states = binding.States
+	quarantines := binding.Quarantines
 	adminPath := filepath.Join(root, "started-rollback-admin.json")
 	runtimePath := filepath.Join(root, "started-rollback-runtime.json")
 	operationPath := filepath.Join(root, "started-rollback-operation.json")
@@ -87,7 +99,7 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	// production path. HashiCorp snapshots include leader no-op/configuration
 	// indexes above the last Authority command, and the started-rollback control
 	// copies must be able to open that exact stopped root. Keep this on the
-	// actual three-process lifecycle instead of only a synthetic fixture.
+	// actual product lifecycle instead of only a synthetic fixture.
 	snapshotTemp := filepath.Join(root, "tmp-started-rollback-snapshot")
 	if err := os.MkdirAll(snapshotTemp, 0o700); err != nil {
 		t.Fatal(err)
@@ -226,7 +238,7 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	targetArgs := append(append(append(append([]string{}, common...), "started-rollback-target-proof"), base...), append(ownerArgs, intentArgs...)...)
 	// Window 1: one target stopped, two held targets still serving.
 	partialRun := startStartedRollbackProductCommand(t, rollout.productBinary, root, targetArgs)
-	waitStartedRollbackNodeExit(t, nodes[partialVictim], 20*time.Second, "partial-stop target "+ids[partialVictim])
+	waitStartedRollbackNodeOrProductExit(t, nodes[partialVictim], partialRun, 20*time.Second, "partial-stop target "+ids[partialVictim])
 	victimMarkerPath := cm.HashiCorpTargetStopStoppedMarkerPath(intentDirectories[ids[partialVictim]])
 	waitStartedRollbackRegularFile(t, victimMarkerPath, 10*time.Second)
 	victimMarkerSHA := startedRollbackFileSHA256(t, victimMarkerPath)
@@ -258,7 +270,7 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	writeStartedRollbackJSON(t, runtimePath, runtime)
 	resumeRun := startStartedRollbackProductCommand(t, rollout.productBinary, root, targetArgs)
 	for _, index := range partialHeld {
-		waitStartedRollbackNodeExit(t, nodes[index], 40*time.Second, "resumed stop target "+ids[index])
+		waitStartedRollbackNodeOrProductExit(t, nodes[index], resumeRun, 40*time.Second, "resumed stop target "+ids[index])
 	}
 	for _, id := range ids {
 		waitStartedRollbackRegularFile(t, cm.HashiCorpTargetStopStoppedMarkerPath(intentDirectories[id]), 10*time.Second)
@@ -351,9 +363,9 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		}
 	}
 
-	// Start the three control-only product processes from the copied roots on
-	// the same loopback endpoints the stopped targets used. Only the Authority
-	// control plane is opened; no metadata, Files or lease is available.
+	// Start one control-only product process per copied root on the same
+	// loopback endpoints the stopped targets used. Only the Authority control
+	// plane is opened; no metadata, Files or lease is available.
 	emptyConfig := filepath.Join(root, "started-rollback-control-empty.toml")
 	if err := os.WriteFile(emptyConfig, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -402,7 +414,7 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 			t.Fatalf("control-only member %s became Active: %+v", id, status)
 		}
 	}
-	t.Logf("three control-only processes elected %s term=%d from copied whole roots", ids[controlLeader], controlStatuses[ids[controlLeader]].Term)
+	t.Logf("%d control-only processes elected %s term=%d from copied whole roots", len(ids), ids[controlLeader], controlStatuses[ids[controlLeader]].Term)
 
 	controlMembers := make(map[string]startedRollbackControlMemberDescriptor, len(ids))
 	for _, id := range ids {
@@ -441,7 +453,7 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	// Quarantine renames the complete stopped roots. Their bytes must remain
 	// exactly those captured before the copy; only the path changes.
 	for _, id := range ids {
-		quarantinePath := rollout.cfg.HashiCorpAuthorityQuarantineDirectories[id]
+		quarantinePath := quarantines[id]
 		if _, err := os.Lstat(roots[id]); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("quarantine left the original stopped root %s in place: %v", id, err)
 		}
@@ -460,7 +472,7 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		specs, dataSpecs, ids, controlRoots, controlSpecs, controlProcesses, controlLeader,
 		controlStatuses[ids[controlLeader]].Term, identity, operation, adminPath, adminRPC, httpClient)
 	record := map[string]any{
-		"scope":                  "same-host real product ELF target-stop RPC -> target-proof -> whole-root control copies -> three control-only -> quarantine -> End -> closed",
+		"scope":                  fmt.Sprintf("same-host real product ELF target-stop RPC -> target-proof -> whole-root control copies -> %d control-only -> quarantine -> End -> closed", len(ids)),
 		"product_binary":         rollout.productBinary,
 		"operation":              operation,
 		"target_identity":        targetIdentity,
@@ -617,23 +629,31 @@ type startedRollbackProductRun struct {
 	command *exec.Cmd
 	stdout  bytes.Buffer
 	stderr  bytes.Buffer
+	done    chan struct{}
+	waitErr error
 }
 
 func startStartedRollbackProductCommand(t *testing.T, binary, root string, args []string) *startedRollbackProductRun {
 	t.Helper()
 	command := exec.Command(binary, args...)
 	command.Env = append(os.Environ(), "HOME="+filepath.Join(root, "home"), "GOMAXPROCS=2")
-	run := &startedRollbackProductRun{command: command}
+	run := &startedRollbackProductRun{command: command, done: make(chan struct{})}
 	command.Stdout, command.Stderr = &run.stdout, &run.stderr
 	if err := command.Start(); err != nil {
 		t.Fatalf("started-rollback product start: %v", err)
 	}
+	go func() {
+		run.waitErr = command.Wait()
+		close(run.done)
+	}()
 	t.Cleanup(func() {
-		if run.command.ProcessState != nil {
+		select {
+		case <-run.done:
 			return
+		default:
 		}
 		_ = run.command.Process.Kill()
-		_ = run.command.Wait()
+		<-run.done
 	})
 	return run
 }
@@ -642,10 +662,16 @@ func startStartedRollbackProductCommand(t *testing.T, binary, root string, args 
 // the coordinator died from exactly that signal instead of finishing first.
 func killStartedRollbackProductCommand(t *testing.T, run *startedRollbackProductRun, boundary string) {
 	t.Helper()
+	select {
+	case <-run.done:
+		t.Fatalf("%s: coordinator finished before the crash boundary: %v; stdout=%s stderr=%s", boundary, run.waitErr, run.stdout.String(), run.stderr.String())
+	default:
+	}
 	if err := run.command.Process.Kill(); err != nil {
 		t.Fatalf("%s: coordinator finished before the crash boundary: %v; stdout=%s stderr=%s", boundary, err, run.stdout.String(), run.stderr.String())
 	}
-	waitErr := run.command.Wait()
+	<-run.done
+	waitErr := run.waitErr
 	var exitErr *exec.ExitError
 	if !errors.As(waitErr, &exitErr) {
 		t.Fatalf("%s: coordinator did not exit through the injected SIGKILL: %v; stdout=%s stderr=%s", boundary, waitErr, run.stdout.String(), run.stderr.String())
@@ -653,6 +679,25 @@ func killStartedRollbackProductCommand(t *testing.T, run *startedRollbackProduct
 	status, ok := exitErr.Sys().(syscall.WaitStatus)
 	if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
 		t.Fatalf("%s: crash exit is not Signaled/SIGKILL: %v; stderr=%s", boundary, waitErr, run.stderr.String())
+	}
+}
+
+// waitStartedRollbackNodeOrProductExit waits for a real target process to
+// exit, but fails immediately with the coordinator's exact output if the
+// product stage itself returned first. Without this cross-check a rejected
+// target-stop RPC would only surface as a generic twenty-second timeout.
+func waitStartedRollbackNodeOrProductExit(t *testing.T, node *metaFirstStartServingProcess, run *startedRollbackProductRun, timeout time.Duration, what string) {
+	t.Helper()
+	deadline := time.After(timeout)
+	for {
+		select {
+		case <-node.done:
+			return
+		case <-run.done:
+			t.Fatalf("%s: product stage exited before the target stopped: %v; stdout=%s stderr=%s", what, run.waitErr, run.stdout.String(), run.stderr.String())
+		case <-deadline:
+			t.Fatalf("%s did not exit within %s; stdout=%s stderr=%s", what, timeout, run.stdout.String(), run.stderr.String())
+		}
 	}
 }
 
@@ -810,6 +855,40 @@ func indexOfStartedRollbackMember(ids []string, id string) int {
 		}
 	}
 	panic("started rollback member not found: " + id)
+}
+
+// metaStartedRollbackEffectiveTarget loads the exact effective target selected
+// by the optional started-rollback plan. Without a plan this is the immutable
+// three-member migrated target; with a plan it is the version-2 target
+// re-derived from the byte-exact live membership plan.
+func metaStartedRollbackEffectiveTarget(t *testing.T, rollout *metaInitializationTransitionRollout) (startedRollbackTargetBinding, error) {
+	t.Helper()
+	var binding startedRollbackTargetBinding
+	source, err := cm.LoadHashiCorpTargetManifest(rollout.cfg.HashiCorpTargetManifestPath)
+	if err != nil {
+		return binding, err
+	}
+	binding.Target = source
+	binding.Destinations = rollout.cfg.HashiCorpAuthorityDestinationDirectories
+	binding.Quarantines = rollout.cfg.HashiCorpAuthorityQuarantineDirectories
+	binding.States = rollout.cfg.HashiCorpTargetStateDirectories
+	if rollout.cfg.HashiCorpStartedRollbackPlanPath == "" {
+		return binding, nil
+	}
+	live, err := hashicorpraft.LoadMembershipPlanFile(rollout.cfg.HashiCorpMembershipPlanPath)
+	if err != nil || live == nil {
+		return binding, fmt.Errorf("load live membership plan: %v", err)
+	}
+	value, err := clusterruntime.LoadHashiCorpStartedRollbackPlan(rollout.cfg.HashiCorpStartedRollbackPlanPath, source, *live)
+	if err != nil {
+		return binding, err
+	}
+	binding.Target = value.Target
+	binding.Plan = &value
+	binding.Destinations = value.DestinationDirectories
+	binding.Quarantines = value.QuarantineDirectories
+	binding.States = value.StateDirectories
+	return binding, nil
 }
 
 // runStartedRollbackProductCLI invokes one real product stage and requires the
