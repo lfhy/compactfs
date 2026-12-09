@@ -1,3 +1,5 @@
+2026-12-09 OPEN（admin audit）：本地 JSONL 审计只覆盖 Meta 进程的选定高风险 RPC；没有双人审批、远程 syslog/不可抵赖存储、轮转/保留、Auth 侧管理面覆盖或 K8s/operator 汇聚。结果 append 失败时 mutation 可能已 apply，客户端必须查 status 而不是重试。见 docs/meta-admin-audit-20261209.md。
+
 2026-12-09 OPEN（deferred generation grants）：同宿主 8-writer A/B 中位吞吐 +6.05%、p50 -26.6%，但 p99 +5.2%、authority-tx/file +3.5%；32 writer 未跑，产品多进程/跨机/掉电/24h/正式性能未闭合。该改动只减少 Authority generation view 次数，不改变每文件 lease/RF3/Sync 边界；不得据此宣称尾延迟或正式性能收益。见 docs/writepath-deferred-generation-grants-20261209.md。
 
 2026-12-09 OPEN（HashiCorp Raft certificate rotation）：kernel and v2 startup plan loading are scoped-pass on same-host loopback mTLS, including an in-process rotation gate and a real three-child-process SIGKILL gate. Runtime admin RPC/CLI leaf installation and a real product multi-process lifecycle remain unqualified, as do cross-host, physical power loss, 24h retention, TLS connection-draining/session policy and formal performance; membership-plan CLI still emits v1 only. See docs/hashicorp-certificate-rotation-20261209.md.

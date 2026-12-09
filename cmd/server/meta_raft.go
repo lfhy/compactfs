@@ -415,6 +415,14 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		}
 		return nil, cluster.Error(cluster.CodeUnavailable, "Meta service is initializing")
 	}
+	if c.auditLog != "" {
+		auditLogger, err := openMetaAuditLogger(c.auditLog, cfg.MetaNodeID)
+		if err != nil {
+			return fmt.Errorf("open Meta admin audit log: %w", err)
+		}
+		defer func() { result = errors.Join(result, auditLogger.Close()) }()
+		other = newMetaAuditHandler(auditLogger, other)
+	}
 	bootstrap, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: authKeys, Authenticate: authenticate, Handler: metaServingControl(serving.Check, other), MaxMessageBytes: 64 << 20})
 	if err != nil {
 		return err

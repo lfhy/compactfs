@@ -66,6 +66,7 @@ type Command struct {
 	maintenanceGC                                                                                                bool
 	allowRaftWALCompaction                                                                                       bool
 	authorityControlOnly                                                                                         bool
+	auditLog                                                                                                     string
 	dataWeight                                                                                                   float64
 	dataDraining                                                                                                 bool
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
@@ -474,6 +475,7 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 			c.eventual = bindEventualMetaFlags(flags)
 			flags.BoolConfigVar(&c.allowRaftWALCompaction, "allow-raft-wal-compaction", "meta.raft", "allow_wal_compaction", false, "显式允许 admin Raft WAL 前缀回收；默认关闭，不自动触发")
 			flags.BoolConfigVar(&c.authorityControlOnly, "authority-control-only", "meta.authority", "control_only", false, "只启动已持有迁移 fence+operation 的 Authority 控制面，供 stopped-target rollback 恢复；默认关闭，不打开 Files/store/lease")
+			flags.StringConfigVar(&c.auditLog, "audit-log", "meta.audit", "log", "", "高风险 admin 变更的追加审计日志路径；每次先 fsync intent 再执行")
 			clusterruntime.BindConsensusOverrideFlags(flags, "meta", &c.consensusOverride)
 		}
 		flags.StringConfigVar(&c.dataVolumeBytesText, "data-volume-bytes", "meta.data_volume", "bytes", "32MiB", "每个逻辑DataVolume的编码对象容量上限")
