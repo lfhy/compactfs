@@ -418,12 +418,12 @@ func TestSnapshotStartupControlOnlyAcceptsNewerRaftIndexAtSameApplicationCut(t *
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := control.validateControlOnlyNewerSnapshot(image, control.Status()); err != nil {
+	if err := control.validateNewerSnapshotWithoutApplicationProgress(image, control.Status()); err != nil {
 		t.Fatalf("control-only validation rejected the application-equivalent newer snapshot: %v", err)
 	}
 	contradictory := image
 	contradictory.Last++
-	if err := control.validateControlOnlyNewerSnapshot(contradictory, control.Status()); !errors.Is(err, ErrRaftFSMRestoreOrder) {
+	if err := control.validateNewerSnapshotWithoutApplicationProgress(contradictory, control.Status()); !errors.Is(err, ErrRaftFSMRestoreOrder) {
 		t.Fatalf("control-only validation accepted an advanced application cut: %v", err)
 	}
 	status := control.Status()
@@ -437,6 +437,117 @@ func TestSnapshotStartupControlOnlyAcceptsNewerRaftIndexAtSameApplicationCut(t *
 	}
 	if after := startupControlRuntimeDurableBytes(t, control); !reflect.DeepEqual(before, after) {
 		t.Fatal("control-only newer snapshot rewrote stopped authority bytes")
+	}
+}
+
+func TestSnapshotStartupFullRuntimeAcceptsNewerRaftIndexAtSameApplicationCut(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	f := newStartupControlRuntimeFixture(t, ctx, false)
+	normal, _ := f.reopen(t)
+	if err := normal.StartHashiCorpRaft(ctx, func(context.Context, Status) error { return nil }); err != nil {
+		t.Fatalf("restart fenced runtime for operator snapshot: %v", err)
+	}
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		v := normal.RaftStatus()
+		if v.Role == "leader" && v.Ready {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("fenced runtime did not regain leadership: %+v", v)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	info, err := normal.CreateHashiCorpSnapshotInfo(ctx)
+	if err != nil || info.LastIncludedIndex == 0 || info.LastIncludedTerm == 0 {
+		t.Fatalf("operator snapshot did not return a durable cut: %+v err=%v", info, err)
+	}
+	wantFence, held := normal.MigrationFence()
+	if !held {
+		t.Fatal("fixture lost its active fence before the operator snapshot")
+	}
+	if err := normal.Close(); err != nil {
+		t.Fatal(err)
+	}
+	listener, err := net.Listen("tcp", f.address)
+	if err != nil {
+		t.Fatalf("reopen full-runtime listener: %v", err)
+	}
+	f.listener = listener
+	full, err := Open(f.cfg)
+	if err != nil {
+		t.Fatalf("open full runtime with newer operator snapshot: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := full.Close(); err != nil {
+			t.Errorf("close full runtime: %v", err)
+		}
+	})
+	domain := &hashicorpStartupPoisonDomain{}
+	if err := full.Register("domain", domain.apply); err != nil {
+		t.Fatal(err)
+	}
+	if err := full.RegisterWatermark("domain", domain.watermark); err != nil {
+		t.Fatal(err)
+	}
+	participant := domain.participant()
+	participant.Restore = func(context.Context, SnapshotDomain) error {
+		domain.mu.Lock()
+		defer domain.mu.Unlock()
+		if domain.applied != 0 {
+			return errors.New("full-runtime restore targeted a non-fresh state machine")
+		}
+		return nil
+	}
+	if err := full.RegisterSnapshotParticipant("domain", participant); err != nil {
+		t.Fatal(err)
+	}
+	if err := full.StartHashiCorpRaft(ctx, func(context.Context, Status) error { return nil }); err != nil {
+		t.Fatalf("full-runtime cold startup rejected an application-equivalent newer snapshot: %v", err)
+	}
+	deadline = time.Now().Add(10 * time.Second)
+	for {
+		v := full.RaftStatus()
+		if v.Role == "leader" && v.Ready {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("fenced full runtime did not regain leadership: %+v", v)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	status := full.Status()
+	if !equalHashiCorpApplicationCuts(hashicorpApplicationCut(status), hashicorpApplicationCut(f.status)) {
+		t.Fatalf("full-runtime newer snapshot changed the application cut: before=%+v after=%+v", f.status, status)
+	}
+	if status.Active {
+		t.Fatalf("fenced full runtime became Active before exact clear: %+v", status)
+	}
+	domain.mu.Lock()
+	applied, restores := domain.applied, domain.restores
+	domain.mu.Unlock()
+	if applied != f.status.DomainApplied["domain"] || restores != 0 {
+		t.Fatalf("full-runtime reconciliation/restore mismatch: applied=%d restores=%d want=%d",
+			applied, restores, f.status.DomainApplied["domain"])
+	}
+	watermark, err := full.readRaftWatermark()
+	if err != nil || watermark.Index != info.LastIncludedIndex || watermark.Term != info.LastIncludedTerm {
+		t.Fatalf("full-runtime newer snapshot watermark drift: %+v err=%v want index=%d term=%d", watermark, err, info.LastIncludedIndex, info.LastIncludedTerm)
+	}
+	if watermark.Sequence != f.status.Last || watermark.HeadHash != f.status.HeadHash {
+		t.Fatalf("full-runtime newer snapshot watermark changed the application cut: %+v", watermark)
+	}
+	fence, stillHeld := full.MigrationFence()
+	if !stillHeld || fence != wantFence {
+		t.Fatalf("full-runtime newer snapshot lost the exact fence: %+v/%v", fence, stillHeld)
+	}
+	if err := full.ClearMigrationFence(ctx, wantFence.MigrationID); err != nil {
+		t.Fatalf("full-runtime exact clear after newer snapshot: %v", err)
+	}
+	active := waitStartupControlRuntimeActive(t, ctx, full)
+	if _, err := full.Commit(ctx, "domain", []byte("after-newer-noop")); err != nil {
+		t.Fatalf("full runtime cannot extend journal after newer-snapshot restart: %+v err=%v", active, err)
 	}
 }
 

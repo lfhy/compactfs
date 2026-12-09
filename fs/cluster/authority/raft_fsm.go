@@ -501,6 +501,20 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 			image.HeadHash != status.HeadHash || !equalDomainWatermarks(image.DomainApplied, status.DomainApplied)) {
 			return fmt.Errorf("%w: snapshot application cut differs at index %d", ErrRaftFSMRestoreOrder, image.Last)
 		}
+		// A full-runtime restart can encounter the same operator-snapshot shape
+		// as control-only recovery: HashiCorp's snapshot index includes leader
+		// no-op/configuration entries above the last Authority command while the
+		// application cut is exactly the durable one. Native reconciliation has
+		// already reconstructed every participant at that cut, so restoring the
+		// older participant payloads would reject a non-fresh state machine and
+		// is unnecessary. Accept only an exact application/control no-op and
+		// advance the durable snapshot watermark without rewriting native state.
+		if meta.AppliedIndex > previous.Index && image.Last == status.Last {
+			if err := a.validateNewerSnapshotWithoutApplicationProgress(image, status); err != nil {
+				return err
+			}
+			return a.persistSnapshotWatermarkOnly(meta, payload, image)
+		}
 	}
 	if meta.AppliedIndex == previous.Index {
 		if meta.AppliedTerm != previous.Term || status.Last != image.Last || status.Applied != image.Applied ||
@@ -535,7 +549,7 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 			// cut. A control-only copy has no native participants to rebuild, so
 			// accept that shape only after proving every journal, fence, control
 			// and serving-drain record is identical to the durable local state.
-			if err := a.validateControlOnlyNewerSnapshot(image, status); err != nil {
+			if err := a.validateNewerSnapshotWithoutApplicationProgress(image, status); err != nil {
 				return err
 			}
 			return ctx.Err()
@@ -620,11 +634,15 @@ func (a *Authority) restoreRaftSnapshot(ctx context.Context, meta hashicorpraft.
 	return nil
 }
 
-// validateControlOnlyNewerSnapshot accepts a startup snapshot whose Raft index
-// is ahead of the durable FSM watermark only when it carries no application or
-// control progress of its own. Control-only recovery cannot rebuild native
-// domains, so every durable byte that matters must already equal the snapshot.
-func (a *Authority) validateControlOnlyNewerSnapshot(image AuthoritySnapshotImage, status Status) error {
+// validateNewerSnapshotWithoutApplicationProgress accepts a startup snapshot
+// whose Raft index is ahead of the durable FSM watermark only when it carries
+// no application or control progress of its own. A control-only copy has no
+// native participants; a full runtime has already reconciled every native
+// domain to the same cut. In both cases every durable byte that matters must
+// already equal the snapshot, so restoring participant payloads would either
+// rewind current state or reject non-fresh state machines without gaining any
+// information.
+func (a *Authority) validateNewerSnapshotWithoutApplicationProgress(image AuthoritySnapshotImage, status Status) error {
 	if image.Last != status.Last || image.Committed != status.Committed || image.Applied != status.Applied ||
 		image.HeadHash != status.HeadHash || !equalDomainWatermarks(image.DomainApplied, status.DomainApplied) {
 		return fmt.Errorf("%w: control-only newer snapshot application cut differs from durable state", ErrRaftFSMRestoreOrder)
@@ -670,6 +688,22 @@ func (a *Authority) validateControlOnlyNewerSnapshot(image AuthoritySnapshotImag
 		}
 	}
 	return nil
+}
+
+// persistSnapshotWatermarkOnly records that an application-equivalent newer
+// snapshot was consumed. No application sequence, native domain, fence or
+// status cut changes; only the Raft index/term from which subsequent logs may
+// safely continue. This prevents a later restart from treating the same
+// already-consumed snapshot as unconsumed history.
+func (a *Authority) persistSnapshotWatermarkOnly(meta hashicorpraft.SnapshotMeta, payload []byte, image AuthoritySnapshotImage) error {
+	payloadSum := sha256.Sum256(payload)
+	watermark := raftFSMWatermark{
+		Format: raftFSMWatermarkFormat, Version: raftFSMWatermarkVersion,
+		Index: meta.AppliedIndex, Term: meta.AppliedTerm, Kind: "snapshot",
+		Sequence: image.Applied, HeadHash: image.HeadHash,
+		PayloadSHA256: hex.EncodeToString(payloadSum[:]),
+	}
+	return a.db.Update(func(tx *bolt.Tx) error { return putRaftWatermark(tx, watermark) })
 }
 
 func sameDeletionFence(left, right DeletionFence) bool {
