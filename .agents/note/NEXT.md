@@ -1,3 +1,5 @@
+2026-12-09 Next（五条线，基于 `d28dcf15`）：direct/session 客户端级 ESTALE 恢复已闭合 scoped（旧 writer 重连、旧 handle/plan 拒绝、孤儿不覆盖已提交映射、fresh 写读回）。下一项按优先级推进 RAID/EC 100k 有界长稳态与重建期持续写，随后 hash/approval/audit/cert/started-rollback 的生产组合；仍不得把同宿主、SIGKILL、netns 或缩短 TTL 当跨机/掉电/24h/正式性能。
+
 2026-12-09 Next（五条线，基于 `524a6f18`）：10k 产品写路径矩阵已完成并记录（K=8 1.658x、c8 1.695x，0失败/全读回）；下一步补 direct/session 客户端级 ESTALE 恢复产品断言（旧 writer 重连、旧 mapping 不复活、孤儿不覆盖已提交映射），随后 RAID/EC 100k 有界长稳态与重建期持续写独立轮次。不得把同宿主矩阵当100k/1M、32writer尾、跨机或正式性能。
 
 2026-12-09 Next（五条线，基于 `ce8f7aac`）：old/current 2×(1k/10k) 已在 `156a34a0` 产品树上 PASS 并写入 docs；下一项转到写路径 K=8 产品多进程 10k/1 writer 与 8 writer 独立配对矩阵，之后 RAID/EC 有界长稳态、direct/session 客户端 ESTALE 恢复。仍不得把同宿主 1k/10k 当 100k/1M 或正式性能。
