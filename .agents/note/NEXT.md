@@ -1,3 +1,6 @@
+2026-12-10 Next（`4a14a4f3` 执行计划）：先做 P0 单一组合——真实迁移后的 HashiCorp 三/四进程 serving 进入 started-rollback，恢复后启动原始 weighted 源并逐字节读回 pre-cut 数据与新写；随后补 prepare/rollback 的 SIGKILL/重复调用/错误摘要。P0 期间不宣称生产默认切换。之后 P1：在 fs/cluster/files 的 fused whole-file fixture 上登记生产 `RegisterNativeWALSuffix(namespace, writerlease)` 与 `RegisterNativeRangeWALSuffix([placement,namespace], writerlease)`，断言 baseline 4 / deferred 2 次 Authority bbolt 事务并读回；再采 10k c8 block/off-CPU，只对最大等待项做一个保留 Sync/RF3/Lease/CAS 的改动，带 crash-prefix 与同 ELF A/B。P2 真实受控 ENOSPC；P3 有界重连抖动；P4 分区期间成员变更。跨机/掉电/24h/正式性能仍 OPEN。
+
+
 2026-12-10 Next（网络隔离复审后）：同宿主 netns/iptables/veth 三 gate 已在 `dbf9a2fd` 复验。下一步做分区期间成员变更（隔离一个 voter 后执行 plan/AddVoter/RemoveServer，再恢复并验证 plan/cert/catch-up），以及更长但仍有界的部分分区；跨机与物理掉电继续作为外部阻塞。随后回到迁移→HashiCorp→started-rollback→weighted 组合与写路径 lane/persist 归属验证。
 
 2026-12-10 Next（migration 失败面已闭）：下一步做真实三 Meta 迁移到 HashiCorp 服务后 started-rollback 再回 weighted 的单一多进程组合；同时验证 prepared 源库摘要绑定与 operator 重启。写路径先确认 deferred native/WAL 对当前 lane 的覆盖，再评估协议融合。direct/session 有界重连、网络长分区+成员变更、物理 RAID/EC 仍 OPEN。

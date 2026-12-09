@@ -1,3 +1,6 @@
+2026-12-10 REVIEW/PLAN（五条线，HEAD `4a14a4f3`，无新增资格）：新增 docs/multiwriter-five-track-review-4a14a4f3-20261210.md。P0 OPEN：单一真实多进程 migration→HashiCorp serving→started-rollback→weighted 读回组合；prepare/rollback 进程级中断与幂等；生产默认切换。P1 OPEN：fused whole-file lane 的 O1 事务覆盖运行期证据（源码注册已匹配）与生产 10k c8 block/off-CPU 归因；协议融合未开始，禁止减少 Sync/RF3/Lease/CAS。P2 OPEN：真实受控 ENOSPC、重建期写满、物理热插拔/撕裂写/24h。P3 OPEN：有界 2–4h reconnect/lease 抖动、24h、跨机。P4 OPEN：分区期间成员变更、长/部分分区、跨机。外部阻塞不变：跨物理机、物理掉电、K8s/operator、HSM/KMS、远程审计、正式性能。
+
+
 2026-12-10 CLOSED scoped（同宿主 netns/veth/iptables 网络隔离与多数派丢失）/ OPEN（跨机/长分区/成员变更）：clean `dbf9a2fd` 三 gate 8.49s/18.67s/17.74s 全 PASS；单/双 follower 隔离、孤立 leader 拒绝写、旧 leader 换主与 stale session/fence 拒绝、恢复精确收敛均有真实端口 DROP/veth 证据。分区期间成员变更、跨物理机、物理掉电、24h 仍 OPEN。
 
 2026-12-10 CLOSED scoped（migration prepare/rollback 失败注入）/ OPEN（真实迁移组合）：staging 冲突、engine mismatch、prepared DB meta 损坏、manifest 篡改都在 CLI 层 fail closed，destination/source/quarantine 不被替换。真实迁移→HashiCorp 三进程服务→started-rollback→weighted 读回、跨机、掉电、K8s/HSM/远程审计仍 OPEN。
