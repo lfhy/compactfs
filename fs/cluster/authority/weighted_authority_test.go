@@ -22,6 +22,8 @@ import (
 	"github.com/lfhy/compactfs/utils/raft"
 )
 
+const relocatableReleaseCapabilityName = "compactfs.writerlease.relocatable-release"
+
 type weightedFaultEngine struct {
 	meta.Engine
 	fail    atomic.Bool
@@ -68,6 +70,7 @@ type weightedAuthorityNode struct {
 	allow                     atomic.Bool
 	activations               atomic.Uint64
 	hideCrossEngineCapability atomic.Bool
+	hideRelocatableCapability atomic.Bool
 }
 type weightedAuthorityPeer struct {
 	mu     sync.Mutex
@@ -114,6 +117,16 @@ func newWeightedAuthorityCluster(t *testing.T, allow bool) *weightedAuthorityClu
 				var capabilities []raft.Capability
 				for _, capability := range response.Capabilities {
 					if capability.Name != "compactfs.authority.migration-fence-cross-engine" {
+						capabilities = append(capabilities, capability)
+					}
+				}
+				response.Capabilities = capabilities
+				result = response
+			}
+			if response, ok := result.(raft.Response); err == nil && ok && n.hideRelocatableCapability.Load() {
+				var capabilities []raft.Capability
+				for _, capability := range response.Capabilities {
+					if capability.Name != relocatableReleaseCapabilityName {
 						capabilities = append(capabilities, capability)
 					}
 				}
@@ -797,4 +810,90 @@ func TestWeightedAuthorityCrossEngineFenceMixedVotersAndLeaderReplacement(t *tes
 	}
 	awaitWeightedAuthority(t, func() bool { return replacement.authority.Status().Active })
 	weightedAuthorityPut(t, replacement, "after-clear", "accepted")
+}
+
+func TestWeightedRelocatableReleaseRequiresAllVotersAndReprobesNewTerm(t *testing.T) {
+	f := newWeightedAuthorityCluster(t, true)
+	leader := f.leader("a", "b", "c")
+	awaitWeightedAuthority(t, func() bool {
+		s := leader.authority.Status()
+		return s.Active && s.Ready && s.Last == s.Committed && s.Applied == s.Committed
+	})
+	var follower *weightedAuthorityNode
+	for _, member := range f.members {
+		if f.nodes[member.ID] != leader {
+			follower = f.nodes[member.ID]
+			break
+		}
+	}
+	if follower == nil {
+		t.Fatal("no follower found")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	if follower.authority.RelocatableReleaseReady(ctx) {
+		cancel()
+		t.Fatal("follower reported relocatable-release readiness")
+	}
+	cancel()
+
+	follower.hideRelocatableCapability.Store(true)
+	before := leader.authority.RaftStatus()
+	ctx, cancel = context.WithTimeout(context.Background(), 2*time.Second)
+	if leader.authority.RelocatableReleaseReady(ctx) {
+		cancel()
+		t.Fatal("leader accepted a mixed voter set missing relocatable-release v1")
+	}
+	cancel()
+	after := leader.authority.RaftStatus()
+	if after.Last != before.Last || after.Commit != before.Commit {
+		t.Fatalf("capability refusal appended raft entries: before=%+v after=%+v", before, after)
+	}
+
+	follower.hideRelocatableCapability.Store(false)
+	ctx, cancel = context.WithTimeout(context.Background(), 2*time.Second)
+	if !leader.authority.RelocatableReleaseReady(ctx) {
+		cancel()
+		t.Fatal("leader did not become ready after every voter advertised relocatable-release v1")
+	}
+	cancel()
+
+	oldLeaderID := leader.authority.Status().NodeID
+	f.stop(oldLeaderID)
+	replacement := f.leader("a", "b", "c")
+	if replacement == nil || replacement == leader {
+		t.Fatal("did not observe a replacement leader")
+	}
+	ctx, cancel = context.WithTimeout(context.Background(), 2*time.Second)
+	if replacement.authority.RelocatableReleaseReady(ctx) {
+		cancel()
+		t.Fatal("replacement enabled relocatable releases while one voter was down")
+	}
+	cancel()
+	f.start(oldLeaderID, false)
+	awaitWeightedAuthority(t, func() bool {
+		s := replacement.authority.Status()
+		return s.Role == cm.Leader && s.Active && s.Last == s.Committed && s.Applied == s.Committed
+	})
+	ready := false
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		ctx, cancel = context.WithTimeout(context.Background(), 500*time.Millisecond)
+		ready = replacement.authority.RelocatableReleaseReady(ctx)
+		cancel()
+		if ready {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if !ready {
+		s := replacement.authority.Status()
+		t.Fatalf("replacement leader did not become ready after the third voter rejoined: status=%+v", s)
+	}
+	restarted := f.nodes[oldLeaderID]
+	ctx, cancel = context.WithTimeout(context.Background(), 2*time.Second)
+	if restarted.authority.RelocatableReleaseReady(ctx) {
+		cancel()
+		t.Fatal("rejoined follower reported relocatable-release readiness")
+	}
+	cancel()
 }

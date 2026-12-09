@@ -55,6 +55,10 @@ type Authority struct {
 	nativeRangeWALSuffixes map[string]nativeRangeWALSuffix
 	nativeWALSuffixes      map[string]string
 	watermarks             map[string]func(context.Context) (uint64, error)
+	releaseProbeMu         sync.Mutex
+	releaseProbeTerm       uint64
+	releaseProbeActivation uint64
+	releaseProbeOK         bool
 	snapshots              map[string]SnapshotParticipant
 	restartMu              sync.RWMutex
 	restart                SnapshotRestartState

@@ -46,5 +46,18 @@ func addWeightedAuthorityCapabilities(cfg raft.Config) raft.Config {
 			cfg.Capabilities = append(cfg.Capabilities, required)
 		}
 	}
+	// The relocatable-release capability is advertised independently of the
+	// migration-fence set: a rolling upgrade must not make fences require it,
+	// while a fused publish still waits for every voter to opt in.
+	releaseFound := false
+	for _, advertised := range cfg.Capabilities {
+		if advertised.Name == weightedRelocatableReleaseCapability.Name {
+			releaseFound = true
+			break
+		}
+	}
+	if !releaseFound {
+		cfg.Capabilities = append(cfg.Capabilities, weightedRelocatableReleaseCapability)
+	}
 	return cfg
 }
