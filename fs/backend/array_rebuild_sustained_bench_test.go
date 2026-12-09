@@ -25,6 +25,10 @@ import (
 // CPFS_ARRAY_REBUILD_BENCH_SETUP_WORKERS bounds seed and readback workers
 // (default 8, max 32); these phases are setup/verification, not the measured
 // rebuild-window throughput.
+// CPFS_ARRAY_REBUILD_BENCH_REBUILD_TIMEOUT bounds one layout's wait for the
+// background rebuild (default 30m). A real 100k EC rebuild can exceed five
+// minutes while still making progress. CPFS_ARRAY_REBUILD_BENCH_KEEP=1 retains
+// the isolated member trees and skips the potentially slow cleanup.
 func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 	root := os.Getenv("CPFS_ARRAY_REBUILD_BENCH_ROOT")
 	if root == "" {
@@ -54,6 +58,15 @@ func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 		}
 		setupWorkers = value
 	}
+	rebuildTimeout := 30 * time.Minute
+	if raw := os.Getenv("CPFS_ARRAY_REBUILD_BENCH_REBUILD_TIMEOUT"); raw != "" {
+		value, err := time.ParseDuration(raw)
+		if err != nil || value < time.Minute || value > 6*time.Hour {
+			b.Fatalf("invalid CPFS_ARRAY_REBUILD_BENCH_REBUILD_TIMEOUT %q", raw)
+		}
+		rebuildTimeout = value
+	}
+	keep := os.Getenv("CPFS_ARRAY_REBUILD_BENCH_KEEP") == "1"
 	for _, layout := range []struct {
 		level          string
 		n, group, k, m int
@@ -68,7 +81,13 @@ func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			b.Cleanup(func() { _ = os.RemoveAll(dir) })
+			b.Cleanup(func() {
+				if keep {
+					b.Logf("retained benchmark root: %s", dir)
+					return
+				}
+				_ = os.RemoveAll(dir)
+			})
 			options := ArrayOptions{
 				ID: "rebuild-sustained-" + layout.level, Level: layout.level,
 				GroupSize: layout.group, DataShards: layout.k, ParityShards: layout.m,
@@ -172,7 +191,7 @@ func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 			}
 			select {
 			case rebuild = <-rebuildDone:
-			case <-time.After(5 * time.Minute):
+			case <-time.After(rebuildTimeout):
 				b.Fatal("rebuild did not finish")
 			}
 			if writerErr != nil {
