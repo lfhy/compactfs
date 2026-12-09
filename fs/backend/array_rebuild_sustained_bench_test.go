@@ -29,6 +29,8 @@ import (
 // background rebuild (default 30m). A real 100k EC rebuild can exceed five
 // minutes while still making progress. CPFS_ARRAY_REBUILD_BENCH_KEEP=1 retains
 // the isolated member trees and skips the potentially slow cleanup.
+// CPFS_ARRAY_REBUILD_BENCH_WORKERS bounds concurrent object repairs (default 1,
+// max 32); it does not change seed/write concurrency or durability boundaries.
 func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 	root := os.Getenv("CPFS_ARRAY_REBUILD_BENCH_ROOT")
 	if root == "" {
@@ -67,6 +69,14 @@ func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 		rebuildTimeout = value
 	}
 	keep := os.Getenv("CPFS_ARRAY_REBUILD_BENCH_KEEP") == "1"
+	rebuildWorkers := 1
+	if raw := os.Getenv("CPFS_ARRAY_REBUILD_BENCH_WORKERS"); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 1 || value > 32 {
+			b.Fatalf("invalid CPFS_ARRAY_REBUILD_BENCH_WORKERS %q", raw)
+		}
+		rebuildWorkers = value
+	}
 	for _, layout := range []struct {
 		level          string
 		n, group, k, m int
@@ -159,7 +169,7 @@ func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 			}, 1)
 			started := time.Now()
 			go func() {
-				status, err := a.RunRebuild(ctx, ArrayRebuildOptions{StateDirectory: filepath.Join(dir, "rebuild-state")})
+				status, err := a.RunRebuild(ctx, ArrayRebuildOptions{StateDirectory: filepath.Join(dir, "rebuild-state"), Workers: rebuildWorkers})
 				rebuildDone <- struct {
 					status ArrayRebuildStatus
 					err    error
@@ -230,8 +240,8 @@ func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 			b.ReportMetric(rebuilt.Seconds(), "rebuild-s")
 			b.ReportMetric(seedDuration.Seconds(), "seed-s")
 			b.ReportMetric(readbackDuration.Seconds(), "readback-s")
-			b.Logf("%s objects=%d writers=%d setup_workers=%d seed=%s write=%s rebuild=%s readback=%s status=%+v",
-				layout.level, objects, writers, setupWorkers, seedDuration, writeDuration, rebuilt, readbackDuration, rebuild.status)
+			b.Logf("%s objects=%d writers=%d setup_workers=%d rebuild_workers=%d seed=%s write=%s rebuild=%s readback=%s status=%+v",
+				layout.level, objects, writers, setupWorkers, rebuildWorkers, seedDuration, writeDuration, rebuilt, readbackDuration, rebuild.status)
 		})
 	}
 }

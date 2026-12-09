@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lfhy/compactfs/utils"
@@ -46,6 +47,10 @@ type ArrayRebuildOptions struct {
 	// exactly these members; any other read error remains fail closed. The list
 	// is persisted in version-2 state so a resumed run keeps the same policy.
 	UnavailableMembers []string
+	// Workers bounds concurrent object repairs. Zero means one worker. The
+	// scan-cursor order is still contiguous: on failure only the successful
+	// prefix of the current chunk advances the durable cursor.
+	Workers int
 }
 
 // ArrayRebuildStatus is the durable, operator-visible progress of one array
@@ -102,6 +107,27 @@ type arrayRebuildPendingRepair struct {
 // object's foreground Repair, outside every mutation lock, so tests can cancel
 // deterministically or observe a write landing during the rebuild window.
 var arrayRebuildStepHook func(key string) error
+
+// arrayRebuildPublishHook is a package-private test seam for counting durable
+// progress publications. Production leaves it nil.
+var arrayRebuildPublishHook func()
+
+// arrayRebuildCheckpointStride bounds progress publications to about one
+// hundred checkpoints on large scans. Every repaired object is already durable
+// before Cursor advances; a crash between checkpoints can only repeat
+// idempotent repairs from the last persisted cursor. Small scans keep the
+// original per-object progress, and cancellation/failure paths always persist
+// the exact in-memory cut.
+func arrayRebuildCheckpointStride(total int) int {
+	if total < 100 {
+		return 1
+	}
+	stride := total / 100
+	if stride < 1 {
+		return 1
+	}
+	return stride
+}
 
 func (a *Array) rebuildStateDirectory(options ArrayRebuildOptions, create bool) (string, error) {
 	if a == nil {
@@ -198,6 +224,13 @@ func (a *Array) RunRebuild(ctx context.Context, options ArrayRebuildOptions) (Ar
 	if err != nil {
 		return zero, err
 	}
+	workers := options.Workers
+	if workers == 0 {
+		workers = 1
+	}
+	if workers < 0 || workers > 32 {
+		return zero, fmt.Errorf("array rebuild workers must be in 0..32")
+	}
 	skip, err := a.rebuildSkipSet(unavailable)
 	if err != nil {
 		return zero, err
@@ -251,6 +284,7 @@ func (a *Array) RunRebuild(ctx context.Context, options ArrayRebuildOptions) (Ar
 	keys = unionArrayRebuildKeys(keys, previousPending)
 	state.Total = len(keys)
 	state.Processed = countArrayRebuildKeysThrough(keys, state.Cursor)
+	checkpointStride := arrayRebuildCheckpointStride(state.Total)
 	if err := publishArrayRebuildState(path, state); err != nil {
 		return state.status(), err
 	}
@@ -292,10 +326,8 @@ func (a *Array) RunRebuild(ctx context.Context, options ArrayRebuildOptions) (Ar
 		}
 	}
 
-	for _, key := range keys {
-		if key <= state.Cursor {
-			continue
-		}
+	position := sort.Search(len(keys), func(i int) bool { return keys[i] > state.Cursor })
+	for position < len(keys) {
 		if err := ctx.Err(); err != nil {
 			state.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
 			if persistErr := publishArrayRebuildState(path, state); persistErr != nil {
@@ -303,38 +335,65 @@ func (a *Array) RunRebuild(ctx context.Context, options ArrayRebuildOptions) (Ar
 			}
 			return state.status(), err
 		}
-		if arrayRebuildStepHook != nil {
-			if err := arrayRebuildStepHook(key); err != nil {
-				return state.status(), err
-			}
+		end := position + workers
+		if end > len(keys) {
+			end = len(keys)
 		}
-		if err := ctx.Err(); err != nil {
-			state.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
-			if persistErr := publishArrayRebuildState(path, state); persistErr != nil {
-				return state.status(), errors.Join(err, persistErr)
-			}
-			return state.status(), err
+		chunk := keys[position:end]
+		results := make([]error, len(chunk))
+		var wg sync.WaitGroup
+		for i, key := range chunk {
+			wg.Add(1)
+			go func(i int, key string) {
+				defer wg.Done()
+				if arrayRebuildStepHook != nil {
+					if err := arrayRebuildStepHook(key); err != nil {
+						results[i] = err
+						return
+					}
+				}
+				results[i] = a.repairForRebuild(ctx, key, skip)
+			}(i, key)
 		}
-		repairErr := a.repairForRebuild(ctx, key, skip)
-		if repairErr != nil && !errors.Is(repairErr, ErrNotFound) {
+		wg.Wait()
+		succeeded := 0
+		var failure error
+		failureKey := ""
+		for i, repairErr := range results {
+			if repairErr != nil && !errors.Is(repairErr, ErrNotFound) {
+				failure, failureKey = repairErr, chunk[i]
+				break
+			}
+			key := chunk[i]
+			state.PendingRepairs = setArrayRebuildPendingRepair(state.PendingRepairs, key, a.rebuildSkippedMembers(key, skip))
+			if repairErr == nil {
+				state.Repaired++
+			}
+			state.Cursor = key
+			state.Processed++
+			succeeded++
+		}
+		position += succeeded
+		state.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+		if failure != nil {
+			if errors.Is(failure, context.Canceled) || errors.Is(failure, context.DeadlineExceeded) {
+				if persistErr := publishArrayRebuildState(path, state); persistErr != nil {
+					return state.status(), errors.Join(failure, persistErr)
+				}
+				return state.status(), failure
+			}
 			state.State = arrayRebuildFailed
 			state.Failed = 1
-			state.LastError = fmt.Sprintf("%s: %v", key, repairErr)
-			state.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
+			state.LastError = fmt.Sprintf("%s: %v", failureKey, failure)
 			if persistErr := publishArrayRebuildState(path, state); persistErr != nil {
-				return state.status(), errors.Join(repairErr, persistErr)
+				return state.status(), errors.Join(failure, persistErr)
 			}
-			return state.status(), fmt.Errorf("array rebuild stopped at %q: %w", key, repairErr)
+			return state.status(), fmt.Errorf("array rebuild stopped at %q: %w", failureKey, failure)
 		}
-		state.PendingRepairs = setArrayRebuildPendingRepair(state.PendingRepairs, key, a.rebuildSkippedMembers(key, skip))
-		if repairErr == nil {
-			state.Repaired++
-		}
-		state.Cursor = key
-		state.Processed++
-		state.UpdatedAt = time.Now().UTC().Format(time.RFC3339Nano)
-		if err := publishArrayRebuildState(path, state); err != nil {
-			return state.status(), err
+		if state.Processed%checkpointStride == 0 || position == len(keys) {
+			if err := publishArrayRebuildState(path, state); err != nil {
+				return state.status(), err
+			}
 		}
 	}
 	state.State = arrayRebuildComplete
@@ -544,6 +603,9 @@ func countArrayRebuildKeysThrough(keys []string, cursor string) int {
 }
 
 func publishArrayRebuildState(path string, state arrayRebuildState) error {
+	if arrayRebuildPublishHook != nil {
+		arrayRebuildPublishHook()
+	}
 	if state.Version != arrayRebuildStateVersion {
 		return errors.New("array rebuild state publication requires the current version")
 	}

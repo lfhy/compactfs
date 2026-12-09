@@ -30,6 +30,72 @@ func arrayRebuildPayload(label string, size int) []byte {
 	return payload
 }
 
+func TestArrayRebuildCheckpointStrideBoundsLargeScans(t *testing.T) {
+	for _, test := range []struct {
+		total int
+		want  int
+	}{
+		{0, 1}, {1, 1}, {99, 1}, {100, 1}, {199, 1}, {200, 2}, {100000, 1000}, {1000000, 10000},
+	} {
+		if got := arrayRebuildCheckpointStride(test.total); got != test.want {
+			t.Fatalf("checkpoint stride for %d objects = %d, want %d", test.total, got, test.want)
+		}
+	}
+}
+
+func TestArrayRebuildLargeScanBoundsStatePublications(t *testing.T) {
+	ctx := context.Background()
+	a, faults := testArray(t, "raid5", 4, 0, 0, 0)
+	const objects = 2000
+	for i := 0; i < objects; i++ {
+		key := fmt.Sprintf("chunks/checkpoint-%05d", i)
+		payload := arrayRebuildPayload(key, 32)
+		if err := a.Put(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
+			t.Fatalf("seed %s: %v", key, err)
+		}
+	}
+	faults[0].Memory = NewMemory()
+	var publications int
+	arrayRebuildPublishHook = func() { publications++ }
+	defer func() { arrayRebuildPublishHook = nil }()
+	status, err := a.RunRebuild(ctx, ArrayRebuildOptions{StateDirectory: filepath.Join(t.TempDir(), "state")})
+	if err != nil || status.State != arrayRebuildComplete || status.Total != objects || status.Processed != objects || status.Failed != 0 {
+		t.Fatalf("large rebuild status=%+v err=%v", status, err)
+	}
+	// About 100 periodic checkpoints plus the initial, completion and any
+	// exact error/cancel publications; it must not scale per object.
+	if publications > 110 {
+		t.Fatalf("state publications=%d for %d objects, want bounded checkpoints", publications, objects)
+	}
+}
+
+func TestArrayRebuildParallelWorkersConverge(t *testing.T) {
+	ctx := context.Background()
+	a, faults := testArray(t, "ec", 6, 0, 4, 2)
+	payloads := make(map[string][]byte)
+	for i := 0; i < 200; i++ {
+		key := fmt.Sprintf("chunks/parallel-%03d", i)
+		payload := arrayRebuildPayload(key, 1024+i)
+		if err := a.Put(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
+			t.Fatalf("seed %s: %v", key, err)
+		}
+		payloads[key] = payload
+	}
+	faults[0].Memory = NewMemory()
+	status, err := a.RunRebuild(ctx, ArrayRebuildOptions{StateDirectory: filepath.Join(t.TempDir(), "state"), Workers: 8})
+	if err != nil || status.State != arrayRebuildComplete || status.Total != len(payloads) || status.Processed != len(payloads) || status.Failed != 0 || status.Repaired != len(payloads) {
+		t.Fatalf("parallel rebuild status=%+v err=%v", status, err)
+	}
+	for key, payload := range payloads {
+		if got := readArray(t, a, key); !bytes.Equal(got, payload) {
+			t.Fatalf("%s readback differs after parallel rebuild", key)
+		}
+	}
+	if _, err := a.RunRebuild(ctx, ArrayRebuildOptions{StateDirectory: t.TempDir(), Workers: 33}); err == nil || !strings.Contains(err.Error(), "workers") {
+		t.Fatalf("invalid worker count error=%v", err)
+	}
+}
+
 func verifyArrayRebuildParts(t *testing.T, a *Array, key string) {
 	t.Helper()
 	ctx := context.Background()

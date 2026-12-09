@@ -74,6 +74,12 @@ type Array struct {
 	mirror              bool
 	fingerprint         [32]byte
 	locks               [64]sync.RWMutex
+	// initMu serializes replacement-member initialization on one Array. The
+	// superblock is the publication point: once it exists every other caller
+	// returns without scanning the namespace. Multiple repair workers reaching
+	// an empty member together must not each run the foreign-object scan while
+	// sibling writers are publishing records.
+	initMu sync.Mutex
 }
 
 // ValidateArray checks geometry without opening or writing storage.
@@ -271,6 +277,8 @@ func (a *Array) memberRecord(ctx context.Context, index int) ([]byte, error) {
 }
 
 func (a *Array) initializeMember(ctx context.Context, index int) error {
+	a.initMu.Lock()
+	defer a.initMu.Unlock()
 	b := a.options.Members[index].Backend
 	data := a.superblock(index)
 	old, err := a.memberRecord(ctx, index)
@@ -290,6 +298,12 @@ func (a *Array) initializeMember(ctx context.Context, index int) error {
 		return err
 	}
 	for _, object := range objects {
+		// A concurrent initializer may publish the exact superblock between our
+		// Get and List. The final PutImmutable compares it below; do not treat a
+		// correctly named identity record as foreign data here.
+		if object.Key == arrayPrefix+"superblock" {
+			continue
+		}
 		if strings.HasPrefix(object.Key, arrayPrefix+"parts/"+hex.EncodeToString(a.fingerprint[:])+"/") {
 			continue
 		}

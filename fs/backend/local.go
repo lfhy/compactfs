@@ -376,6 +376,13 @@ func (b *Local) List(ctx context.Context, prefix string) ([]Object, error) {
 		if entry.IsDir() {
 			return nil
 		}
+		// Staging files are not committed objects. List must hide them so
+		// concurrent writers cannot make a namespace look foreign or make
+		// inventories include partially written payloads.
+		stagingName := entry.Name()
+		if strings.HasPrefix(stagingName, ".compactfs-put-") || strings.HasPrefix(stagingName, ".compactfs-import-") {
+			return nil
+		}
 		info, err := entry.Info()
 		if err != nil {
 			return err

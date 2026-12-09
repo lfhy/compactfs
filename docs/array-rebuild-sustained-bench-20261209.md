@@ -46,6 +46,44 @@ These numbers are single-run, same-host diagnostics. They are not a
 regression threshold and must not be compared across machines, filesystems or
 concurrency levels as a formal performance score.
 
+## Parallel repair and staging visibility (2026-12-09)
+
+`ArrayRebuildOptions.Workers` (0..32, zero means one) repairs a bounded window
+of keys concurrently. Only the successful contiguous prefix of each window
+advances the durable `Cursor`/`Processed`; a failure still persists
+`failed/Failed=1/LastError` at the previous successful key. Large scans publish
+about 100 checkpoints instead of one state file per object, while cancellation
+and failure always persist the exact in-memory cut. Every repaired object is
+durable before its cursor advances, so a crash can only repeat idempotent
+repairs.
+
+The first eight-worker EC run failed at `seed/000004` with
+`replacement member namespace contains foreign objects`. The replacement
+member was genuinely being rebuilt, but `backend.Local.List` exposed its own
+`.compactfs-put-*` / `.compactfs-import-*` staging files while sibling writers
+were publishing records. `List` now hides those private staging names, and
+`Array.initializeMember` serializes replacement initialization so only one
+caller scans an empty namespace; an already published exact superblock is
+accepted by the final conditional publication. Foreign committed objects are
+still rejected.
+
+Five-thousand-object single-run A/B on disk4, four concurrent writers, eight
+setup workers (the earlier numbers are retained, not rerun):
+
+| Layout | baseline `dbc341a5` rebuild | serial + checkpoints | workers=8 |
+|---|---:|---:|---:|
+| raid10 (6 members) | 15.05 s | 13.44 s | 10.37 s |
+| ec(k=4,m=2) | 27.78 s | 25.95 s | 17.58 s |
+
+The eight-worker EC run completed 5,000/5,000 repairs with `Failed=0` and
+read back all 10,000 seeded plus concurrent objects. Retained roots:
+`/srv/compactfs-xfs/disk4/rebuild-fix-raid10-20261209/` and
+`/srv/compactfs-xfs/disk4/rebuild-fix-ec3-Xy7Qp2/`. The pre-fix failure root is
+`/srv/compactfs-xfs/disk4/rebuild-ab-w8-itTZTC8K/`. These are same-host
+directory-replacement diagnostics, not physical-device or formal performance
+qualification; rebuild workers do not change the write acknowledgement or
+Sync boundary.
+
 ## Reproduction
 
 ```bash
