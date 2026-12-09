@@ -1,3 +1,6 @@
+2026-12-10 OPEN（写路径 P1-B：legacy direct s.mu 长临界区）：profile 显示 `tryLegacyDirect` 持 `s.mu`+`f.mu` 跨 Authority/Raft/RF3 发布，是 c8 串行化的结构性候选；尚未实现 file pin 重构。需要 close/abort/quiesce/retire/evict/generation 竞态测试、SIGKILL 前缀与同 ELF 两轮 A/B；不得关闭 Sync/RF3/Lease/CAS。跨机、掉电、24h、正式性能仍 OPEN。见 docs/writepath-block-mutex-profile-ddede0b2-20261210.md。
+
+
 2026-12-10 CLOSED scoped（fused lane deferred 覆盖）/ OPEN（写路径 wall）：唯一内容 fused whole-file 实测 baseline 4 / deferred 2 Authority bbolt tx（prepare 2→1、publish 2→1），读回与稳定 cut 通过；`-count=2` 2.331s、race 2.858s。结论：O1 覆盖当前 lane，事务数不是 wall 上限；下一步产品 10k c8 block/off-CPU。共享内容 placement-reuse 发布未断言；同宿主 fixture，非正式性能/跨机/掉电。见 docs/writepath-fused-deferred-lane-20261210.md。
 
 

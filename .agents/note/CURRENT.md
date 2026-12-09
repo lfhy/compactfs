@@ -1,3 +1,6 @@
+2026-12-10 P1 写路径 profile 归因（scoped）：clean `ddede0b2` 产品 ELF 10k×4KiB c8（wall 78.455s、p50 48,652us、p99 89,888us、0 失败）同时采 block/mutex。Meta leader 15s 内 mutex contention 14.47s，`handleLegacyDirect` 50.2%、fused create/prepare 31.6%；block delay 中 `files.lockContext` 68.77s 全部是 `&s.mu` 等待（dispatcher 28.35s、create-with-lease 19.39s、direct prepare 18.40s），另有 Authority.acquire 13.89s 与 ProposeBatchInTerm 10.69s；Data-1 仅约149ms mutex、96% 空闲 RPC select。源码确认 `tryLegacyDirect` 持 `s.mu`+`f.mu` 跨 `directHandle`→`publishCommitCloseDirect`→Authority/Raft/RF3，8 writer 串行。下一步候选 P1-B（file pin + 释放 s.mu 后 I/O）需 close/abort/quiesce 竞态、SIGKILL 前缀与同 ELF A/B；禁止关闭 Sync/RF3/Lease/CAS。见 docs/writepath-block-mutex-profile-ddede0b2-20261210.md。
+
+
 2026-12-10 P1 写路径 lane 覆盖闭合（scoped）：新增 `TestFusedWholeFileDeferredMergesProductionRanges`，按产品完全相同的 weighted 规则登记 native/WAL suffix 与 range+suffix，在真实 fused `direct.create_data_with_lease_begin_prepare` 与 `direct.publish_commit_close` 边界读取 leader `authority.db` TxID。唯一内容文件 journal 为 `namespace, writer-lease` 与 `placement, namespace, writer-lease`；baseline 2+2、deferred 1+1（4→2），逐字节读回与稳定 cut 通过。`-count=2` 2.331s、focused race 2.858s。结论：O1 确实覆盖当前 fused lane，既有约 1.17% A/B 说明本地 bbolt 事务数不是 wall 上限；下一步对产品 10k c8 采 block/off-CPU，不再凭事务数改协议。共享内容 reuse 发布未断言。同宿主进程内 fixture，不是正式性能/跨机/掉电。见 docs/writepath-fused-deferred-lane-20261210.md。
 
 

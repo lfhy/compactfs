@@ -1,3 +1,6 @@
+2026-12-10 Next（P1-B 候选已定位）：`tryLegacyDirect` 在持 `s.mu` 与 `f.mu` 时执行整个 `directHandle`，block/mutex profile 证明 `s.mu` 排队是 leader 的主要非空闲等待（lockContext 68.77s/15s，handleLegacyDirect 50.2% mutex）。下一步实现 file pin：短 `s.mu` 下校验 session/handle/epoch 并 pin，释放后取 `f.mu` 执行 I/O，结束回收；必须覆盖 close/abort/quiesce/retire/evict/generation 竞态，保持唯一锁序，跑 direct/session/ESTALE/孤儿回归、SIGKILL 前缀和同 ELF 10k c8 两轮 A/B，负收益回退。P0 迁移→HashiCorp→started-rollback→weighted 组合仍优先占用独立提交。
+
+
 2026-12-10 Next（fused lane 覆盖已闭）：O1 的真实 fused whole-file 覆盖已证明（baseline 4 / deferred 2 Authority tx），因此下一步不再按事务数做协议融合。改为在产品 ELF、fresh 三 Meta + 三 RF3 Data、10k×4KiB c8 上同时采 leader/Data CPU、block/off-CPU、`/proc` 等待与 RF3 PUT/Sync 边界，定位 48.6ms p50 的最大等待项；只做一个保留 Sync/RF3/Lease/CAS/确认边界的改动，带 SIGKILL 前缀与同 ELF 两轮 A/B，负收益回退。并行 P0：迁移→HashiCorp serving→started-rollback→weighted 单一组合与 prepare/rollback 进程级中断。
 
 
