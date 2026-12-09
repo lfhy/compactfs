@@ -1,3 +1,5 @@
+2026-12-10 Next（R4）：把 migration→HashiCorp serving→started-rollback→reverse→weighted native replay/serving 串成单一真实产品生命周期，并在链内复用 cut 57 读回与两次 leader SIGKILL；之后处理 P1 写路径 profile/批量 release、P2 重建期介质抖动、P3 2–4h churn、P4 分区期成员变更。生产默认仍 weighted；跨机、物理掉电、24h、K8s/HSM/远程审计与正式性能仍 OPEN。
+
 2026-12-10 Next（R3b）：在 R3a 重建出的 cut 47 native 状态上启动真实多进程 Meta/Data serving，逐字节读回 target post-cut 文件，并在 native replay/serving 阶段做两次 coordinator SIGKILL；随后 R4 单一 migration→HashiCorp serving→started-rollback→reverse→weighted 组合。禁止复制 target native DB、禁止清旧 weighted source fence；Data 读回前不得把离线 cut 等同 serving 资格。跨机、物理掉电、24h、生产默认与正式性能仍 OPEN。
 
 2026-12-10 Next（R3a native replay）：打开 R2 产生的 reverse 产物，用真实空 native DB 按 journal 重建 namespace/placement/writerlease 到 retained cut 47，并证明三个 native watermark 与 `DomainApplied` 同 cut；禁止复制 target native DB、禁止清旧 weighted source fence，中断必须 fail closed。之后 R3b 启动真实多进程 Meta/Data、逐字节读回 target post-cut 文件、做 native 阶段两次 coordinator SIGKILL；R4 再跑单一 migration→HashiCorp serving→started-rollback→reverse→weighted 组合。生产默认仍 weighted；跨机、物理掉电、24h、正式性能仍 OPEN。
