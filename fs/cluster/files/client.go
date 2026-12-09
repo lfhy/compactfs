@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -62,6 +63,7 @@ type Client struct {
 	closeOnce     sync.Once
 	closeErr      error
 	metadataCache *metadataCache
+	coalescer     atomic.Pointer[wholeFileCoalescer]
 }
 
 func (c *Client) chunkingPolicy() (chunk.ChunkingOptions, error) {
@@ -209,6 +211,9 @@ func (c *Client) heartbeat() {
 }
 func (c *Client) Close() error {
 	c.closeOnce.Do(func() {
+		if co := c.coalescer.Swap(nil); co != nil {
+			co.stop()
+		}
 		c.metadataCache.offline()
 		c.cancel()
 		c.wg.Wait()

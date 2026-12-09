@@ -84,6 +84,12 @@ func (c *Client) hasWholeFileCloseLocked(info VolumeInfo) bool {
 // not be used to repeat the final request; callers may Close it to release the
 // handle. A mapping can therefore already be durable even when this method does
 // not report Closed.
+//
+// EnableWholeFileCoalescing opts this Client into aggregating concurrent calls
+// of this method into the same K-file create/prepare/publish batch protocol.
+// That lane keeps every call's own session/handle, lease/fence/epoch/CAS,
+// receipts and durable_closed result; see whole_file_coalescer.go. It is off by
+// default and never changes the wire or volume format.
 func (c *Client) CreateDataWriteClose(ctx context.Context, parent uint64, name string, body []byte) (WholeFileCloseResult, error) {
 	if c == nil {
 		return WholeFileCloseResult{Outcome: WholeFileCloseRejected}, syscall.EINVAL
@@ -91,6 +97,7 @@ func (c *Client) CreateDataWriteClose(ctx context.Context, parent uint64, name s
 	c.connectionMu.RLock()
 	info := c.info
 	capable := c.hasWholeFileCloseLocked(info)
+	batchCapable := c.hasWholeFileCloseBatchLocked(info)
 	c.connectionMu.RUnlock()
 	limit := min(int(info.Format.ChunkSize), info.MaxIO)
 	if len(body) < 1 || len(body) > limit {
@@ -99,6 +106,19 @@ func (c *Client) CreateDataWriteClose(ctx context.Context, parent uint64, name s
 	if !capable {
 		return c.createDataWriteCloseFallback(ctx, parent, name, body)
 	}
+	if batchCapable {
+		if result, err, handled := c.coalescedWholeFileWrite(ctx, parent, name, body); handled {
+			return result, err
+		}
+	}
+	return c.createDataWriteCloseDirect(ctx, parent, name, body, info)
+}
+
+// createDataWriteCloseDirect is the exact scalar combined lane. The coalescer
+// calls it for a lone pending request and for a batch that was definitely
+// refused before any mutation; the same capability snapshot and admission
+// sequence are preserved in both cases.
+func (c *Client) createDataWriteCloseDirect(ctx context.Context, parent uint64, name string, body []byte, info VolumeInfo) (WholeFileCloseResult, error) {
 	done := c.metadataCache.beginMutation()
 	defer done()
 	hash := chunk.Hash(body)

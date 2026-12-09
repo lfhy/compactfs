@@ -78,6 +78,7 @@ func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, i
 	limit := min(int(info.Format.ChunkSize), info.MaxIO)
 	names := make(map[string]struct{}, len(items))
 	for index, item := range items {
+		results[index].Outcome = WholeFileCloseUnknown
 		if item.Name == "" || len(item.Body) < 1 || len(item.Body) > limit {
 			return results, syscall.EINVAL
 		}
@@ -85,7 +86,6 @@ func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, i
 			return results, syscall.EEXIST
 		}
 		names[item.Name] = struct{}{}
-		results[index].Outcome = WholeFileCloseUnknown
 	}
 	if !capable {
 		var errs []error

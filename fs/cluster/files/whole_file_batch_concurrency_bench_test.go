@@ -26,6 +26,11 @@ import (
 // 8-writer K=8 cell measures the production admission boundary rather than an
 // enlarged fixture limit. That lane is recorded separately from the historical
 // raised-budget matrix and is not a substitute for it.
+// Setting CPFS_WHOLEFILE_BENCH_COALESCE=1 enables the opt-in scalar
+// whole-file coalescer on the files=1 lane (window from
+// CPFS_WHOLEFILE_BENCH_COALESCE_WINDOW, default 200µs, max 8). It makes the
+// scalar lane drive the same K-file batch protocol without changing any
+// durability boundary; files=8 is never coalesced.
 // Reported ns/file and files/s are aggregate control-plane numbers on one host;
 // they are not an RPC or cross-host or formal performance qualification.
 func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
@@ -81,6 +86,22 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 				}
 				client, _ := newWholeFileClient(b, f.files, false, nil)
 				ctx := f.ctx
+				if k == 1 {
+					if raw := os.Getenv("CPFS_WHOLEFILE_BENCH_COALESCE"); raw != "" && raw != "0" {
+						window := 200 * time.Microsecond
+						if value := os.Getenv("CPFS_WHOLEFILE_BENCH_COALESCE_WINDOW"); value != "" {
+							parsed, err := time.ParseDuration(value)
+							if err != nil {
+								b.Fatalf("coalesce window: %v", err)
+							}
+							window = parsed
+						}
+						if err := client.EnableWholeFileCoalescing(window, 8); err != nil {
+							b.Fatalf("enable whole-file coalescing: %v", err)
+						}
+						b.Logf("scalar lane coalesces concurrent whole-file calls window=%s max=8", window)
+					}
+				}
 				if k == 1 && !client.HasWholeFileClose() {
 					b.Fatal("whole-file close capability unavailable")
 				}
