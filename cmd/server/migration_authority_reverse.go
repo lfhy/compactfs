@@ -38,11 +38,19 @@ type migrationAuthorityReverseCommand struct {
 	maxBatchEntries int
 	maxBatchBytes   int
 	maxEntryBytes   int
+
+	metadata          string
+	authority         string
+	index             string
+	metadataEngine    string
+	dataVolumeBytes   int64
+	dataVolumeObjects int
+	dataVolumeSlots   int
 }
 
 func (c *migrationAuthorityReverseCommand) Init(args ...string) error {
-	if len(args) == 0 || (args[0] != "prepare" && args[0] != "rollback") {
-		return errors.New("server migration-authority-reverse requires prepare or rollback")
+	if len(args) == 0 || (args[0] != "prepare" && args[0] != "rollback" && args[0] != "replay-native") {
+		return errors.New("server migration-authority-reverse requires prepare, rollback or replay-native")
 	}
 	c.action, args = args[0], args[1:]
 	configPath, err := conf.DefaultPath()
@@ -65,6 +73,13 @@ func (c *migrationAuthorityReverseCommand) Init(args ...string) error {
 	f.IntConfigVar(&c.maxBatchEntries, "max-batch-entries", group, "max_batch_entries", 0, "optional Raft genesis batch entry limit")
 	f.IntConfigVar(&c.maxBatchBytes, "max-batch-bytes", group, "max_batch_bytes", 0, "optional Raft genesis batch byte limit")
 	f.IntConfigVar(&c.maxEntryBytes, "max-entry-bytes", group, "max_entry_bytes", 0, "optional Raft genesis entry byte limit")
+	f.StringConfigVar(&c.metadata, "metadata", group, "metadata", "", "fresh native metadata database for replay-native")
+	f.StringConfigVar(&c.authority, "authority", group, "authority", "", "fresh serving Authority copy for replay-native")
+	f.StringConfigVar(&c.index, "index", group, "index", "", "fresh native placement index (default <metadata>.cluster-objects.db)")
+	f.StringConfigVar(&c.metadataEngine, "metadata-engine", group, "metadata_engine", "", "metadata engine for replay-native (auto/bbolt/pebble/native)")
+	f.Int64ConfigVar(&c.dataVolumeBytes, "data-volume-bytes", group, "data_volume_bytes", 0, "optional replay placement data-volume byte limit")
+	f.IntConfigVar(&c.dataVolumeObjects, "data-volume-objects", group, "data_volume_objects", 0, "optional replay placement data-volume object limit")
+	f.IntConfigVar(&c.dataVolumeSlots, "data-volume-slots", group, "data_volume_slots", 0, "optional replay placement data-volume slot limit")
 	if err := f.Parse(args); err != nil {
 		return err
 	}
@@ -73,6 +88,33 @@ func (c *migrationAuthorityReverseCommand) Init(args ...string) error {
 	}
 	if c.maxBatchEntries < 0 || c.maxBatchBytes < 0 || c.maxEntryBytes < 0 {
 		return errors.New("migration-authority-reverse batch limits cannot be negative")
+	}
+	if c.action == "replay-native" {
+		if strings.TrimSpace(c.destination) == "" || strings.TrimSpace(c.authority) == "" || strings.TrimSpace(c.metadata) == "" {
+			return errors.New("migration-authority-reverse replay-native requires --destination, --authority and --metadata")
+		}
+		if strings.TrimSpace(c.authority) == strings.TrimSpace(c.destination) {
+			return errors.New("migration-authority-reverse replay-native must copy --destination to a distinct --authority path")
+		}
+		for name, value := range map[string]string{
+			"source": c.source, "quarantine": c.quarantine, "cluster-id": c.clusterID,
+			"node-id": c.nodeID, "peer-node-id": c.peerNodeID, "incarnation": c.incarnation,
+			"raft-cluster-id": c.raftClusterID, "members": c.members,
+		} {
+			if strings.TrimSpace(value) != "" {
+				return fmt.Errorf("migration-authority-reverse replay-native does not accept --%s", name)
+			}
+		}
+		if c.epoch != 0 || c.maxBatchEntries != 0 || c.maxBatchBytes != 0 || c.maxEntryBytes != 0 {
+			return errors.New("migration-authority-reverse replay-native accepts only destination, metadata, index, engine and data-volume limits")
+		}
+		if c.dataVolumeBytes < 0 || c.dataVolumeObjects < 0 || c.dataVolumeSlots < 0 {
+			return errors.New("migration-authority-reverse data-volume limits cannot be negative")
+		}
+		return nil
+	}
+	if c.metadata != "" || c.authority != "" || c.index != "" || c.metadataEngine != "" || c.dataVolumeBytes != 0 || c.dataVolumeObjects != 0 || c.dataVolumeSlots != 0 {
+		return fmt.Errorf("migration-authority-reverse %s does not accept native replay flags", c.action)
 	}
 	if c.action == "prepare" {
 		for name, value := range map[string]string{
@@ -129,6 +171,9 @@ type migrationAuthorityReverseResult struct {
 }
 
 func (c *migrationAuthorityReverseCommand) run(output io.Writer) error {
+	if c.action == "replay-native" {
+		return c.runReplayNative(output)
+	}
 	result := migrationAuthorityReverseResult{
 		Action:         c.action,
 		Mode:           "hashicorp-to-weighted-reverse-genesis",
