@@ -1069,28 +1069,61 @@ func (a *Authority) hashicorpLeaderBarrier(ctx context.Context) error {
 	return mapHashicorpLeadershipError(r.node.ReadBarrier(call))
 }
 
+// HashiCorpSnapshotInfo is the validated result of one forced upstream
+// snapshot. It reports the exact durable index/term plus the encoded envelope
+// size and SHA-256; it does not expose the payload.
+type HashiCorpSnapshotInfo struct {
+	Generation        uint64
+	LastIncludedIndex uint64
+	LastIncludedTerm  uint64
+	Term              uint64
+	Commit            uint64
+	Applied           uint64
+	Bytes             int64
+	SHA256            string
+}
+
 func (a *Authority) CreateHashiCorpSnapshot(ctx context.Context) error {
+	_, err := a.CreateHashiCorpSnapshotInfo(ctx)
+	return err
+}
+
+func (a *Authority) CreateHashiCorpSnapshotInfo(ctx context.Context) (HashiCorpSnapshotInfo, error) {
+	var zero HashiCorpSnapshotInfo
 	if err := a.acquire(ctx); err != nil {
-		return err
+		return zero, err
 	}
 	defer a.release()
 	fenced := a.migrationFenced()
 	r, err := a.hashicorpRuntime()
 	if err != nil {
-		return err
+		return zero, err
 	}
 	if s := a.Status(); (!s.Active || s.Role != Leader) && !fenced {
-		return ErrNotLeader
+		return zero, ErrNotLeader
 	}
 	if v := r.node.Status(); v.State != "Leader" || !v.Ready {
-		return ErrNotLeader
+		return zero, ErrNotLeader
 	}
 	call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
 	defer stop()
 	if err = r.node.VerifyLeader(call); err != nil {
-		return mapHashicorpLeadershipError(err)
+		return zero, mapHashicorpLeadershipError(err)
 	}
-	return mapHashicorpLeadershipError(r.node.Snapshot(call))
+	info, err := r.node.SnapshotInfo(call)
+	if err != nil {
+		return zero, mapHashicorpLeadershipError(err)
+	}
+	return HashiCorpSnapshotInfo{
+		Generation:        info.Generation,
+		LastIncludedIndex: info.LastIncludedIndex,
+		LastIncludedTerm:  info.LastIncludedTerm,
+		Term:              info.Term,
+		Commit:            info.Commit,
+		Applied:           info.Applied,
+		Bytes:             info.Bytes,
+		SHA256:            info.SHA256,
+	}, nil
 }
 
 func (a *Authority) stopHashiCorp() {

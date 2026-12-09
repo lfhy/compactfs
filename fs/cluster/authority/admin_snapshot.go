@@ -58,6 +58,21 @@ func AdminSnapshotHandler(a *Authority) cluster.RPCHandler {
 		if err := requireRawEOF(decoder); err != nil {
 			return nil, cluster.Error(cluster.CodeInvalidArgument, "exactly one applied snapshot request required")
 		}
+		if a.cfg.Engine == EngineHashiCorpRaft {
+			info, err := a.CreateHashiCorpSnapshotInfo(ctx)
+			if err != nil {
+				return nil, snapshotRPCError(err)
+			}
+			return SnapshotCreateResult{
+				Generation:        info.Generation,
+				LastIncludedIndex: info.LastIncludedIndex,
+				LastIncludedTerm:  info.LastIncludedTerm,
+				Commit:            info.Commit,
+				Applied:           info.Applied,
+				Bytes:             info.Bytes,
+				SHA256:            info.SHA256,
+			}, nil
+		}
 		snapshot, err := a.CreateLocalSnapshot(ctx)
 		if err != nil {
 			return nil, snapshotRPCError(err)

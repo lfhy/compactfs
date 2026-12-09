@@ -1,7 +1,10 @@
 package hashicorpraft
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -130,6 +133,21 @@ type Status struct {
 	Started   bool
 	ClusterID string
 	NodeID    string
+}
+
+// SnapshotInfo describes the newest durable adapter snapshot published by one
+// forced Snapshot call. Bytes and SHA256 cover the exact encoded envelope read
+// back through the validating snapshot store; Generation comes from the
+// envelope, not from a caller-supplied value.
+type SnapshotInfo struct {
+	Generation        uint64
+	LastIncludedIndex uint64
+	LastIncludedTerm  uint64
+	Term              uint64
+	Commit            uint64
+	Applied           uint64
+	Bytes             int64
+	SHA256            string
 }
 
 // Proposal reports the exact index and term of the applied local command.
@@ -709,6 +727,65 @@ func (n *Node) Snapshot(ctx context.Context) error {
 		return err
 	}
 	return n.waitFuture(ctx, engine.Snapshot(), "snapshot")
+}
+
+// SnapshotInfo forces one upstream snapshot and returns the newest snapshot
+// actually published through the validating store. The payload is read back
+// through Open so its envelope, configuration and FSM binding are checked
+// again; the digest covers the exact encoded bytes a follower would install.
+func (n *Node) SnapshotInfo(ctx context.Context) (SnapshotInfo, error) {
+	var zero SnapshotInfo
+	if err := n.Snapshot(ctx); err != nil {
+		return zero, err
+	}
+	n.mu.Lock()
+	store, fsm := n.snapshots, n.fsm
+	n.mu.Unlock()
+	if store == nil || fsm == nil {
+		return zero, ErrNotStarted
+	}
+	list, err := store.List()
+	if err != nil {
+		return zero, fmt.Errorf("list durable snapshots: %w", err)
+	}
+	var newest *raft.SnapshotMeta
+	for _, meta := range list {
+		if meta != nil && (newest == nil || meta.Index > newest.Index) {
+			newest = meta
+		}
+	}
+	if newest == nil {
+		return zero, errors.New("hashicorpraft: forced snapshot published no durable file")
+	}
+	meta, reader, err := store.Open(newest.ID)
+	if err != nil {
+		return zero, err
+	}
+	raw, readErr := io.ReadAll(reader)
+	closeErr := reader.Close()
+	if err := errors.Join(readErr, closeErr); err != nil {
+		return zero, fmt.Errorf("read durable snapshot: %w", err)
+	}
+	envelope, _, err := decodeSnapshot(bytes.NewReader(raw), fsm.maxSnapshotBytes)
+	if err != nil {
+		return zero, err
+	}
+	if meta.Index != envelope.AppliedIndex || meta.Term != envelope.AppliedTerm {
+		return zero, fmt.Errorf("hashicorpraft: durable snapshot index/term %d/%d does not match envelope %d/%d",
+			meta.Index, meta.Term, envelope.AppliedIndex, envelope.AppliedTerm)
+	}
+	status := n.Status()
+	digest := sha256.Sum256(raw)
+	return SnapshotInfo{
+		Generation:        envelope.Generation,
+		LastIncludedIndex: meta.Index,
+		LastIncludedTerm:  meta.Term,
+		Term:              status.Term,
+		Commit:            status.Commit,
+		Applied:           status.Applied,
+		Bytes:             int64(len(raw)),
+		SHA256:            hex.EncodeToString(digest[:]),
+	}, nil
 }
 
 func (n *Node) running() (*raft.Raft, error) {
