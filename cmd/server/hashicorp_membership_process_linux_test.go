@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -130,8 +132,6 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	}
 	adminConfig := load("admin")
 	identity := load("client")
-	metaConfig := load("meta-1")
-	groupID := metaConfig.Consensus.GroupID
 
 	ids := make([]string, metaCount)
 	tlsNames := make([]string, metaCount)
@@ -158,14 +158,9 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	if err := os.MkdirAll(planDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	plan1, err := hashicorpraft.BuildMembershipPlan(metaConfig.ClusterID, groupID, 1, nil, bootstrap, target, memberPins)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := hashicorpraft.PublishMembershipPlan(planDir, plan1); err != nil {
-		t.Fatal(err)
-	}
 	planFile := filepath.Join(planDir, "membership-plan.json")
+	runMembershipPlanCLI(t, ctx, root, temp, binary, filepath.Join(credentials, "meta-1.json"), 1, "",
+		hashicorpVoterSpec(bootstrap), hashicorpVoterSpec(target), memberPins, planFile)
 
 	start := func(name string, args ...string) *metaRestartProcess {
 		t.Helper()
@@ -256,14 +251,8 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	// new plan; meta-3 keeps running on revision 1 until the Raft configuration
 	// log removes it. This proves the plan is not the membership truth.
 	plan2Pins := map[string]string{ids[0]: memberPins[ids[0]], ids[1]: memberPins[ids[1]], ids[3]: memberPins[ids[3]]}
-	plan2, err := hashicorpraft.BuildMembershipPlan(metaConfig.ClusterID, groupID, 2, &plan1, bootstrap,
-		[]hashicorpraft.Member{target[0], target[1], target[3]}, plan2Pins)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := hashicorpraft.PublishMembershipPlan(planDir, plan2); err != nil {
-		t.Fatal(err)
-	}
+	runMembershipPlanCLI(t, ctx, root, temp, binary, filepath.Join(credentials, "meta-1.json"), 2, planFile,
+		hashicorpVoterSpec(bootstrap), hashicorpVoterSpec([]hashicorpraft.Member{target[0], target[1], target[3]}), plan2Pins, planFile)
 	survivors := []int{0, 1, 3}
 	for _, index := range survivors {
 		metaProcesses[index].terminate(t)
@@ -317,6 +306,37 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	if len(final.Members) != 3 {
 		t.Fatalf("final membership = %+v, want the three surviving voters", final.Members)
 	}
+}
+
+func runMembershipPlanCLI(t *testing.T, ctx context.Context, root, temp, binary, configPath string, revision uint64, previous, bootstrap, members string, pins map[string]string, out string) {
+	t.Helper()
+	args := []string{"server", "membership-plan", "--cluster-config", configPath,
+		"--revision", strconv.FormatUint(revision, 10), "--bootstrap", bootstrap, "--members", members, "--out", out}
+	if previous != "" {
+		args = append(args, "--previous", previous)
+	}
+	if len(pins) != 0 {
+		ids := make([]string, 0, len(pins))
+		for id := range pins {
+			ids = append(ids, id)
+		}
+		sort.Strings(ids)
+		parts := make([]string, 0, len(ids))
+		for _, id := range ids {
+			parts = append(parts, id+"="+pins[id])
+		}
+		args = append(args, "--peer-certificates", strings.Join(parts, ","))
+	}
+	result := runMetaRestartCLI(t, ctx, root, temp, fmt.Sprintf("membership-plan-%d", revision), binary, args...)
+	t.Logf("membership plan r%d: %s", revision, strings.TrimSpace(string(result.stdout)))
+}
+
+func hashicorpVoterSpec(members []hashicorpraft.Member) string {
+	parts := make([]string, 0, len(members))
+	for _, member := range members {
+		parts = append(parts, member.ID+"@"+member.Address)
+	}
+	return strings.Join(parts, ",")
 }
 
 func hashicorpPins(fixture metaHashiCorpTLS, ids []string) []string {

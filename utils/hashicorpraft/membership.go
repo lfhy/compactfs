@@ -20,7 +20,6 @@ const (
 	membershipPlanFormat  = "compactfs-hashicorp-raft-membership"
 	membershipPlanVersion = uint32(1)
 	membershipPlanFile    = "membership-plan.json"
-	membershipPlanTemp    = ".membership-plan.tmp-"
 	maxMembershipPlanSize = 64 << 10
 )
 
@@ -236,10 +235,17 @@ func loadMembershipPlanFile(path, display string) (*MembershipPlan, error) {
 // exists, the new plan must be the immediate revision successor and name the
 // exact old digest; an identical plan is idempotent.
 func PublishMembershipPlan(dir string, plan MembershipPlan) error {
+	return PublishMembershipPlanFile(filepath.Join(dir, membershipPlanFile), plan)
+}
+
+// PublishMembershipPlanFile is the explicit-path form of
+// PublishMembershipPlan. The destination file must be canonical and is
+// replaced atomically after the same revision-chain validation.
+func PublishMembershipPlanFile(path string, plan MembershipPlan) error {
 	if err := plan.validate(); err != nil {
 		return err
 	}
-	existing, err := LoadMembershipPlan(dir)
+	existing, err := loadMembershipPlanFile(path, path)
 	if err != nil {
 		return err
 	}
@@ -266,13 +272,14 @@ func PublishMembershipPlan(dir string, plan MembershipPlan) error {
 	if len(raw) > maxMembershipPlanSize {
 		return fmt.Errorf("%w: encoded plan is %d bytes", ErrMembershipPlan, len(raw))
 	}
-	path := filepath.Join(dir, membershipPlanFile)
+	dir := filepath.Dir(path)
 	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
-		return fmt.Errorf("%w: %s is not a regular file", ErrMembershipPlan, membershipPlanFile)
+		return fmt.Errorf("%w: %s is not a regular file", ErrMembershipPlan, path)
 	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return fmt.Errorf("%w: inspect %s: %v", ErrMembershipPlan, membershipPlanFile, err)
+		return fmt.Errorf("%w: inspect %s: %v", ErrMembershipPlan, path, err)
 	}
-	temp, err := os.CreateTemp(dir, membershipPlanTemp)
+	base := filepath.Base(path)
+	temp, err := os.CreateTemp(dir, "."+base+".tmp-")
 	if err != nil {
 		return fmt.Errorf("%w: create plan temp: %v", ErrMembershipPlan, err)
 	}
@@ -336,6 +343,20 @@ func newMembershipPlan(clusterID, groupID string, revision uint64, previous stri
 // pins are optional but, when present, become authoritative for the planned
 // member set.
 func BuildMembershipPlan(clusterID, groupID string, revision uint64, previous *MembershipPlan, bootstrap, members []Member, peerCertificates map[string]string) (MembershipPlan, error) {
+	if revision == 0 {
+		return MembershipPlan{}, fmt.Errorf("%w: revision must be positive", ErrMembershipPlan)
+	}
+	if revision == 1 && previous != nil {
+		return MembershipPlan{}, fmt.Errorf("%w: revision 1 cannot have a previous plan", ErrMembershipPlan)
+	}
+	if revision > 1 {
+		if previous == nil {
+			return MembershipPlan{}, fmt.Errorf("%w: revision %d requires the previous plan", ErrMembershipPlan, revision)
+		}
+		if previous.Revision+1 != revision {
+			return MembershipPlan{}, fmt.Errorf("%w: revision %d does not follow %d", ErrMembershipPlan, revision, previous.Revision)
+		}
+	}
 	var previousDigest string
 	var previousMembers []Member
 	if previous != nil {

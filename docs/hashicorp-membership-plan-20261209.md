@@ -107,6 +107,8 @@ in-process adapter 测试，不是真实三进程、SIGKILL、跨机或掉电资
 - `JoinExisting` 允许由调用方传入已校验 plan（不再要求 engine 目录里也有
   `membership-plan.json`）；没有 plan 仍拒绝。
 
+- 新增离线产品命令 `compactfs server membership-plan --cluster-config ... --revision N [--previous plan.json] --bootstrap ... --members ... [--peer-certificates ...] --out ...`，生成 canonical plan 并按 previous digest/revision 链原子替换。
+
 ### 真实四进程产品证据
 
 `cmd/server/hashicorp_membership_process_linux_test.go`（opt-in）使用真实产品 ELF、
@@ -126,7 +128,7 @@ in-process adapter 测试，不是真实三进程、SIGKILL、跨机或掉电资
 
 ## 仍 OPEN（更新）
 
-- plan 的 operator CLI（生成/revision 发布/审计）与在线安装；当前新 plan 需滚动重启
-  使每个进程加载新的精确 transport pin 集；
+- plan 的在线安装（不重启加载新 pin）与审计后端；当前新 plan 需滚动重启使每个
+  进程加载新的精确 transport pin 集；
 - 动态 mTLS 证书轮换；
 - 跨物理机、物理掉电、24h retention 与正式性能。
