@@ -203,7 +203,13 @@ func (n *Namespace) recordCreateBatchChangesLocked(entries []Entry) {
 		second = Dentry{Parent: entries[1].Parent, Name: entries[1].Name, Inode: entries[1].Inode}
 	}
 	inodes := make([]uint64, 0, len(entries)+1)
-	inodes = append(inodes, entries[0].Parent)
+	seenParents := make(map[uint64]struct{})
+	for _, entry := range entries {
+		if _, seen := seenParents[entry.Parent]; !seen {
+			seenParents[entry.Parent] = struct{}{}
+			inodes = append(inodes, entry.Parent)
+		}
+	}
 	for _, entry := range entries {
 		inodes = append(inodes, entry.Inode)
 	}

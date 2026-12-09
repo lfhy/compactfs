@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sort"
 	"sync"
 )
 
@@ -17,13 +18,16 @@ const MaxPreparedCreateBatch = 8
 // barrier because the durable image, not process memory, is authoritative.
 var ErrPreparedCreateBatchPanic = errors.New("prepared namespace create batch publication panicked")
 
-// CreateBatchItem describes one regular file in a same-parent create batch.
+// CreateBatchItem describes one regular file in a prepared create batch.
+// Parent is zero for the scalar same-parent form; the multi-parent form
+// requires every item to name its directory explicitly.
 type CreateBatchItem struct {
-	Name string
-	Mode uint32
-	UID  uint32
-	GID  uint32
-	Size int64
+	Parent uint64
+	Name   string
+	Mode   uint32
+	UID    uint32
+	GID    uint32
+	Size   int64
 }
 
 // CreateBatchAdmission owns one member's provisional accounting. Rollback is
@@ -45,6 +49,19 @@ type CreateBatchAdmission interface {
 // prospective entry in input order while the namespace and directory locks are
 // held; a refusal or payload error rolls back every completed admission.
 func (p *CreatePreparer) PrepareSizedBatch(ctx context.Context, parent uint64, items []CreateBatchItem, admit func(Entry) (CreateBatchAdmission, error)) (*PreparedCreateBatch, error) {
+	return p.prepareSizedBatch(ctx, parent, items, admit, false)
+}
+
+// PrepareSizedBatchMultiParent is the multi-directory form of
+// PrepareSizedBatch. Every item names its parent explicitly and the complete
+// set still occupies one native namespace command and one inode range, so a
+// batch of files spread over several directories remains a single ordered
+// mutation. Directory locks are acquired in canonical order.
+func (p *CreatePreparer) PrepareSizedBatchMultiParent(ctx context.Context, items []CreateBatchItem, admit func(Entry) (CreateBatchAdmission, error)) (*PreparedCreateBatch, error) {
+	return p.prepareSizedBatch(ctx, 0, items, admit, true)
+}
+
+func (p *CreatePreparer) prepareSizedBatch(ctx context.Context, defaultParent uint64, items []CreateBatchItem, admit func(Entry) (CreateBatchAdmission, error), allowMultipleParents bool) (*PreparedCreateBatch, error) {
 	if p == nil || p.namespace == nil {
 		return nil, errors.New("metadata namespace is nil")
 	}
@@ -67,12 +84,29 @@ func (p *CreatePreparer) PrepareSizedBatch(ctx context.Context, parent uint64, i
 		p.releaseOwned()
 		return nil, err
 	}
-	names := make(map[string]struct{}, len(items))
 	validated := make([]CreateBatchItem, len(items))
+	namesByParent := make(map[uint64]map[string]struct{})
+	parentSet := make(map[uint64]struct{})
 	for index, item := range items {
+		parent := defaultParent
+		if allowMultipleParents {
+			if item.Parent == 0 {
+				p.releaseOwned()
+				return nil, ErrInvalidEntry
+			}
+			parent = item.Parent
+		} else if item.Parent != 0 && item.Parent != defaultParent {
+			p.releaseOwned()
+			return nil, ErrInvalidEntry
+		}
 		if err := validateName(item.Name); err != nil {
 			p.releaseOwned()
 			return nil, err
+		}
+		names := namesByParent[parent]
+		if names == nil {
+			names = make(map[string]struct{})
+			namesByParent[parent] = names
 		}
 		if _, duplicate := names[item.Name]; duplicate {
 			p.releaseOwned()
@@ -83,17 +117,42 @@ func (p *CreatePreparer) PrepareSizedBatch(ctx context.Context, parent uint64, i
 			p.releaseOwned()
 			return nil, ErrInvalidEntry
 		}
+		item.Parent = parent
 		item.Mode &= 0o7777
 		if err := validateEntryData(Entry{Kind: KindFile, Mode: item.Mode, Size: item.Size}); err != nil {
 			p.releaseOwned()
 			return nil, err
 		}
 		validated[index] = item
+		parentSet[parent] = struct{}{}
 	}
+	parents := make([]uint64, 0, len(parentSet))
+	for parent := range parentSet {
+		parents = append(parents, parent)
+	}
+	sort.Slice(parents, func(i, j int) bool { return parents[i] < parents[j] })
 
 	n := p.namespace
-	dirLock := &n.dirLocks[parent&255]
-	dirLock.Lock()
+	lockIndexes := make([]int, 0, len(parents))
+	seenLocks := make(map[int]struct{}, len(parents))
+	for _, parent := range parents {
+		index := int(parent & 255)
+		if _, seen := seenLocks[index]; seen {
+			continue
+		}
+		seenLocks[index] = struct{}{}
+		lockIndexes = append(lockIndexes, index)
+	}
+	sort.Ints(lockIndexes)
+	for _, index := range lockIndexes {
+		n.dirLocks[index].Lock()
+	}
+	unlockDirs := func() {
+		for index := len(lockIndexes) - 1; index >= 0; index-- {
+			n.dirLocks[lockIndexes[index]].Unlock()
+		}
+	}
+
 	admissions := make([]CreateBatchAdmission, 0, len(items))
 	rollbackAdmissions := func() {
 		for index := len(admissions) - 1; index >= 0; index-- {
@@ -107,46 +166,63 @@ func (p *CreatePreparer) PrepareSizedBatch(ctx context.Context, parent uint64, i
 		return nil, err
 	}
 	n.mu.Lock()
-	parentEntry, ok := n.snapshot.Entries[parent]
-	if !ok || n.snapshot.Orphans[parent] != "" {
-		n.mu.Unlock()
-		dirLock.Unlock()
-		return abort(ErrNotFound)
-	}
-	if parentEntry.Kind != KindDirectory {
-		n.mu.Unlock()
-		dirLock.Unlock()
-		return abort(ErrNotDirectory)
+	parentEntries := make(map[uint64]Entry, len(parents))
+	for _, parent := range parents {
+		parentEntry, ok := n.snapshot.Entries[parent]
+		if !ok || n.snapshot.Orphans[parent] != "" {
+			n.mu.Unlock()
+			unlockDirs()
+			return abort(ErrNotFound)
+		}
+		if parentEntry.Kind != KindDirectory {
+			n.mu.Unlock()
+			unlockDirs()
+			return abort(ErrNotDirectory)
+		}
+		parentEntries[parent] = cloneEntry(parentEntry)
 	}
 	for _, item := range validated {
-		if _, exists := n.children[parent][item.Name]; exists {
+		if _, exists := n.children[item.Parent][item.Name]; exists {
 			n.mu.Unlock()
-			dirLock.Unlock()
+			unlockDirs()
 			return abort(ErrExists)
 		}
-		if _, pending := n.pendingCreates[parent][item.Name]; pending {
+		if _, pending := n.pendingCreates[item.Parent][item.Name]; pending {
 			n.mu.Unlock()
-			dirLock.Unlock()
+			unlockDirs()
 			return abort(ErrExists)
 		}
 	}
-	reservedNames := make([]string, len(validated))
-	for index, item := range validated {
-		reservedNames[index] = item.Name
+	if n.pendingCreates == nil {
+		n.pendingCreates = make(map[uint64]map[string]struct{})
 	}
-	firstInode := n.reserveCreatesLocked(parent, reservedNames, len(validated))
-	parentEntry = cloneEntry(parentEntry)
+	for _, item := range validated {
+		bucket := n.pendingCreates[item.Parent]
+		if bucket == nil {
+			bucket = make(map[string]struct{})
+			n.pendingCreates[item.Parent] = bucket
+		}
+		bucket[item.Name] = struct{}{}
+	}
+	firstInode := n.snapshot.NextInode
+	n.snapshot.NextInode += uint64(len(validated))
 	n.mu.Unlock()
-	dirLock.Unlock()
+	unlockDirs()
+	reservedNamesByParent := make(map[uint64][]string, len(parents))
+	for _, item := range validated {
+		reservedNamesByParent[item.Parent] = append(reservedNamesByParent[item.Parent], item.Name)
+	}
 	fail := func(err error) (*PreparedCreateBatch, error) {
-		n.releaseCreates(parent, reservedNames)
+		for _, parent := range parents {
+			n.releaseCreates(parent, reservedNamesByParent[parent])
+		}
 		return abort(err)
 	}
 	stamp := n.NewWriteStamp()
 	entries := make([]Entry, len(validated))
 	for index, item := range validated {
 		entries[index] = Entry{
-			Inode: firstInode + uint64(index), Parent: parent, Name: item.Name,
+			Inode: firstInode + uint64(index), Parent: item.Parent, Name: item.Name,
 			Kind: KindFile, Mode: item.Mode, UID: item.UID, GID: item.GID,
 			ModTime: stamp.ModTime, AccessTime: stamp.ModTime, ChangeTime: stamp.ChangeTime,
 			Size: item.Size,
@@ -164,11 +240,16 @@ func (p *CreatePreparer) PrepareSizedBatch(ctx context.Context, parent uint64, i
 			}
 		}
 	}
-	parentEntry.ModTime, parentEntry.ChangeTime = stamp.ModTime, stamp.ChangeTime
+	parentsOut := make([]Entry, 0, len(parents))
+	for _, parent := range parents {
+		entry := parentEntries[parent]
+		entry.ModTime, entry.ChangeTime = stamp.ModTime, stamp.ChangeTime
+		parentsOut = append(parentsOut, entry)
+	}
 	if err := ctx.Err(); err != nil {
 		return fail(err)
 	}
-	payload, err := n.store.prepareCreates(ctx, entries, parentEntry, firstInode+uint64(len(entries)))
+	payload, err := n.store.prepareCreatesWithParents(ctx, entries, parentsOut, firstInode+uint64(len(entries)))
 	if err != nil {
 		return fail(err)
 	}
@@ -177,7 +258,7 @@ func (p *CreatePreparer) PrepareSizedBatch(ctx context.Context, parent uint64, i
 	}
 	p.transferOwned()
 	return &PreparedCreateBatch{
-		namespace: n, names: reservedNames, entries: entries, parent: cloneEntry(parentEntry),
+		namespace: n, entries: entries, parents: parentsOut, namesByParent: reservedNamesByParent,
 		stamp: stamp, payload: payload, admissions: admissions,
 	}, nil
 }
@@ -187,14 +268,14 @@ func (p *CreatePreparer) PrepareSizedBatch(ctx context.Context, parent uint64, i
 // Authority sequence; Publish publishes all members only when that sequence
 // matches.
 type PreparedCreateBatch struct {
-	namespace  *Namespace
-	names      []string
-	entries    []Entry
-	parent     Entry
-	stamp      WriteStamp
-	payload    []byte
-	sequence   uint64
-	admissions []CreateBatchAdmission
+	namespace     *Namespace
+	entries       []Entry
+	parents       []Entry
+	namesByParent map[uint64][]string
+	stamp         WriteStamp
+	payload       []byte
+	sequence      uint64
+	admissions    []CreateBatchAdmission
 
 	mu   sync.Mutex
 	done bool
@@ -286,13 +367,11 @@ func (p *PreparedCreateBatch) Publish(sequence uint64) (err error) {
 	p.done = true
 	p.mu.Unlock()
 	n := p.namespace
-	parent := uint64(0)
-	if len(p.entries) > 0 {
-		parent = p.entries[0].Parent
-	}
 	defer func() {
-		if len(p.names) > 0 {
-			n.releaseCreates(parent, p.names)
+		for _, parent := range p.parents {
+			if names := p.namesByParent[parent.Inode]; len(names) > 0 {
+				n.releaseCreates(parent.Inode, names)
+			}
 		}
 	}()
 	defer n.mutationMu.RUnlock()
@@ -315,18 +394,20 @@ func (p *PreparedCreateBatch) Publish(sequence uint64) (err error) {
 				n.acceptTimesLocked(entry.Inode, p.stamp, true, true)
 				n.addDentryLocked(Dentry{Parent: entry.Parent, Name: entry.Name, Inode: entry.Inode})
 			}
-			if current, ok := n.snapshot.Entries[p.parent.Inode]; ok {
-				if p.stamp.ModTime.After(current.ModTime) {
-					current.ModTime = p.stamp.ModTime
+			for _, parent := range p.parents {
+				if current, ok := n.snapshot.Entries[parent.Inode]; ok {
+					if p.stamp.ModTime.After(current.ModTime) {
+						current.ModTime = p.stamp.ModTime
+					}
+					if p.stamp.ChangeTime.After(current.ChangeTime) {
+						current.ChangeTime = p.stamp.ChangeTime
+					}
+					n.publishEntryLocked(current)
+				} else {
+					n.publishEntryLocked(cloneEntry(parent))
 				}
-				if p.stamp.ChangeTime.After(current.ChangeTime) {
-					current.ChangeTime = p.stamp.ChangeTime
-				}
-				n.publishEntryLocked(current)
-			} else {
-				n.publishEntryLocked(cloneEntry(p.parent))
+				n.acceptTimesLocked(parent.Inode, p.stamp, true, true)
 			}
-			n.acceptTimesLocked(p.parent.Inode, p.stamp, true, true)
 			n.recordCreateBatchChangesLocked(p.entries)
 		}
 	}()
@@ -363,7 +444,9 @@ func (p *PreparedCreateBatch) Abort() {
 	for index := len(rollbackAdmissions) - 1; index >= 0; index-- {
 		rollbackAdmissions[index].Rollback()
 	}
-	p.namespace.releaseCreates(p.entries[0].Parent, p.names)
+	for _, parent := range p.parents {
+		p.namespace.releaseCreates(parent.Inode, p.namesByParent[parent.Inode])
+	}
 	p.namespace.mutationMu.RUnlock()
 }
 
@@ -390,7 +473,9 @@ func (p *PreparedCreateBatch) AbandonIndeterminate() {
 	}
 	p.namespace.mu.Unlock()
 	p.namespace.EnterRecovery()
-	p.namespace.releaseCreates(p.entries[0].Parent, p.names)
+	for _, parent := range p.parents {
+		p.namespace.releaseCreates(parent.Inode, p.namesByParent[parent.Inode])
+	}
 	p.namespace.mutationMu.RUnlock()
 }
 

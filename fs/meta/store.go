@@ -515,16 +515,44 @@ func (s *EngineStore) prepareCreate(ctx context.Context, entry, parent Entry, ne
 // files under the same parent. The caller holds the prepared create's single
 // namespace mutation reservation and the shared Authority gate.
 func (s *EngineStore) prepareCreates(ctx context.Context, entries []Entry, parent Entry, next uint64) ([]byte, error) {
-	parentValue, err := encodeEntryMetadata(parent)
-	if err != nil {
-		return nil, err
+	return s.prepareCreatesWithParents(ctx, entries, []Entry{parent}, next)
+}
+
+// prepareCreatesWithParents encodes one deterministic namespace batch whose
+// entries may span several directories. Every distinct parent is written once;
+// the entry range and the next-inode high-water mark remain one command.
+func (s *EngineStore) prepareCreatesWithParents(ctx context.Context, entries []Entry, parents []Entry, next uint64) ([]byte, error) {
+	type parentValue struct {
+		inode uint64
+		value []byte
+	}
+	parentValues := make([]parentValue, 0, len(parents))
+	knownParents := make(map[uint64]struct{}, len(parents))
+	for _, parent := range parents {
+		value, err := encodeEntryMetadata(parent)
+		if err != nil {
+			return nil, err
+		}
+		if _, duplicate := knownParents[parent.Inode]; duplicate {
+			return nil, ErrInvalidEntry
+		}
+		knownParents[parent.Inode] = struct{}{}
+		parentValues = append(parentValues, parentValue{inode: parent.Inode, value: value})
 	}
 	previous := make(map[uint64][]chunk.Ref, len(entries))
 	for _, entry := range entries {
+		if _, ok := knownParents[entry.Parent]; !ok {
+			return nil, ErrInvalidEntry
+		}
 		previous[entry.Inode] = nil
 	}
 	return s.prepareExtra(ctx, entries, nil, next, previous, func(tx Tx) error {
-		return tx.Put([]byte(entriesBucket), inodeKey(parent.Inode), parentValue)
+		for _, parent := range parentValues {
+			if err := tx.Put([]byte(entriesBucket), inodeKey(parent.inode), parent.value); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

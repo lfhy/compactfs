@@ -13,8 +13,9 @@ import (
 // CreateFileBatchItem describes one sparse regular file in a bounded create
 // batch. Permissions and ownership match CreateFile.
 type CreateFileBatchItem struct {
-	Name string
-	Size int64
+	Parent uint64
+	Name   string
+	Size   int64
 }
 
 type quotaCreateBatchAdmission struct {
@@ -51,6 +52,17 @@ type PreparedCreateFileBatch struct {
 // CreateFile. It acquires the same topology-then-quota order once, reserves
 // quota for every prospective inode, and constructs one namespace command.
 func (f *FileSystem) PrepareCreateFileBatch(ctx context.Context, parent uint64, items []CreateFileBatchItem) (*PreparedCreateFileBatch, error) {
+	return f.prepareCreateFileBatch(ctx, parent, items, false)
+}
+
+// PrepareCreateFileBatchMultiParent is the multi-directory form of
+// PrepareCreateFileBatch. The complete set still occupies one native namespace
+// command and one inode range; only the directory set differs.
+func (f *FileSystem) PrepareCreateFileBatchMultiParent(ctx context.Context, items []CreateFileBatchItem) (*PreparedCreateFileBatch, error) {
+	return f.prepareCreateFileBatch(ctx, 0, items, true)
+}
+
+func (f *FileSystem) prepareCreateFileBatch(ctx context.Context, defaultParent uint64, items []CreateFileBatchItem, allowMultipleParents bool) (*PreparedCreateFileBatch, error) {
 	if f == nil {
 		return nil, errors.New("filesystem is nil")
 	}
@@ -58,13 +70,25 @@ func (f *FileSystem) PrepareCreateFileBatch(ctx context.Context, parent uint64, 
 		return nil, meta.ErrInvalidEntry
 	}
 	names := make([]string, len(items))
+	normalized := make([]CreateFileBatchItem, len(items))
 	for index, item := range items {
+		parent := defaultParent
+		if allowMultipleParents {
+			if item.Parent == 0 {
+				return nil, meta.ErrInvalidEntry
+			}
+			parent = item.Parent
+		} else if item.Parent != 0 && item.Parent != defaultParent {
+			return nil, meta.ErrInvalidEntry
+		}
 		if item.Size < 0 {
 			return nil, errors.New("invalid file size")
 		}
 		if err := f.checkFileSize(item.Size); err != nil {
 			return nil, err
 		}
+		item.Parent = parent
+		normalized[index] = item
 		names[index] = item.Name
 	}
 	f.topologyMu.RLock()
@@ -75,16 +99,22 @@ func (f *FileSystem) PrepareCreateFileBatch(ctx context.Context, parent uint64, 
 		f.topologyMu.RUnlock()
 		return nil, err
 	}
-	metaItems := make([]meta.CreateBatchItem, len(items))
-	for index, item := range items {
-		metaItems[index] = meta.CreateBatchItem{Name: item.Name, Mode: 0o600, Size: item.Size}
+	metaItems := make([]meta.CreateBatchItem, len(normalized))
+	for index, item := range normalized {
+		metaItems[index] = meta.CreateBatchItem{Parent: item.Parent, Name: item.Name, Mode: 0o600, Size: item.Size}
 	}
-	plan, err := preparer.PrepareSizedBatch(ctx, parent, metaItems, func(entry meta.Entry) (meta.CreateBatchAdmission, error) {
+	admit := func(entry meta.Entry) (meta.CreateBatchAdmission, error) {
 		if err := f.quota.BeginCreate(entry.Inode, entry.Size); err != nil {
 			return nil, err
 		}
 		return &quotaCreateBatchAdmission{quota: f.quota, inode: entry.Inode}, nil
-	})
+	}
+	var plan *meta.PreparedCreateBatch
+	if allowMultipleParents {
+		plan, err = preparer.PrepareSizedBatchMultiParent(ctx, metaItems, admit)
+	} else {
+		plan, err = preparer.PrepareSizedBatch(ctx, defaultParent, metaItems, admit)
+	}
 	if err != nil {
 		f.quotaSync.RUnlock()
 		f.topologyMu.RUnlock()
