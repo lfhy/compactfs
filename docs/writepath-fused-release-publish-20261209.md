@@ -86,3 +86,39 @@ Authority Tx delta 与 mixed 公式一致，64 KiB 后端读回。仍是一进�
   仍需固化。
 - 跨机、物理掉电、24h retention、正式性能资格保持 OPEN。
 
+## 同宿主 8/32 writer A/B（实现后补测）
+
+测试入口：`BenchmarkDirectWholeFileConcurrentWriteLanes`，同一 commit、同一
+`CPFS_WHOLEFILE_BENCH_ROOT`（disk4 隔离目录
+`/srv/compactfs-xfs/disk4/mw-fused-ab-UCIMT9`），真实三 voter Authority + 三棵
+`backend.Local` Data 树，`-benchtime=64x -count=2`。两侧都启用
+`CPFS_WHOLEFILE_BENCH_PRODUCT_RANGE=1`（`placement→namespace` native range）；
+fused 侧再加 `CPFS_WHOLEFILE_BENCH_FUSED_RELEASE=1`，只改变最终 range 是否携带
+exact v3 release 及是否走 `dropLeaseCommitted`。该环境变量只存在于测试 fixture，
+不改变产品默认。
+
+| writers | fused | files/s（两次） | proposals/file | entries/file | meta-commits/file | meta-syncs/file |
+|---|---|---|---|---|---|---|
+| 8 | off | 105.9 / 109.3 | 2.271 / 2.279 | 4.271 / 4.279 | 2.000 | 3.000 |
+| 8 | on | 107.3 / 111.4 | 2.006 / 2.006 | 5.006 / 5.006 | 2.000 | 3.000 |
+| 32 | off | 107.9 / 112.0 | 2.273 / 2.272 | 4.273 / 4.272 | 2.000 | 3.000 |
+| 32 | on | 112.8 / 115.0 | 2.007 / 2.007 | 5.007 / 5.007 | 2.000 | 3.000 |
+
+观察：
+
+- `proposals/file` 从约 2.27 降到约 2.01，证明 release 不再单独占 proposal；
+- 但 `entries/file` 从约 4.27 升到约 5.01：cleanup coalescing 原本会跨 create
+  合并异步 release，融合后每文件固定一条 exact v3 entry。总命令数没有下降，
+  因此吞吐只在噪声范围内（8 writer +1.3~1.9%，32 writer +2.7~4.5%），
+  `meta-commits`/`meta-syncs` 完全不变。本结果不支持“融合必然提升吞吐”的结论；
+  它证明的是 proposal/fence 边界收敛，且没有破坏确认路径。
+- 仍是同宿主 loopback fixture，不是跨机、掉电、24h 或正式性能资格。
+
+## 未完成（补充）
+
+- 8/32 A/B 只在 fixture 中完成；产品多进程 `benchmark-multiwriter.py` 的
+  direct profile 尚未对 fused/off 做绑定当前 HEAD 的独立 A/B。
+- entries/file 上升需要后续评估：若要同时降低 command 数，必须证明
+  create+lease 或 prepare+final 的跨 domain 单事务 committed/Pending 前缀，
+  不能把本次 proposal 下降当成净收益。
+

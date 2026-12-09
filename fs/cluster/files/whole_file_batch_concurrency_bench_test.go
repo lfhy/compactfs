@@ -2,12 +2,15 @@ package files
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"sort"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 )
 
 // BenchmarkDirectWholeFileConcurrentWriteLanes extends the matched
@@ -31,6 +34,12 @@ import (
 // CPFS_WHOLEFILE_BENCH_COALESCE_WINDOW, default 200µs, max 8). It makes the
 // scalar lane drive the same K-file batch protocol without changing any
 // durability boundary; files=8 is never coalesced.
+// Setting CPFS_WHOLEFILE_BENCH_PRODUCT_RANGE=1 registers the production
+// placement->namespace native range for both lanes. Adding
+// CPFS_WHOLEFILE_BENCH_FUSED_RELEASE=1 additionally registers the mixed
+// placement+namespace+writerlease pattern and injects FusedRelease, so the
+// only difference between the two runs is whether the exact v3 release is
+// carried in the final range. Both are test-only and change no product default.
 // Reported ns/file and files/s are aggregate control-plane numbers on one host;
 // they are not an RPC or cross-host or formal performance qualification.
 func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
@@ -42,6 +51,11 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 		for _, k := range []int{1, 8} {
 			b.Run(fmt.Sprintf("writers=%d-files=%d", writers, k), func(b *testing.B) {
 				productionPlans := os.Getenv("CPFS_WHOLEFILE_BENCH_PRODUCTION_PLANS") == "1"
+				productRange := os.Getenv("CPFS_WHOLEFILE_BENCH_PRODUCT_RANGE") == "1"
+				fusedRelease := os.Getenv("CPFS_WHOLEFILE_BENCH_FUSED_RELEASE") == "1"
+				if fusedRelease && !productRange {
+					b.Fatal("fused release benchmark requires CPFS_WHOLEFILE_BENCH_PRODUCT_RANGE=1")
+				}
 				if writers*k >= 256 && os.Getenv("CPFS_WHOLEFILE_BENCH_OVERLOAD") != "1" {
 					b.Skip("overloaded cell: set CPFS_WHOLEFILE_BENCH_OVERLOAD=1 to observe the recorded failure")
 				}
@@ -68,11 +82,34 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 					b.Fatalf("create isolated fixture root: %v", err)
 				}
 				b.Cleanup(func() { _ = os.RemoveAll(dir) })
-				f := newConsensusFixtureAtRoot(b, dir, true, false, true, true, false, cdcConsensusNodeHooks{}, func(cfg *ServerConfig) {
+				hooks := cdcConsensusNodeHooks{}
+				if fusedRelease {
+					hooks.AfterLeaseRegistration = func(id string, n *cdcConsensusNode) {
+						if err := n.a.RegisterNativeRangeWALSuffix([]string{"placement", "namespace"}, writerlease.Domain); err != nil {
+							b.Errorf("%s mixed range registration: %v", id, err)
+						}
+					}
+				}
+				var fixture *cdcConsensusFixture
+				fixture = newConsensusFixtureAtRootWithNativeRange(b, dir, true, false, true, true, true, productRange, hooks, func(cfg *ServerConfig) {
 					if cdcConsensusMaxPlans > 0 {
 						cfg.MaxPlans = cdcConsensusMaxPlans
 					}
+					if fusedRelease {
+						cfg.FusedRelease = func(ctx context.Context, record writerlease.Record) ([]byte, bool) {
+							if fixture == nil || fixture.nodes["a"] == nil || !fixture.nodes["a"].a.RelocatableReleaseReady(ctx) {
+								return nil, false
+							}
+							payload, err := writerlease.RelocatableReleasePayload(record)
+							if err != nil {
+								return nil, false
+							}
+							return payload, true
+						}
+					}
 				})
+				f := fixture
+				b.Logf("product-range=%t fused-release=%t", productRange, fusedRelease)
 				b.Logf("files MaxPlans=%d production-plans-lane=%t", f.files.server.cfg.MaxPlans, productionPlans)
 				var leader *cdcConsensusNode
 				for _, node := range f.nodes {
