@@ -1309,9 +1309,21 @@ class Benchmark:
             "binary_module": self.run_go(["version", "-m", str(self.binary)], timeout=30).stdout,
             "build": "CGO_ENABLED=0 GOWORK=off go build -trimpath",
             "load_average_start": load_average,
-            "topology": "single shared host, loopback TCP, one Gateway + independent Auth + 3 Meta Raft voters + 3 independent RF3 Data processes + independent writer processes",
-            "codec": "raw",
-            "sync": "strict metadata reads; data route proxy; Write uses RF3 backend commit plus explicit File.Sync(true)",
+            "topology": (
+                "single shared host, loopback TCP, one Gateway + independent Auth + 3 Meta Raft voters + "
+                "3 independent RF3 Data processes + one kernel FUSE mount process + independent POSIX writers"
+                if self.args.profile == "fuse" else
+                "single shared host, loopback TCP, one Gateway + independent Auth + 3 Meta Raft voters + "
+                "3 independent RF3 Data processes + independent writer processes"
+            ),
+            "codec": "product default configuration (no codec flag set)" if self.args.profile == "fuse" else "raw",
+            "sync": (
+                "separated POSIX O_EXCL create / Write / fsync / close through one mount daemon; every file "
+                "is explicitly fsynced before close, ordinary POSIX errors are reported, and full readback "
+                "follows the measured window; no SDK whole-file or durable_closed claim"
+                if self.args.profile == "fuse" else
+                "strict metadata reads; data route proxy; Write uses RF3 backend commit plus explicit File.Sync(true)"
+            ),
             "pprof": {
                 "enabled": bool(self.args.pprof),
                 "scope": "loopback-only Go runtime profiles on every Meta and Data process",
