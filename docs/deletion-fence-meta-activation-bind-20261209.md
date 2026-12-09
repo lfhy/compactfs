@@ -67,6 +67,13 @@ operator end、写入恢复，以及真实 online GC 删除 crash orphan（`Dele
 mapping 全部读回。构建二进制 SHA-256：
 `05326bc78409803592fe9b1f3ca69aae7a5d373ba6d786a48fd810e771caaaf1`。
 
+重复验收还暴露了该进程门禁测试自身的两处竞态，而非产品围栏失败：admin control
+WebSocket 首次建连偶发 EOF；GC RPC 返回后立即读取三个成员的 applied fence 会撞上正常
+复制滞后。测试已改为 admin 建连最多 3 次有界重试、每轮 GC 重新解析当前 leader 并新建
+连接、fence 清除按成员做 25s 有界收敛检查；对围栏是否最终清除、孤儿是否删除、写入是否
+恢复的断言均未放宽。加固后同一二进制 `-count=10` PASS（包 32.424s），加固前的 `-count=5`
+曾各出现一次建连 EOF 与 follower 滞后误报，失败目录保留在 disk4 供审查。
+
 普通/race 与全仓库门禁结果见本提交的 `.agents/note/CURRENT.md` 条目；结论仅为同宿主
 多进程证据。跨物理机、物理掉电、24h retention、正式性能仍 OPEN。
 

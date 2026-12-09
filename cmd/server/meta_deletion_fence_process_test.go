@@ -224,11 +224,17 @@ func TestMetaDeletionFenceReplicatesAcrossProcesses(t *testing.T) {
 
 	adminRPC := func(endpoint string) *cluster.RPCClient {
 		t.Helper()
-		rpc, err := cluster.DialRPC(ctx, endpoint+"/v1/control", admin.RPCConfig())
-		if err != nil {
-			t.Fatalf("dial admin control %s: %v", endpoint, err)
+		var lastErr error
+		for attempt := 0; attempt < 3; attempt++ {
+			rpc, err := cluster.DialRPC(ctx, endpoint+"/v1/control", admin.RPCConfig())
+			if err == nil {
+				return rpc
+			}
+			lastErr = err
+			time.Sleep(50 * time.Millisecond)
 		}
-		return rpc
+		t.Fatalf("dial admin control %s: %v", endpoint, lastErr)
+		return nil
 	}
 	status := func(endpoint string) cm.DeletionFenceAdminResult {
 		t.Helper()
@@ -470,22 +476,32 @@ func TestMetaDeletionFenceReplicatesAcrossProcesses(t *testing.T) {
 	// descriptor on all three Data members while every committed mapping still
 	// reads back.
 	assertHashiCorpOrphanRetained(t, dataRoots, orphan)
-	gcReply := adminRPC(metaURLs[newLeader.index])
-	defer gcReply.Close()
 	var swept int
+	var lastErr error
 	for attempt := 0; attempt < 3; attempt++ {
+		// The replacement leadership can move again when the old leader
+		// rejoins. Resolve the current leader and open a fresh control
+		// connection for every sweep rather than pinning the first result.
+		current := waitMetaRuntimeLeader(t, ctx, metaAddresses, metaProcesses, clientHTTP)
+		gcReply := adminRPC(metaURLs[current.index])
 		var reply maintenanceReply
 		callCtx, stop := context.WithTimeout(ctx, 30*time.Second)
 		err := gcReply.Call(callCtx, "authority.maintenance", maintenanceRequest{
 			Operation: "gc", MaxObjects: 128, MaxBytes: 4 << 20, MaxDuration: 20 * time.Second, Grace: time.Millisecond,
 		}, &reply)
 		stop()
+		_ = gcReply.Close()
 		if err != nil {
-			t.Fatalf("online GC attempt %d: %v", attempt+1, err)
+			lastErr = err
+			time.Sleep(100 * time.Millisecond)
+			continue
 		}
 		if reply.Error != "" {
-			t.Fatalf("online GC attempt %d reported: %s", attempt+1, reply.Error)
+			lastErr = errors.New(reply.Error)
+			time.Sleep(100 * time.Millisecond)
+			continue
 		}
+		lastErr = nil
 		if reply.GC != nil {
 			swept += reply.GC.Deleted
 		}
@@ -493,13 +509,29 @@ func TestMetaDeletionFenceReplicatesAcrossProcesses(t *testing.T) {
 			break
 		}
 	}
+	if lastErr != nil {
+		t.Fatalf("online GC did not complete: %v", lastErr)
+	}
 	assertHashiCorpOrphanRemoved(t, dataRoots, orphan)
+	// The operator end and the GC's own end are committed on the leader;
+	// followers can still be a few apply cycles behind when the RPC returns.
+	// Require every member to converge, but do not turn normal replication
+	// lag into a fence-stuck failure.
+	clearDeadline := time.Now().Add(25 * time.Second)
 	for _, endpoint := range metaURLs {
-		if result := status(endpoint); result.Fence != nil {
-			t.Fatalf("online GC left the fence active at %s: %+v", endpoint, result.Fence)
+		for {
+			result := status(endpoint)
+			if result.Fence == nil {
+				break
+			}
+			if time.Now().After(clearDeadline) {
+				t.Fatalf("online GC left the fence active at %s: %+v", endpoint, result.Fence)
+			}
+			time.Sleep(20 * time.Millisecond)
 		}
 	}
-	client = dial(metaURLs[newLeader.index])
+	currentLeader := waitMetaRuntimeLeader(t, ctx, metaAddresses, metaProcesses, clientHTTP)
+	client = dial(metaURLs[currentLeader.index])
 	readMetaRestartFile(t, ctx, client, "fence-baseline.bin", baseline)
 	readMetaRestartFile(t, ctx, client, "fence-after.bin", after)
 	readMetaRestartFile(t, ctx, client, crashed.name, crashed.baseline)
