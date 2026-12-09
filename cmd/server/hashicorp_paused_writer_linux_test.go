@@ -117,6 +117,8 @@ type hashicorpPausedWriter struct {
 	record                writerlease.Record
 	before                writerlease.ListResult
 	published             chunk.Ref
+	objectID              string
+	receipts              []clusterdata.Receipt
 	rpc                   *cluster.RPCClient
 	request               hashicorpWriterRequest
 }
@@ -374,9 +376,11 @@ func (p *hashicorpPausedWriter) openWriter(t *testing.T, ctx context.Context, en
 	return rpc, request
 }
 
-// publish leaves the lease and handle open; it never sends direct.commit,
-// direct.abort, file.close or session.close on the paused writer's connection.
-func (p *hashicorpPausedWriter) publish(t *testing.T, ctx context.Context, rpc *cluster.RPCClient, request hashicorpWriterRequest, raw []byte) (hashicorpWriterPlan, chunk.Ref) {
+// uploadPrepared performs direct.begin -> prepare -> three RF3 PUTs and
+// returns the immutable object identity without calling direct.publish. The
+// caller either publishes it separately or lets direct.publish_commit place it
+// and commit its namespace mapping in one Authority range.
+func (p *hashicorpPausedWriter) uploadPrepared(t *testing.T, ctx context.Context, rpc *cluster.RPCClient, request hashicorpWriterRequest, raw []byte) (hashicorpWriterPlan, string, []clusterdata.Receipt, chunk.Ref) {
 	t.Helper()
 	request.Size = int64(len(raw))
 	begin, err := hashicorpWriterCall(ctx, rpc, "direct.begin", request)
@@ -432,10 +436,22 @@ func (p *hashicorpPausedWriter) publish(t *testing.T, ctx context.Context, rpc *
 		}
 		receipts = append(receipts, receipt)
 	}
+	p.objectID = object.ID
+	p.receipts = append([]clusterdata.Receipt(nil), receipts...)
+	ref := chunk.Ref{Hash: descriptor.RawHash, RawSize: descriptor.RawSize, StoredSize: descriptor.EncodedSize, Codec: descriptor.Codec}
+	return plan, object.ID, receipts, ref
+}
+
+// publish leaves the lease and handle open; it never sends direct.commit,
+// direct.abort, file.close or session.close on the paused writer's connection.
+func (p *hashicorpPausedWriter) publish(t *testing.T, ctx context.Context, rpc *cluster.RPCClient, request hashicorpWriterRequest, raw []byte) (hashicorpWriterPlan, chunk.Ref) {
+	t.Helper()
+	plan, objectID, receipts, ref := p.uploadPrepared(t, ctx, rpc, request, raw)
+	request.Lease, request.LeaseEpoch, request.LeaseFence = plan.ID, plan.LeaseEpoch, plan.LeaseFence
 	request.Descriptor, request.Reference = nil, chunk.Ref{}
-	request.ObjectID, request.Receipts = object.ID, receipts
+	request.ObjectID, request.Receipts = objectID, receipts
 	published, err := hashicorpWriterCall(ctx, rpc, "direct.publish", request)
-	if err != nil || published.Object == nil || published.Object.ID != object.ID || !published.Object.Existing || published.Object.Ref.Hash != descriptor.RawHash {
+	if err != nil || published.Object == nil || published.Object.ID != objectID || !published.Object.Existing || published.Object.Ref.Hash != ref.Hash {
 		t.Fatalf("direct.publish: reply=%+v err=%v", published, err)
 	}
 	return plan, published.Object.Ref
