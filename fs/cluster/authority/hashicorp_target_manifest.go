@@ -174,10 +174,25 @@ func validateHashiCorpTargetManifestForRuntime(target HashiCorpTargetManifest, c
 			if member.PeerNodeID != "" && (member.PeerNodeID != original.PeerNodeID || member.Incarnation != original.Incarnation || member.Epoch != original.Epoch) {
 				return fmt.Errorf("%w: planned member %q identity differs from target manifest", ErrMigrationMismatch, member.ID)
 			}
-			if h.Transport != nil {
-				pinned := strings.ToLower(strings.TrimSpace(h.Transport.PeerCertificates[member.ID]))
-				if pinned != "" && pinned != original.CertificateFingerprint {
-					return fmt.Errorf("%w: target certificate pin for member %q differs from runtime", ErrMigrationMismatch, member.ID)
+			if h.Transport != nil || h.Membership.HasCertificatePins() {
+				set := h.Membership.PeerCertificateSet(member.ID)
+				if len(set) > 0 {
+					fingerprint := strings.ToLower(strings.TrimSpace(original.CertificateFingerprint))
+					matched := false
+					for _, candidate := range set {
+						if candidate == fingerprint {
+							matched = true
+							break
+						}
+					}
+					if fingerprint != "" && !matched {
+						return fmt.Errorf("%w: target certificate pin for member %q differs from runtime", ErrMigrationMismatch, member.ID)
+					}
+				} else if h.Transport != nil {
+					pinned := strings.ToLower(strings.TrimSpace(h.Transport.PeerCertificates[member.ID]))
+					if pinned != "" && pinned != original.CertificateFingerprint {
+						return fmt.Errorf("%w: target certificate pin for member %q differs from runtime", ErrMigrationMismatch, member.ID)
+					}
 				}
 			}
 		}

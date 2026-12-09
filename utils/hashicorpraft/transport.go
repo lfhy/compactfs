@@ -16,6 +16,7 @@ import (
 	"reflect"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	hclog "github.com/hashicorp/go-hclog"
@@ -27,6 +28,18 @@ import (
 // malformed handshake. It is deliberately distinct from an ordinary network
 // error so callers can fail closed instead of retrying a plaintext fallback.
 var ErrTransportIdentity = errors.New("hashicorpraft: raft transport identity rejected")
+
+// Local certificate installation errors. Callers of Node.InstallLocalCertificate
+// can classify refusals without consulting logs. A successful install is always
+// preceded by a plan whose local pin set contains both the running and the new
+// fingerprint; the old certificate therefore remains usable on every peer until
+// a later plan removes its pin.
+var (
+	ErrCertificateRotation     = errors.New("hashicorpraft: local certificate rotation rejected")
+	ErrCertificatePlanMismatch = errors.New("hashicorpraft: certificate plan does not match the live plan")
+	ErrCertificateNotPinned    = errors.New("hashicorpraft: certificate fingerprint is not pinned")
+	ErrCertificateMaterial     = errors.New("hashicorpraft: local certificate material is invalid")
+)
 
 const (
 	transportHelloFormat       = "compactfs-hashicorp-raft-transport"
@@ -47,21 +60,79 @@ const (
 //   - RootCAs verifies the peer chain (both directions).
 //   - ServerName is the expected DNS/IP SAN when dialing.
 //   - PeerCertificates maps every static member's node ID to the lowercase hex
-//     SHA-256 of that member's leaf certificate DER bytes.
+//     SHA-256 of that member's leaf certificate DER bytes. PeerCertificateSets
+//     is its rotation-aware alternative: each member has a non-empty set and a
+//     handshake is accepted for any fingerprint in that member's set. Exactly
+//     one of the two tables may be populated.
 //
 // The handshake additionally binds the TLS-verified leaf certificate to the
 // static cluster/group/generation identity, so a valid certificate for another
 // cluster is rejected even when it chains to the same CA.
 type SecureTransport struct {
-	Certificate      tls.Certificate
-	RootCAs          *x509.CertPool
-	ServerName       string
-	PeerCertificates map[string]string
-	HandshakeTimeout time.Duration
+	Certificate         tls.Certificate
+	RootCAs             *x509.CertPool
+	ServerName          string
+	PeerCertificates    map[string]string
+	PeerCertificateSets map[string][]string
+	HandshakeTimeout    time.Duration
 	// Listen optionally supplies the TCP listener; nil uses net.Listen. A
 	// returned listener transfers to the transport, which closes it on setup
 	// failure (including a simultaneous error) or when the transport closes.
 	Listen func(network, address string) (net.Listener, error) `json:"-"`
+}
+
+// certificateSets returns the normalized per-member pin table, rejecting a
+// transport that ambiguously supplies both the legacy and set forms.
+func (s SecureTransport) certificateSets() (map[string][]string, error) {
+	if len(s.PeerCertificates) != 0 && len(s.PeerCertificateSets) != 0 {
+		return nil, errors.New("both PeerCertificates and PeerCertificateSets are populated")
+	}
+	if len(s.PeerCertificateSets) != 0 {
+		sets := make(map[string][]string, len(s.PeerCertificateSets))
+		for id, values := range s.PeerCertificateSets {
+			normalized, err := normalizeCertificateFingerprintSet(values)
+			if err != nil {
+				return nil, fmt.Errorf("member %q: %v", id, err)
+			}
+			sets[id] = normalized
+		}
+		return sets, nil
+	}
+	if len(s.PeerCertificates) != 0 {
+		sets := make(map[string][]string, len(s.PeerCertificates))
+		for id, value := range s.PeerCertificates {
+			fingerprint, err := normalizeFingerprint(value)
+			if err != nil {
+				return nil, fmt.Errorf("member %q: %v", id, err)
+			}
+			sets[id] = []string{fingerprint}
+		}
+		return sets, nil
+	}
+	return nil, nil
+}
+
+// applyMembershipPlanPins makes a plan's authoritative pin table override the
+// underlying transport table. Version 1 keeps the legacy single-pin map;
+// version 2 replaces it with per-member sets.
+func applyMembershipPlanPins(secure *SecureTransport, plan MembershipPlan) {
+	if !plan.HasCertificatePins() {
+		return
+	}
+	sets := plan.effectiveCertificateSets()
+	if plan.Version == membershipPlanVersionV2 {
+		secure.PeerCertificates = nil
+		secure.PeerCertificateSets = sets
+		return
+	}
+	pins := make(map[string]string, len(sets))
+	for id, set := range sets {
+		if len(set) != 0 {
+			pins[id] = set[0]
+		}
+	}
+	secure.PeerCertificates = pins
+	secure.PeerCertificateSets = nil
 }
 
 // Validate checks that this transport has a complete local identity and a
@@ -85,37 +156,35 @@ func (s SecureTransport) validate(localNodeID string, members []Member) error {
 	if strings.TrimSpace(s.ServerName) == "" {
 		return fmt.Errorf("%w: missing server name", ErrTransportIdentity)
 	}
-	if len(s.PeerCertificates) != len(members) {
+	sets, err := s.certificateSets()
+	if err != nil {
+		return fmt.Errorf("%w: %v", ErrTransportIdentity, err)
+	}
+	if len(sets) != len(members) {
 		return fmt.Errorf("%w: peer fingerprint table has %d entries for %d static members",
-			ErrTransportIdentity, len(s.PeerCertificates), len(members))
+			ErrTransportIdentity, len(sets), len(members))
 	}
 	localFingerprint := leafFingerprint(s.Certificate)
-	seen := make(map[string]string, len(s.PeerCertificates))
-	// The local certificate is one of the static member pins too. Keep it in
-	// the duplicate set before scanning remote members; otherwise another
-	// member could reuse the local leaf certificate and pass validation.
-	seen[localFingerprint] = localNodeID
+	seen := make(map[string]string, len(members))
 	for _, member := range members {
-		fingerprint, ok := s.PeerCertificates[member.ID]
+		set, ok := sets[member.ID]
 		if !ok {
 			return fmt.Errorf("%w: member %q has no pinned certificate", ErrTransportIdentity, member.ID)
 		}
-		normalized, err := normalizeFingerprint(fingerprint)
-		if err != nil {
-			return fmt.Errorf("%w: member %q: %v", ErrTransportIdentity, member.ID, err)
+		if len(set) == 0 {
+			return fmt.Errorf("%w: member %q has an empty certificate pin set", ErrTransportIdentity, member.ID)
 		}
-		if member.ID == localNodeID {
-			if normalized != localFingerprint {
-				return fmt.Errorf("%w: local certificate does not match the pinned fingerprint for %q",
-					ErrTransportIdentity, localNodeID)
+		if member.ID == localNodeID && !containsFingerprint(set, localFingerprint) {
+			return fmt.Errorf("%w: local certificate does not match the pinned certificate set for %q",
+				ErrTransportIdentity, localNodeID)
+		}
+		for _, fingerprint := range set {
+			if other, exists := seen[fingerprint]; exists {
+				return fmt.Errorf("%w: members %q and %q pin the same certificate",
+					ErrTransportIdentity, other, member.ID)
 			}
-			continue
+			seen[fingerprint] = member.ID
 		}
-		if other, exists := seen[normalized]; exists {
-			return fmt.Errorf("%w: members %q and %q pin the same certificate",
-				ErrTransportIdentity, other, member.ID)
-		}
-		seen[normalized] = member.ID
 	}
 	if s.HandshakeTimeout < 0 || s.HandshakeTimeout > time.Minute {
 		return fmt.Errorf("%w: handshake timeout %s is outside (0, 1m]", ErrTransportIdentity, s.HandshakeTimeout)
@@ -129,6 +198,9 @@ func (s SecureTransport) validate(localNodeID string, members []Member) error {
 // certificate here. Chain trust, hostname, expiry and usages remain part of the
 // existing peer TLS handshake.
 func validateLocalCertificate(cert tls.Certificate) error {
+	if len(cert.Certificate) == 0 {
+		return fmt.Errorf("%w: missing local certificate", ErrTransportIdentity)
+	}
 	leaf, err := x509.ParseCertificate(cert.Certificate[0])
 	if err != nil {
 		return fmt.Errorf("%w: parse local leaf certificate: %v", ErrTransportIdentity, err)
@@ -198,6 +270,12 @@ type transportHello struct {
 	CertFingerprint string `json:"cert_fingerprint"`
 }
 
+type localTLSIdentity struct {
+	cert        tls.Certificate
+	fingerprint string
+	hello       []byte
+}
+
 type secureStream struct {
 	net.Listener
 
@@ -208,13 +286,13 @@ type secureStream struct {
 	epoch       uint64
 	incarnation string
 
-	localHello []byte
-	serverTLS  *tls.Config
-	clientTLS  *tls.Config
+	local     atomic.Pointer[localTLSIdentity]
+	serverTLS *tls.Config
+	clientTLS *tls.Config
 
 	membersByID  map[string]Member
 	memberByAddr map[string]string
-	pinned       map[string]string
+	pinned       map[string]map[string]struct{}
 	capabilities []Capability
 
 	membershipMu     sync.RWMutex
@@ -260,21 +338,18 @@ func newSecureStreamFromListener(listener net.Listener, cfg SecureTransport, adv
 		_ = listener.Close()
 		return nil, fmt.Errorf("%w: local node %q at %q is not a static member", ErrTransportIdentity, localNodeID, advertise)
 	}
-	hello := transportHello{
-		Format:          transportHelloFormat,
-		Version:         transportHelloVersion,
-		ClusterID:       clusterID,
-		GroupID:         groupID,
-		Generation:      generation,
-		Epoch:           epoch,
-		Incarnation:     incarnation,
-		NodeID:          localNodeID,
-		CertFingerprint: leafFingerprint(cfg.Certificate),
-	}
-	encoded, err := encodeTransportHello(hello)
+	pinned := make(map[string]map[string]struct{}, len(members))
+	sets, err := cfg.certificateSets()
 	if err != nil {
 		_ = listener.Close()
-		return nil, err
+		return nil, fmt.Errorf("%w: %v", ErrTransportIdentity, err)
+	}
+	for id, set := range sets {
+		allowed := make(map[string]struct{}, len(set))
+		for _, fingerprint := range set {
+			allowed[fingerprint] = struct{}{}
+		}
+		pinned[id] = allowed
 	}
 	membersByID := make(map[string]Member, len(members))
 	memberByAddr := make(map[string]string, len(members))
@@ -282,29 +357,7 @@ func newSecureStreamFromListener(listener net.Listener, cfg SecureTransport, adv
 		membersByID[member.ID] = member
 		memberByAddr[member.Address] = member.ID
 	}
-	pinned := make(map[string]string, len(cfg.PeerCertificates))
-	for id, fingerprint := range cfg.PeerCertificates {
-		normalized, err := normalizeFingerprint(fingerprint)
-		if err != nil {
-			_ = listener.Close()
-			return nil, fmt.Errorf("%w: member %q: %v", ErrTransportIdentity, id, err)
-		}
-		pinned[id] = normalized
-	}
-	serverTLS := &tls.Config{
-		Certificates: []tls.Certificate{cfg.Certificate},
-		ClientCAs:    cfg.RootCAs,
-		ClientAuth:   tls.RequireAndVerifyClientCert,
-		MinVersion:   minimumTLSVersion,
-	}
-	clientTLS := &tls.Config{
-		Certificates:       []tls.Certificate{cfg.Certificate},
-		RootCAs:            cfg.RootCAs,
-		ServerName:         cfg.ServerName,
-		MinVersion:         minimumTLSVersion,
-		InsecureSkipVerify: false,
-	}
-	return &secureStream{
+	stream := &secureStream{
 		Listener:         listener,
 		localNodeID:      localNodeID,
 		clusterID:        clusterID,
@@ -312,71 +365,195 @@ func newSecureStreamFromListener(listener net.Listener, cfg SecureTransport, adv
 		generation:       generation,
 		epoch:            epoch,
 		incarnation:      incarnation,
-		localHello:       encoded,
-		serverTLS:        serverTLS,
-		clientTLS:        clientTLS,
+		serverTLS:        nil,
+		clientTLS:        nil,
+		capabilities:     nil,
 		membersByID:      membersByID,
 		memberByAddr:     memberByAddr,
 		pinned:           pinned,
 		handshakeTimeout: cfg.HandshakeTimeout,
 		logger:           logger,
-	}, nil
+	}
+	identity, err := stream.newLocalTLSIdentity(cfg.Certificate)
+	if err != nil {
+		_ = listener.Close()
+		return nil, fmt.Errorf("%w: %v", ErrTransportIdentity, err)
+	}
+	stream.local.Store(identity)
+	stream.serverTLS = &tls.Config{
+		GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+			current := stream.local.Load()
+			if current == nil {
+				return nil, fmt.Errorf("%w: local certificate is not installed", ErrTransportIdentity)
+			}
+			return &current.cert, nil
+		},
+		ClientCAs:  cfg.RootCAs,
+		ClientAuth: tls.RequireAndVerifyClientCert,
+		MinVersion: minimumTLSVersion,
+	}
+	stream.clientTLS = &tls.Config{
+		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+			current := stream.local.Load()
+			if current == nil {
+				return nil, fmt.Errorf("%w: local certificate is not installed", ErrTransportIdentity)
+			}
+			return &current.cert, nil
+		},
+		RootCAs:            cfg.RootCAs,
+		ServerName:         cfg.ServerName,
+		MinVersion:         minimumTLSVersion,
+		InsecureSkipVerify: false,
+	}
+	return stream, nil
+}
+
+func (s *secureStream) newLocalTLSIdentity(cert tls.Certificate) (*localTLSIdentity, error) {
+	fingerprint := leafFingerprint(cert)
+	if fingerprint == "" {
+		return nil, ErrCertificateMaterial
+	}
+	hello := transportHello{
+		Format:          transportHelloFormat,
+		Version:         transportHelloVersion,
+		ClusterID:       s.clusterID,
+		GroupID:         s.groupID,
+		Generation:      s.generation,
+		Epoch:           s.epoch,
+		Incarnation:     s.incarnation,
+		NodeID:          s.localNodeID,
+		CertFingerprint: fingerprint,
+	}
+	encoded, err := encodeTransportHello(hello)
+	if err != nil {
+		return nil, err
+	}
+	return &localTLSIdentity{cert: cert, fingerprint: fingerprint, hello: encoded}, nil
 }
 
 // installMembershipPlan atomically replaces the live peer-id/address/pin
 // tables. TLS configuration itself remains immutable; every new connection is
-// authenticated against the current table in verifyPeer. The local certificate
-// must remain pinned for this node, and every planned remote member must have a
-// distinct valid fingerprint.
+// authenticated against the current table in verifyPeer. Each member's pin set
+// must be non-empty, the running local certificate must remain in the local
+// member's set, and one fingerprint may not be shared by two members.
 func (s *secureStream) installMembershipPlan(plan MembershipPlan) error {
+	if err := plan.validate(); err != nil {
+		return fmt.Errorf("%w: %v", ErrTransportIdentity, err)
+	}
 	members := plan.members()
 	if len(members) == 0 {
 		return fmt.Errorf("%w: membership plan has no members", ErrTransportIdentity)
 	}
-	if len(plan.PeerCertificates) != len(members) {
-		return fmt.Errorf("%w: membership plan pins %d certificates for %d members",
-			ErrTransportIdentity, len(plan.PeerCertificates), len(members))
+	sets := plan.effectiveCertificateSets()
+	if len(sets) != len(members) {
+		return fmt.Errorf("%w: membership plan pins %d certificate sets for %d members",
+			ErrTransportIdentity, len(sets), len(members))
 	}
-	localPin, ok := plan.PeerCertificates[s.localNodeID]
+	localSet, ok := sets[s.localNodeID]
 	if !ok {
-		return fmt.Errorf("%w: membership plan has no local certificate pin for %q",
+		return fmt.Errorf("%w: membership plan has no local certificate pin set for %q",
 			ErrTransportIdentity, s.localNodeID)
 	}
-	normalizedLocal, err := normalizeFingerprint(localPin)
-	if err != nil {
-		return fmt.Errorf("%w: local pin: %v", ErrTransportIdentity, err)
-	}
-	if len(s.clientTLS.Certificates) == 0 || normalizedLocal != leafFingerprint(s.clientTLS.Certificates[0]) {
-		return fmt.Errorf("%w: membership plan local certificate pin does not match the running certificate",
+	current := s.local.Load()
+	if current == nil || !containsFingerprint(localSet, current.fingerprint) {
+		return fmt.Errorf("%w: membership plan local certificate set does not contain the running certificate",
 			ErrTransportIdentity)
 	}
 	membersByID := make(map[string]Member, len(members))
 	memberByAddr := make(map[string]string, len(members))
-	pinned := make(map[string]string, len(members))
+	pinned := make(map[string]map[string]struct{}, len(members))
 	seen := make(map[string]string, len(members))
 	for _, member := range members {
-		fingerprint, ok := plan.PeerCertificates[member.ID]
-		if !ok {
-			return fmt.Errorf("%w: member %q has no pinned certificate", ErrTransportIdentity, member.ID)
+		set, ok := sets[member.ID]
+		if !ok || len(set) == 0 {
+			return fmt.Errorf("%w: member %q has no certificate pin set", ErrTransportIdentity, member.ID)
 		}
-		normalized, err := normalizeFingerprint(fingerprint)
-		if err != nil {
-			return fmt.Errorf("%w: member %q: %v", ErrTransportIdentity, member.ID, err)
+		allowed := make(map[string]struct{}, len(set))
+		for _, fingerprint := range set {
+			if other, exists := seen[fingerprint]; exists {
+				return fmt.Errorf("%w: members %q and %q pin the same certificate",
+					ErrTransportIdentity, other, member.ID)
+			}
+			seen[fingerprint] = member.ID
+			allowed[fingerprint] = struct{}{}
 		}
-		if other, exists := seen[normalized]; exists {
-			return fmt.Errorf("%w: members %q and %q pin the same certificate",
-				ErrTransportIdentity, other, member.ID)
-		}
-		seen[normalized] = member.ID
 		membersByID[member.ID] = member
 		memberByAddr[member.Address] = member.ID
-		pinned[member.ID] = normalized
+		pinned[member.ID] = allowed
 	}
 	s.membershipMu.Lock()
 	s.membersByID = membersByID
 	s.memberByAddr = memberByAddr
 	s.pinned = pinned
 	s.membershipMu.Unlock()
+	return nil
+}
+
+// installLocalCertificate validates the replacement against the already
+// installed plan and atomically swaps the single snapshot used by the server
+// TLS GetCertificate, client TLS GetClientCertificate and transport hello. It
+// refuses unless the plan is the live v2 plan (same digest), every member has a
+// non-empty set, and this node's set contains both the running and new leaf.
+func (s *secureStream) installLocalCertificate(cert tls.Certificate, plan MembershipPlan) error {
+	if err := validateLocalCertificate(cert); err != nil {
+		return fmt.Errorf("%w: %w", ErrCertificateMaterial, err)
+	}
+	if err := plan.validate(); err != nil {
+		return fmt.Errorf("%w: %v", ErrCertificatePlanMismatch, err)
+	}
+	if plan.Version != membershipPlanVersionV2 {
+		return fmt.Errorf("%w: certificate rotation requires a version 2 plan", ErrCertificatePlanMismatch)
+	}
+	sets := plan.effectiveCertificateSets()
+	if len(sets) != len(plan.Members) {
+		return fmt.Errorf("%w: plan does not pin every member", ErrCertificatePlanMismatch)
+	}
+	localSet := sets[s.localNodeID]
+	if len(localSet) == 0 {
+		return fmt.Errorf("%w: plan has no local certificate set for %q", ErrCertificatePlanMismatch, s.localNodeID)
+	}
+	current := s.local.Load()
+	if current == nil {
+		return fmt.Errorf("%w: transport has no running local certificate", ErrCertificateMaterial)
+	}
+	newFingerprint := leafFingerprint(cert)
+	if !containsFingerprint(localSet, current.fingerprint) {
+		return fmt.Errorf("%w: plan local set does not retain the running certificate %s",
+			ErrCertificateNotPinned, current.fingerprint)
+	}
+	if !containsFingerprint(localSet, newFingerprint) {
+		return fmt.Errorf("%w: new certificate %s is not in the local pin set", ErrCertificateNotPinned, newFingerprint)
+	}
+	s.membershipMu.RLock()
+	pinnedMatches := true
+	for id, set := range sets {
+		live, ok := s.pinned[id]
+		if !ok || len(live) != len(set) {
+			pinnedMatches = false
+			break
+		}
+		for _, fingerprint := range set {
+			if _, exists := live[fingerprint]; !exists {
+				pinnedMatches = false
+				break
+			}
+		}
+		if !pinnedMatches {
+			break
+		}
+	}
+	s.membershipMu.RUnlock()
+	if !pinnedMatches {
+		return fmt.Errorf("%w: plan is not the currently installed transport pin table", ErrCertificatePlanMismatch)
+	}
+	identity, err := s.newLocalTLSIdentity(cert)
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrCertificateMaterial, err)
+	}
+	if current.fingerprint == newFingerprint {
+		return nil
+	}
+	s.local.Store(identity)
 	return nil
 }
 
@@ -452,7 +629,15 @@ func (c *capabilityConn) Read(p []byte) (int, error) {
 }
 
 func (s *secureStream) handshakeIncoming(raw net.Conn) (net.Conn, error) {
-	conn := tls.Server(raw, s.serverTLS.Clone())
+	identity := s.local.Load()
+	if identity == nil {
+		return nil, fmt.Errorf("%w: local certificate is not installed", ErrTransportIdentity)
+	}
+	serverConfig := s.serverTLS.Clone()
+	serverConfig.GetCertificate = func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+		return &identity.cert, nil
+	}
+	conn := tls.Server(raw, serverConfig)
 	deadline := time.Now().Add(s.handshakeTimeout)
 	if err := conn.SetDeadline(deadline); err != nil {
 		return nil, err
@@ -460,7 +645,7 @@ func (s *secureStream) handshakeIncoming(raw net.Conn) (net.Conn, error) {
 	if err := conn.Handshake(); err != nil {
 		return nil, fmt.Errorf("%w: TLS handshake: %v", ErrTransportIdentity, err)
 	}
-	hello, err := exchangeTransportHello(conn, s.localHello, s.handshakeTimeout)
+	hello, err := exchangeTransportHello(conn, identity.hello, s.handshakeTimeout)
 	if err != nil {
 		return nil, err
 	}
@@ -495,7 +680,16 @@ func (s *secureStream) Dial(address raft.ServerAddress, timeout time.Duration) (
 	if err != nil {
 		return nil, err
 	}
-	conn := tls.Client(raw, s.clientTLS.Clone())
+	identity := s.local.Load()
+	if identity == nil {
+		_ = raw.Close()
+		return nil, fmt.Errorf("%w: local certificate is not installed", ErrTransportIdentity)
+	}
+	clientConfig := s.clientTLS.Clone()
+	clientConfig.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		return &identity.cert, nil
+	}
+	conn := tls.Client(raw, clientConfig)
 	if err := conn.SetDeadline(deadline); err != nil {
 		_ = raw.Close()
 		return nil, err
@@ -504,7 +698,7 @@ func (s *secureStream) Dial(address raft.ServerAddress, timeout time.Duration) (
 		_ = raw.Close()
 		return nil, fmt.Errorf("%w: TLS handshake with %q: %v", ErrTransportIdentity, address, err)
 	}
-	hello, err := exchangeTransportHello(conn, s.localHello, s.handshakeTimeout)
+	hello, err := exchangeTransportHello(conn, identity.hello, s.handshakeTimeout)
 	if err != nil {
 		_ = raw.Close()
 		return nil, err
@@ -553,8 +747,11 @@ func (s *secureStream) verifyPeer(conn *tls.Conn, hello transportHello, wantNode
 	if fingerprint != hello.CertFingerprint {
 		return fmt.Errorf("%w: handshake certificate fingerprint does not match the TLS chain", ErrTransportIdentity)
 	}
-	if !pinOK || pinned != fingerprint {
-		return fmt.Errorf("%w: certificate for %q is not the pinned member certificate", ErrTransportIdentity, hello.NodeID)
+	if !pinOK {
+		return fmt.Errorf("%w: certificate for %q has no pinned certificate set", ErrTransportIdentity, hello.NodeID)
+	}
+	if _, allowed := pinned[fingerprint]; !allowed {
+		return fmt.Errorf("%w: certificate for %q is not in the pinned member certificate set", ErrTransportIdentity, hello.NodeID)
 	}
 	if hello.Incarnation == "" {
 		return fmt.Errorf("%w: peer omitted its incarnation", ErrTransportIdentity)
@@ -632,9 +829,7 @@ func newTransport(bind, advertise string, opts Options, logger hclog.Logger) (*r
 	members := opts.Members
 	if opts.Membership != nil {
 		members = opts.Membership.members()
-		if len(opts.Membership.PeerCertificates) != 0 {
-			secure.PeerCertificates = opts.Membership.PeerCertificates
-		}
+		applyMembershipPlanPins(&secure, *opts.Membership)
 	}
 	stream, err := newSecureStream(secure, bind, advertise, members,
 		opts.NodeID, opts.ClusterID, opts.GroupID, opts.Incarnation, opts.Generation, opts.Epoch, logger)

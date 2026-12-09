@@ -219,6 +219,85 @@ func TestAuthorityConfigCheckedUsesEffectivePlanForAddedMigratedVoter(t *testing
 	}
 }
 
+func TestAuthorityConfigCheckedLoadsV2CertificateSets(t *testing.T) {
+	root := t.TempDir()
+	certPath, keyPath, fingerprint := writeHashicorpCertificate(t, root)
+	caPath := filepath.Join(root, "ca.pem")
+	certPEM, err := os.ReadFile(certPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(caPath, certPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	authorityDir := filepath.Join(root, "authority")
+	seed, err := cm.Open(cm.Config{Directory: authorityDir, ClusterID: "cluster", NodeID: "meta-a", PeerNodeID: "legacy-peer", Incarnation: "one", Epoch: 9, Role: cm.Leader})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := seed.Close(); err != nil {
+		t.Fatal(err)
+	}
+	authorityManifest, err := cm.PlanAuthorityMigrationTo(authorityDir, cm.EngineHashiCorpRaft, time.Date(2026, 12, 9, 2, 3, 4, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := cm.NewHashiCorpTargetManifest(authorityManifest, "cluster", "meta-group", 2, 9, []cm.HashiCorpTargetMember{{
+		NodeID: "meta-a", Address: "127.0.0.1:17420", PeerNodeID: "raft:meta-a",
+		Incarnation: "one", Epoch: 9, CertificateFingerprint: fingerprint,
+	}}, time.Date(2026, 12, 9, 2, 3, 5, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cm.PublishHashiCorpTargetManifest(cm.HashiCorpTargetManifestPath(authorityDir), target); err != nil {
+		t.Fatal(err)
+	}
+	bootstrap := []hashicorpraft.Member{{ID: "meta-a", Address: "127.0.0.1:17420"}}
+	planned := []hashicorpraft.MembershipMember{{ID: "meta-a", Address: "127.0.0.1:17420"}}
+	plan, err := hashicorpraft.BuildMembershipPlanWithCertificateSets("cluster", "meta-group", 1, nil, bootstrap, planned,
+		map[string][]string{"meta-a": {fingerprint}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	planPath := filepath.Join(root, "membership-plan-v2.json")
+	if err := hashicorpraft.PublishMembershipPlanFile(planPath, plan); err != nil {
+		t.Fatal(err)
+	}
+	cfg := cluster.Config{
+		ClusterID: "cluster", ReplicaID: "meta-a", Incarnation: "one", AuthEpoch: 9,
+		Consensus: &cluster.ConsensusConfig{
+			Version: 1, GroupID: "meta-group", Generation: 2, Engine: "hashicorp-raft",
+			Members: []cluster.ConsensusMember{{ID: "meta-a", Endpoint: "https://127.0.0.1:7420", Weight: 1, Priority: 1}},
+			Hashicorp: &cluster.HashicorpConsensusConfig{
+				GroupID: "meta-group", Generation: 2, Bind: "127.0.0.1:17420", Advertise: "127.0.0.1:17420",
+				Members:            []cluster.HashicorpConsensusMember{{ID: "meta-a", Address: "127.0.0.1:17420"}},
+				CAFile:             caPath,
+				CertificateFile:    certPath,
+				PrivateKeyFile:     keyPath,
+				ServerName:         "meta-a",
+				MembershipPlanFile: planPath,
+			},
+		},
+	}
+	assembled, err := AuthorityConfigChecked(cfg, authorityDir)
+	if err != nil {
+		t.Fatalf("assemble v2 plan: %v", err)
+	}
+	if assembled.Hashicorp == nil || assembled.Hashicorp.Transport == nil {
+		t.Fatal("v2 plan did not assemble a transport")
+	}
+	transport := assembled.Hashicorp.Transport
+	if len(transport.PeerCertificates) != 0 {
+		t.Fatalf("v2 transport retained legacy pins: %v", transport.PeerCertificates)
+	}
+	if got := transport.PeerCertificateSets["meta-a"]; len(got) != 1 || got[0] != fingerprint {
+		t.Fatalf("v2 transport sets=%v", transport.PeerCertificateSets)
+	}
+	if err := transport.Validate("meta-a", []hashicorpraft.Member{bootstrap[0]}); err != nil {
+		t.Fatalf("v2 transport validate: %v", err)
+	}
+}
+
 func TestResolveHashiCorpPeerNodeIDKeepsMultiMemberLegacyFallback(t *testing.T) {
 	cfg := cluster.Config{ClusterID: "cluster", ReplicaID: "meta-a", Incarnation: "one", AuthEpoch: 9}
 	h := &cluster.HashicorpConsensusConfig{

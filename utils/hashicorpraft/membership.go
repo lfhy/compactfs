@@ -17,10 +17,23 @@ import (
 )
 
 const (
-	membershipPlanFormat  = "compactfs-hashicorp-raft-membership"
-	membershipPlanVersion = uint32(1)
+	membershipPlanFormat = "compactfs-hashicorp-raft-membership"
+	// membershipPlanVersionV1 uses one PeerCertificates pin per member.
+	membershipPlanVersionV1 = uint32(1)
+	// membershipPlanVersionV2 replaces PeerCertificates with a non-empty
+	// PeerCertificateSets entry per member. The set is the overlap window
+	// that lets an operator install both the old and new leaf before any
+	// member switches its local TLS certificate.
+	membershipPlanVersionV2 = uint32(2)
+	// membershipPlanVersion is the legacy builder's version. Existing callers
+	// and canonical v1 files retain their exact bytes and semantics.
+	membershipPlanVersion = membershipPlanVersionV1
 	membershipPlanFile    = "membership-plan.json"
 	maxMembershipPlanSize = 64 << 10
+	// maxCertificatePinsPerMember bounds one member's old+new overlap window.
+	// Eight is deliberately generous for staged rotations while keeping the
+	// handshake pin table bounded.
+	maxCertificatePinsPerMember = 8
 )
 
 // ErrMembershipPlan reports a plan that cannot authorize the requested voter
@@ -64,7 +77,12 @@ type MembershipPlan struct {
 	PreviousMembers  []MembershipMember `json:"previous_members,omitempty"`
 	Members          []MembershipMember `json:"members"`
 	PeerCertificates map[string]string  `json:"peer_certificates,omitempty"`
-	Digest           string             `json:"digest"`
+	// PeerCertificateSets is the v2 per-member pin set. Version 1 files omit
+	// it and keep their single PeerCertificates pin semantics. Version 2 files
+	// must leave PeerCertificates empty and give every member a non-empty,
+	// sorted, duplicate-free set.
+	PeerCertificateSets map[string][]string `json:"peer_certificate_sets,omitempty"`
+	Digest              string              `json:"digest"`
 }
 
 func (p MembershipPlan) members() []Member {
@@ -73,6 +91,116 @@ func (p MembershipPlan) members() []Member {
 		members[i] = Member{ID: member.ID, Address: member.Address}
 	}
 	return members
+}
+
+// normalizeCertificateFingerprintSet validates one member's pin set. The
+// canonical representation is lowercase hexadecimal SHA-256 values in
+// ascending order with no duplicates. Callers that construct plans use this
+// normalizer; a decoded plan is rejected unless it already has that exact
+// representation.
+func normalizeCertificateFingerprintSet(values []string) ([]string, error) {
+	if len(values) == 0 {
+		return nil, errors.New("certificate pin set is empty")
+	}
+	if len(values) > maxCertificatePinsPerMember {
+		return nil, fmt.Errorf("certificate pin set has %d entries, limit %d", len(values), maxCertificatePinsPerMember)
+	}
+	normalized := make([]string, len(values))
+	seen := make(map[string]struct{}, len(values))
+	for i, value := range values {
+		fingerprint, err := normalizeFingerprint(value)
+		if err != nil {
+			return nil, err
+		}
+		if _, exists := seen[fingerprint]; exists {
+			return nil, fmt.Errorf("certificate pin set contains duplicate fingerprint %s", fingerprint)
+		}
+		seen[fingerprint] = struct{}{}
+		normalized[i] = fingerprint
+	}
+	sort.Strings(normalized)
+	return normalized, nil
+}
+
+// validateCanonicalCertificateFingerprintSet requires a decoded plan's slice
+// to already be the exact lowercase sorted representation produced by the
+// builder. This keeps the JSON digest independent of map iteration order.
+func validateCanonicalCertificateFingerprintSet(values []string) ([]string, error) {
+	normalized, err := normalizeCertificateFingerprintSet(values)
+	if err != nil {
+		return nil, err
+	}
+	if len(values) != len(normalized) {
+		return nil, errors.New("certificate pin set has an unexpected length")
+	}
+	for i, value := range values {
+		if value != normalized[i] {
+			return nil, errors.New("certificate pin set is not canonical (lowercase sorted fingerprints required)")
+		}
+	}
+	return normalized, nil
+}
+
+// effectiveCertificateSets returns the plan's normalized member pin table.
+// Version 1 plans yield singleton sets from PeerCertificates; version 2 plans
+// yield their explicit sets. A plan with no certificate pins yields nil.
+func (p MembershipPlan) effectiveCertificateSets() map[string][]string {
+	if len(p.PeerCertificateSets) != 0 {
+		sets := make(map[string][]string, len(p.PeerCertificateSets))
+		for id, set := range p.PeerCertificateSets {
+			sets[id] = append([]string(nil), set...)
+		}
+		return sets
+	}
+	if len(p.PeerCertificates) == 0 {
+		return nil
+	}
+	sets := make(map[string][]string, len(p.PeerCertificates))
+	for id, fingerprint := range p.PeerCertificates {
+		sets[id] = []string{fingerprint}
+	}
+	return sets
+}
+
+// PeerCertificateSet returns a copy of the normalized pin set for one member.
+// It exposes the exact old+new overlap window to operators without granting
+// any authority by itself.
+func (p MembershipPlan) PeerCertificateSet(id string) []string {
+	set, ok := p.effectiveCertificateSets()[id]
+	if !ok {
+		return nil
+	}
+	return set
+}
+
+// EffectivePeerCertificateSets returns a deep copy of the complete per-member
+// pin table. It is the startup assembler's authoritative view of a v1 or v2
+// plan, so a v2 file does not silently degrade into an empty legacy pin map.
+func (p MembershipPlan) EffectivePeerCertificateSets() map[string][]string {
+	sets := p.effectiveCertificateSets()
+	if sets == nil {
+		return nil
+	}
+	copied := make(map[string][]string, len(sets))
+	for id, set := range sets {
+		copied[id] = append([]string(nil), set...)
+	}
+	return copied
+}
+
+// HasCertificatePins reports whether the plan carries a complete per-member
+// pin table. Version 1 plans without pins preserve the legacy static behavior.
+func (p MembershipPlan) HasCertificatePins() bool {
+	return len(p.effectiveCertificateSets()) != 0
+}
+
+func containsFingerprint(set []string, fingerprint string) bool {
+	for _, candidate := range set {
+		if candidate == fingerprint {
+			return true
+		}
+	}
+	return false
 }
 
 // clone returns a deep copy so a live node never aliases an operator-supplied
@@ -85,6 +213,12 @@ func (p MembershipPlan) clone() MembershipPlan {
 		plan.PeerCertificates = make(map[string]string, len(p.PeerCertificates))
 		for id, fingerprint := range p.PeerCertificates {
 			plan.PeerCertificates[id] = fingerprint
+		}
+	}
+	if p.PeerCertificateSets != nil {
+		plan.PeerCertificateSets = make(map[string][]string, len(p.PeerCertificateSets))
+		for id, set := range p.PeerCertificateSets {
+			plan.PeerCertificateSets[id] = append([]string(nil), set...)
 		}
 	}
 	return plan
@@ -123,7 +257,42 @@ func validateMembershipPlanSuccessor(current, next MembershipPlan) error {
 	if !sameMembershipMembers(next.PreviousMembers, current.Members) {
 		return fmt.Errorf("%w: previous member set does not match the live plan", ErrMembershipPlan)
 	}
+	if err := validateCertificateSetSuccessor(current, next); err != nil {
+		return err
+	}
 	return validateMembershipIdentitySuccessor(current, next)
+}
+
+// validateCertificateSetSuccessor preserves the explicit old-certificate
+// overlap window when either side is a v2 plan. A member's new pin set must
+// intersect the previous set, so a rotation must first publish old+new and may
+// then publish a set containing only the new fingerprint. Version 1 to version
+// 1 pin changes retain their historical unchecked behavior.
+func validateCertificateSetSuccessor(current, next MembershipPlan) error {
+	if current.Version != membershipPlanVersionV2 && next.Version != membershipPlanVersionV2 {
+		return nil
+	}
+	currentSets := current.effectiveCertificateSets()
+	nextSets := next.effectiveCertificateSets()
+	for _, member := range next.Members {
+		previous := currentSets[member.ID]
+		if len(previous) == 0 {
+			continue
+		}
+		successor := nextSets[member.ID]
+		overlap := false
+		for _, fingerprint := range successor {
+			if containsFingerprint(previous, fingerprint) {
+				overlap = true
+				break
+			}
+		}
+		if !overlap {
+			return fmt.Errorf("%w: member %q successor certificate set does not retain any previous pin",
+				ErrMembershipPlan, member.ID)
+		}
+	}
+	return nil
 }
 
 // validateMembershipIdentitySuccessor forbids a plan from silently changing an
@@ -214,7 +383,8 @@ func validateMembershipMemberIdentity(member MembershipMember) error {
 }
 
 func (p MembershipPlan) validate() error {
-	if p.Format != membershipPlanFormat || p.Version != membershipPlanVersion {
+	if p.Format != membershipPlanFormat ||
+		(p.Version != membershipPlanVersionV1 && p.Version != membershipPlanVersionV2) {
 		return fmt.Errorf("%w: unsupported format or version", ErrMembershipPlan)
 	}
 	if strings.TrimSpace(p.ClusterID) == "" || strings.TrimSpace(p.GroupID) == "" || p.Revision == 0 {
@@ -271,17 +441,49 @@ func (p MembershipPlan) validate() error {
 	if bound != 0 && bound != len(p.Members) {
 		return fmt.Errorf("%w: identity binding must cover every planned member", ErrMembershipPlan)
 	}
-	if len(p.PeerCertificates) != 0 {
-		if len(p.PeerCertificates) != len(p.Members) {
-			return fmt.Errorf("%w: peer certificate pins do not cover every member", ErrMembershipPlan)
+	switch p.Version {
+	case membershipPlanVersionV1:
+		if len(p.PeerCertificateSets) != 0 {
+			return fmt.Errorf("%w: version 1 plan cannot carry peer_certificate_sets", ErrMembershipPlan)
 		}
-		for _, member := range p.Members {
-			fingerprint, ok := p.PeerCertificates[member.ID]
-			if !ok {
-				return fmt.Errorf("%w: member %q has no certificate pin", ErrMembershipPlan, member.ID)
+		if len(p.PeerCertificates) != 0 {
+			if len(p.PeerCertificates) != len(p.Members) {
+				return fmt.Errorf("%w: peer certificate pins do not cover every member", ErrMembershipPlan)
 			}
-			if _, err := normalizeFingerprint(fingerprint); err != nil {
+			for _, member := range p.Members {
+				fingerprint, ok := p.PeerCertificates[member.ID]
+				if !ok {
+					return fmt.Errorf("%w: member %q has no certificate pin", ErrMembershipPlan, member.ID)
+				}
+				if _, err := normalizeFingerprint(fingerprint); err != nil {
+					return fmt.Errorf("%w: member %q: %v", ErrMembershipPlan, member.ID, err)
+				}
+			}
+		}
+	case membershipPlanVersionV2:
+		if len(p.PeerCertificates) != 0 {
+			return fmt.Errorf("%w: version 2 plan must use peer_certificate_sets, not peer_certificates", ErrMembershipPlan)
+		}
+		if len(p.PeerCertificateSets) != len(p.Members) {
+			return fmt.Errorf("%w: peer certificate sets cover %d entries for %d members",
+				ErrMembershipPlan, len(p.PeerCertificateSets), len(p.Members))
+		}
+		seenFingerprints := make(map[string]string, len(p.Members))
+		for _, member := range p.Members {
+			set, ok := p.PeerCertificateSets[member.ID]
+			if !ok {
+				return fmt.Errorf("%w: member %q has no certificate pin set", ErrMembershipPlan, member.ID)
+			}
+			normalized, err := validateCanonicalCertificateFingerprintSet(set)
+			if err != nil {
 				return fmt.Errorf("%w: member %q: %v", ErrMembershipPlan, member.ID, err)
+			}
+			for _, fingerprint := range normalized {
+				if other, exists := seenFingerprints[fingerprint]; exists {
+					return fmt.Errorf("%w: members %q and %q share certificate %s",
+						ErrMembershipPlan, other, member.ID, fingerprint)
+				}
+				seenFingerprints[fingerprint] = member.ID
 			}
 		}
 	}
@@ -412,6 +614,9 @@ func PublishMembershipPlanFile(path string, plan MembershipPlan) error {
 			}
 		}
 		if err := validateMembershipIdentitySuccessor(*existing, plan); err != nil {
+			return err
+		}
+		if err := validateCertificateSetSuccessor(*existing, plan); err != nil {
 			return err
 		}
 	}
@@ -547,6 +752,70 @@ func BuildMembershipPlanWithIdentities(clusterID, groupID string, revision uint6
 			return MembershipPlan{}, err
 		}
 		if err := plan.validate(); err != nil {
+			return MembershipPlan{}, err
+		}
+	}
+	return plan, nil
+}
+
+// BuildMembershipPlanWithCertificateSets constructs a version 2 plan with an
+// explicit old+new pin set per member. It is the certificate-rotation builder:
+// callers first publish a plan whose local set contains both the running leaf
+// and the replacement leaf, install it on every voter, and only then switch
+// local certificates. Previous may be a version 1 or version 2 plan.
+func BuildMembershipPlanWithCertificateSets(clusterID, groupID string, revision uint64, previous *MembershipPlan, bootstrap []Member, members []MembershipMember, peerCertificateSets map[string][]string) (MembershipPlan, error) {
+	if revision == 0 {
+		return MembershipPlan{}, fmt.Errorf("%w: revision must be positive", ErrMembershipPlan)
+	}
+	if revision == 1 && previous != nil {
+		return MembershipPlan{}, fmt.Errorf("%w: revision 1 cannot have a previous plan", ErrMembershipPlan)
+	}
+	if revision > 1 {
+		if previous == nil {
+			return MembershipPlan{}, fmt.Errorf("%w: revision %d requires the previous plan", ErrMembershipPlan, revision)
+		}
+		if previous.Revision+1 != revision {
+			return MembershipPlan{}, fmt.Errorf("%w: revision %d does not follow %d", ErrMembershipPlan, revision, previous.Revision)
+		}
+	}
+	var previousDigest string
+	var previousMembers []MembershipMember
+	if previous != nil {
+		previousDigest = previous.Digest
+		previousMembers = append([]MembershipMember(nil), previous.Members...)
+	}
+	digest, err := configurationDigest(raftConfiguration(bootstrap))
+	if err != nil {
+		return MembershipPlan{}, err
+	}
+	plan := MembershipPlan{
+		Format: membershipPlanFormat, Version: membershipPlanVersionV2,
+		ClusterID: clusterID, GroupID: groupID, Revision: revision,
+		BootstrapSHA256: digest, PreviousSHA256: previousDigest,
+		Members:         append([]MembershipMember(nil), members...),
+		PreviousMembers: previousMembers,
+	}
+	sort.Slice(plan.Members, func(i, j int) bool { return plan.Members[i].ID < plan.Members[j].ID })
+	sort.Slice(plan.PreviousMembers, func(i, j int) bool { return plan.PreviousMembers[i].ID < plan.PreviousMembers[j].ID })
+	if len(peerCertificateSets) != 0 {
+		plan.PeerCertificateSets = make(map[string][]string, len(peerCertificateSets))
+		for id, set := range peerCertificateSets {
+			normalized, err := normalizeCertificateFingerprintSet(set)
+			if err != nil {
+				return MembershipPlan{}, fmt.Errorf("%w: member %q: %v", ErrMembershipPlan, id, err)
+			}
+			plan.PeerCertificateSets[id] = normalized
+		}
+	}
+	plan.Digest, err = plan.canonicalDigest()
+	if err != nil {
+		return MembershipPlan{}, err
+	}
+	if err := plan.validate(); err != nil {
+		return MembershipPlan{}, err
+	}
+	if previous != nil {
+		if err := validateCertificateSetSuccessor(*previous, plan); err != nil {
 			return MembershipPlan{}, err
 		}
 	}

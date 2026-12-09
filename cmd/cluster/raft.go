@@ -86,16 +86,31 @@ func AuthorityConfigChecked(cfg cluster.Config, directory string) (cm.Config, er
 		members = append(members, hashicorpraft.Member{ID: member.ID, Address: member.Address})
 	}
 	pins := make(map[string]string, len(h.PeerCertificates))
+	var pinSets map[string][]string
 	if membership != nil {
-		for id, pin := range membership.PeerCertificates {
-			pins[id] = pin
+		pinSets = membership.EffectivePeerCertificateSets()
+		if membership.Version == 1 {
+			for id, set := range pinSets {
+				if len(set) != 0 {
+					pins[id] = set[0]
+				}
+			}
+			pinSets = nil
 		}
 		for id, pin := range h.PeerCertificates {
-			planned, ok := pins[id]
-			if !ok {
+			set := membership.PeerCertificateSet(id)
+			if len(set) == 0 {
 				continue
 			}
-			if !strings.EqualFold(strings.TrimSpace(planned), strings.TrimSpace(pin)) {
+			normalized := strings.ToLower(strings.TrimSpace(pin))
+			matched := false
+			for _, fingerprint := range set {
+				if fingerprint == normalized {
+					matched = true
+					break
+				}
+			}
+			if !matched {
 				return cm.Config{}, fmt.Errorf("HashiCorp certificate pin for %s differs between config and membership plan", id)
 			}
 		}
@@ -105,6 +120,10 @@ func AuthorityConfigChecked(cfg cluster.Config, directory string) (cm.Config, er
 		}
 	}
 	transport := &hashicorpraft.SecureTransport{Certificate: certificate, RootCAs: roots, ServerName: h.ServerName, PeerCertificates: pins}
+	if pinSets != nil {
+		transport.PeerCertificates = nil
+		transport.PeerCertificateSets = pinSets
+	}
 	base.Engine, base.Weighted = cm.EngineHashiCorpRaft, false
 	base.Hashicorp = &cm.HashicorpConfig{GroupID: h.GroupID, Generation: h.Generation, Bind: h.Bind, Advertise: h.Advertise, Members: members, Membership: membership, JoinExisting: h.JoinExisting, Transport: transport}
 	return base, nil
@@ -188,8 +207,19 @@ func resolveHashiCorpPeerNodeID(directory string, cfg cluster.Config, h *cluster
 		if member.PeerNodeID != "" && (member.PeerNodeID != targetMember.PeerNodeID || member.Incarnation != targetMember.Incarnation || member.Epoch != targetMember.Epoch) {
 			return "", fmt.Errorf("%w: planned member %q identity differs from target manifest", cm.ErrMigrationMismatch, member.ID)
 		}
-		pin := strings.ToLower(strings.TrimSpace(membership.PeerCertificates[member.ID]))
-		if pin != "" && pin != targetMember.CertificateFingerprint {
+		if set := membership.PeerCertificateSet(member.ID); len(set) > 0 {
+			fingerprint := strings.ToLower(strings.TrimSpace(targetMember.CertificateFingerprint))
+			matched := false
+			for _, candidate := range set {
+				if candidate == fingerprint {
+					matched = true
+					break
+				}
+			}
+			if fingerprint != "" && !matched {
+				return "", fmt.Errorf("%w: planned certificate pin for member %q differs from target manifest", cm.ErrMigrationMismatch, member.ID)
+			}
+		} else if pin := strings.ToLower(strings.TrimSpace(membership.PeerCertificates[member.ID])); pin != "" && pin != targetMember.CertificateFingerprint {
 			return "", fmt.Errorf("%w: planned certificate pin for member %q differs from target manifest", cm.ErrMigrationMismatch, member.ID)
 		}
 	}

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/tls"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -352,8 +353,8 @@ func ValidateOptions(raw Options) error {
 	}
 	if opts.SecureTransport != nil {
 		transport := *opts.SecureTransport
-		if opts.Membership != nil && len(opts.Membership.PeerCertificates) != 0 {
-			transport.PeerCertificates = opts.Membership.PeerCertificates
+		if opts.Membership != nil {
+			applyMembershipPlanPins(&transport, *opts.Membership)
 		}
 		if err := transport.validate(opts.NodeID, runtimeMembers); err != nil {
 			return err
@@ -952,11 +953,15 @@ func (n *Node) InstallMembershipPlan(ctx context.Context, plan MembershipPlan) e
 		}
 	}
 	if secure != nil {
-		if len(plan.PeerCertificates) != len(plan.Members) {
+		sets := plan.effectiveCertificateSets()
+		if len(sets) != len(plan.Members) {
 			return fmt.Errorf("%w: successor plan must pin every planned member certificate", ErrMembershipPlan)
 		}
 		transport := *n.opts.SecureTransport
-		transport.PeerCertificates = plan.PeerCertificates
+		applyMembershipPlanPins(&transport, plan)
+		if current := secure.local.Load(); current != nil {
+			transport.Certificate = current.cert
+		}
 		if err := transport.validate(n.opts.NodeID, plan.members()); err != nil {
 			return fmt.Errorf("%w: successor transport pins: %v", ErrMembershipPlan, err)
 		}
@@ -984,6 +989,67 @@ func (n *Node) InstallMembershipPlan(ctx context.Context, plan MembershipPlan) e
 		n.fsm.setSnapshotPeerNodeIDs(peers)
 	}
 	n.membership.Store(&plan)
+	return nil
+}
+
+// InstallLocalCertificate atomically switches this node's Raft mTLS leaf after
+// the live plan has established an old+new overlap window. The required order
+// is:
+//
+//  1. publish a version 2 plan whose local member set contains the currently
+//     running fingerprint and the replacement fingerprint;
+//  2. install that exact plan on every voter (InstallMembershipPlan);
+//  3. call InstallLocalCertificate on each node.
+//
+// Until a later plan removes the old fingerprint, peers continue to accept the
+// old certificate; that is the explicit rollback window. Refusals wrap
+// ErrCertificateRotation and one of ErrCertificatePlanMismatch,
+// ErrCertificateNotPinned, or ErrCertificateMaterial. A successful repeat with
+// the already-running certificate is idempotent. The plan argument must be the
+// live plan's exact digest.
+func (n *Node) InstallLocalCertificate(ctx context.Context, cert tls.Certificate, plan MembershipPlan) error {
+	if n == nil {
+		return ErrClosed
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := validateLocalCertificate(cert); err != nil {
+		return fmt.Errorf("%w: %w: %v", ErrCertificateRotation, ErrCertificateMaterial, err)
+	}
+	if err := plan.validate(); err != nil {
+		return fmt.Errorf("%w: %w: %v", ErrCertificateRotation, ErrCertificatePlanMismatch, err)
+	}
+	n.membershipMu.Lock()
+	defer n.membershipMu.Unlock()
+	n.startMu.Lock()
+	defer n.startMu.Unlock()
+	n.mu.Lock()
+	if n.closed {
+		n.mu.Unlock()
+		return ErrClosed
+	}
+	if !n.started || n.secure == nil {
+		n.mu.Unlock()
+		return fmt.Errorf("%w: node is not a started mutual-TLS node", ErrCertificateRotation)
+	}
+	secure := n.secure
+	current := n.membership.Load()
+	n.mu.Unlock()
+	if current == nil {
+		return fmt.Errorf("%w: %w: no live membership plan", ErrCertificateRotation, ErrCertificatePlanMismatch)
+	}
+	if current.Digest != plan.Digest {
+		return fmt.Errorf("%w: %w: plan %s is not the live plan %s",
+			ErrCertificateRotation, ErrCertificatePlanMismatch, plan.Digest, current.Digest)
+	}
+	if err := secure.installLocalCertificate(cert, plan); err != nil {
+		return fmt.Errorf("%w: %w", ErrCertificateRotation, err)
+	}
+	transport := *n.opts.SecureTransport
+	transport.Certificate = cert
+	applyMembershipPlanPins(&transport, plan)
+	n.opts.SecureTransport = &transport
 	return nil
 }
 

@@ -1,3 +1,5 @@
+2026-12-09 HashiCorp mTLS certificate rotation stays in `utils/hashicorpraft` (`membership.go`, `transport.go`, `node.go`, three rotation/plan test files and a small process-helper extension in `cluster_linux_test.go`); `cmd/cluster/raft.go` only adapts v2 plan pin sets at startup. No new package, directory, wire field or volume format. See [record](../docs/hashicorp-certificate-rotation-20261209.md).
+
 2026-12-09 `fs/cluster/placement/prepare_batch.go` owns the cold-slot `PrimePrepareVolumes` capacity prime and its tests; `fs/cluster/files/direct_begin_prepare_batch.go` calls it before the per-item loop, with `fs/cluster/files/direct_begin_prepare_prime_test.go` covering the real three-voter/three-RF3-Local geometry. No new package, wire field or volume format; every file's scalar Prepare/lease/fence/CAS and publication ownership remain. See [record](../docs/writepath-placement-prepare-prime-20261209.md).
 
 2026-12-04 现有fs/cluster/auth/authority_checkpoint.go拥有离线原native还原；cmd/auth/migration_source_checkpoint*.go拥有命令/平台稳定FD输入/单元及三产品回归。没有新包或目录，原native planner/executor仍在cmd/cluster。 见[实现与实测](../docs/auth-authority-source-checkpoint-20261204.md)。
