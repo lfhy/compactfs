@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
 )
@@ -198,6 +199,7 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 	c.connectionMu.RLock()
 	current := c.rpc
 	baseline := c.info
+	previousSession := c.session
 	c.connectionMu.RUnlock()
 	if current != previous {
 		return nil
@@ -233,6 +235,17 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 	if err := validateHomeWriter(r.Volume, c.config.Consistency); err != nil {
 		_ = rpc.Close()
 		return err
+	}
+	// The old session is already fenced by the new generation, but its handles
+	// and unpublished direct plans still occupy server-side reservations.
+	// Closing it through the recertified transport makes the handover
+	// immediate instead of waiting for SessionTTL. The close is idempotent and
+	// never turns a successful reconnect into a failure: a lost reply leaves
+	// the same bounded TTL fallback as a crashed writer.
+	if previousSession != "" {
+		closeCtx, stopClose := context.WithTimeout(ctx, 5*time.Second)
+		_, _ = call(closeCtx, rpc, "session.close", request{Session: previousSession})
+		stopClose()
 	}
 	c.connectionMu.Lock()
 	c.rpc, c.session = rpc, session
