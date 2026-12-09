@@ -69,12 +69,21 @@ func TestMetaHashiCorpServingDrainExternalProcessLifecycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	keep := os.Getenv("CPFS_META_HASHICORP_DRAIN_KEEP") == "1"
+	supervised := os.Getenv("CPFS_META_HASHICORP_EXTERNAL_SUPERVISOR") == "1"
+	var supervisor *externalMetaSupervisor
+	if supervised {
+		supervisor = startExternalMetaSupervisor(t, root, temp)
+	}
 	var processes []*metaRestartProcess
 	var relays []*metaPartitionRelay
 	t.Cleanup(func() {
-		for i := len(processes) - 1; i >= 0; i-- {
-			if processes[i] != nil {
-				processes[i].terminate(t)
+		if supervised {
+			supervisor.shutdown(t)
+		} else {
+			for i := len(processes) - 1; i >= 0; i-- {
+				if processes[i] != nil {
+					processes[i].terminate(t)
+				}
 			}
 		}
 		for i := len(relays) - 1; i >= 0; i-- {
@@ -91,11 +100,25 @@ func TestMetaHashiCorpServingDrainExternalProcessLifecycle(t *testing.T) {
 			t.Errorf("remove serving-drain artifacts: %v", err)
 		}
 	})
+	var metaProcesses []*metaRestartProcess
 	start := func(name string, args ...string) *metaRestartProcess {
 		t.Helper()
+		if supervised {
+			process := supervisor.start(t, name, append([]string{binary}, args...))
+			processes = append(processes, process)
+			return process
+		}
 		process := startMetaRestartProcess(t, root, temp, name, binary, args)
 		processes = append(processes, process)
 		return process
+	}
+	kill := func(index int) {
+		t.Helper()
+		if supervised {
+			supervisor.kill(t, metaProcesses[index])
+			return
+		}
+		metaProcesses[index].killNine(t)
 	}
 	reserve := func() string {
 		t.Helper()
@@ -159,7 +182,7 @@ func TestMetaHashiCorpServingDrainExternalProcessLifecycle(t *testing.T) {
 	identity := load("client")
 	adminPath := filepath.Join(credentials, "admin.json")
 
-	metaProcesses := make([]*metaRestartProcess, 3)
+	metaProcesses = make([]*metaRestartProcess, 3)
 	metaArgs := make([][]string, 3)
 	for i := range metaInternal {
 		name := fmt.Sprintf("meta-%d", i+1)
@@ -304,7 +327,7 @@ func TestMetaHashiCorpServingDrainExternalProcessLifecycle(t *testing.T) {
 	}
 
 	old := leader.index
-	metaProcesses[old].killNine(t)
+	kill(old)
 	replacement := waitMetaRuntimeLeaderExcept(t, ctx, metaAddresses, metaProcesses, clientHTTP, old)
 	t.Logf("replacement HashiCorp serving leader meta-%d term=%d while the old member is stopped", replacement.index+1, replacement.status.Term)
 	metaProcesses[old] = start(fmt.Sprintf("meta-%d-restarted", old+1), metaArgs[old]...)
@@ -343,7 +366,7 @@ func TestMetaHashiCorpServingDrainExternalProcessLifecycle(t *testing.T) {
 	caughtUp := waitMetaRuntimeFollowerApplied(t, ctx, "http://"+metaAddresses[old], metaProcesses[old], advanced, clientHTTP)
 	t.Logf("restarted meta-%d applied the new replacement journal entry last=%d applied=%d term=%d leader=%s", old+1, caughtUp.Last, caughtUp.Applied, caughtUp.Term, caughtUp.LeaderID)
 
-	metaProcesses[replacement.index].killNine(t)
+	kill(replacement.index)
 	deadline := time.Now().Add(30 * time.Second)
 	third := 3 - old - replacement.index
 	lastDiagnostic := time.Time{}
