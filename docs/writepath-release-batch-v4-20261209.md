@@ -110,9 +110,35 @@ CGO_ENABLED=0 GOWORK=off go test ./fs/cluster/writerlease ./fs/cluster/files ./f
 Result: all four packages pass (writerlease 13.797s, files 128.157s, authority
 149.316s, cmd/server 51.078s on this host).
 
+## Matched K=8 A/B (2026-12-09)
+
+Same source (product code at `6754e896`, test-only benchmark arm), disk2
+isolated root `/srv/compactfs-xfs/disk2/mw-v4-ab-20261209`, real three-voter
+Authority plus three `backend.Local` Data trees, `-benchtime=64x -count=2`.
+`fused-release-batch=false` keeps per-lease v3 releases; `true` uses one v4
+event for the K=8 final range. Every cell reports `durable_closed`; only the
+8-writer cells are qualified below.
+
+| Writers | Batch | files/s (two runs) | proposals/file | entries/file | meta-commits/file | meta-syncs/file | p99 (two runs) |
+|---|---|---|---|---|---|---|---|
+| 8 | off | 299.1 / 305.0 | 0.6758 / 0.6682 | 2.676 / 2.668 | 0.6003 / 0.5935 | 0.7253 / 0.7185 | 47.1 / 47.4 ms |
+| 8 | v4 | 308.2 / 320.5 | 0.5876 / 0.6101 | 2.712 / 2.735 | 0.5798 / 0.6021 | 0.7048 / 0.7271 | 45.9 / 43.9 ms |
+| 32 | off | 274.3 / 283.5 | 0.8438 / 0.8481 | 2.844 / 2.848 | 0.7700 / 0.7747 | 0.8950 / 0.8997 | 175.1 / 169.7 ms |
+| 32 | v4 | 273.8 / FAILED | 0.7832 / — | 2.907 / — | 0.7742 / — | 0.8992 / — | 174.0 / — |
+
+The 8-writer v4 arm reduced `proposals/file` by about 12–13% versus the
+off arm and observed +3.1% / +5.1% files/s in this single fixture; that is a
+directional diagnostic, not a formal performance result. `entries/file` did
+not fall because the metric counts Raft log entries, not commands inside one
+range. The 32-writer v4 second run failed with `data service capacity
+exhausted` in nine lanes; the earlier 32-writer overload cell is a retained
+failure, so no 32-writer v4 pass or throughput claim is made. Capacity,
+backpressure and tail policy at 32 writers remain OPEN.
+
 ## Remaining open
 
-- No matched 8/32-writer A/B for v4 yet; no throughput claim is made.
+- Only the 8-writer K=8 v4 A/B is qualified; the 32-writer K=8 cell still
+  exhausts Data-service capacity in this fixture and is not a PASS.
 - Mixed-version rollback requires every voter to retain v3 until v4 is fully
   drained; no quorum-only shortcut is permitted.
 - Cross-host, power loss, 24h retention and formal performance remain OPEN.
