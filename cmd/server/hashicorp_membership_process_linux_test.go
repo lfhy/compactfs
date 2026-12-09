@@ -249,6 +249,27 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	readMetaRestartFile(t, ctx, client, "four-voters.bin", baseline)
 	_ = client.Close()
 
+	// Dynamic membership + direct/session fencing: after meta-4 is a committed
+	// voter, hold a real direct writer lease with an uncommitted RF3 publish,
+	// SIGKILL the current leader, and require the replacement leader to fence
+	// the old session before its TTL while accepting the exact replacement
+	// mapping. This is still same-host process evidence.
+	directRoot := filepath.Join(root, "direct-session")
+	if err := os.MkdirAll(directRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	paused := prepareHashiCorpPausedWriter(t, ctx, "http://"+metaAddresses[leader.index], credentials, directRoot, clientHTTP)
+	oldLeader := leader.index
+	metaProcesses[oldLeader].killNine(t)
+	metaProcesses[oldLeader] = nil
+	replacement := waitMetaRuntimeLeaderExcept(t, ctx, metaAddresses, metaProcesses, clientHTTP, oldLeader)
+	waitMetaRestartProcessHealth(t, ctx, "http://"+metaAddresses[replacement.index], metaProcesses[replacement.index])
+	paused.assertOldSessionFenced(t, ctx, "http://"+metaAddresses[replacement.index])
+	paused.assertReplacement(t, ctx, "http://"+metaAddresses[replacement.index])
+	metaProcesses[oldLeader] = start(fmt.Sprintf("meta-%d-direct-restart", oldLeader+1), metaArgs[oldLeader]...)
+	waitMetaRuntimeProcessApplied(t, ctx, "http://"+metaAddresses[oldLeader], metaProcesses[oldLeader], replacement.status, clientHTTP)
+	leader = replacement
+
 	// Plan revision 2 removes meta-3. Install it online on the three survivors
 	// through the authenticated admin RPC; no process restarts. meta-3 keeps
 	// running on revision 1 until the Raft configuration log removes it, which
@@ -302,12 +323,12 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	_ = client.Close()
 
 	leader = waitMetaRuntimeLeaderExcept(t, ctx, metaAddresses, metaProcesses, clientHTTP, 2)
-	oldLeader := leader.index
-	metaProcesses[oldLeader].killNine(t)
-	metaProcesses[oldLeader] = nil
-	newLeader := waitMetaRuntimeLeaderExcept(t, ctx, metaAddresses, metaProcesses, clientHTTP, 2)
-	if newLeader.index == oldLeader || newLeader.index == 2 {
-		t.Fatalf("unexpected leader after SIGKILL of %d: %+v", oldLeader, newLeader.status)
+	finalOldLeader := leader.index
+	metaProcesses[finalOldLeader].killNine(t)
+	metaProcesses[finalOldLeader] = nil
+	finalNewLeader := waitMetaRuntimeLeaderExcept(t, ctx, metaAddresses, metaProcesses, clientHTTP, 2)
+	if finalNewLeader.index == finalOldLeader || finalNewLeader.index == 2 {
+		t.Fatalf("unexpected leader after SIGKILL of %d: %+v", finalOldLeader, finalNewLeader.status)
 	}
 	client = dialMetaFilesClient(t, ctx, metaAddresses, clientHTTP, identity)
 	afterKill := metaRestartPayload("hashicorp membership after leader SIGKILL", 1<<15)
@@ -315,11 +336,11 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	readMetaRestartFile(t, ctx, client, "after-kill.bin", afterKill)
 	_ = client.Close()
 
-	restarted := start(fmt.Sprintf("meta-%d-restarted", oldLeader+1), metaArgs[oldLeader]...)
-	metaProcesses[oldLeader] = restarted
-	waitMetaRuntimeProcessApplied(t, ctx, "http://"+metaAddresses[oldLeader], restarted, newLeader.status, clientHTTP)
+	restarted := start(fmt.Sprintf("meta-%d-restarted", finalOldLeader+1), metaArgs[finalOldLeader]...)
+	metaProcesses[finalOldLeader] = restarted
+	waitMetaRuntimeProcessApplied(t, ctx, "http://"+metaAddresses[finalOldLeader], restarted, finalNewLeader.status, clientHTTP)
 
-	final := membership(newLeader.index, "authority.membership.config", struct{}{})
+	final := membership(finalNewLeader.index, "authority.membership.config", struct{}{})
 	if len(final.Members) != 3 {
 		t.Fatalf("final membership = %+v, want the three surviving voters", final.Members)
 	}
