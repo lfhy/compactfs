@@ -1,3 +1,5 @@
+2026-12-09 CLOSED scoped（四成员 started-rollback × 真实 systemd）：初始 Meta/Data、control-only、post-closed 全部产品 ELF systemd transient unit，18 starts/11 units 全 ppid=1，`-count=2` PASS 25.361s；非 systemd 回归 PASS11.29s。仍 OPEN：K8s/operator、审批/审计/证书组合、>4 成员、跨机、物理掉电、24h、正式性能。见 docs/migrated-started-rollback-systemd-20261209.md。
+
 2026-12-09 CLOSED scoped（membership approval token 换主/重启负例）：旧 leader 签发的两人审批 token 在 replacement 上被明确拒绝且 plan revision 不变，旧进程同根重启追平后仍拒绝；`TestMetaAuthorityApprovalTokenIsProcessLocal` 固定进程本地 store 契约。`-count=3` 32.803s、保留 8.83s、binary `ca48177f...`、root `/srv/compactfs-xfs/disk4/compactfs-hashicorp-membership-2427334315`。仍 OPEN：审批/审计/证书/started-rollback 的生产组合、分布式双控、HSM/KMS、远程审计、K8s/operator、跨机、掉电、24h、正式性能。见 docs/meta-membership-approval-leader-change-20261209.md。
 
 2026-12-09 OPEN（五条线复核，HEAD `156a34a0`）：`docs/multiwriter-five-track-review-156a34a0-20261209.md` 只做对齐，不新增 PASS。仍未闭合：HashiCorp 审批/审计/证书轮换/started-rollback 的生产组合与换主后旧 token 负例；started-rollback 外部 systemd/>4 成员；写路径 10k/8/32 writer 与 100k/3 轮；RAID/EC 物理 EIO/热插拔/撕裂写与有界长稳态；direct/session 客户端 ESTALE 恢复及 24h；跨机/掉电/正式性能始终为外部阻塞。不得用 loopback、SIGKILL、缩短 TTL 或测试自有 supervisor 冒充。

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"sync"
@@ -90,6 +91,28 @@ func (c *externalMetaChild) exitError() error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.exiterr
+}
+
+// productCommandArgs adapts the fixture's subcommand arguments (for example
+// "meta -c ...") to the product CLI's "server meta ..." form. Control-only
+// callers already pass the full product argv and are left unchanged.
+func productCommandArgs(args []string) []string {
+	if len(args) == 0 || args[0] == "server" {
+		return append([]string(nil), args...)
+	}
+	return append([]string{"server"}, args...)
+}
+
+func TestProductCommandArgsAddsServerPrefix(t *testing.T) {
+	got := productCommandArgs([]string{"meta", "-c", "x.toml"})
+	want := []string{"server", "meta", "-c", "x.toml"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("productCommandArgs(meta) = %v, want %v", got, want)
+	}
+	got = productCommandArgs([]string{"server", "meta", "--authority-control-only"})
+	if !reflect.DeepEqual(got, []string{"server", "meta", "--authority-control-only"}) {
+		t.Fatalf("productCommandArgs(server) changed argv: %v", got)
+	}
 }
 
 func startExternalMetaChild(root, temp, name string, args []string) (*externalMetaChild, error) {

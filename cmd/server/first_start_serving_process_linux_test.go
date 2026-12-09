@@ -130,6 +130,53 @@ type metaFirstStartServingProcess struct {
 	stopped bool  // parent owns all lifecycle calls
 	logPath string
 	spec    metaFirstStartServingSpec
+
+	// external is set when the product ELF (optionally under a real systemd
+	// transient unit) is the process owner instead of the test helper.
+	external *externalMetaChild
+}
+
+// startMetaFirstStartServingRuntimeProcess selects the product ELF lane when
+// the fixture is explicitly running under the external systemd supervisor.
+// Without CPFS_META_SYSTEMD_SUPERVISOR=1 the original in-package helper lane is
+// preserved so existing non-supervisor tests keep their exact topology.
+func startMetaFirstStartServingRuntimeProcess(t *testing.T, root string, spec metaFirstStartServingSpec) *metaFirstStartServingProcess {
+	t.Helper()
+	if os.Getenv(metaSystemdSupervisorEnv) != "1" {
+		return startMetaFirstStartServingProcess(t, root, spec)
+	}
+	binary := os.Getenv("CPFS_META_ROLLOUT_PRODUCT_BINARY")
+	if binary == "" {
+		t.Fatal("CPFS_META_SYSTEMD_SUPERVISOR=1 requires CPFS_META_ROLLOUT_PRODUCT_BINARY for the product process lane")
+	}
+	return startMetaFirstStartServingProductProcess(t, root, binary, spec)
+}
+
+func startMetaFirstStartServingProductProcess(t *testing.T, root, binary string, spec metaFirstStartServingSpec) *metaFirstStartServingProcess {
+	t.Helper()
+	temp := filepath.Join(root, "tmp")
+	if err := os.MkdirAll(temp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	external, err := startExternalMetaChild(root, temp, spec.Label, append([]string{binary}, productCommandArgs(spec.Args)...))
+	if err != nil {
+		t.Fatalf("start product Meta/Data %s: %v", spec.Label, err)
+	}
+	p := &metaFirstStartServingProcess{
+		done:     make(chan struct{}),
+		logPath:  filepath.Join(root, spec.Label+".log"),
+		spec:     spec,
+		external: external,
+	}
+	go func() {
+		for !external.hasExited() {
+			time.Sleep(20 * time.Millisecond)
+		}
+		p.err = external.exitError()
+		close(p.done)
+	}()
+	t.Cleanup(func() { p.stop(t) })
+	return p
 }
 
 func startMetaFirstStartServingProcess(t *testing.T, root string, spec metaFirstStartServingSpec) *metaFirstStartServingProcess {
@@ -178,8 +225,34 @@ func startMetaFirstStartServingProcess(t *testing.T, root string, spec metaFirst
 	return p
 }
 
+func (p *metaFirstStartServingProcess) processPID() int {
+	if p.external != nil && p.external.cmd != nil && p.external.cmd.Process != nil {
+		return p.external.cmd.Process.Pid
+	}
+	if p.cmd != nil && p.cmd.Process != nil {
+		return p.cmd.Process.Pid
+	}
+	return 0
+}
+
+func (p *metaFirstStartServingProcess) signal(signal syscall.Signal) error {
+	if p.external != nil && p.external.cmd != nil && p.external.cmd.Process != nil {
+		return p.external.cmd.Process.Signal(signal)
+	}
+	if p.cmd != nil && p.cmd.Process != nil {
+		return p.cmd.Process.Signal(signal)
+	}
+	return errors.New("meta first-start process has no pid")
+}
+
 func (p *metaFirstStartServingProcess) assertAlive(t *testing.T) {
 	t.Helper()
+	if p.external != nil {
+		if p.external.hasExited() {
+			t.Fatalf("Meta/Data product %s exited unexpectedly; log=%s", p.spec.Label, p.logPath)
+		}
+		return
+	}
 	select {
 	case <-p.done:
 		t.Fatalf("Meta product %s exited unexpectedly: %v; log=%s", p.spec.Label, p.err, p.logPath)
@@ -193,6 +266,26 @@ func (p *metaFirstStartServingProcess) stop(t *testing.T) {
 		return
 	}
 	p.stopped = true
+	if p.external != nil {
+		if err := p.external.stop(syscall.SIGTERM); err != nil {
+			t.Errorf("stop product %s: %v; log=%s", p.spec.Label, err, p.logPath)
+		}
+		select {
+		case <-p.done:
+		case <-time.After(15 * time.Second):
+			t.Errorf("product %s did not exit after systemd stop; log=%s", p.spec.Label, p.logPath)
+		}
+		assertMetaFirstStartServingProcessLog(t, p.logPath)
+		for _, address := range p.spec.Ports {
+			listener, err := net.Listen("tcp", address)
+			if err != nil {
+				t.Errorf("stopped product retained listener %s: %v", address, err)
+			} else {
+				_ = listener.Close()
+			}
+		}
+		return
+	}
 	_ = p.stdin.Close()
 	select {
 	case <-p.done:
@@ -231,15 +324,15 @@ func pauseMetaMemberCaptureData(t *testing.T, data []*metaFirstStartServingProce
 		}
 		resumed = true
 		for _, p := range paused {
-			if err := p.cmd.Process.Signal(syscall.SIGCONT); err != nil {
-				t.Errorf("resume owned Data child %s pid=%d: %v", p.spec.Label, p.cmd.Process.Pid, err)
+			if err := p.signal(syscall.SIGCONT); err != nil {
+				t.Errorf("resume owned Data child %s pid=%d: %v", p.spec.Label, p.processPID(), err)
 			}
 		}
 		for _, p := range paused {
 			deadline := time.Now().Add(3 * time.Second)
 			for {
 				p.assertAlive(t)
-				raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", p.cmd.Process.Pid))
+				raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", p.processPID()))
 				if err != nil {
 					t.Errorf("observe resumed owned Data %s: %v", p.spec.Label, err)
 					break
@@ -257,18 +350,18 @@ func pauseMetaMemberCaptureData(t *testing.T, data []*metaFirstStartServingProce
 	}
 	t.Cleanup(resume)
 	for _, p := range data {
-		if p == nil || p.stopped || p.spec.Config.Role != "data" || p.cmd == nil || p.cmd.Process == nil {
+		if p == nil || p.stopped || p.spec.Config.Role != "data" || p.processPID() == 0 {
 			t.Fatal("member capture may pause only this fixture's owned running Data children")
 		}
 		p.assertAlive(t)
-		if err := p.cmd.Process.Signal(syscall.SIGSTOP); err != nil {
+		if err := p.signal(syscall.SIGSTOP); err != nil {
 			t.Fatalf("pause owned Data %s: %v", p.spec.Label, err)
 		}
 		paused = append(paused, p)
 		deadline := time.Now().Add(3 * time.Second)
 		for {
 			p.assertAlive(t)
-			raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", p.cmd.Process.Pid))
+			raw, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", p.processPID()))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -855,7 +948,7 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 		specs[i] = metaFirstStartServingSpec{Config: cfg, Args: args, Label: id, Advertise: metaURLs[i], Ports: []string{httpAddresses[i], raftMembers[i].Address},
 			TargetStop: os.Getenv(metaStartedRollbackFullEnv) == "1", AuthorityDirectory: roots[id]}
 		if !useCoordinator {
-			nodes[i] = startMetaFirstStartServingProcess(t, root, specs[i])
+			nodes[i] = startMetaFirstStartServingRuntimeProcess(t, root, specs[i])
 		}
 	}
 	if addVoter {
@@ -884,7 +977,7 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 		initialHashicorp.JoinExisting = true
 		initialCfg.Consensus = &cluster.ConsensusConfig{Version: 1, GroupID: target.GroupID, Generation: target.Generation, Engine: "hashicorp-raft", Members: consensusMembers, Hashicorp: &initialHashicorp}
 		initial.Config = initialCfg
-		metaAddVoterNode = startMetaFirstStartServingProcess(t, root, initial)
+		metaAddVoterNode = startMetaFirstStartServingRuntimeProcess(t, root, initial)
 	}
 	// The third native manifest file is the actual WAL-only writerlease
 	// participant payload. Its copied bytes are evidence; the product manager
@@ -899,7 +992,7 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 		args := []string{"data", "-c", toml, "--cluster-config", configPath, "--listen", address, "--advertise", "http://" + address, "--directory", filepath.Join(root, id), "--heartbeat", "40ms", "--request-timeout", "10s", "--gw", gatewayURL}
 		dataSpecs[i] = metaFirstStartServingSpec{Config: cfg, Args: args, Label: id, Advertise: "http://" + address, Ports: []string{address}}
 		if !useCoordinator {
-			dataNodes[i] = startMetaFirstStartServingProcess(t, root, dataSpecs[i])
+			dataNodes[i] = startMetaFirstStartServingRuntimeProcess(t, root, dataSpecs[i])
 		}
 	}
 	if useCoordinator {
@@ -909,10 +1002,10 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 		}
 		rollout = newMetaInitializationTransitionRollout(t, root, sourceAuthorityDirectory, nativePath, imageDirectory, membershipPath, receiptPath, manifest, target, fence, sourceQuiesce, roots, states, endpoints, identity, func() {
 			for i := range specs {
-				nodes[i] = startMetaFirstStartServingProcess(t, root, specs[i])
+				nodes[i] = startMetaFirstStartServingRuntimeProcess(t, root, specs[i])
 			}
 			for i := range dataSpecs {
-				dataNodes[i] = startMetaFirstStartServingProcess(t, root, dataSpecs[i])
+				dataNodes[i] = startMetaFirstStartServingRuntimeProcess(t, root, dataSpecs[i])
 			}
 		})
 		hold = rollout.start(t)
@@ -1314,7 +1407,7 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 	defer resumeMemberData() // runs before child stop cleanups, including Fatal
 	memberDataPIDs := make(map[string]int, len(dataNodes))
 	for _, p := range dataNodes {
-		memberDataPIDs[p.spec.Label] = p.cmd.Process.Pid
+		memberDataPIDs[p.spec.Label] = p.processPID()
 	}
 	// This is joint LOCAL transition evidence only. Keep the original leader
 	// and member methods/anchors below intact; grants still use the explicit

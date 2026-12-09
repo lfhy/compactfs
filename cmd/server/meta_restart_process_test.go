@@ -418,6 +418,7 @@ type metaRestartProcess struct {
 	done      chan struct{}
 	startTime string
 	stopOnce  sync.Once
+	external  *externalMetaChild
 
 	mu      sync.Mutex
 	exitErr error
@@ -427,6 +428,36 @@ type metaRestartProcess struct {
 func startMetaRestartProcess(t *testing.T, root, temp, name, binary string, args []string) *metaRestartProcess {
 	t.Helper()
 	logPath := filepath.Join(root, name+".log")
+	if os.Getenv(metaSystemdSupervisorEnv) == "1" {
+		external, err := startExternalMetaChild(root, temp, name, append([]string{binary}, productCommandArgs(args)...))
+		if err != nil {
+			t.Fatalf("start %s under systemd: %v", name, err)
+		}
+		log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
+		if err != nil {
+			_ = external.stop(syscall.SIGKILL)
+			t.Fatal(err)
+		}
+		process := &metaRestartProcess{name: name, root: root, log: log, done: make(chan struct{}), external: external}
+		process.cmd = &exec.Cmd{Process: &os.Process{Pid: external.cmd.Process.Pid}}
+		process.startTime, err = metaRestartProcStartTime(external.cmd.Process.Pid)
+		if err != nil {
+			_ = external.stop(syscall.SIGKILL)
+			_ = log.Close()
+			t.Fatal(err)
+		}
+		go func() {
+			for !external.hasExited() {
+				time.Sleep(20 * time.Millisecond)
+			}
+			process.mu.Lock()
+			process.exitErr, process.exited = external.exitError(), true
+			process.mu.Unlock()
+			close(process.done)
+		}()
+		t.Logf("started %s under systemd unit=%s pid=%d log=%s", name, external.unit, external.cmd.Process.Pid, logPath)
+		return process
+	}
 	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		t.Fatal(err)
@@ -490,6 +521,18 @@ func (p *metaRestartProcess) killNine(t *testing.T) {
 func (p *metaRestartProcess) stop(t *testing.T, signal syscall.Signal, expectKilled bool) {
 	t.Helper()
 	p.stopOnce.Do(func() {
+		if p.external != nil {
+			if err := p.external.stop(signal); err != nil {
+				t.Errorf("stop %s under systemd: %v", p.name, err)
+			}
+			select {
+			case <-p.done:
+			case <-time.After(15 * time.Second):
+				t.Errorf("%s systemd unit did not exit after %v", p.name, signal)
+			}
+			_ = p.log.Close()
+			return
+		}
 		exited, exitErr := p.exitState()
 		if exited {
 			if signal == syscall.SIGKILL && exitErr == nil {

@@ -100,6 +100,12 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	// indexes above the last Authority command, and the started-rollback control
 	// copies must be able to open that exact stopped root. Keep this on the
 	// actual product lifecycle instead of only a synthetic fixture.
+	// A product ELF Meta may go through an internal supervisor restart while
+	// the cold-restart AddVoter completes, so rediscover the current leader
+	// instead of reusing the endpoint sampled several stages earlier. The
+	// snapshot itself remains the real product admin RPC.
+	snapshotLeader, _ := waitMetaFirstStartServingLeader(t, httpClient, nodes, 0, false, 0)
+	leaderEndpoint = specs[snapshotLeader].Advertise
 	snapshotTemp := filepath.Join(root, "tmp-started-rollback-snapshot")
 	if err := os.MkdirAll(snapshotTemp, 0o700); err != nil {
 		t.Fatal(err)
@@ -533,11 +539,11 @@ func runMetaStartedRollbackPostClosedServing(t *testing.T, root, binary string,
 		post.AuthorityDirectory = controlRoots[id]
 		post.Args = replaceStartedRollbackArg(post.Args, "--authority-directory", controlRoots[id])
 		postSpecs[i] = post
-		postNodes[i] = startMetaFirstStartServingProcess(t, root, post)
+		postNodes[i] = startMetaFirstStartServingRuntimeProcess(t, root, post)
 	}
 	heldLeader, heldStatus := waitMetaFirstStartServingLeader(t, httpClient, postNodes, 0, false, controlTerm)
 	for _, dataSpec := range dataSpecs {
-		_ = startMetaFirstStartServingProcess(t, root, dataSpec)
+		_ = startMetaFirstStartServingRuntimeProcess(t, root, dataSpec)
 	}
 	clear := runMetaRestartCLI(t, t.Context(), root, temp, "started-rollback-post-closed-fence-clear", binary,
 		"server", "migration-fence", "clear", "-c", emptyConfig,
