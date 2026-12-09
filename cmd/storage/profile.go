@@ -162,7 +162,7 @@ func (p *Profile) RemoteWholeFileCoalesce() (*option.WholeFileCoalesceConfig, er
 	if p.remoteWholeFileMax < 2 || p.remoteWholeFileMax > 8 {
 		return nil, errors.New("client-whole-file-coalesce-max 必须在 2..8")
 	}
-	return &option.WholeFileCoalesceConfig{Window: window, MaxItems: p.remoteWholeFileMax}, nil
+	return &option.WholeFileCoalesceConfig{Window: window, MaxItems: p.remoteWholeFileMax, Optional: mode == "auto"}, nil
 }
 
 // RemoteConsistency validates the authority policy before a remote open.

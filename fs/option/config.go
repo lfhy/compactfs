@@ -39,11 +39,13 @@ type RemoteConfig struct {
 
 // WholeFileCoalesceConfig bounds the opt-in per-Client aggregation lane.
 // Window is how long the first waiting call may collect peers (1ns..25ms);
-// MaxItems is the K-file group cap (2..8). The server must advertise the
-// whole-file batch capability or Open fails instead of silently disabling it.
+// MaxItems is the K-file group cap (2..8). Optional makes a missing server
+// capability a silent scalar fallback instead of a failed Open; explicit
+// strict clients set it false. It never changes the wire or durability edge.
 type WholeFileCoalesceConfig struct {
 	Window   time.Duration
 	MaxItems int
+	Optional bool
 }
 
 // ReadConfig controls decoded caching and raw SSD refill. Nil in Config

@@ -16,6 +16,9 @@
 - 不带远端 endpoint 的本地 `mount` 不安装任何 coalescing 策略；`mkfs`、`worker`
   等非 mount/blk 命令仍拒绝该远程参数。只有真正打开远程 `OpenExport` 时才把
   策略交给 `files.Client.EnableWholeFileCoalescing`。
+- `auto` 生成的策略是 optional：对端没有 whole-file batch capability（例如滚动
+  升级中的旧 Meta）时 Open 保留 scalar lane，不因 ENOTSUP 拒绝挂载；显式 `on`
+  仍是 strict，缺 capability 时 Open 返回 ENOTSUP。
 - 不改 server 方法、wire、卷格式、capability、Sync/RF3/Lease/CAS 或
   `durable_closed`；每个请求仍独立确认。
 
@@ -79,5 +82,8 @@ CGO_ENABLED=0 GOWORK=off go test ./cmd/storage -count=1
 CGO_ENABLED=0 GOWORK=off go test ./cmd/mount ./cmd/blk ./fs/option -count=1
 ```
 
-`TestRemoteWholeFileCoalesceConfiguration` 覆盖默认 25 µs/8、显式 `off`、非法
+`TestRemoteWholeFileCoalesceConfiguration` 覆盖默认 25 µs/8 optional、显式 `off`、非法
 mode/窗口/容量，以及无远端 endpoint 的本地 profile 拒绝显式窗口。
+`TestOpenDegradesOptionalCoalescingWithoutServerCapability` 覆盖 auto 对旧 peer 的
+scalar 降级，`TestOpenRefusesCoalescingWithoutServerCapability` 仍覆盖 strict `on` 的
+ENOTSUP 拒绝。

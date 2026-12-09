@@ -3,6 +3,7 @@ package files
 import (
 	"context"
 	"errors"
+	"syscall"
 
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/core"
@@ -64,8 +65,13 @@ func Open(ctx context.Context, config option.Config, options ...option.Option) (
 	}
 	if remote.WholeFileCoalesce != nil {
 		if err := client.EnableWholeFileCoalescing(remote.WholeFileCoalesce.Window, remote.WholeFileCoalesce.MaxItems); err != nil {
-			_ = client.Close()
-			return nil, err
+			if remote.WholeFileCoalesce.Optional && errors.Is(err, syscall.ENOTSUP) {
+				// Automatic policy on a mixed-version cluster: keep the
+				// scalar lane instead of refusing to open the export.
+			} else {
+				_ = client.Close()
+				return nil, err
+			}
 		}
 	}
 	return client, nil

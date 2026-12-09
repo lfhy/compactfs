@@ -62,8 +62,8 @@ func TestRemoteWholeFileCoalesceConfiguration(t *testing.T) {
 	if err := flags.Parse([]string{"--config=", "--cluster-credentials", credentials}); err != nil {
 		t.Fatal(err)
 	}
-	if coalesce, err := p.RemoteWholeFileCoalesce(); err != nil || coalesce == nil || coalesce.Window != 25*time.Microsecond || coalesce.MaxItems != 8 {
-		t.Fatalf("default coalescing is not the 25µs auto policy: %+v %v", coalesce, err)
+	if coalesce, err := p.RemoteWholeFileCoalesce(); err != nil || coalesce == nil || coalesce.Window != 25*time.Microsecond || coalesce.MaxItems != 8 || !coalesce.Optional {
+		t.Fatalf("default coalescing is not the optional 25µs auto policy: %+v %v", coalesce, err)
 	}
 	p, flags, err = Flags("compactfs mount", false)
 	if err != nil {
