@@ -121,6 +121,12 @@ type ServerConfig struct {
 	// capability and the record still names the local exact token; nil keeps
 	// the scalar release proposal and asynchronous cleanup.
 	FusedRelease func(context.Context, writerlease.Record) ([]byte, bool)
+	// FusedReleaseBatch optionally encodes the complete exact lease set of a
+	// multi-file publish as one relocatable v4 release payload. It must return
+	// false unless every voter advertises both the v3 and v4 capabilities and
+	// every record still names the local exact token; nil falls back to
+	// per-lease FusedRelease.
+	FusedReleaseBatch func(context.Context, []writerlease.Record) ([]byte, bool)
 	// Issue may be called concurrently for independently admitted plans; it
 	// must honor context cancellation and must not panic.
 	Issue cluster.Issuer

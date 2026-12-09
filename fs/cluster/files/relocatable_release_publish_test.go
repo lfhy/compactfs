@@ -19,6 +19,7 @@ func relocatableReleaseFixture(t *testing.T, fuse bool) *cdcConsensusFixture {
 		}}, func(cfg *ServerConfig) {
 			if !fuse {
 				cfg.FusedRelease = func(context.Context, writerlease.Record) ([]byte, bool) { return nil, false }
+				cfg.FusedReleaseBatch = func(context.Context, []writerlease.Record) ([]byte, bool) { return nil, false }
 				return
 			}
 			cfg.FusedRelease = func(ctx context.Context, record writerlease.Record) ([]byte, bool) {
@@ -26,6 +27,16 @@ func relocatableReleaseFixture(t *testing.T, fuse bool) *cdcConsensusFixture {
 					return nil, false
 				}
 				payload, err := writerlease.RelocatableReleasePayload(record)
+				if err != nil {
+					return nil, false
+				}
+				return payload, true
+			}
+			cfg.FusedReleaseBatch = func(ctx context.Context, records []writerlease.Record) ([]byte, bool) {
+				if !fixture.nodes["a"].a.RelocatableReleaseBatchReady(ctx) {
+					return nil, false
+				}
+				payload, err := writerlease.RelocatableReleaseBatchPayload(records)
 				if err != nil {
 					return nil, false
 				}
@@ -98,10 +109,38 @@ func TestWholeFilePublishBatchFusesRelocatableReleases(t *testing.T) {
 	if len(groups) != 2 {
 		t.Fatalf("create/final ranges=%d want 2", len(groups))
 	}
-	assertFusedReleaseGroup(t, f, groups[1], 2*len(items)+1)
+	assertFusedReleaseGroup(t, f, groups[1], len(items)+2)
 	for index, result := range results {
 		publishCommitReadback(t, f.files, result.File.Inode(), items[index].Body)
 	}
+}
+
+func TestWholeFilePublishBatchFallsBackToPerLeaseReleaseWithoutBatchCapability(t *testing.T) {
+	f := relocatableReleaseFixture(t, true)
+	f.files.server.cfg.FusedReleaseBatch = nil
+	client, _ := newWholeFileClient(t, f.files, false, nil)
+	items := []WholeFileWriteItem{
+		{Name: "fallback-batch-a", Body: bytes.Repeat([]byte("a"), 4096)},
+		{Name: "fallback-batch-b", Body: bytes.Repeat([]byte("b"), 4096)},
+		{Name: "fallback-batch-c", Body: bytes.Repeat([]byte("c"), 4096)},
+	}
+	results, err := client.CreateDataWriteCloseBatch(f.ctx, 1, items)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(results) != len(items) {
+		t.Fatalf("results=%d want=%d", len(results), len(items))
+	}
+	for _, result := range results {
+		if !result.Closed || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathCombined {
+			t.Fatalf("fallback batch result=%+v", result)
+		}
+	}
+	groups := f.groupSnapshot()
+	if len(groups) != 2 {
+		t.Fatalf("create/final ranges=%d want 2", len(groups))
+	}
+	assertFusedReleaseGroup(t, f, groups[1], 2*len(items)+1)
 }
 
 func TestWholeFilePublishFallsBackWithoutReleaseCapability(t *testing.T) {

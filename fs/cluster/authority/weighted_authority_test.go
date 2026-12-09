@@ -23,6 +23,7 @@ import (
 )
 
 const relocatableReleaseCapabilityName = "compactfs.writerlease.relocatable-release"
+const relocatableReleaseBatchCapabilityName = "compactfs.writerlease.relocatable-release-batch"
 
 type weightedFaultEngine struct {
 	meta.Engine
@@ -62,15 +63,16 @@ func (e *weightedFaultEngine) Sync(ctx context.Context) error {
 }
 
 type weightedAuthorityNode struct {
-	authority                 *cm.Authority
-	base                      *weightedFaultEngine
-	engine                    *replica.Engine
-	placement                 *clusterstore.Store
-	data                      *clusterdata.Client
-	allow                     atomic.Bool
-	activations               atomic.Uint64
-	hideCrossEngineCapability atomic.Bool
-	hideRelocatableCapability atomic.Bool
+	authority                  *cm.Authority
+	base                       *weightedFaultEngine
+	engine                     *replica.Engine
+	placement                  *clusterstore.Store
+	data                       *clusterdata.Client
+	allow                      atomic.Bool
+	activations                atomic.Uint64
+	hideCrossEngineCapability  atomic.Bool
+	hideRelocatableCapability  atomic.Bool
+	hideReleaseBatchCapability atomic.Bool
 }
 type weightedAuthorityPeer struct {
 	mu     sync.Mutex
@@ -127,6 +129,16 @@ func newWeightedAuthorityCluster(t *testing.T, allow bool) *weightedAuthorityClu
 				var capabilities []raft.Capability
 				for _, capability := range response.Capabilities {
 					if capability.Name != relocatableReleaseCapabilityName {
+						capabilities = append(capabilities, capability)
+					}
+				}
+				response.Capabilities = capabilities
+				result = response
+			}
+			if response, ok := result.(raft.Response); err == nil && ok && n.hideReleaseBatchCapability.Load() {
+				var capabilities []raft.Capability
+				for _, capability := range response.Capabilities {
+					if capability.Name != relocatableReleaseBatchCapabilityName {
 						capabilities = append(capabilities, capability)
 					}
 				}
@@ -854,6 +866,25 @@ func TestWeightedRelocatableReleaseRequiresAllVotersAndReprobesNewTerm(t *testin
 	if !leader.authority.RelocatableReleaseReady(ctx) {
 		cancel()
 		t.Fatal("leader did not become ready after every voter advertised relocatable-release v1")
+	}
+	cancel()
+
+	follower.hideReleaseBatchCapability.Store(true)
+	ctx, cancel = context.WithTimeout(context.Background(), 2*time.Second)
+	if leader.authority.RelocatableReleaseBatchReady(ctx) {
+		cancel()
+		t.Fatal("leader accepted a mixed voter set missing relocatable-release v4")
+	}
+	if !leader.authority.RelocatableReleaseReady(ctx) {
+		cancel()
+		t.Fatal("v4 refusal disturbed the already ready v3 release path")
+	}
+	cancel()
+	follower.hideReleaseBatchCapability.Store(false)
+	ctx, cancel = context.WithTimeout(context.Background(), 2*time.Second)
+	if !leader.authority.RelocatableReleaseBatchReady(ctx) {
+		cancel()
+		t.Fatal("leader did not become ready after every voter advertised relocatable-release v4")
 	}
 	cancel()
 

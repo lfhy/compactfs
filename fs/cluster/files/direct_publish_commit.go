@@ -89,14 +89,38 @@ func (s *Server) publishCommitCombinedWithProof(ctx context.Context, file extern
 }
 
 func (s *Server) fusedReleasePayloads(ctx context.Context, leases ...*writeLease) ([][]byte, bool) {
-	if s.cfg.FusedRelease == nil || len(leases) == 0 {
+	if len(leases) == 0 {
+		return nil, false
+	}
+	for _, lease := range leases {
+		if lease == nil || lease.durable == nil {
+			return nil, false
+		}
+	}
+	if len(leases) == 1 {
+		if s.cfg.FusedRelease == nil {
+			return nil, false
+		}
+		payload, ok := s.cfg.FusedRelease(ctx, *leases[0].durable)
+		if !ok || len(payload) == 0 {
+			return nil, false
+		}
+		return [][]byte{payload}, true
+	}
+	if s.cfg.FusedReleaseBatch != nil {
+		records := make([]writerlease.Record, len(leases))
+		for index, lease := range leases {
+			records[index] = *lease.durable
+		}
+		if payload, ok := s.cfg.FusedReleaseBatch(ctx, records); ok && len(payload) != 0 {
+			return [][]byte{payload}, true
+		}
+	}
+	if s.cfg.FusedRelease == nil {
 		return nil, false
 	}
 	payloads := make([][]byte, len(leases))
 	for index, lease := range leases {
-		if lease == nil || lease.durable == nil {
-			return nil, false
-		}
 		payload, ok := s.cfg.FusedRelease(ctx, *lease.durable)
 		if !ok || len(payload) == 0 {
 			return nil, false

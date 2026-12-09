@@ -59,5 +59,15 @@ func addWeightedAuthorityCapabilities(cfg raft.Config) raft.Config {
 	if !releaseFound {
 		cfg.Capabilities = append(cfg.Capabilities, weightedRelocatableReleaseCapability)
 	}
+	releaseBatchFound := false
+	for _, advertised := range cfg.Capabilities {
+		if advertised.Name == weightedRelocatableReleaseBatchCapability.Name {
+			releaseBatchFound = true
+			break
+		}
+	}
+	if !releaseBatchFound {
+		cfg.Capabilities = append(cfg.Capabilities, weightedRelocatableReleaseBatchCapability)
+	}
 	return cfg
 }

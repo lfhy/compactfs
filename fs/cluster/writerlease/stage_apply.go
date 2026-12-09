@@ -49,8 +49,22 @@ func decodeLeaseEvent(payload []byte) (event, error) {
 	case relocatableReleaseVersion:
 		// Epoch is deliberately zero: this event must remain valid at whatever
 		// Authority sequence the enclosing range receives.
-		if e.Operation != "release" || e.Epoch != 0 || e.Record.ID == "" || e.Record.Epoch == 0 || e.Record.Fence == 0 || e.Fence == 0 {
+		if e.Operation != "release" || e.Epoch != 0 || e.Record.ID == "" || e.Record.Epoch == 0 || e.Record.Fence == 0 || e.Fence == 0 || len(e.Targets) != 0 {
 			return event{}, errors.New("unsupported writerlease event")
+		}
+	case relocatableReleaseBatchVersion:
+		if e.Operation != "release" || e.Epoch != 0 || e.Fence == 0 || e.Record != (Record{}) || len(e.Targets) < 2 || len(e.Targets) > MaxReleaseBatch {
+			return event{}, errors.New("unsupported writerlease event")
+		}
+		seen := make(map[string]struct{}, len(e.Targets))
+		for _, target := range e.Targets {
+			if target.ID == "" || target.Epoch == 0 || target.Fence != e.Fence {
+				return event{}, errors.New("unsupported writerlease event")
+			}
+			if _, duplicate := seen[target.ID]; duplicate {
+				return event{}, errors.New("unsupported writerlease event")
+			}
+			seen[target.ID] = struct{}{}
 		}
 	default:
 		return event{}, errors.New("unsupported writerlease event")
@@ -85,23 +99,37 @@ func (m *Manager) stageEvent(sequence uint64, payload []byte, replay bool) (auth
 // stageLeaseDelta validates without locking or changing s. Both scalar staging
 // and batch virtual-state validation use the same ownership/fence boundaries.
 func (m *Manager) stageLeaseDelta(s state, e event) (leaseDelta, error) {
-	if e.Version == relocatableReleaseVersion {
-		if e.Fence > s.fence || e.Record.Fence != e.Fence {
+	if e.Version == relocatableReleaseVersion || e.Version == relocatableReleaseBatchVersion {
+		if e.Fence > s.fence {
 			return leaseDelta{}, ErrStale
 		}
-		old, ok := s.leases[e.Record.ID]
-		if !ok {
-			// A missing record means the desired end state already holds: the
-			// lease was released earlier or a fence advance cleared it. This is
-			// what makes an exact release safe to carry inside a later ordered
-			// publish range whose apply may observe a newer fence. A record that
-			// still exists under a different owner/epoch/fence is never touched.
+		targets := e.Targets
+		if e.Version == relocatableReleaseVersion {
+			targets = []Record{e.Record}
+		}
+		remove := make(map[string]struct{}, len(targets))
+		for _, target := range targets {
+			if target.Fence != e.Fence {
+				return leaseDelta{}, ErrStale
+			}
+			old, ok := s.leases[target.ID]
+			if !ok {
+				// A missing record means the desired end state already holds: the
+				// lease was released earlier or a fence advance cleared it. This is
+				// what makes an exact release safe to carry inside a later ordered
+				// publish range whose apply may observe a newer fence. A record that
+				// still exists under a different owner/epoch/fence is never touched.
+				continue
+			}
+			if e.Fence != s.fence || !sameOwner(old, target) || old.Epoch != target.Epoch || old.Fence != target.Fence {
+				return leaseDelta{}, ErrStale
+			}
+			remove[target.ID] = struct{}{}
+		}
+		if len(remove) == 0 {
 			return leaseDelta{}, nil
 		}
-		if e.Fence != s.fence || !sameOwner(old, e.Record) || old.Epoch != e.Record.Epoch || old.Fence != e.Record.Fence {
-			return leaseDelta{}, ErrStale
-		}
-		return leaseDelta{remove: map[string]struct{}{e.Record.ID: {}}}, nil
+		return leaseDelta{remove: remove}, nil
 	}
 	if e.Epoch != s.epoch+1 || (e.Operation != "fence" && e.Fence != s.fence) {
 		return leaseDelta{}, errors.New("writerlease event sequence or fence mismatch")
@@ -193,7 +221,7 @@ func publishLeaseDelta(s *state, delta leaseDelta, e event, sequence uint64) {
 			s.leases[delta.record.ID] = delta.record
 		}
 	}
-	if e.Version == relocatableReleaseVersion {
+	if e.Version == relocatableReleaseVersion || e.Version == relocatableReleaseBatchVersion {
 		// The relocatable release is ordered by the Authority sequence but owns
 		// no domain epoch; consuming one here would make the epoch depend on
 		// where an enclosing range happened to place this command.

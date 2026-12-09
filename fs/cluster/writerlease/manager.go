@@ -24,14 +24,18 @@ const (
 	// relocatableReleaseVersion releases one exact record without consuming the
 	// domain epoch, so the release can be planned before its Authority sequence
 	// is known and committed in a later ordered range. It still requires the
-	// exact record owner, record epoch and current fence; no product path emits
-	// it until the publish range carries it with the mapping.
+	// exact record owner, record epoch and current fence.
 	relocatableReleaseVersion = 3
-	DefaultMax                = 4096
-	DefaultListLimit          = 256
-	MaxReasonBytes            = 512
-	MinTTL                    = time.Second
-	MaxTTL                    = 5 * time.Minute
+	// relocatableReleaseBatchVersion releases a bounded set of exact records
+	// with one common fence and no domain-epoch consumption. It keeps the
+	// ordered publish range at one writerlease command for a whole K-file
+	// batch instead of one command per lease.
+	relocatableReleaseBatchVersion = 4
+	DefaultMax                     = 4096
+	DefaultListLimit               = 256
+	MaxReasonBytes                 = 512
+	MinTTL                         = time.Second
+	MaxTTL                         = 5 * time.Minute
 )
 
 var (

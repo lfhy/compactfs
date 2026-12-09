@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 )
@@ -136,6 +137,91 @@ func TestRelocatableReleaseTreatsAbsentOrFencedRecordAsSatisfied(t *testing.T) {
 		t.Fatalf("future fence accepted: %v", err)
 	}
 	requireStageLeaseState(t, m, reusedBefore)
+}
+
+func TestRelocatableReleaseBatchKeepsEpochAndRemovesAll(t *testing.T) {
+	m := stageLeaseManager()
+	records := []Record{m.state.leases["a"], m.state.leases["b"]}
+	payload, err := RelocatableReleaseBatchPayload(records)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.apply(context.Background(), 11, payload); err != nil {
+		t.Fatalf("relocatable release batch: %v", err)
+	}
+	state := m.SnapshotState()
+	if state.Epoch != 4 || state.Fence != 2 || state.Applied != 11 || len(state.Leases) != 0 {
+		t.Fatalf("batch release changed epoch/fence or left leases: %+v", state)
+	}
+	// A following ordinary acquire must still use the untouched epoch 5.
+	acquire := event{Version: eventVersion, Operation: "acquire", Fence: 2, Epoch: 5, Record: stageLeaseRecord("c", 3, 5)}
+	if err := m.apply(context.Background(), 12, stageLeasePayload(t, acquire)); err != nil {
+		t.Fatalf("ordinary acquire after batch release: %v", err)
+	}
+	if got := m.SnapshotState(); got.Epoch != 5 || got.Applied != 12 || len(got.Leases) != 1 {
+		t.Fatalf("state after acquire: %+v", got)
+	}
+}
+
+func TestRelocatableReleaseBatchRejectsAlteredTargetWithoutStateChange(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		edit func([]Record) []Record
+	}{
+		{"later-epoch", func(records []Record) []Record { records[1].Epoch++; return records }},
+		{"later-owner", func(records []Record) []Record { records[1].WriterID = "forged"; return records }},
+		{"later-fence", func(records []Record) []Record { records[1].Fence = 3; return records }},
+		{"duplicate", func(records []Record) []Record { return []Record{records[0], records[0]} }},
+		{"mixed-fence", func(records []Record) []Record { records[1].Fence = 3; return records }},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			m := stageLeaseManager()
+			before := m.SnapshotState()
+			records := test.edit([]Record{m.state.leases["a"], m.state.leases["b"]})
+			payload, err := RelocatableReleaseBatchPayload(records)
+			if err != nil {
+				if !errors.Is(err, ErrInvalid) {
+					t.Fatalf("encoder error = %v, want ErrInvalid", err)
+				}
+				requireStageLeaseState(t, m, before)
+				return
+			}
+			if err := m.apply(context.Background(), 11, payload); err == nil {
+				t.Fatal("accepted an altered batch target")
+			}
+			requireStageLeaseState(t, m, before)
+		})
+	}
+}
+
+func TestRelocatableReleaseBatchTreatsAbsentTargetsAsSatisfied(t *testing.T) {
+	m := stageLeaseManager()
+	missing := stageLeaseRecord("missing", 7, 1)
+	payload, err := RelocatableReleaseBatchPayload([]Record{m.state.leases["a"], missing})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := m.apply(context.Background(), 11, payload); err != nil {
+		t.Fatalf("batch with absent target: %v", err)
+	}
+	state := m.SnapshotState()
+	if state.Applied != 11 || state.Epoch != 4 || state.Fence != 2 || len(state.Leases) != 1 || state.Leases[0].ID != "b" {
+		t.Fatalf("batch with absent target changed wrong state: %+v", state)
+	}
+}
+
+func TestRelocatableReleaseBatchEncoderBounds(t *testing.T) {
+	record := stageLeaseRecord("a", 1, 3)
+	if _, err := RelocatableReleaseBatchPayload([]Record{record}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("single-record batch error = %v", err)
+	}
+	records := make([]Record, MaxReleaseBatch+1)
+	for index := range records {
+		records[index] = stageLeaseRecord(fmt.Sprintf("lease-%d", index), uint64(index+1), 3)
+	}
+	if _, err := RelocatableReleaseBatchPayload(records); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("oversized batch error = %v", err)
+	}
 }
 
 func TestRelocatableReleaseEncoderRequiresExactToken(t *testing.T) {
