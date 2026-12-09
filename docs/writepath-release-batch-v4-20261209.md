@@ -10,22 +10,26 @@ Before this change a K=8 group with fused releases carried:
 
 ```text
 create range: namespace x1, writerlease x8
+volume accounting: placement x7
 final range:  placement x8, namespace x1, writerlease x8
 ```
 
-The final range therefore had 17 commands and the whole group 26 commands. A
-new writerlease v4 event carries a bounded set of exact records in one command:
+The final range therefore had 17 commands and the whole group 33 commands. The
+seven volume-accounting placement commands are part of the existing create
+path; they are not object publications and were missing from the earlier
+theoretical count. A new writerlease v4 event carries a bounded set of exact
+records in one command:
 
 ```text
 final range: placement x8, namespace x1, writerlease x1
 ```
 
-The group now has 19 commands. Both cases still commit the mapping and lease
-release through the same single ordered Authority range and still return
-`durable_closed` only after the normal native Apply/Sync and successful reply.
-Under the documented one-committed-range-plus-per-command accounting this is
-21 Authority transactions per group instead of 28. These are structural counts,
-not a throughput claim.
+The measured product group now has 26 commands and 18 Authority transactions.
+Both cases still commit the mapping and lease release through the same single
+ordered Authority range and still return `durable_closed` only after the normal
+native Apply/Sync and successful reply. These are structural counts, not a
+throughput claim; no pre-change transaction count is inferred beyond the seven
+removed writerlease commands.
 
 ## Format and apply rules
 
@@ -71,7 +75,13 @@ product Meta assembly wires the v4 callback only through this gate.
   follower, requires `RelocatableReleaseBatchReady=false` while v3 remains
   ready, then restores it and requires true.
 - `cmd/server`: product assembly compiles and the existing scalar fused-release
-  journal-shape test still passes.
+  journal-shape test still passes. A new production-assembly K=8 test writes
+  eight 16 KiB files, reads every object back, stops all owners and inspects the
+  real bbolt journal: the create prefix is `namespace x1 + writerlease x8`, the
+  final range tail is `placement x8 + namespace x1 + writerlease v4 x1`, and the
+  single v4 event carries all eight exact targets, one common fence and
+  `epoch=0`. `-count=3` measured the same 26-command/18-transaction shape each
+  time (7.03s / 6.59s / 6.77s).
 
 Commands run at this change:
 
@@ -84,8 +94,8 @@ Result: all four packages pass (writerlease 13.797s, files 128.157s, authority
 
 ## Remaining open
 
-- No matched 8/32-writer A/B for v4 yet; the product K=8 journal-shape gate and
-  crash-prefix matrix still need to be run before any throughput claim.
+- No matched 8/32-writer A/B for v4 yet; the crash-prefix matrix still needs to
+  be run before any throughput claim.
 - A v4 event observed after a committed prefix must be exercised through the
   native crash harness, including restart and exact lease removal.
 - Mixed-version rollback requires every voter to retain v3 until v4 is fully
