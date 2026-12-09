@@ -12,7 +12,7 @@ import (
 )
 
 func TestMetaAuthorityCertificateHandlerRejectsNonAdminAndInvalidMaterial(t *testing.T) {
-	handler := newMetaAuthorityMembershipHandler(nil)
+	handler := newMetaAuthorityMembershipHandler(nil, nil, false)
 	request, err := json.Marshal(metaAuthorityMembershipCertificateRequest{
 		CertificatePEM: []byte("not-a-certificate"),
 		PrivateKeyPEM:  []byte("not-a-key"),

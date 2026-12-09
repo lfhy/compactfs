@@ -105,6 +105,7 @@ func (l *metaAuditLogger) Close() error {
 func metaAuditMethod(method string) bool {
 	switch method {
 	case "authority.membership.plan", "authority.membership.certificate",
+		"authority.membership.approve",
 		"authority.membership.add", "authority.membership.remove",
 		cm.MethodMigrationFence, cm.MethodMigrationFenceBegin, cm.MethodMigrationClear,
 		cm.MethodDeletionFenceEnd, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd,

@@ -75,6 +75,11 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	// a failed close remains an ordinary fatal error and cannot be retried.
 	defer func() { result = resolveMetaRunResult(result, restartSignal) }()
 	c, cfg := s.command, s.Identity
+	approvalRequired, err := metaMembershipApprovalRequired(c.membershipApproval)
+	if err != nil {
+		return err
+	}
+	approvals := newMetaAuthorityApprovalStore()
 	clusterruntime.ResolveBootstrap(&cfg, c.config)
 	if cfg.Consensus == nil {
 		return errors.New("Meta consensus configuration required")
@@ -373,12 +378,12 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			return migrationAdmin(ctx, p, method, raw)
 		}
 		if strings.HasPrefix(method, "authority.membership.") {
-			if method != "authority.membership.plan" && method != "authority.membership.certificate" {
+			if method != "authority.membership.plan" && method != "authority.membership.certificate" && method != "authority.membership.approve" {
 				if err := authority.Check(ctx); err != nil {
 					return nil, cluster.Error(cluster.CodeUnavailable, "Meta is not active quorum leader")
 				}
 			}
-			return newMetaAuthorityMembershipHandler(authority)(ctx, p, method, raw)
+			return newMetaAuthorityMembershipHandler(authority, approvals, approvalRequired)(ctx, p, method, raw)
 		}
 		if strings.HasPrefix(method, "writerlease.") {
 			return leaseAdmin(ctx, p, method, raw)

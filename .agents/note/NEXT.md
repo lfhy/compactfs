@@ -1,3 +1,5 @@
+2026-12-09 Next（membership approval）：本地双人审批门禁已实现并有 focused normal/race 测试；下一步在一个真实多进程 HashiCorp Meta 集群把 `--membership-approval=required` 接到 plan/add/remove 全链，并验证 leader 切换后旧 token 不可用、重启后必须重新审批。随后才是 K8s/operator 编排、远程审计汇聚与 CA/HSM 策略；不得把单进程内存 token 说成分布式双控。
+
 2026-12-09 Next（HashiCorp 生产运维）：本地 Meta admin 审计已落地；下一步是双人审批（两个独立 admin 身份的 plan/approve，或外部 KMS/HSM 签名策略）、远程审计汇聚与轮转，再把 systemd/K8s supervisor 组合进 started-rollback。不得把本地 append-only 文件称为防篡改或合规审计。
 
 2026-12-09 Next（write path）：K=8 begin/prepare deferred generation grants 已通过同宿主三 voter/三 RF3 Local A/B（8 writer 中位 +6.05%，issuer-calls/op 8→1）。下一步做产品多进程 CLI/ELF 的 K=8 对照，并继续拆每文件 write lease/placement/namespace 固定成本；32 writer 的 Data 容量边界单独验证。不得把本轮 fixture 数字当正式性能。

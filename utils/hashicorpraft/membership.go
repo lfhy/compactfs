@@ -382,6 +382,11 @@ func validateMembershipMemberIdentity(member MembershipMember) error {
 	return nil
 }
 
+// Validate checks the canonical plan format, membership geometry, pin sets and
+// self-digest without opening Raft. Admin handlers use it to reject malformed
+// plans before consuming a two-principal approval token.
+func (p MembershipPlan) Validate() error { return p.validate() }
+
 func (p MembershipPlan) validate() error {
 	if p.Format != membershipPlanFormat ||
 		(p.Version != membershipPlanVersionV1 && p.Version != membershipPlanVersionV2) {

@@ -29,8 +29,8 @@ import (
 // different leaf. The returned fingerprint is checked against the submitted
 // leaf so a stale or partial server state cannot be reported as success.
 type membershipCertificateCommand struct {
-	config, server, certificate, key, plan string
-	timeout                                time.Duration
+	config, server, certificate, key, plan, approvalToken string
+	timeout                                               time.Duration
 }
 
 func (c *membershipCertificateCommand) Init(args ...string) error {
@@ -45,6 +45,7 @@ func (c *membershipCertificateCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.certificate, "certificate", "membership_certificate", "certificate", "", "PEM certificate chain containing the replacement leaf")
 	f.StringConfigVar(&c.key, "private-key", "membership_certificate", "private_key", "", "PEM private key; must not be group/world accessible")
 	f.StringConfigVar(&c.plan, "plan", "membership_certificate", "plan", "", "canonical version 2 membership-plan.json with the old+new overlap")
+	f.StringConfigVar(&c.approvalToken, "approval-token", "membership_certificate", "approval_token", "", "two-principal approval token when membership approval mode is required")
 	f.DurationConfigVar(&c.timeout, "timeout", "membership_certificate", "timeout", 2*time.Minute, "whole RPC deadline")
 	if err := f.Parse(args); err != nil {
 		return err
@@ -116,7 +117,7 @@ func (c *membershipCertificateCommand) run(ctx context.Context, output io.Writer
 	defer rpc.Close()
 	var result metaAuthorityMembershipResult
 	request := metaAuthorityMembershipCertificateRequest{
-		Plan: *plan, CertificatePEM: certPEM, PrivateKeyPEM: keyPEM,
+		Plan: *plan, CertificatePEM: certPEM, PrivateKeyPEM: keyPEM, ApprovalToken: c.approvalToken,
 	}
 	if err := rpc.Call(ctx, "authority.membership.certificate", request, &result); err != nil {
 		return err

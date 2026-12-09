@@ -57,6 +57,7 @@ type Command struct {
 	migrationAuthorityEvidence                                                                                   *migrationAuthorityEvidenceCommand
 	membershipPlan                                                                                               *membershipPlanCommand
 	membershipCertificate                                                                                        *membershipCertificateCommand
+	membershipApprove                                                                                            *membershipApproveCommand
 	snapshot                                                                                                     *snapshotCommand
 	raft                                                                                                         *raftCommand
 	maintenanceInterval                                                                                          time.Duration
@@ -67,6 +68,7 @@ type Command struct {
 	allowRaftWALCompaction                                                                                       bool
 	authorityControlOnly                                                                                         bool
 	auditLog                                                                                                     string
+	membershipApproval                                                                                           string
 	dataWeight                                                                                                   float64
 	dataDraining                                                                                                 bool
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
@@ -106,6 +108,10 @@ func (c *Command) Init(args ...string) error {
 	if c.action == "membership-certificate" {
 		c.membershipCertificate = &membershipCertificateCommand{}
 		return c.membershipCertificate.Init(args...)
+	}
+	if c.action == "membership-approve" {
+		c.membershipApprove = &membershipApproveCommand{}
+		return c.membershipApprove.Init(args...)
 	}
 	if c.action == "namespace-backup" {
 		c.namespaceBackup = &namespaceBackupCommand{gatewayOptions: c.gatewayOptions}
@@ -338,6 +344,9 @@ func (c *Command) Run(...string) (result error) {
 	if c.membershipCertificate != nil {
 		return c.membershipCertificate.Run()
 	}
+	if c.membershipApprove != nil {
+		return c.membershipApprove.Run()
+	}
 	if c.backupProtection != nil {
 		return c.backupProtection.Run()
 	}
@@ -476,6 +485,7 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 			flags.BoolConfigVar(&c.allowRaftWALCompaction, "allow-raft-wal-compaction", "meta.raft", "allow_wal_compaction", false, "显式允许 admin Raft WAL 前缀回收；默认关闭，不自动触发")
 			flags.BoolConfigVar(&c.authorityControlOnly, "authority-control-only", "meta.authority", "control_only", false, "只启动已持有迁移 fence+operation 的 Authority 控制面，供 stopped-target rollback 恢复；默认关闭，不打开 Files/store/lease")
 			flags.StringConfigVar(&c.auditLog, "audit-log", "meta.audit", "log", "", "高风险 admin 变更的追加审计日志路径；每次先 fsync intent 再执行")
+			flags.StringConfigVar(&c.membershipApproval, "membership-approval", "meta.membership", "approval", "off", "HashiCorp 成员变更双人审批：off|required；required 时 plan/certificate/add/remove 需要两个不同 admin principal 的绑定令牌")
 			clusterruntime.BindConsensusOverrideFlags(flags, "meta", &c.consensusOverride)
 		}
 		flags.StringConfigVar(&c.dataVolumeBytesText, "data-volume-bytes", "meta.data_volume", "bytes", "32MiB", "每个逻辑DataVolume的编码对象容量上限")
