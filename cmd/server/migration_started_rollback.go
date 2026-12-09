@@ -19,7 +19,72 @@ import (
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
 )
+
+// startedRollbackTargetBinding resolves the immutable target manifest plus the
+// optional operator started-rollback plan. When a plan is configured, every
+// action re-derives the effective target from the exact live membership plan
+// file and returns the widened per-member directory maps; otherwise it returns
+// the original three-member target and configured maps unchanged.
+type startedRollbackTargetBinding struct {
+	Target       cm.HashiCorpTargetManifest
+	Plan         *clusterruntime.HashiCorpStartedRollbackPlan
+	Destinations map[string]string
+	Quarantines  map[string]string
+	States       map[string]string
+}
+
+func (c *migrationRolloutCommand) startedRollbackTargetBinding() (startedRollbackTargetBinding, error) {
+	var binding startedRollbackTargetBinding
+	source, err := cm.LoadHashiCorpTargetManifest(conf.ExpandUser(c.hashicorpTargetManifest))
+	if err != nil {
+		return binding, fmt.Errorf("started-rollback target manifest: %w", err)
+	}
+	binding.Target = source
+	binding.Destinations, err = loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpAuthorityDestinationDirs))
+	if err != nil {
+		return binding, fmt.Errorf("hashicorp-authority-destination-dirs: %w", err)
+	}
+	binding.Quarantines, err = loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpAuthorityQuarantineDirs))
+	if err != nil {
+		return binding, fmt.Errorf("hashicorp-authority-quarantine-dirs: %w", err)
+	}
+	binding.States, err = loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpTargetStateDirs))
+	if err != nil {
+		return binding, fmt.Errorf("hashicorp-target-state-dirs: %w", err)
+	}
+	if strings.TrimSpace(c.hashicorpStartedRollbackPlan) == "" {
+		return binding, nil
+	}
+	if strings.TrimSpace(c.hashicorpMembershipPlan) == "" {
+		return binding, errors.New("started-rollback plan requires --hashicorp-membership-plan")
+	}
+	plan, err := hashicorpraft.LoadMembershipPlanFile(conf.ExpandUser(c.hashicorpMembershipPlan))
+	if err != nil {
+		return binding, fmt.Errorf("hashicorp-membership-plan: %w", err)
+	}
+	if plan == nil {
+		return binding, errors.New("hashicorp-membership-plan: file is missing")
+	}
+	planFileSHA, err := clusterruntime.HashiCorpMembershipPlanFileSHA256(conf.ExpandUser(c.hashicorpMembershipPlan))
+	if err != nil {
+		return binding, fmt.Errorf("hashicorp-membership-plan: %w", err)
+	}
+	value, err := clusterruntime.LoadHashiCorpStartedRollbackPlan(conf.ExpandUser(c.hashicorpStartedRollbackPlan), source, *plan)
+	if err != nil {
+		return binding, err
+	}
+	if value.MembershipPlanSHA256 != planFileSHA {
+		return binding, errors.New("hashicorp-membership-plan: bytes differ from the started-rollback plan binding")
+	}
+	binding.Target = value.Target
+	binding.Plan = &value
+	binding.Destinations = value.DestinationDirectories
+	binding.Quarantines = value.QuarantineDirectories
+	binding.States = value.StateDirectories
+	return binding, nil
+}
 
 type startedRollbackRuntimeDescriptor struct {
 	Authority      startedRollbackAuthorityDescriptor                `json:"authority"`
@@ -440,10 +505,11 @@ func (c *migrationRolloutCommand) prepareStartedRollbackTargetProof(ctx context.
 	if err != nil {
 		return fmt.Errorf("started-rollback-runtime: %w", err)
 	}
-	targetManifest, err := cm.LoadHashiCorpTargetManifest(conf.ExpandUser(c.hashicorpTargetManifest))
+	binding, err := c.startedRollbackTargetBinding()
 	if err != nil {
-		return fmt.Errorf("started-rollback target manifest: %w", err)
+		return err
 	}
+	targetManifest := binding.Target
 	authorityRPC, err := loadStartedRollbackAdminRPC(runtime.Authority.AdminConfig)
 	if err != nil {
 		return fmt.Errorf("started-rollback Authority admin config: %w", err)
@@ -541,10 +607,7 @@ func (c *migrationRolloutCommand) prepareStartedRollbackTargetProof(ctx context.
 	} else if !errors.Is(statErr, os.ErrNotExist) {
 		return fmt.Errorf("inspect retained target proof: %w", statErr)
 	}
-	targetStateDirectories, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpTargetStateDirs))
-	if err != nil {
-		return fmt.Errorf("hashicorp-target-state-dirs: %w", err)
-	}
+	targetStateDirectories := binding.States
 	targets := make(map[string]clusterruntime.HashiCorpStartedRollbackTargetRuntime, len(runtime.Members))
 	for memberID, descriptor := range runtime.Members {
 		if err := cm.ValidateHashiCorpTargetStopRequest(descriptor.Request); err != nil {
@@ -638,10 +701,14 @@ func (c *migrationRolloutCommand) recoverStartedRollbackTargetProofOffline(ctx c
 	if err != nil {
 		return fmt.Errorf("started-rollback-intent-dirs: %w", err)
 	}
-	targetRoots, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpAuthorityDestinationDirs))
+	binding, err := c.startedRollbackTargetBinding()
 	if err != nil {
-		return fmt.Errorf("hashicorp-authority-destination-dirs: %w", err)
+		return err
 	}
+	if binding.Target.MigrationID != targetManifest.MigrationID || binding.Target.TargetDigest != targetManifest.TargetDigest {
+		return errors.New("offline stopped-target recovery effective target changed")
+	}
+	targetRoots := binding.Destinations
 	var stoppedFence cm.MigrationFence
 	for i, member := range targetManifest.Members {
 		root, ok := targetRoots[member.NodeID]
@@ -673,10 +740,7 @@ func (c *migrationRolloutCommand) recoverStartedRollbackTargetProofOffline(ctx c
 			return fmt.Errorf("offline target %s stopped marker is unavailable: %w", member.NodeID, err)
 		}
 	}
-	targetStateDirectories, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpTargetStateDirs))
-	if err != nil {
-		return fmt.Errorf("hashicorp-target-state-dirs: %w", err)
-	}
+	targetStateDirectories := binding.States
 	targets := make(map[string]clusterruntime.HashiCorpStartedRollbackTargetRuntime, len(runtime.Members))
 	for memberID, descriptor := range runtime.Members {
 		if err := cm.ValidateHashiCorpTargetStopRequest(descriptor.Request); err != nil {
@@ -811,10 +875,11 @@ func (c *migrationRolloutCommand) prepareStartedRollbackControl(ctx context.Cont
 	if len(targetProof.Target.PostStopInventorySHA256) != 64 || !isLowerStartedRollbackHex(targetProof.Target.PostStopInventorySHA256) {
 		return errors.New("started-rollback-control proved post-stop inventory is not a SHA-256 digest")
 	}
-	targetManifest, err := cm.LoadHashiCorpTargetManifest(conf.ExpandUser(c.hashicorpTargetManifest))
+	binding, err := c.startedRollbackTargetBinding()
 	if err != nil {
-		return fmt.Errorf("started-rollback-control target manifest: %w", err)
+		return err
 	}
+	targetManifest := binding.Target
 	if len(targetProof.Target.Members) != len(targetManifest.Members) {
 		return errors.New("started-rollback-control target proof does not cover the target manifest members")
 	}
@@ -851,14 +916,8 @@ func (c *migrationRolloutCommand) prepareStartedRollbackControl(ctx context.Cont
 		}
 		seen[completion.MemberID] = struct{}{}
 	}
-	sources, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpTargetStateDirs))
-	if err != nil {
-		return fmt.Errorf("hashicorp-target-state-dirs: %w", err)
-	}
-	sourceRoots, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpAuthorityDestinationDirs))
-	if err != nil {
-		return fmt.Errorf("hashicorp-authority-destination-dirs: %w", err)
-	}
+	sources := binding.States
+	sourceRoots := binding.Destinations
 	controls, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.startedRollbackControlDirs))
 	if err != nil {
 		return fmt.Errorf("started-rollback-control-dirs: %w", err)
@@ -888,10 +947,11 @@ func (c *migrationRolloutCommand) prepareStartedRollbackQuarantine(ctx context.C
 	if err != nil {
 		return fmt.Errorf("started-rollback-runtime: %w", err)
 	}
-	targetManifest, err := cm.LoadHashiCorpTargetManifest(conf.ExpandUser(c.hashicorpTargetManifest))
+	binding, err := c.startedRollbackTargetBinding()
 	if err != nil {
-		return fmt.Errorf("started-rollback target manifest: %w", err)
+		return err
 	}
+	targetManifest := binding.Target
 	checkpoint, err := clusterruntime.LoadMigrationStartedRollbackCheckpoint(conf.ExpandUser(c.startedRollbackCheckpoint))
 	if err != nil {
 		return fmt.Errorf("started-rollback-checkpoint: %w", err)
@@ -1022,10 +1082,11 @@ func (c *migrationRolloutCommand) prepareStartedRollbackEnd(ctx context.Context,
 	if err != nil {
 		return fmt.Errorf("started-rollback-runtime: %w", err)
 	}
-	targetManifest, err := cm.LoadHashiCorpTargetManifest(conf.ExpandUser(c.hashicorpTargetManifest))
+	binding, err := c.startedRollbackTargetBinding()
 	if err != nil {
-		return fmt.Errorf("started-rollback target manifest: %w", err)
+		return err
 	}
+	targetManifest := binding.Target
 	var authority clusterruntime.MigrationAuthorityOperationRPC
 	var status cm.MigrationAdminResult
 	if strings.TrimSpace(c.startedRollbackControlManifest) != "" {
@@ -1103,18 +1164,16 @@ func (c *migrationRolloutCommand) newStartedRollbackExecutor(rollout *clusterrun
 	if err != nil {
 		return nil, fmt.Errorf("started-rollback-intent-dirs: %w", err)
 	}
-	targetStateDirectories, err := loadHashiCorpTargetStateDirectories(conf.ExpandUser(c.hashicorpTargetStateDirs))
+	binding, err := c.startedRollbackTargetBinding()
 	if err != nil {
-		return nil, fmt.Errorf("hashicorp-target-state-dirs: %w", err)
+		return nil, err
 	}
+	targetStateDirectories := binding.States
 	quarantine, err := clusterruntime.NewHashiCorpStartedRollbackQuarantineSet(rollout)
 	if err != nil {
 		return nil, err
 	}
-	targetManifest, err := cm.LoadHashiCorpTargetManifest(conf.ExpandUser(c.hashicorpTargetManifest))
-	if err != nil {
-		return nil, fmt.Errorf("started-rollback target manifest: %w", err)
-	}
+	targetManifest := binding.Target
 	authorityRPC, err := loadStartedRollbackAdminRPC(runtime.Authority.AdminConfig)
 	if err != nil {
 		return nil, fmt.Errorf("started-rollback Authority admin config: %w", err)

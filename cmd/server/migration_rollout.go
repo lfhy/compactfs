@@ -43,6 +43,7 @@ type migrationRolloutCommand struct {
 	authorityQuarantine, nativeQuarantine                                                                                   string
 	metaQuiesceEvidence, authQuiesceEvidence, nativeDrainEvidence                                                           string
 	hashicorpTargetManifest, hashicorpTargetInventory, hashicorpTargetStateDirs                                             string
+	hashicorpStartedRollbackPlan, hashicorpMembershipPlan                                                                   string
 	hashicorpAuthorityDestinationDirs                                                                                       string
 	hashicorpAuthorityQuarantineDirs                                                                                        string
 	hashicorpConversionReceipt                                                                                              string
@@ -87,6 +88,8 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.hashicorpTargetInventory, "hashicorp-target-inventory", group, "hashicorp_target_inventory", "", "canonical per-member HashiCorp state inventory JSON")
 	f.StringConfigVar(&c.hashicorpConversionReceipt, "hashicorp-conversion-receipt", group, "hashicorp_conversion_receipt", "", "bound HashiCorp conversion receipt JSON")
 	f.StringConfigVar(&c.hashicorpTargetStateDirs, "hashicorp-target-state-dirs", group, "hashicorp_target_state_dirs", "", "JSON map of HashiCorp member IDs to state directories")
+	f.StringConfigVar(&c.hashicorpStartedRollbackPlan, "hashicorp-started-rollback-plan", group, "hashicorp_started_rollback_plan", "", "canonical derived started-rollback plan binding the effective target and widened member directories")
+	f.StringConfigVar(&c.hashicorpMembershipPlan, "hashicorp-membership-plan", group, "hashicorp_membership_plan", "", "live HashiCorp membership plan file revalidated by every started-rollback action")
 	f.StringConfigVar(&c.hashicorpAuthorityDestinationDirs, "hashicorp-authority-destination-dirs", group, "hashicorp_authority_destination_dirs", "", "JSON map of HashiCorp member IDs to prepared Authority runtime directories")
 	f.StringConfigVar(&c.hashicorpAuthorityQuarantineDirs, "hashicorp-authority-quarantine-dirs", group, "hashicorp_authority_quarantine_dirs", "", "JSON map of HashiCorp member IDs to Authority runtime quarantine directories")
 	f.StringConfigVar(&c.hashicorpTargetSourceInventory, "hashicorp-target-source-inventory", group, "hashicorp_target_source_inventory", "", "canonical source HashiCorp state inventory JSON for transfer")
@@ -342,6 +345,7 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		MetaQuiesceEvidencePath:   conf.ExpandUser(c.metaQuiesceEvidence), AuthQuiesceEvidencePath: conf.ExpandUser(c.authQuiesceEvidence),
 		NativeDrainEvidencePath:     conf.ExpandUser(c.nativeDrainEvidence),
 		HashiCorpTargetManifestPath: conf.ExpandUser(c.hashicorpTargetManifest), HashiCorpTargetInventoryPath: conf.ExpandUser(c.hashicorpTargetInventory),
+		HashiCorpStartedRollbackPlanPath: conf.ExpandUser(c.hashicorpStartedRollbackPlan), HashiCorpMembershipPlanPath: conf.ExpandUser(c.hashicorpMembershipPlan),
 		HashiCorpConversionReceiptPath:           conf.ExpandUser(c.hashicorpConversionReceipt),
 		HashiCorpFirstStartRestoreBundlePath:     conf.ExpandUser(c.hashicorpFirstStartRestoreBundle),
 		HashiCorpFirstStartSeedInventoryPath:     conf.ExpandUser(c.hashicorpFirstStartSeedInventory),
