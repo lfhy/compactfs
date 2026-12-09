@@ -36,6 +36,7 @@ type fuseResult struct {
 	Checksum        string            `json:"checksum_sha256,omitempty"`
 	CloseEINTR      int               `json:"close_eintr,omitempty"`
 	MeasurementSecs float64           `json:"measurement_seconds"`
+	LatenciesUS     []int64           `json:"latencies_us"`
 	MeasureStartNS  int64             `json:"measure_start_unix_ns,omitempty"`
 	MeasureFinishNS int64             `json:"measure_finish_unix_ns,omitempty"`
 	Checks          map[string]string `json:"checks,omitempty"`
@@ -76,6 +77,7 @@ func main() {
 	digest := sha256.New()
 	failures := 0
 	var written int64
+	result.LatenciesUS = make([]int64, 0, *count)
 	for index := 0; index < *count; index++ {
 		if time.Now().After(deadline) {
 			fail(errors.New("fuse writer deadline exceeded"))
@@ -83,10 +85,12 @@ func main() {
 		global := *start + index
 		name := fmt.Sprintf("%s-%08d", *prefix, global)
 		body := fusePayload(global, *payloadBytes, *salt)
+		fileStart := time.Now()
 		if err := writeFile(filepath.Join(*root, name), body, &result.CloseEINTR); err != nil {
 			failures++
 			fail(err)
 		}
+		result.LatenciesUS = append(result.LatenciesUS, time.Since(fileStart).Microseconds())
 		_, _ = digest.Write(body)
 		written += int64(len(body))
 	}

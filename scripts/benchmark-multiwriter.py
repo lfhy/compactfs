@@ -971,6 +971,14 @@ def percentile_from_buckets(histogram, percent):
     return max(counts)
 
 
+def exact_percentile(values, percent):
+    ordered = sorted(int(value) for value in values)
+    if not ordered:
+        return None
+    rank = max(1, (len(ordered) * percent + 99) // 100)
+    return ordered[min(rank, len(ordered)) - 1]
+
+
 def measurement_semantics(action, effective_seconds, pages, entries):
     is_list = action == "list"
     return {
@@ -2802,13 +2810,14 @@ class Benchmark:
         bytes_done = sum(int(item.get("bytes", 0)) for item in results)
         verified = sum(int(item.get("verified", 0)) for item in results)
         close_eintr = sum(int(item.get("close_eintr", 0)) for item in results)
+        latencies = [int(value) for item in results for value in (item.get("latencies_us") or [])]
         measurement = max((float(item.get("measurement_seconds", 0)) for item in results), default=0.0)
         checks = {}
         for item in results:
             for name, value in (item.get("checks") or {}).items():
                 checks[name] = value
         success = (not errors and len(results) == workers and operations == count and
-                   failures == 0 and verified == count)
+                   failures == 0 and verified == count and len(latencies) == count)
         if not success and not errors:
             errors.append(f"{key}: incomplete fuse write or readback")
         self.stages.append({
@@ -2829,6 +2838,14 @@ class Benchmark:
             "timed_bytes": bytes_done,
             "verified_operations": verified,
             "close_eintr": close_eintr,
+            "p50_us": exact_percentile(latencies, 50),
+            "p95_us": exact_percentile(latencies, 95),
+            "p99_us": exact_percentile(latencies, 99),
+            "max_us": max(latencies) if latencies else None,
+            "percentile_method": (
+                "exact nearest-rank over every file's O_EXCL+Write+Sync+Close wall time "
+                "across all writers in the cell"
+            ),
             "wall_seconds": round(wall, 6),
             "measurement_seconds_max": round(measurement, 6),
             "stage_ops_per_second": round(operations / wall, 3) if wall > 0 else None,

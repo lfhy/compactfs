@@ -743,6 +743,10 @@ class PayloadConfigurationTest(unittest.TestCase):
                     BENCHMARK.parse_args(argv)
 
     def test_fuse_profile_owns_one_mount_and_independent_posix_writers(self):
+        self.assertIsNone(BENCHMARK.exact_percentile([], 99))
+        self.assertEqual(BENCHMARK.exact_percentile([5], 99), 5)
+        self.assertEqual(BENCHMARK.exact_percentile([9, 1, 5], 50), 5)
+        self.assertEqual(BENCHMARK.exact_percentile(list(range(1, 101)), 99), 99)
         runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
         runner.args = BENCHMARK.parse_args(["--profile", "fuse"])
         cells, usage = [], []
