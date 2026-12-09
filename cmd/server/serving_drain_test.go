@@ -152,6 +152,91 @@ func TestServingDrainCLIBeginStatusAndExactEndThroughProductRoute(t *testing.T) 
 	}
 }
 
+// TestServingDrainCLIFollowsReportedLeaderOnce proves the production operator
+// lane can use the configured MetaServers as discovery seeds. A follower and
+// leader both answer the read-only status probe; the CLI chooses the single
+// highest-term leader and sends the mutation to that endpoint exactly once. A
+// missing leader fails closed instead of replaying the mutation across members.
+func TestServingDrainCLIFollowsReportedLeaderOnce(t *testing.T) {
+	const secret = "ssssssssssssssssssssssssssssssss"
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	leaderAuthority := openFreezeTestAuthority(t)
+	service, files := newMetaServingDrainCLIService(t, leaderAuthority)
+	_ = service
+	keys := map[string]cluster.Identity{"admin-ak": {Principal: "operator", SecretAccessKey: secret, Roles: []string{"admin"}}}
+	leaderRPC, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID: leaderAuthority.Status().ClusterID, NodeID: "meta",
+		Keys: keys, Handler: newMetaMigrationAdminHandlerWithOwnerDrain(leaderAuthority, files, nil),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = leaderRPC.Close(context.Background()) })
+	leaderHTTP := httptest.NewServer(leaderRPC)
+	t.Cleanup(leaderHTTP.Close)
+	followerRPC, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID: leaderAuthority.Status().ClusterID, NodeID: "meta", Keys: keys,
+		Handler: func(_ context.Context, _ cluster.Principal, method string, _ json.RawMessage) (any, error) {
+			if method == cm.MethodServingDrainStatus {
+				return cm.ServingDrainAdminResult{Status: cm.Status{
+					Version: 1, ClusterID: leaderAuthority.Status().ClusterID, NodeID: "meta-0",
+					Role: cm.Follower, LeaderID: leaderAuthority.Status().NodeID,
+				}}, nil
+			}
+			return nil, cluster.Error(cluster.CodeNotFound, "follower only serves discovery status in this fixture")
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = followerRPC.Close(context.Background()) })
+	followerHTTP := httptest.NewServer(followerRPC)
+	t.Cleanup(followerHTTP.Close)
+
+	root := t.TempDir()
+	configPath := filepath.Join(root, "admin.json")
+	encoded, err := json.Marshal(cluster.Config{
+		Version: cluster.ProtocolVersion, Role: "admin", ClusterID: leaderAuthority.Status().ClusterID,
+		Incarnation: "admin-inc", MetaNodeID: "meta", MetaServer: followerHTTP.URL,
+		MetaServers: []string{followerHTTP.URL, leaderHTTP.URL},
+		AccessKeyID: "admin-ak", SecretAccessKey: secret,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath, encoded, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var output strings.Builder
+	begin := &servingDrainCommand{action: "begin", config: configPath, timeout: 5 * time.Second}
+	if err := begin.run(ctx, &output); err != nil {
+		t.Fatalf("begin through follower: %v", err)
+	}
+	var begun cm.ServingDrainAdminResult
+	if err := json.Unmarshal([]byte(output.String()), &begun); err != nil || begun.Drain == nil {
+		t.Fatalf("begin output=%q result=%+v err=%v", output.String(), begun, err)
+	}
+	if begun.Drain.NodeID != leaderAuthority.Status().NodeID || len(begun.Drain.Evidence) == 0 {
+		t.Fatalf("leader-followed drain=%+v", begun.Drain)
+	}
+	if _, ok := leaderAuthority.ServingDrain(begun.Drain.NodeID); !ok {
+		t.Fatal("leader did not apply the redirected drain")
+	}
+	if _, ok := leaderAuthority.ServingDrain("meta-0"); ok {
+		t.Fatal("follower fixture unexpectedly owns a drain record")
+	}
+	output.Reset()
+	end := &servingDrainCommand{action: "end", config: configPath,
+		nodeID: begun.Drain.NodeID, id: begun.Drain.ID, epoch: begun.Drain.Epoch, timeout: 5 * time.Second}
+	if err := end.run(ctx, &output); err != nil {
+		t.Fatalf("end through follower: %v", err)
+	}
+	if _, ok := leaderAuthority.ServingDrain(begun.Drain.NodeID); ok {
+		t.Fatal("redirected end left the drain active")
+	}
+}
+
 func TestServingDrainCLIParsesStrictIdentity(t *testing.T) {
 	base := []string{"--config=", "--cluster-config", filepath.Join(t.TempDir(), "admin.json"), "--server", "http://127.0.0.1:1"}
 	withBase := func(extra ...string) []string {

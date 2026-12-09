@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"sort"
 	"syscall"
 	"time"
 
@@ -84,6 +85,39 @@ func (c *servingDrainCommand) Init(args ...string) error {
 	return nil
 }
 
+// servingDrainEndpoints returns the configured Meta control seeds. An explicit
+// --server remains the single exact target; otherwise the cluster's MetaServers
+// (or MetaServer fallback) are used for leader discovery.
+func (c *servingDrainCommand) endpoints(cfg cluster.Config) ([]string, error) {
+	seeds := make([]string, 0, len(cfg.MetaServers)+1)
+	if c.server != "" {
+		seeds = append(seeds, c.server)
+	} else if len(cfg.MetaServers) != 0 {
+		seeds = append(seeds, cfg.MetaServers...)
+	} else {
+		seeds = append(seeds, cfg.MetaServer)
+	}
+	seen := make(map[string]bool, len(seeds))
+	endpoints := make([]string, 0, len(seeds))
+	for _, seed := range seeds {
+		if seed == "" {
+			continue
+		}
+		endpoint, err := clusterruntime.ControlEndpoint(seed)
+		if err != nil {
+			return nil, err
+		}
+		if !seen[endpoint] {
+			seen[endpoint] = true
+			endpoints = append(endpoints, endpoint)
+		}
+	}
+	if len(endpoints) == 0 {
+		return nil, errors.New("serving drain requires at least one Meta control endpoint")
+	}
+	return endpoints, nil
+}
+
 func (c *servingDrainCommand) Run(...string) error {
 	signals, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -100,19 +134,11 @@ func (c *servingDrainCommand) run(ctx context.Context, output io.Writer) error {
 	if cfg.Role != "admin" {
 		return errors.New("serving drain control requires admin credentials")
 	}
-	endpoint := c.server
-	if endpoint == "" {
-		endpoint = cfg.MetaServer
-	}
-	endpoint, err = clusterruntime.ControlEndpoint(endpoint)
+	endpoints, err := c.endpoints(cfg)
 	if err != nil {
 		return err
 	}
-	rpc, err := cluster.DialRPC(ctx, endpoint, cfg.RPCConfig())
-	if err != nil {
-		return err
-	}
-	defer rpc.Close()
+	endpoint := endpoints[0]
 	var method string
 	var request any = struct{}{}
 	switch c.action {
@@ -129,8 +155,48 @@ func (c *servingDrainCommand) run(ctx context.Context, output io.Writer) error {
 		method = cm.MethodServingDrainEnd
 		request = cm.ServingDrainEndRequest{NodeID: c.nodeID, ID: c.id, Epoch: c.epoch}
 	}
+	// A follower cannot sample the serving leader's owner barrier. Probe every
+	// configured seed with the read-only status method, choose exactly one
+	// highest-term leader, and only then send the mutation once. Ambiguous
+	// equal-term leaders are refused instead of guessing. Status remains a local
+	// view of whichever process answers first.
+	if c.action != "status" {
+		type leaderView struct {
+			endpoint string
+			status   cm.Status
+		}
+		var leaders []leaderView
+		var probeErrors []error
+		for _, candidate := range endpoints {
+			var observed cm.ServingDrainAdminResult
+			if err := servingDrainCall(ctx, cfg, candidate, cm.MethodServingDrainStatus, struct{}{}, &observed); err != nil {
+				probeErrors = append(probeErrors, fmt.Errorf("%s: %w", candidate, err))
+				continue
+			}
+			if observed.Status.Role == cm.Leader {
+				leaders = append(leaders, leaderView{endpoint: candidate, status: observed.Status})
+			}
+		}
+		if len(leaders) == 0 {
+			if len(probeErrors) == 0 {
+				return fmt.Errorf("%w: no configured Meta endpoint reported an active leader", cm.ErrNotReady)
+			}
+			return fmt.Errorf("%w: no configured Meta endpoint reported an active leader: %w", cm.ErrNotReady, errors.Join(probeErrors...))
+		}
+		sort.Slice(leaders, func(i, j int) bool {
+			if leaders[i].status.Term != leaders[j].status.Term {
+				return leaders[i].status.Term > leaders[j].status.Term
+			}
+			return leaders[i].status.NodeID < leaders[j].status.NodeID
+		})
+		if len(leaders) > 1 && leaders[0].status.Term == leaders[1].status.Term && leaders[0].status.NodeID != leaders[1].status.NodeID {
+			return fmt.Errorf("%w: ambiguous equal-term leaders %s(%d) and %s(%d)", cm.ErrNotReady,
+				leaders[0].status.NodeID, leaders[0].status.Term, leaders[1].status.NodeID, leaders[1].status.Term)
+		}
+		endpoint = leaders[0].endpoint
+	}
 	var result cm.ServingDrainAdminResult
-	if err := rpc.Call(ctx, method, request, &result); err != nil {
+	if err := servingDrainCall(ctx, cfg, endpoint, method, request, &result); err != nil {
 		return err
 	}
 	if c.action == "begin" {
@@ -154,4 +220,13 @@ func (c *servingDrainCommand) run(ctx context.Context, output io.Writer) error {
 	}
 	_, err = fmt.Fprintln(output, string(encoded))
 	return err
+}
+
+func servingDrainCall(ctx context.Context, cfg cluster.Config, endpoint, method string, request, result any) error {
+	rpc, err := cluster.DialRPC(ctx, endpoint, cfg.RPCConfig())
+	if err != nil {
+		return err
+	}
+	defer rpc.Close()
+	return rpc.Call(ctx, method, request, result)
 }
