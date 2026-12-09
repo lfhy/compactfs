@@ -75,3 +75,27 @@ fused create/prepare retained no handle
 
 同宿主 loopback，不是跨机、掉电、24h 或正式性能证据。
 
+## clean HEAD 同 ELF off/on 配对（`d56ca461`）
+
+两次运行都从干净 `d56ca461` 构建，各用一个新的隔离根、同一 10,000 files × 4 KiB
+矩阵，唯一配置差异是 Meta 的 `--authority-group-commit-window`：
+
+| lane | c | wall | files/s | p50 | p99 | durable_closed |
+|---|---:|---:|---:|---:|---:|---:|
+| off | 1 | 128.4598s | 77.845 | 8,861us | 12,165us | 10,000 |
+| off | 8 | 76.6882s | 130.398 | 47,698us | 88,125us | 10,000 |
+| on 250us | 1 | 150.4934s | 66.448 | 11,238us | 14,538us | 10,000 |
+| on 250us | 8 | 84.2963s | 118.629 | 53,715us | 99,243us | 10,000 |
+
+- 两 lane 均 `success=true`、0 failures、全量读回、RF3 40,000 个后端对象三方
+  SHA-256 一致，无 `create-with-lease prepare called more than once`。
+- off c8/off c1 = `1.675x`；on 相对 off：c1 `-14.6%`、c8 `-9.0%`。
+- 结论：hints 修复解决了真实正确性缺陷，但 250us group commit 在本矩阵仍是
+  净负收益；默认保持关闭，不为了吞吐改默认。移动端同宿主 loopback，不是
+  100k/1M、32 writer 尾延迟、跨机、掉电或正式性能资格。
+- 报告：off `r5hc9yoc/report.json` SHA-256
+  `70832b934bf98941908ad08e9a1fff9da44f5e39b0c84c59ff2e68aceb39be5d`；
+  on `7ncpzn64/report.json` SHA-256
+  `dd64183ccbf3ba2e8317cbfd69423278dbbeb668715f71c57e423457de144546`。
+  根目录均在 `/srv/compactfs-xfs/disk4/`。
+

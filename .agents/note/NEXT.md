@@ -1,5 +1,5 @@
 2026-12-09 Next（五条线，HEAD `2ba91fa7`）：先跑当前 HEAD 的10k产品写路径 c=1/c=8（0失败、全量读回、RF3关联、p50/p99、proposals/entries/meta-syncs），再跑 group-commit off/on 同 ELF 配对；默认保持关闭，除非多轮证明净收益。之后才评估 create+lease+begin+prepare 融合的 crash-prefix 设计。HashiCorp 生产默认切换、K8s/operator、HSM/KMS、远程审计、started-rollback >4成员/统一drain、物理 RAID/EC、跨机、掉电、24h、正式性能仍 OPEN。见 docs/multiwriter-five-track-review-2ba91fa7-20261209.md。
-2026-12-10 Next：在 clean HEAD 重跑 10k writepath c=1/c=8 的 group-commit off/on 同 ELF 配对（基线 `21e66011` off = 76.644/128.842 files/s）；确认 hints 修复后 on 的正确性与负面/正面性能，再决定是否保留默认关闭。随后优先收敛 create+lease+begin+prepare 的跨 range 计划状态设计，必须有 crash-prefix 证明，不能关闭 Sync/RF3/Lease。物理 RAID/EC、跨机、掉电、24h、K8s/operator 仍 OPEN。
+2026-12-10 Next：group-commit A/B 已闭合为负面（on c1/c8 66.448/118.629 vs off 77.845/130.398），默认关闭。下一步做写路径结构优化：先为跨 domain group-apply 设计“每条命令 Apply + 整个 range 一次 Authority state Save/Sync”的 crash-prefix 证明，目标是减少 c8 的重复持久边界；不得关闭 Sync/RF3/Lease，不得合并 namespace native bss 确认。随后才评估 create+lease+begin+prepare 跨 range 计划状态。物理 RAID/EC、跨机、掉电、24h、K8s/operator 仍 OPEN。
 
 2026-12-09 Next（五条线，基于 `d28dcf15`）：direct/session 客户端级 ESTALE 恢复已闭合 scoped（旧 writer 重连、旧 handle/plan 拒绝、孤儿不覆盖已提交映射、fresh 写读回）。下一项按优先级推进 RAID/EC 100k 有界长稳态与重建期持续写，随后 hash/approval/audit/cert/started-rollback 的生产组合；仍不得把同宿主、SIGKILL、netns 或缩短 TTL 当跨机/掉电/24h/正式性能。
 
