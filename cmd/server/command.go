@@ -76,6 +76,7 @@ type Command struct {
 	dataDraining                                                                                                 bool
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
 	pprofListen                                                                                                  string
+	pprofBlock, pprofMutex                                                                                       bool
 	dataNodes                                                                                                    int
 	computeNodes                                                                                                 int
 	initNamespaces                                                                                               string
@@ -255,6 +256,9 @@ func (c *Command) Init(args ...string) error {
 		if err != nil {
 			return err
 		}
+	}
+	if (c.pprofBlock || c.pprofMutex) && c.pprofListen == "" {
+		return errors.New("--pprof-block and --pprof-mutex require --pprof-listen")
 	}
 	if c.gatewayOptions.Explicit && (c.action == "data" || c.action == "compress") && c.metaServer == "" {
 		c.metaServer = c.gatewayOptions.Gateway
@@ -540,6 +544,8 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 		flags.StringConfigVar(&c.listen, "listen", c.action, "listen", port, "明文 HTTP/WebSocket 监听地址")
 		if c.action == "meta" || c.action == "data" {
 			flags.StringConfigVar(&c.pprofListen, "pprof-listen", c.action, "pprof_listen", "", "仅回环IP的诊断监听；默认关闭，不并入业务端口")
+			flags.BoolConfigVar(&c.pprofBlock, "pprof-block", c.action, "pprof_block", false, "在诊断监听期间采样全部 Go block 事件；默认关闭，开销显著")
+			flags.BoolConfigVar(&c.pprofMutex, "pprof-mutex", c.action, "pprof_mutex", false, "在诊断监听期间采样全部 Go mutex 竞争；默认关闭，开销显著")
 		}
 		if c.action == "promote" {
 			flags.StringVar(&c.fenceCommand, "fence-command", "", "必须实际执行的外部fence命令JSON数组，不使用shell")

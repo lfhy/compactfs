@@ -9,6 +9,7 @@ import (
 	"net/http/pprof"
 	"net/netip"
 	"os"
+	"runtime"
 	"sync"
 	"time"
 )
@@ -42,9 +43,20 @@ type pprofDiagnostics struct {
 	closed   chan struct{}
 	serveErr error
 	closeErr error
+	profiles pprofRuntimeProfiles
+}
+
+type pprofRuntimeProfiles struct {
+	block         bool
+	mutex         bool
+	mutexPrevious int
 }
 
 func startPprofDiagnostics(ctx context.Context, raw string, ready func(net.Addr)) (*pprofDiagnostics, error) {
+	return startPprofDiagnosticsWithProfiles(ctx, raw, pprofRuntimeProfiles{}, ready)
+}
+
+func startPprofDiagnosticsWithProfiles(ctx context.Context, raw string, profiles pprofRuntimeProfiles, ready func(net.Addr)) (*pprofDiagnostics, error) {
 	if ctx == nil {
 		return nil, errors.New("pprof diagnostics require a context")
 	}
@@ -67,12 +79,19 @@ func startPprofDiagnostics(ctx context.Context, raw string, ready func(net.Addr)
 
 	life, cancel := context.WithCancel(ctx)
 	diagnostics := &pprofDiagnostics{
-		server:  newClusterHTTPServer(life, pprofDiagnosticHandler()),
-		address: listener.Addr().String(),
-		cancel:  cancel,
-		stop:    make(chan struct{}),
-		served:  make(chan struct{}),
-		closed:  make(chan struct{}),
+		server:   newClusterHTTPServer(life, pprofDiagnosticHandler()),
+		address:  listener.Addr().String(),
+		cancel:   cancel,
+		stop:     make(chan struct{}),
+		served:   make(chan struct{}),
+		closed:   make(chan struct{}),
+		profiles: profiles,
+	}
+	if profiles.block {
+		runtime.SetBlockProfileRate(1)
+	}
+	if profiles.mutex {
+		diagnostics.profiles.mutexPrevious = runtime.SetMutexProfileFraction(1)
 	}
 	go func() {
 		diagnostics.serveErr = diagnostics.server.Serve(listener)
@@ -112,6 +131,12 @@ func (d *pprofDiagnostics) Close() error {
 	}
 	d.stopOnce.Do(func() { close(d.stop) })
 	<-d.closed
+	if d.profiles.block {
+		runtime.SetBlockProfileRate(0)
+	}
+	if d.profiles.mutex {
+		runtime.SetMutexProfileFraction(d.profiles.mutexPrevious)
+	}
 	return d.closeErr
 }
 
@@ -126,7 +151,9 @@ func (c *Command) startPprof(ctx context.Context) (*pprofDiagnostics, error) {
 	if c.pprofListen == "" {
 		return nil, nil
 	}
-	diagnostics, err := startPprofDiagnostics(ctx, c.pprofListen, nil)
+	diagnostics, err := startPprofDiagnosticsWithProfiles(ctx, c.pprofListen, pprofRuntimeProfiles{
+		block: c.pprofBlock, mutex: c.pprofMutex,
+	}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("start pprof diagnostics: %w", err)
 	}

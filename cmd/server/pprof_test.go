@@ -25,6 +25,9 @@ func TestPprofListenConfigDefaultsToDisabled(t *testing.T) {
 			if command.pprofListen != "" {
 				t.Fatalf("pprof-listen defaulted to %q", command.pprofListen)
 			}
+			if command.pprofBlock || command.pprofMutex {
+				t.Fatalf("runtime profile sampling defaulted to block=%t mutex=%t", command.pprofBlock, command.pprofMutex)
+			}
 			diagnostics, err := command.startPprof(context.Background())
 			if err != nil || diagnostics != nil {
 				t.Fatalf("default configuration started diagnostics: server=%v err=%v", diagnostics, err)
@@ -51,6 +54,12 @@ func TestPprofListenConfigDefaultsToDisabled(t *testing.T) {
 	}
 	if err := (&Command{}).Init("compress", "-c", empty, "--cluster-config", "unused.json", "--pprof-listen", "127.0.0.1:0"); err == nil {
 		t.Fatal("compress unexpectedly accepted pprof-listen")
+	}
+	if err := (&Command{}).Init("meta", "-c", empty, "--cluster-config", "unused.json", "--pprof-block"); err == nil || !strings.Contains(err.Error(), "pprof-listen") {
+		t.Fatalf("pprof-block without listener error=%v", err)
+	}
+	if err := (&Command{}).Init("data", "-c", empty, "--cluster-config", "unused.json", "--pprof-mutex"); err == nil || !strings.Contains(err.Error(), "pprof-listen") {
+		t.Fatalf("pprof-mutex without listener error=%v", err)
 	}
 }
 
@@ -124,6 +133,39 @@ func TestPprofDiagnosticsLoopbackHTTPRoutes(t *testing.T) {
 		if status, _ := pprofGet(t, client, base+path); status != http.StatusNotFound {
 			t.Fatalf("unrelated path %s status=%d", path, status)
 		}
+	}
+}
+
+func TestPprofDiagnosticsRuntimeSamplingIsOptInAndReleased(t *testing.T) {
+	disabled, err := startPprofDiagnostics(context.Background(), "127.0.0.1:0", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if disabled.profiles.block || disabled.profiles.mutex {
+		t.Fatalf("default diagnostics enabled runtime sampling: %+v", disabled.profiles)
+	}
+	if err := disabled.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	enabled, err := startPprofDiagnosticsWithProfiles(context.Background(), "127.0.0.1:0", pprofRuntimeProfiles{block: true, mutex: true}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !enabled.profiles.block || !enabled.profiles.mutex {
+		t.Fatalf("explicit diagnostics did not enable runtime sampling: %+v", enabled.profiles)
+	}
+	client := &http.Client{Timeout: 10 * time.Second}
+	t.Cleanup(client.CloseIdleConnections)
+	base := "http://" + enabled.Address()
+	for _, name := range []string{"block", "mutex"} {
+		status, body := pprofGet(t, client, base+"/debug/pprof/"+name+"?debug=1")
+		if status != http.StatusOK || len(body) == 0 {
+			t.Fatalf("sampled %s profile status=%d body=%q", name, status, body)
+		}
+	}
+	if err := enabled.Close(); err != nil {
+		t.Fatal(err)
 	}
 }
 

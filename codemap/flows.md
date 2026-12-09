@@ -527,6 +527,9 @@ FUSE Mount和Afero/NBD适配器不隐式监听。性能诊断同时观察前台�
 
 `server meta|data` 可显式设置 `--pprof-listen` 或 `[meta|data].pprof_listen` 启动进程级 pprof；
 它与 `fs/stat` 的卷诊断 socket 和业务 HTTP mux 相互独立，默认不监听。参数只接受字面
+回环 IP。`--pprof-block`/`--pprof-mutex`（TOML `pprof_block`/`pprof_mutex`）默认关闭，
+只能与监听同用；它们在诊断生命周期内分别启用全部 block 事件与全部 mutex 竞争采样，
+关闭时撤销/恢复，避免把高开销采样带入常规运行。
 `127.0.0.0/8` 或 `::1`，bind 前拒绝其他地址，取得 listener 后再核对实际地址。
 启动顺序为参数解析/回环校验 → 独立 listener → 角色服务；`Command.Run` defer 在服务返回后请求
 Shutdown，等待 listener 与全部已准入 handler 退出，`errors.Join` 保留主服务结果和关闭错误。
