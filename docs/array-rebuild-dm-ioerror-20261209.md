@@ -30,6 +30,19 @@ CGO_ENABLED=0 GOWORK=off go test ./fs/backend \
 工具确认无残留 `cpfsio` dm 设备或 loop。证据根保留在
 `/srv/compactfs-xfs/disk4/array-rebuild-dmio-20261209`。
 
+## Current-HEAD rerun（2026-12-09）
+
+`01e9d980` 上重新执行同一真实 dm 门禁（测试实现仍为 `28f98d40`）：
+
+```text
+CPFS_ARRAY_DM_ROOT=<disk4 temp root> \
+CGO_ENABLED=0 GOWORK=off go test ./fs/backend \
+  -run '^TestArrayRebuildDMIOErrorDuringWrite$' -count=3 -timeout 20m -v
+```
+
+`-count=3` PASS 3.012s；六个子运行 `raid10` 0.46/0.46/0.50s、`ec` 0.53/0.53/0.51s。每个子运行都重新创建并清理独立 loop/dm/ext4 成员，重建失败、读回、fail-closed 写入、恢复/续跑链路均通过。证据根
+`/srv/compactfs-xfs/disk4/mw-array-dmrebuild3-WewtkF/`。该结果仍只是同宿主真实块设备错误，不是物理热插拔/撕裂写/跨机/掉电。
+
 ## 边界
 
 仍是同宿主真实块设备错误，不是物理热插拔、撕裂写、跨机或掉电；24h
