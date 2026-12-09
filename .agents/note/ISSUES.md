@@ -1,3 +1,5 @@
+2026-12-09 OPEN（Data 容量/32 writer）：重试预算仍为有界30次（约6.5s），持续过载会最终返回503；32 writer 仍仅在单次同宿主 fixture 通过，v4 尾延迟更高，生产 Data 默认16槽、跨机、掉电、24h 与正式性能均未资格。证据 docs/writepath-capacity-busy-budget-20261209.md。
+
 2026-12-09 RAID/EC rebuild commit-record replica EIO PASS scoped：raid10/ec 真实 Local 替换成员重建时，仅 record 写注入 EIO；failed/Failed=1、cursor空/processed0，兄弟record存在而替换缺失，fault中Stat fail closed；清除后同state续跑complete/Failed=0、9/9 processed、record全副本一致、live读回/tombstone隐藏/重开一致。`-count=3`0.662s、race1.341s、backend16.000s。物理EIO/热插拔/撕裂写/跨机/掉电/正式性能仍OPEN；不重复既有普通Put partial-record测试。见 docs/array-rebuild-record-replica-eio-20261209.md。
 2026-12-09 WRITEPATH v4 A/B OPEN：8 writer K=8 定向 A/B 已过（proposals/file 0.676→0.588~0.610，files/s +3.1~5.1%，p99 ~46ms），但32 writer v4 第二次在9 lanes遇到 `data service capacity exhausted`，无32-writer PASS或吞吐结论；entries/file未下降的解释是它统计 Raft log entries而非 range 内命令数。跨机、掉电、24h、正式性能仍 OPEN。
 2026-12-09 RAID/EC parallel rebuild OPEN：5000对象单次诊断已过（raid10 10.37s、ec 17.58s），但100k raid10+ec 有界矩阵未重跑；历史100k EC 在 `seed/076164` 的 member-1 part 缺失失败仍未解释，必须用 workers=8 复现/修复，不能删测试或掩盖。物理 EIO/热插拔/短写/撕裂写、长稳态、跨机、掉电、24h、正式性能仍 OPEN；parallel workers 不改变确认/Sync边界。

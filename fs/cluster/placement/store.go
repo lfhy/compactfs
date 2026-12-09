@@ -699,7 +699,14 @@ func (s *Store) uploadPrepared(ctx context.Context, p Prepared, payload []byte) 
 }
 
 const (
-	replicaBusyAttempts = 10
+	// Thirty attempts spend roughly 6.5s under the capped backoff. The
+	// previous ten attempts exhausted in about 1.9s, which was shorter than
+	// the transient saturation produced when 32 writer lanes share the
+	// fixture's bounded Data slots: every refusal was the exact pre-admission
+	// ErrBusy and the same immutable transfer succeeded after capacity
+	// drained. Keep the budget bounded; this is backpressure, not an
+	// unbounded retry loop.
+	replicaBusyAttempts = 30
 	replicaBusyBase     = 10 * time.Millisecond
 	replicaBusyMax      = 250 * time.Millisecond
 )

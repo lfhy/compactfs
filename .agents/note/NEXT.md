@@ -1,3 +1,5 @@
+2026-12-09 Next: 32 writer K=8 v4 在延长确定性容量重试后已能 PASS，但单次64x中 files/s 与 p99 没有优于 off；下一步做重复轮次/生产默认 Data 16 槽的独立准入压测，不得把 fixture 128 槽外推为生产或正式性能。RAID/EC 普通 Put partial-record 已由既有测试覆盖，重建路径 record-EIO 已补，不重复。
+
 2026-12-09 Next: RAID/EC rebuild × commit-record replica EIO now passes scoped on real Local raid10/ec; do not repeat it. Remaining RAID/EC work is physical device EIO/hot-swap/torn-write, sustained long-steady matrix and cross-host/power-loss, which stay OPEN.
 2026-12-09 Next: v4 K=8 is qualified only at 8 writers; fix or explicitly bound the 32-writer Data-service capacity/backpressure cell before any 32-writer claim. Keep entries/file interpretation separate from range command count; do not call the 8-writer +3–5% a formal result.
 2026-12-09 Next: 100k raid10+ec parallel rebuild matrix now passes at `de834d07` (200k objects/layout read back, Failed=0). Next use the 100k result only as a bounded same-host diagnostic; do not close physical EIO/hot-swap/torn-write, cross-host, power loss, 24h or formal performance. Investigate the retained old `seed/076164` missing-part root only if it reproduces; never delete the negative evidence.
