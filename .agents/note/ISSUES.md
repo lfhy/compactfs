@@ -1,3 +1,5 @@
+2026-12-10 CLOSED scoped（migration prepare/rollback 失败注入）/ OPEN（真实迁移组合）：staging 冲突、engine mismatch、prepared DB meta 损坏、manifest 篡改都在 CLI 层 fail closed，destination/source/quarantine 不被替换。真实迁移→HashiCorp 三进程服务→started-rollback→weighted 读回、跨机、掉电、K8s/HSM/远程审计仍 OPEN。
+
 2026-12-10 CLOSED negative（legacy direct 文件锁等待）/ OPEN（写路径墙钟）：把 `tryLegacyDirect` 的 `f.mu` 等待移出 `Server.mu` 在 10k c8 两组交替中 wall +0.41%、p99 +2.0%，无收益，候选已回退。mutex profile 的高 delay 不等于吞吐上限；下一步验证 O1 是否覆盖当前 lane，再评估减少每文件有序 range/持久边界的协议融合。仍禁止关闭 Sync/RF3/Lease/CAS；跨机、掉电、24h 与正式性能 OPEN。
 
 2026-12-10 CLOSED scoped（RAID/EC short-source × ENOSPC）/ OPEN（物理满盘/热插拔/撕裂写）：七布局真实 Local 测试证明短源 spool 失败零 part/record，part 或主 record ENOSPC 不产生可见 commit，清障后同 key 收敛并可重开；无生产代码改动。同宿主注入不等于物理满盘、掉电、跨机或正式性能。见 fs/backend/array_partial_enospc_test.go 与验收总表新行。

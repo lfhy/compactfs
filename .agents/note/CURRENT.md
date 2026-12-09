@@ -1,3 +1,5 @@
+2026-12-10 Migration Authority scoped（prepare/rollback fail-closed）：新增真实源库 + CLI 执行器测试，覆盖 staging 冲突、engine mismatch、prepared DB meta page 损坏与 manifest 篡改；全部在替换/隔离前失败，destination/source/quarantine 保持。未改生产代码，现有校验已满足。cmd/server 60.153s、focused race 1.096s。仍缺真实迁移→HashiCorp 服务→started-rollback→weighted 单一组合与跨机/掉电。
+
 2026-12-10 五条线复审 + legacy-direct 文件锁 A/B（中立回退）：clean `7bca95c9` vs 临时 `TryLock`+释放 `Server.mu` 候选，10k×4KiB c8 两组交替。wall 77.547→77.863s（+0.41%）、p50 不变 48,652us、p99 89,888→91,686us（+2.0%），0 failures、RF3 20,000 对象关联；候选已回退。结论：mutex delay 不是 wall 上限，10k c8 由 Authority/Raft 每文件 4 次持久边界与有序 range 决定。下一步先验证 deferred native/WAL 是否覆盖当前 lane，再做协议融合（必须带 crash-prefix 与同 ELF A/B）。五条线现状/阻塞见 docs/multiwriter-five-track-review-69c4f55f-20261210.md。同宿主 loopback，不是跨机或正式性能。
 
 2026-12-10 RAID/EC scoped（short-source × ENOSPC fail-closed）：新增两项真实 `backend.Local` 测试，覆盖 raid1/5/6/10/50/60/ec(k4,m2)。短源在 spool 阶段拒绝且无 part/record；成员 part 或主 record 返回 ENOSPC 时写入失败、Stat/Get 不存在、选中成员无 commit，清障后同 key 重试并逐字节读回。未改生产代码，现有 fail-closed 已满足契约。`-count=2` 0.658s、包级 18.305s、focused race 1.533s。同宿主注入，不是物理满盘/热插拔/撕裂写/跨机/掉电/正式性能。见 fs/backend/array_partial_enospc_test.go。

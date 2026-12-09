@@ -56,6 +56,140 @@ func TestMigrationAuthorityCLIRejectsMixedOrMissingArguments(t *testing.T) {
 	}
 }
 
+// TestMigrationAuthorityPrepareAndRollbackFailClosed covers the offline
+// executor's operator-facing failure boundaries: a re-run against an existing
+// staging directory, an engine mismatch, a truncated prepared database and a
+// tampered manifest must all fail before replacing or quarantining anything.
+func TestMigrationAuthorityPrepareAndRollbackFailClosed(t *testing.T) {
+	newFixture := func(t *testing.T) (string, string, string, authority.AuthorityMigrationManifest) {
+		t.Helper()
+		root := t.TempDir()
+		source := filepath.Join(root, "source")
+		a, err := authority.Open(authority.Config{
+			Directory: source, ClusterID: "migration-cli-fail-closed", NodeID: "source", PeerNodeID: "peer-source",
+			Incarnation: "incarnation-1", Epoch: 9, Role: authority.Leader,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := a.Close(); err != nil {
+			t.Fatal(err)
+		}
+		manifest, err := authority.PlanAuthorityMigrationTo(source, authority.EngineHashiCorpRaft, time.Date(2026, 12, 2, 6, 7, 8, 0, time.UTC))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return source, filepath.Join(root, "destination"), filepath.Join(root, "quarantine"), manifest
+	}
+	prepare := func(t *testing.T, source, destination, engine string) (migrationAuthorityResult, error) {
+		t.Helper()
+		var output bytes.Buffer
+		err := (&migrationAuthorityCommand{action: "prepare", source: source, destination: destination, engine: engine, version: uint64(authority.EngineVersionV1)}).run(&output)
+		var result migrationAuthorityResult
+		if err == nil {
+			if decodeErr := json.Unmarshal(output.Bytes(), &result); decodeErr != nil {
+				t.Fatalf("decode prepare result: %v", decodeErr)
+			}
+		}
+		return result, err
+	}
+	rollback := func(destination, quarantine string) error {
+		var output bytes.Buffer
+		return (&migrationAuthorityCommand{action: "rollback", destination: destination, quarantine: quarantine}).run(&output)
+	}
+
+	t.Run("staging collision preserves destination and source", func(t *testing.T) {
+		source, destination, _, manifest := newFixture(t)
+		sourceDB := filepath.Join(source, "authority.db")
+		before, err := os.ReadFile(sourceDB)
+		if err != nil {
+			t.Fatal(err)
+		}
+		stage := destination + ".compactfs-migration-" + manifest.MigrationID
+		if err := os.MkdirAll(stage, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		sentinel := filepath.Join(stage, "operator-sentinel")
+		if err := os.WriteFile(sentinel, []byte("keep"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := prepare(t, source, destination, string(authority.EngineHashiCorpRaft)); err == nil {
+			t.Fatal("prepare accepted a pre-existing staging collision")
+		}
+		if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("staging collision published destination: %v", err)
+		}
+		if got, err := os.ReadFile(sentinel); err != nil || string(got) != "keep" {
+			t.Fatalf("staging collision consumed sentinel: bytes=%q err=%v", got, err)
+		}
+		if after, err := os.ReadFile(sourceDB); err != nil || !bytes.Equal(before, after) {
+			t.Fatalf("staging collision changed source database: err=%v equal=%t", err, bytes.Equal(before, after))
+		}
+	})
+
+	t.Run("engine mismatch creates no destination", func(t *testing.T) {
+		source, destination, _, _ := newFixture(t)
+		if _, err := prepare(t, source, destination, string(authority.EngineWeightedRaft)); err == nil {
+			t.Fatal("prepare accepted an engine that differs from the manifest")
+		}
+		if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("engine mismatch published destination: %v", err)
+		}
+	})
+
+	t.Run("corrupted destination database is not quarantined", func(t *testing.T) {
+		source, destination, quarantine, _ := newFixture(t)
+		if _, err := prepare(t, source, destination, string(authority.EngineHashiCorpRaft)); err != nil {
+			t.Fatal(err)
+		}
+		db := filepath.Join(destination, "authority.db")
+		file, err := os.OpenFile(db, os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := file.WriteAt(bytes.Repeat([]byte{0xff}, 8192), 0); err != nil {
+			file.Close()
+			t.Fatal(err)
+		}
+		if err := file.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := rollback(destination, quarantine); err == nil {
+			t.Fatal("rollback accepted a prepared database with corrupted meta pages")
+		}
+		if _, err := os.Stat(destination); err != nil {
+			t.Fatalf("failed rollback removed or moved destination: %v", err)
+		}
+		if _, err := os.Stat(quarantine); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("failed rollback created quarantine: %v", err)
+		}
+	})
+
+	t.Run("tampered destination manifest is not quarantined", func(t *testing.T) {
+		source, destination, quarantine, _ := newFixture(t)
+		if _, err := prepare(t, source, destination, string(authority.EngineHashiCorpRaft)); err != nil {
+			t.Fatal(err)
+		}
+		manifestPath := filepath.Join(destination, "authority-migration.json")
+		data, err := os.ReadFile(manifestPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(manifestPath, append(data, ' '), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := rollback(destination, quarantine); err == nil {
+			t.Fatal("rollback accepted a tampered migration manifest")
+		}
+		if _, err := os.Stat(destination); err != nil {
+			t.Fatalf("failed rollback removed or moved tampered destination: %v", err)
+		}
+		if _, err := os.Stat(quarantine); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("failed rollback created quarantine: %v", err)
+		}
+	})
+}
+
 func TestMigrationAuthorityCLIPrepareIdempotentManifestDigestAndRollback(t *testing.T) {
 	root := t.TempDir()
 	source := filepath.Join(root, "source")

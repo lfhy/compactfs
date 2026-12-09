@@ -1,3 +1,5 @@
+2026-12-10 Next（migration 失败面已闭）：下一步做真实三 Meta 迁移到 HashiCorp 服务后 started-rollback 再回 weighted 的单一多进程组合；同时验证 prepared 源库摘要绑定与 operator 重启。写路径先确认 deferred native/WAL 对当前 lane 的覆盖，再评估协议融合。direct/session 有界重连、网络长分区+成员变更、物理 RAID/EC 仍 OPEN。
+
 2026-12-10 Next（五条线复审后）：写路径先做 lane/range/persist 归属验证，确认 `--authority-deferred-native-wal` 对当前 10k c8 请求是否真正生效；若未生效先修覆盖，再做协议融合，任何改动需 SIGKILL 前缀、冷重放与同 ELF 两轮 A/B。HashiCorp 优先级：process 级 prepare 幂等/错误 digest/staging 冲突注入，再组合真实迁移→HashiCorp 服务→started-rollback→weighted 读回。RAID/EC 转真实满盘/短写/热插拔（若设备可控）；direct/session 做有界重连抖动；网络做长分区+成员变更。默认切换、跨机、掉电、24h、K8s/HSM/远程审计仍 OPEN。
 
 2026-12-10 Next（RAID/EC 短源/ENOSPC 已闭）：下一步优先 HashiCorp 迁移 prepare/rollback 失败注入（中途停止、重复 prepare、错误 digest、重复 rollback、重启后 rollback）与 started-rollback 生产 operator 组合；写路径按 pprof 结论转向 Authority 每文件 4 次持久边界，先证明 O1 是否真正覆盖当前 legacy/write-close lane，再决定协议融合；不得关闭 Sync/RF3/Lease/CAS。direct/session 与跨机/掉电/24h 仍 OPEN。
