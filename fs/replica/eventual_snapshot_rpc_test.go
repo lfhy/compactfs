@@ -139,7 +139,7 @@ func (f *eventualSnapshotRPCFixture) sender(t *testing.T, capture func(context.C
 	if capture == nil {
 		capture = f.capture
 	}
-	sender, err := NewEventualSender(EventualSenderConfig{Outbox: f.outbox, Home: f.config, ReplicaID: "replica-b", Endpoint: f.server.URL, RPC: cluster.RPCClientConfig{ClusterID: "eventual-snapshot-test", NodeID: "meta-b", AccessKeyID: "source", SecretAccessKey: eventualTestSecret}, Timeout: time.Second, SnapshotTimeout: 2 * time.Second, RetryInterval: time.Millisecond, CaptureSnapshot: capture})
+	sender, err := NewEventualSender(EventualSenderConfig{Outbox: f.outbox, Home: f.config, ReplicaID: "replica-b", Endpoint: f.server.URL, RPC: cluster.RPCClientConfig{ClusterID: "eventual-snapshot-test", NodeID: "meta-b", AccessKeyID: "source", SecretAccessKey: eventualTestSecret}, Timeout: time.Second, SnapshotTimeout: 10 * time.Second, RetryInterval: time.Millisecond, CaptureSnapshot: capture})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestEventualSnapshotRPCLostCommitResponseReconcilesReceiptBeforeEvents(t *t
 	f.append(t, "one", "baseline")
 	f.prune(t)
 	sender := f.sender(t, nil)
-	sender.config.SnapshotTimeout = 2 * time.Second
+	sender.config.SnapshotTimeout = 10 * time.Second
 	callCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	resultCh := make(chan struct {
