@@ -84,6 +84,32 @@ directory-replacement diagnostics, not physical-device or formal performance
 qualification; rebuild workers do not change the write acknowledgement or
 Sync boundary.
 
+## 100,000-object bounded matrix (2026-12-09)
+
+Source `de834d07` (`ArrayRebuildOptions.Workers` and checkpoint changes), one
+run per layout on disk4, 4 concurrent writers, 8 setup workers, 8 rebuild
+workers, 120-minute rebuild wait:
+
+| Layout | Seed | Write window | Rebuild | Readback | Concurrent files/s | Whole-run files/s |
+|---|---:|---:|---:|---:|---:|---:|
+| raid10 (6 members) | 74.87 s | 151.42 s | 210.20 s | 17.97 s | 660.4 | 475.7 |
+| ec(k=4,m=2) | 118.04 s | 249.21 s | 357.00 s | 83.28 s | 401.3 | 280.1 |
+
+Both layouts completed 100,000/100,000 repairs with `Failed=0`, no unavailable
+members and no pending repairs. The benchmark read back all 200,000 objects
+per layout (100,000 seeded + 100,000 concurrent) byte-for-byte. Total test
+binary wall time was 760.548 s. Retained roots:
+`/srv/compactfs-xfs/disk4/rebuild-100k-de834d07b/array-rebuild-sustained-raid10-4092388074`
+and
+`/srv/compactfs-xfs/disk4/rebuild-100k-de834d07b/array-rebuild-sustained-ec-3034995783`.
+
+This rerun did not reproduce the earlier EC failure at `seed/076164`
+(`/srv/compactfs-xfs/disk4/mw-array-100k-HsYpeN`). That old failure is retained
+as an unexplained negative: the new run proves this bounded workload passes at
+this source, not that every cause of the old missing-part failure is understood.
+The result is still same-host directory replacement, not physical EIO,
+hot-swap, torn write, cross-host, power loss or formal performance evidence.
+
 ## Reproduction
 
 ```bash
