@@ -63,11 +63,9 @@ func (r *MigrationRollout) RecoverStartedRollbackOwnerProof(ctx context.Context,
 	if err := validateStartedRollbackCheckpointBinding(state, checkpoint); err != nil {
 		return zero, false, err
 	}
-	if startedRollbackCheckpointStageIndex(checkpoint.Stage) < startedRollbackCheckpointStageIndex(startedRollbackStageOwnerDrained) {
+	stageIndex := startedRollbackCheckpointStageIndex(checkpoint.Stage)
+	if stageIndex < startedRollbackCheckpointStageIndex(startedRollbackStageOwnerDrained) {
 		return zero, false, fmt.Errorf("%w: retained owner proof checkpoint is still %q", ErrMigrationRolloutState, checkpoint.Stage)
-	}
-	if checkpoint.ProofKind != startedRollbackProofOwner {
-		return zero, false, fmt.Errorf("%w: checkpoint proof kind %q is not owner drain", ErrMigrationRolloutProof, checkpoint.ProofKind)
 	}
 	proof, err := LoadMigrationStartedRollbackProof(proofPath)
 	if err != nil {
@@ -76,12 +74,17 @@ func (r *MigrationRollout) RecoverStartedRollbackOwnerProof(ctx context.Context,
 	if proof.Kind != startedRollbackProofOwner || proof.Owner == nil {
 		return zero, false, fmt.Errorf("%w: retained proof is not an owner proof", ErrMigrationRolloutProof)
 	}
-	digest, err := MigrationStartedRollbackProofSHA256(proof)
-	if err != nil {
-		return zero, false, err
-	}
-	if digest != checkpoint.ProofSHA256 {
-		return zero, false, fmt.Errorf("%w: retained owner proof digest differs from checkpoint", ErrMigrationRolloutProof)
+	if stageIndex == startedRollbackCheckpointStageIndex(startedRollbackStageOwnerDrained) {
+		if checkpoint.ProofKind != startedRollbackProofOwner {
+			return zero, false, fmt.Errorf("%w: checkpoint proof kind %q is not owner drain", ErrMigrationRolloutProof, checkpoint.ProofKind)
+		}
+		digest, err := MigrationStartedRollbackProofSHA256(proof)
+		if err != nil {
+			return zero, false, err
+		}
+		if digest != checkpoint.ProofSHA256 {
+			return zero, false, fmt.Errorf("%w: retained owner proof digest differs from checkpoint", ErrMigrationRolloutProof)
+		}
 	}
 	if proof.MigrationID != intent.MigrationID || proof.AuthorityMigrationID != intent.AuthorityMigrationID ||
 		proof.NativeMigrationID != intent.NativeMigrationID || proof.Destination != intent.Destination ||

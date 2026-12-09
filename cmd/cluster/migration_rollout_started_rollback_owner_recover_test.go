@@ -74,6 +74,17 @@ func TestRecoverStartedRollbackOwnerProofValidatesRetainedArtifacts(t *testing.T
 	if _, _, err := r.RecoverStartedRollbackOwnerProof(context.Background(), proofPath, otherEvidencePath, checkpointPath); err == nil {
 		t.Fatal("recovery accepted changed owner evidence")
 	}
+	targetCheckpoint := makeStartedRollbackExecutorCheckpoint(intent, startedRollbackStageTargetStopped, startedRollbackProofTarget, strings.Repeat("f", 64))
+	if err := writeMigrationStartedRollbackCheckpoint(checkpointPath, targetCheckpoint); err != nil {
+		t.Fatal(err)
+	}
+	recovered, ok, err = r.RecoverStartedRollbackOwnerProof(context.Background(), proofPath, evidencePath, checkpointPath)
+	if err != nil || !ok {
+		t.Fatalf("target-stopped checkpoint was not treated as terminal: ok=%t err=%v", ok, err)
+	}
+	if recovered.OperationToken != token || recovered.Owner == nil {
+		t.Fatalf("terminal recovery proof drift: %+v", recovered)
+	}
 	if err := os.Remove(proofPath); err != nil {
 		t.Fatal(err)
 	}
