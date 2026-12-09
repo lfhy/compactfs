@@ -2,6 +2,7 @@ package authority
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -964,6 +965,26 @@ func (a *Authority) InstallHashiCorpMembershipPlan(ctx context.Context, plan has
 		return err
 	}
 	return r.node.InstallMembershipPlan(ctx, plan)
+}
+
+// InstallHashiCorpLocalCertificate atomically installs one new mutual-TLS
+// leaf on this running process. The plan must be the exact live version 2
+// overlap plan and must contain both the currently active and the replacement
+// fingerprints; InstallLocalCertificate enforces that ordering. The returned
+// fingerprint is the leaf now used by every new server and client handshake.
+func (a *Authority) InstallHashiCorpLocalCertificate(ctx context.Context, cert tls.Certificate, plan hashicorpraft.MembershipPlan) (string, error) {
+	r, err := a.hashicorpRuntime()
+	if err != nil {
+		return "", err
+	}
+	if err := r.node.InstallLocalCertificate(ctx, cert, plan); err != nil {
+		return "", err
+	}
+	fingerprint := r.node.LocalCertificateFingerprint()
+	if fingerprint == "" {
+		return "", fmt.Errorf("%w: mutual-TLS identity is unavailable after rotation", ErrNotReady)
+	}
+	return fingerprint, nil
 }
 
 // AddHashiCorpVoter commits one planned voter addition. The Raft configuration

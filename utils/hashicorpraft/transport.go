@@ -524,6 +524,9 @@ func (s *secureStream) installLocalCertificate(cert tls.Certificate, plan Member
 	if !containsFingerprint(localSet, newFingerprint) {
 		return fmt.Errorf("%w: new certificate %s is not in the local pin set", ErrCertificateNotPinned, newFingerprint)
 	}
+	if err := s.validateLocalCertificateTrust(cert); err != nil {
+		return err
+	}
 	s.membershipMu.RLock()
 	pinnedMatches := true
 	for id, set := range sets {
@@ -554,6 +557,39 @@ func (s *secureStream) installLocalCertificate(cert tls.Certificate, plan Member
 		return nil
 	}
 	s.local.Store(identity)
+	return nil
+}
+
+// validateLocalCertificateTrust rejects a replacement leaf that is pinned by
+// the plan but does not chain to the same root store used for peer TLS. A pin
+// alone is an operator assertion; the chain check prevents installing a leaf
+// that would make every subsequent handshake fail.
+func (s *secureStream) validateLocalCertificateTrust(cert tls.Certificate) error {
+	if len(cert.Certificate) == 0 {
+		return fmt.Errorf("%w: missing local certificate", ErrCertificateMaterial)
+	}
+	roots := s.serverTLS.ClientCAs
+	if roots == nil {
+		return fmt.Errorf("%w: transport has no root CAs", ErrCertificateMaterial)
+	}
+	leaf, err := x509.ParseCertificate(cert.Certificate[0])
+	if err != nil {
+		return fmt.Errorf("%w: parse replacement leaf: %v", ErrCertificateMaterial, err)
+	}
+	intermediates := x509.NewCertPool()
+	for index, der := range cert.Certificate[1:] {
+		intermediate, err := x509.ParseCertificate(der)
+		if err != nil {
+			return fmt.Errorf("%w: parse replacement intermediate %d: %v", ErrCertificateMaterial, index, err)
+		}
+		intermediates.AddCert(intermediate)
+	}
+	if _, err := leaf.Verify(x509.VerifyOptions{
+		Roots: roots, Intermediates: intermediates,
+		KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny},
+	}); err != nil {
+		return fmt.Errorf("%w: replacement certificate is not trusted by the cluster CA: %v", ErrCertificateMaterial, err)
+	}
 	return nil
 }
 

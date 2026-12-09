@@ -13,6 +13,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -417,5 +418,47 @@ func TestNodeInstallLocalCertificateErrorClassification(t *testing.T) {
 	}
 	if got := node.secure.local.Load(); got == nil || got.fingerprint != newPin {
 		t.Fatalf("active fingerprint after rotation = %+v", got)
+	}
+}
+
+// TestNodeInstallLocalCertificateRejectsUntrustedPinnedLeaf separates the plan
+// pin assertion from PKI trust: a certificate signed by another CA must not be
+// installed even when an explicitly built overlap plan pins its fingerprint.
+func TestNodeInstallLocalCertificateRejectsUntrustedPinnedLeaf(t *testing.T) {
+	root := t.TempDir()
+	ca := newTestAuthority(t)
+	otherCA := newTestAuthority(t)
+	id := "cert-untrusted"
+	addr := testTCPAddr(t)
+	members := []Member{{ID: id, Address: addr}}
+	oldCert, oldPin := ca.issue(t, id+"-old")
+	untrustedCert, untrustedPin := otherCA.issue(t, id+"-untrusted")
+	plan1, err := BuildMembershipPlan(certRotationCluster, certRotationGroup, 1, nil, members, members,
+		map[string]string{id: oldPin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(root, id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := PublishMembershipPlan(dir, plan1); err != nil {
+		t.Fatal(err)
+	}
+	node, _ := openCertificateRotationNode(t, dir, id, addr, members, plan1, oldCert, map[string]string{id: oldPin}, ca.pool)
+	defer func() { _ = node.Close() }()
+	plan2, err := BuildMembershipPlanWithCertificateSets(certRotationCluster, certRotationGroup, 2, &plan1,
+		members, certRotationMembershipMembers(members), map[string][]string{id: {oldPin, untrustedPin}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := node.InstallMembershipPlan(t.Context(), plan2); err != nil {
+		t.Fatal(err)
+	}
+	if err := node.InstallLocalCertificate(t.Context(), untrustedCert, plan2); !errors.Is(err, ErrCertificateRotation) || !errors.Is(err, ErrCertificateMaterial) || !strings.Contains(err.Error(), "not trusted") {
+		t.Fatalf("untrusted pinned certificate err=%v, want material/chain refusal", err)
+	}
+	if got := node.LocalCertificateFingerprint(); got != oldPin {
+		t.Fatalf("failed trust check changed active fingerprint to %q, want %q", got, oldPin)
 	}
 }

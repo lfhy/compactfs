@@ -90,6 +90,14 @@ without the overlap file. This is plan authoring only: it does not open Raft,
 install a plan, or touch a running process. The runtime admin RPC and
 real-process certificate drill remain the next step.
 
+The runtime half now exists in
+[hashicorp-certificate-rotation-operations-20261209.md](hashicorp-certificate-rotation-operations-20261209.md):
+admin-only `authority.membership.certificate` and the per-node
+`server membership-certificate` CLI install a new leaf only against the exact
+live version 2 plan, verify CA-chain trust and return the active fingerprint.
+The real four-Meta/three-Data product lifecycle with a leader SIGKILL and
+new-only restart passed twice (`8.53s`, `9.81s`).
+
 ## Real in-process mTLS test
 
 `TestHashicorpRaftCertificateRotationInProcess` starts three real `Node`

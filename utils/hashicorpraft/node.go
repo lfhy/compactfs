@@ -1053,6 +1053,27 @@ func (n *Node) InstallLocalCertificate(ctx context.Context, cert tls.Certificate
 	return nil
 }
 
+// LocalCertificateFingerprint returns the lowercase hex SHA-256 of the leaf
+// certificate currently used by the live mutual-TLS transport. An empty value
+// means the Node is not running with SecureTransport or has not installed a
+// local identity yet. It is an observation, not a promise about peer state.
+func (n *Node) LocalCertificateFingerprint() string {
+	if n == nil {
+		return ""
+	}
+	n.mu.Lock()
+	secure := n.secure
+	n.mu.Unlock()
+	if secure == nil {
+		return ""
+	}
+	identity := secure.local.Load()
+	if identity == nil {
+		return ""
+	}
+	return identity.fingerprint
+}
+
 // AddVoter submits one planned voter addition through the Raft configuration
 // log. It succeeds only when this process currently leads and the addressed
 // server is present in the operator-staged plan. The caller must wait for the

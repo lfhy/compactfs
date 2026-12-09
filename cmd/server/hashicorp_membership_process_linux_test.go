@@ -344,6 +344,120 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	if len(final.Members) != 3 {
 		t.Fatalf("final membership = %+v, want the three surviving voters", final.Members)
 	}
+
+	// Certificate rotation is deliberately a separate per-process operation.
+	// Publish one old+new v2 plan, install it on every survivor, rotate each
+	// leaf through the admin RPC, then close the overlap to new-only and prove a
+	// leader kill plus same-root restart uses only the replacement leaf.
+	survivors := []int{0, 1, 3}
+	rotationDir := filepath.Join(root, "certificate-rotation")
+	if err := os.MkdirAll(rotationDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	survivorMembers := make([]hashicorpraft.Member, 0, len(survivors))
+	sets := make(map[string][]string, len(survivors))
+	newCertFiles := make(map[int]string, len(survivors))
+	newKeyFiles := make(map[int]string, len(survivors))
+	newPins := make(map[string]string, len(survivors))
+	for _, index := range survivors {
+		survivorMembers = append(survivorMembers, hashicorpraft.Member{ID: ids[index], Address: hashicorpAddresses[index]})
+		certFile, keyFile, pin := writeMetaHashiCorpLeaf(t, rotationDir, ids[index], tlsFixture.caTemplate, tlsFixture.caKey)
+		newCertFiles[index], newKeyFiles[index], newPins[ids[index]] = certFile, keyFile, pin
+		sets[ids[index]] = []string{memberPins[ids[index]], pin}
+	}
+	setsPath := filepath.Join(rotationDir, "old-new.json")
+	setsBody, err := json.Marshal(sets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(setsPath, setsBody, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plan3File := filepath.Join(rotationDir, "membership-plan-r3.json")
+	runMembershipPlanCertificateSetsCLI(t, ctx, root, temp, binary, filepath.Join(credentials, "meta-1.json"), 3, planFile,
+		hashicorpVoterSpec(bootstrap), hashicorpVoterSpec(survivorMembers), setsPath, plan3File)
+	var plan3 hashicorpraft.MembershipPlan
+	rawPlan3, err := os.ReadFile(plan3File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(rawPlan3, &plan3); err != nil {
+		t.Fatal(err)
+	}
+	for _, index := range survivors {
+		installed := membership(index, "authority.membership.plan", metaAuthorityMembershipPlanRequest{Plan: plan3})
+		if installed.PlanRevision != 3 || installed.PlanDigest != plan3.Digest {
+			t.Fatalf("meta-%d rotation plan install = %+v, want revision 3 digest %s", index+1, installed, plan3.Digest)
+		}
+	}
+	for _, index := range survivors {
+		result := runMembershipCertificateCLI(t, ctx, root, temp, binary, filepath.Join(credentials, "admin.json"),
+			"http://"+metaAddresses[index], newCertFiles[index], newKeyFiles[index], plan3File, fmt.Sprintf("membership-certificate-%d", index+1))
+		if result.CertificateFingerprint != newPins[ids[index]] || result.PlanRevision != 3 {
+			t.Fatalf("meta-%d certificate rotation = %+v, want fingerprint %s and plan 3", index+1, result, newPins[ids[index]])
+		}
+		// A same-root restart reads these paths. Replacing them only after the
+		// live atomic swap proves the disk side of the operator procedure too.
+		replaceFileAtomically(t, tlsFixture.certFiles[index], newCertFiles[index])
+		replaceFileAtomically(t, tlsFixture.keyFiles[index], newKeyFiles[index])
+	}
+	client = dialMetaFilesClient(t, ctx, metaAddresses, clientHTTP, identity)
+	afterRotation := metaRestartPayload("hashicorp membership after certificate rotation", 1<<15)
+	writeMetaRestartFile(t, ctx, client, "after-certificate-rotation.bin", afterRotation)
+	readMetaRestartFile(t, ctx, client, "after-certificate-rotation.bin", afterRotation)
+	_ = client.Close()
+
+	finalSets := make(map[string][]string, len(survivors))
+	for _, index := range survivors {
+		finalSets[ids[index]] = []string{newPins[ids[index]]}
+	}
+	finalSetsPath := filepath.Join(rotationDir, "new-only.json")
+	finalSetsBody, err := json.Marshal(finalSets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(finalSetsPath, finalSetsBody, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plan4File := filepath.Join(rotationDir, "membership-plan-r4.json")
+	runMembershipPlanCertificateSetsCLI(t, ctx, root, temp, binary, filepath.Join(credentials, "meta-1.json"), 4, plan3File,
+		hashicorpVoterSpec(bootstrap), hashicorpVoterSpec(survivorMembers), finalSetsPath, plan4File)
+	var plan4 hashicorpraft.MembershipPlan
+	rawPlan4, err := os.ReadFile(plan4File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(rawPlan4, &plan4); err != nil {
+		t.Fatal(err)
+	}
+	for _, index := range survivors {
+		installed := membership(index, "authority.membership.plan", metaAuthorityMembershipPlanRequest{Plan: plan4})
+		if installed.PlanRevision != 4 || installed.PlanDigest != plan4.Digest || installed.PlanMemberCount != 3 {
+			t.Fatalf("meta-%d new-only plan install = %+v, want revision 4 digest %s", index+1, installed, plan4.Digest)
+		}
+	}
+	rotationLeader := waitMetaRuntimeLeader(t, ctx, metaAddresses, metaProcesses, clientHTTP)
+	if rotationLeader.index == 2 {
+		t.Fatalf("removed meta-3 unexpectedly led certificate rotation")
+	}
+	killedAfterRotation := rotationLeader.index
+	metaProcesses[killedAfterRotation].killNine(t)
+	metaProcesses[killedAfterRotation] = nil
+	afterRotationLeader := waitMetaRuntimeLeaderExcept(t, ctx, metaAddresses, metaProcesses, clientHTTP, 2)
+	waitMetaRestartProcessHealth(t, ctx, "http://"+metaAddresses[afterRotationLeader.index], metaProcesses[afterRotationLeader.index])
+	client = dialMetaFilesClient(t, ctx, metaAddresses, clientHTTP, identity)
+	afterNewOnlyKill := metaRestartPayload("hashicorp membership after new-only certificate leader kill", 1<<15)
+	writeMetaRestartFile(t, ctx, client, "after-new-only-kill.bin", afterNewOnlyKill)
+	readMetaRestartFile(t, ctx, client, "after-new-only-kill.bin", afterNewOnlyKill)
+	_ = client.Close()
+	rotationRestartArgs := replaceMembershipPlanArgument(metaArgs[killedAfterRotation], plan4File)
+	restartedAfterRotation := start(fmt.Sprintf("meta-%d-certificate-restarted", killedAfterRotation+1), rotationRestartArgs...)
+	metaProcesses[killedAfterRotation] = restartedAfterRotation
+	waitMetaRuntimeProcessApplied(t, ctx, "http://"+metaAddresses[killedAfterRotation], restartedAfterRotation, afterRotationLeader.status, clientHTTP)
+	finalAfterRotation := membership(afterRotationLeader.index, "authority.membership.config", struct{}{})
+	if len(finalAfterRotation.Members) != 3 || finalAfterRotation.PlanRevision != 4 {
+		t.Fatalf("post-rotation membership = %+v, want 3 voters on plan revision 4", finalAfterRotation)
+	}
 }
 
 func runMembershipPlanCLI(t *testing.T, ctx context.Context, root, temp, binary, configPath string, revision uint64, previous, bootstrap, members string, pins map[string]string, out string) {
@@ -367,6 +481,75 @@ func runMembershipPlanCLI(t *testing.T, ctx context.Context, root, temp, binary,
 	}
 	result := runMetaRestartCLI(t, ctx, root, temp, fmt.Sprintf("membership-plan-%d", revision), binary, args...)
 	t.Logf("membership plan r%d: %s", revision, strings.TrimSpace(string(result.stdout)))
+}
+
+func runMembershipPlanCertificateSetsCLI(t *testing.T, ctx context.Context, root, temp, binary, configPath string, revision uint64, previous, bootstrap, members, setsPath, out string) {
+	t.Helper()
+	args := []string{"server", "membership-plan", "--cluster-config", configPath,
+		"--revision", strconv.FormatUint(revision, 10), "--bootstrap", bootstrap, "--members", members, "--peer-certificate-sets", setsPath, "--out", out}
+	if previous != "" {
+		args = append(args, "--previous", previous)
+	}
+	result := runMetaRestartCLI(t, ctx, root, temp, fmt.Sprintf("membership-plan-certificate-%d", revision), binary, args...)
+	t.Logf("membership certificate plan r%d: %s", revision, strings.TrimSpace(string(result.stdout)))
+}
+
+func runMembershipCertificateCLI(t *testing.T, ctx context.Context, root, temp, binary, configPath, server, certFile, keyFile, planFile, label string) metaAuthorityMembershipResult {
+	t.Helper()
+	result := runMetaRestartCLI(t, ctx, root, temp, label, binary, "server", "membership-certificate",
+		"--cluster-config", configPath, "--server", server, "--certificate", certFile, "--private-key", keyFile, "--plan", planFile)
+	var decoded metaAuthorityMembershipResult
+	if err := json.Unmarshal(result.stdout, &decoded); err != nil {
+		t.Fatalf("decode %s response: %v\n%s", label, err, result.stdout)
+	}
+	return decoded
+}
+
+func replaceFileAtomically(t *testing.T, destination, source string) {
+	t.Helper()
+	body, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	temp, err := os.CreateTemp(filepath.Dir(destination), ".replace-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tempName := temp.Name()
+	defer os.Remove(tempName)
+	if err := temp.Chmod(0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := temp.Write(body); err != nil {
+		t.Fatal(err)
+	}
+	if err := temp.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	if err := temp.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tempName, destination); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func replaceMembershipPlanArgument(args []string, plan string) []string {
+	result := append([]string(nil), args...)
+	for index := 0; index+1 < len(result); index++ {
+		if result[index] == "--hashicorp-membership-plan" {
+			result[index+1] = plan
+		}
+		if result[index] == "--hashicorp-peer-certificates" {
+			// The version 2 plan is the authoritative pin source after the
+			// new-only close. Keeping the original single-pin flag would make
+			// raft.go reject the restart because that old pin is intentionally
+			// absent from the plan.
+			result = append(result[:index], result[index+2:]...)
+			index--
+		}
+	}
+	return result
 }
 
 func hashicorpVoterSpec(members []hashicorpraft.Member) string {

@@ -56,6 +56,7 @@ type Command struct {
 	migrationAuthorityTargetStatus                                                                               *migrationAuthorityTargetStatusCommand
 	migrationAuthorityEvidence                                                                                   *migrationAuthorityEvidenceCommand
 	membershipPlan                                                                                               *membershipPlanCommand
+	membershipCertificate                                                                                        *membershipCertificateCommand
 	snapshot                                                                                                     *snapshotCommand
 	raft                                                                                                         *raftCommand
 	maintenanceInterval                                                                                          time.Duration
@@ -100,6 +101,10 @@ func (c *Command) Init(args ...string) error {
 	if c.action == "membership-plan" {
 		c.membershipPlan = &membershipPlanCommand{}
 		return c.membershipPlan.Init(args...)
+	}
+	if c.action == "membership-certificate" {
+		c.membershipCertificate = &membershipCertificateCommand{}
+		return c.membershipCertificate.Init(args...)
 	}
 	if c.action == "namespace-backup" {
 		c.namespaceBackup = &namespaceBackupCommand{gatewayOptions: c.gatewayOptions}
@@ -328,6 +333,9 @@ func (c *Command) Run(...string) (result error) {
 	}
 	if c.membershipPlan != nil {
 		return c.membershipPlan.Run()
+	}
+	if c.membershipCertificate != nil {
+		return c.membershipCertificate.Run()
 	}
 	if c.backupProtection != nil {
 		return c.backupProtection.Run()

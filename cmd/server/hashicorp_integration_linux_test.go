@@ -276,6 +276,8 @@ type metaHashiCorpTLS struct {
 	caFile              string
 	certFiles, keyFiles []string
 	pins                map[string]string
+	caKey               *rsa.PrivateKey
+	caTemplate          *x509.Certificate
 }
 
 func writeMetaHashiCorpTLS(t *testing.T, root string, ids []string) metaHashiCorpTLS {
@@ -296,32 +298,40 @@ func writeMetaHashiCorpTLS(t *testing.T, root string, ids []string) metaHashiCor
 	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	result := metaHashiCorpTLS{caFile: caFile, pins: make(map[string]string, len(ids))}
+	result := metaHashiCorpTLS{caFile: caFile, pins: make(map[string]string, len(ids)), caKey: caKey, caTemplate: caTemplate}
 	for _, id := range ids {
-		key, err := rsa.GenerateKey(rand.Reader, 2048)
-		if err != nil {
-			t.Fatal(err)
-		}
-		serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
-		if err != nil {
-			t.Fatal(err)
-		}
-		template := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: id}, DNSNames: []string{"localhost"}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}, BasicConstraintsValid: true}
-		der, err := x509.CreateCertificate(rand.Reader, template, caTemplate, &key.PublicKey, caKey)
-		if err != nil {
-			t.Fatal(err)
-		}
-		certFile, keyFile := filepath.Join(root, id+".pem"), filepath.Join(root, id+".key")
-		if err := os.WriteFile(certFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		sum := sha256.Sum256(der)
+		certFile, keyFile, pin := writeMetaHashiCorpLeaf(t, root, id, caTemplate, caKey)
 		result.certFiles = append(result.certFiles, certFile)
 		result.keyFiles = append(result.keyFiles, keyFile)
-		result.pins[id] = hex.EncodeToString(sum[:])
+		result.pins[id] = pin
 	}
 	return result
+}
+
+// writeMetaHashiCorpLeaf mints one replacement leaf under the existing test CA.
+// The returned files can be loaded by the product certificate-rotation CLI.
+func writeMetaHashiCorpLeaf(t *testing.T, root, id string, caTemplate *x509.Certificate, caKey *rsa.PrivateKey) (string, string, string) {
+	t.Helper()
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 120))
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{SerialNumber: serial, Subject: pkix.Name{CommonName: id}, DNSNames: []string{"localhost"}, IPAddresses: []net.IP{net.ParseIP("127.0.0.1")}, NotBefore: time.Now().Add(-time.Minute), NotAfter: time.Now().Add(time.Hour), KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}, BasicConstraintsValid: true}
+	der, err := x509.CreateCertificate(rand.Reader, template, caTemplate, &key.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certFile, keyFile := filepath.Join(root, id+".pem"), filepath.Join(root, id+".key")
+	if err := os.WriteFile(certFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(der)
+	return certFile, keyFile, hex.EncodeToString(sum[:])
 }
