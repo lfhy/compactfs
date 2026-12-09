@@ -1337,6 +1337,7 @@ class Benchmark:
             ),
             "pprof": {
                 "enabled": bool(self.args.pprof),
+                "runtime_block_mutex": bool(getattr(self.args, "pprof_runtime", False)),
                 "scope": "loopback-only Go runtime profiles on every Meta and Data process",
                 "warning": (
                     "diagnostic only: sampling perturbs measured latency; not a performance qualification"
@@ -1401,6 +1402,8 @@ class Benchmark:
                 port = self.port()
                 self.meta_pprof_ports.append(port)
                 argv.extend(["--pprof-listen", f"127.0.0.1:{port}"])
+                if self.args.pprof_runtime:
+                    argv.extend(["--pprof-block", "--pprof-mutex"])
             if self.args.profile == "writepath":
                 argv.extend(self.writepath_meta_group_commit_args())
                 argv.extend(self.writepath_meta_deferred_native_wal_args())
@@ -1424,6 +1427,8 @@ class Benchmark:
                 port = self.port()
                 self.data_pprof_ports.append(port)
                 argv.extend(["--pprof-listen", f"127.0.0.1:{port}"])
+                if self.args.pprof_runtime:
+                    argv.extend(["--pprof-block", "--pprof-mutex"])
             process = self.start(f"data-{i+1}", argv, role="data")
             self.datas.append(process)
         if self.args.pprof:
@@ -3956,6 +3961,8 @@ def parse_args(argv=None):
                         help="perform setup-only server/client warmup for --profile oldcmp")
     parser.add_argument("--pprof", action="store_true",
                         help="open loopback-only Go pprof listeners on all Meta/Data processes; diagnostic runs, not performance qualification")
+    parser.add_argument("--pprof-runtime", action="store_true",
+                        help="with --pprof, enable all-event Go block and mutex sampling for a bounded diagnostic run")
     parser.add_argument("--whole-file-coalesce-window-us", type=int, default=0,
                         help="coalesce profile: opt-in per-client scalar whole-file aggregation window in microseconds (0 keeps the scalar lane)")
     parser.add_argument("--whole-file-coalesce-max", type=int, default=8,
@@ -3993,6 +4000,8 @@ def parse_args(argv=None):
         parser.error("--append-payload-bytes must be between 1 and 8388608 bytes")
     if not args.network_interface or "/" in args.network_interface or args.network_interface in (".", ".."):
         parser.error("--network-interface must be a simple local interface name")
+    if args.pprof_runtime and not args.pprof:
+        parser.error("--pprof-runtime requires --pprof")
     if not 0 <= args.whole_file_coalesce_window_us <= 25_000:
         parser.error("--whole-file-coalesce-window-us must be 0..25000")
     if not 2 <= args.whole_file_coalesce_max <= 8:

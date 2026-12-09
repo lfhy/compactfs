@@ -1004,8 +1004,13 @@ class ReportTest(unittest.TestCase):
         cap_args = BENCHMARK.parse_args(["--profile", "cap1m"])
         self.assertEqual(cap_args.profile, "cap1m")
         self.assertFalse(cap_args.pprof)
+        self.assertFalse(cap_args.pprof_runtime)
         pprof_args = BENCHMARK.parse_args(["--profile", "smoke", "--pprof"])
         self.assertTrue(pprof_args.pprof)
+        runtime_args = BENCHMARK.parse_args(["--profile", "writepath", "--pprof", "--pprof-runtime"])
+        self.assertTrue(runtime_args.pprof and runtime_args.pprof_runtime)
+        with self.assertRaises(SystemExit):
+            BENCHMARK.parse_args(["--profile", "writepath", "--pprof-runtime"])
         self.assertEqual(BENCHMARK.CAP_1M_MATRIX["file_count"], BENCHMARK.MAX_OBJECTS)
         runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
         runner.args = args

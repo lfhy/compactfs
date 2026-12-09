@@ -30,3 +30,8 @@ PASS。测试覆盖默认关闭、无监听失败、CLI 开关、关闭后恢复
 下一步使用 clean 提交构建的产品 ELF，在 10k×4 KiB、c=8 的同宿主隔离集群中
 同时采集 Meta leader、Data 的 CPU/block/mutex，确认写墙钟的实际等待点后再
 做单点优化。仍不覆盖跨物理机、掉电或正式性能。
+
+基准包装器对应 `python3 -u scripts/benchmark-multiwriter.py --profile writepath
+--writepath-files 10000 --writepath-writers 8 --pprof --pprof-runtime
+--build-binary --work-root /srv/compactfs-xfs/disk4`。`--pprof-runtime` 必须与
+`--pprof` 同用，并把两个运行时采样 flag 只传给同宿主回环诊断端口。
