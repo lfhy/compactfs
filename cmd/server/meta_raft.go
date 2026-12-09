@@ -720,10 +720,21 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 // admission before binding the leader identity. The binding is an ordinary
 // placement commit, so a gate installed afterwards would reject it with the
 // retired term/activation and wedge every re-election of the same node.
+//
+// The identity bind is not a file publication: it must pass the new
+// generation's activation check, but an active deletion fence must not block a
+// standby from becoming active. If every activation were fenced while an old
+// GC sweep is blocked on Data inventory, no quorum could form to observe or
+// end the fence. Bind under the generation-only sweep admission, then switch
+// the store to the full publication admission before any Files service opens.
 func activateMetaPlacementIdentity(ctx context.Context, store *clusterstore.Store, scope namespaceAuthorityScope, generation metaServiceGeneration) error {
-	store.SetAdmission(clusterstore.AdmissionFunc(scope.directCommitAdmission))
+	store.SetAdmission(clusterstore.AdmissionFunc(generation.AdmitSweep))
 	store.SetSweepAdmission(generation.AdmitSweep)
-	return store.BindAuthorityIdentity(ctx)
+	if err := store.BindAuthorityIdentity(ctx); err != nil {
+		return err
+	}
+	store.SetAdmission(clusterstore.AdmissionFunc(scope.directCommitAdmission))
+	return nil
 }
 
 // closeMetaFileRuntime joins the generation's independent view worker before
