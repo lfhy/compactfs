@@ -1,3 +1,5 @@
+2026-12-09 OPEN（五条线复核，HEAD `156a34a0`）：`docs/multiwriter-five-track-review-156a34a0-20261209.md` 只做对齐，不新增 PASS。仍未闭合：HashiCorp 审批/审计/证书轮换/started-rollback 的生产组合与换主后旧 token 负例；started-rollback 外部 systemd/>4 成员；写路径 10k/8/32 writer 与 100k/3 轮；RAID/EC 物理 EIO/热插拔/撕裂写与有界长稳态；direct/session 客户端 ESTALE 恢复及 24h；跨机/掉电/正式性能始终为外部阻塞。不得用 loopback、SIGKILL、缩短 TTL 或测试自有 supervisor 冒充。
+
 2026-12-09 OPEN（deferred-grant product A/B）：产品多进程 1k 文件、1 writer K=8 三对轮次 PASS scoped（+11.92% 中位，scalar 持平），但 p99 只有三样本、无 10k/100k/1M、无 8/32 writer、无跨机/掉电/24h/正式性能；不得把 1k 同宿主诊断升级为容量或尾延迟结论。见 docs/writepath-deferred-grants-product-ab-20261209.md。
 
 2026-12-09 OPEN（membership approval）：`--membership-approval=required` 是每进程内存门禁；pending/token 上限 1024，Meta 重启即丢弃并要求重新审批，不跨进程聚合、不是 Raft 共识、不是 HSM/KMS、没有远程不可抵赖审计。plan/certificate 是节点本地操作，因此每个 voter 各自审批；add/remove 走 leader，所以要在当前 leader 上审批。四进程真实 approval-required 生命周期已 PASS scoped；leader 切换后旧 token 的显式负例、K8s/operator 与 CA/HSM 策略仍 OPEN。见 docs/meta-membership-approval-process-20261209.md。

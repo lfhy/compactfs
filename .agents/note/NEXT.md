@@ -1,3 +1,5 @@
+2026-12-09 Next（五条线，HEAD `156a34a0`）：先完成运行中的 old/current 2×(1k/10k) 独立验证并记录；然后按 `docs/multiwriter-five-track-review-156a34a0-20261209.md` 执行：真实换主后旧 membership approval token 拒绝、四成员 started-rollback × 真实 systemd supervisor、K=8 产品 10k/8 writer、RAID/EC 有界长稳态、direct/session 客户端 ESTALE 恢复。不得把同宿主 systemd 当 K8s/operator，不得把 1k/10k 当 100k/1M 或正式性能。
+
 2026-12-09 Next（write path）：产品多进程 K=8 deferred-grant A/B 已在 1k 文件、1 writer 上完成（中位 +11.92%，scalar 持平）；下一步扩到 10k、8/32 writer 并记录 p99/尾延迟，同时确认 32 writer 的 Data 容量边界。不得把 1k 同宿主诊断当正式性能。
 
 2026-12-09 Next（membership approval）：四进程真实 approval-required 生命周期已 PASS（add/remove/plan/certificate、leader SIGKILL/重启）；下一步补 leader 切换后旧 token 明确拒绝的负例，并把 K8s/operator 编排、远程审计汇聚与 CA/HSM 策略纳入生产演练。不得把单进程内存 token 说成分布式双控。
