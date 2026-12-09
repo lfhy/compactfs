@@ -1,3 +1,5 @@
+2026-12-10 Next（P0 prepare 中断已闭 scoped）：真实产品 prepare SIGKILL 的 fail-closed staging、操作员归档重试、destination 验证与 rollback/重复 rollback 已由 `TestMetaMigrationAuthorityPrepareInterruptProcess` 覆盖（PASS 20.80s，`-count=3` 38.791s，ELF `27fc58b4...`）。下一步优先补 P0 的单一真实多进程 migration→HashiCorp serving→started-rollback→weighted 读回组合；若继续离线迁移，则做 multi-member prepare/rollback 编排中断或显式 incomplete-staging 恢复命令，不能删除未知 staging。P1-B `tryLegacyDirect` file pin 仍是独立提交；必须覆盖 close/abort/quiesce/retire/evict/generation 竞态、SIGKILL 前缀与同 ELF A/B。跨机、掉电、24h、正式性能仍 OPEN。
+
 2026-12-10 Next（P1-B 候选已定位）：`tryLegacyDirect` 在持 `s.mu` 与 `f.mu` 时执行整个 `directHandle`，block/mutex profile 证明 `s.mu` 排队是 leader 的主要非空闲等待（lockContext 68.77s/15s，handleLegacyDirect 50.2% mutex）。下一步实现 file pin：短 `s.mu` 下校验 session/handle/epoch 并 pin，释放后取 `f.mu` 执行 I/O，结束回收；必须覆盖 close/abort/quiesce/retire/evict/generation 竞态，保持唯一锁序，跑 direct/session/ESTALE/孤儿回归、SIGKILL 前缀和同 ELF 10k c8 两轮 A/B，负收益回退。P0 迁移→HashiCorp→started-rollback→weighted 组合仍优先占用独立提交。
 
 
