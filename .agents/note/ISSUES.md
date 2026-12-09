@@ -2,7 +2,7 @@
 
 2026-12-10 CLOSED scoped（migration-authority prepare 进程中断）/ OPEN（自动恢复与单一组合）：真实产品 prepare 在复制大 source 时 SIGKILL（保留轮 6,127,616 字节，重复轮 1.54–2.72MiB），留下未发布 staging、source 不变、destination 不存在；跨 disk4→disk2 复制避免 `copy_file_range` 隐藏写窗。盲目重试 fail closed，操作员归档 staging 后同命令成功，rollback/重复 rollback 正确。PASS 20.80s，`-count=3` 38.791s，ELF `27fc58b4...`。自动清理或显式 incomplete-staging 恢复、multi-member 编排中断、migration→HashiCorp→started-rollback→weighted 读回、生产默认、跨机、掉电、24h、正式性能仍 OPEN。见 docs/migration-authority-prepare-interrupt-20261210.md。
 
-2026-12-10 OPEN（写路径 P1-B：legacy direct s.mu 长临界区）：profile 显示 `tryLegacyDirect` 持 `s.mu`+`f.mu` 跨 Authority/Raft/RF3 发布，是 c8 串行化的结构性候选；尚未实现 file pin 重构。需要 close/abort/quiesce/retire/evict/generation 竞态测试、SIGKILL 前缀与同 ELF 两轮 A/B；不得关闭 Sync/RF3/Lease/CAS。跨机、掉电、24h、正式性能仍 OPEN。见 docs/writepath-block-mutex-profile-ddede0b2-20261210.md。
+2026-12-10 CLOSED negative（写路径 P1-B：legacy direct file pin）：候选完整实现（pin sharedFile/lease、释放 s.mu 后仅持 f.mu 发布、s.mu 下精确 lease/close 簿记）并通过 4 个生命周期测试，但同 ELF 10k×4KiB c8 交替 A/B wall 78.385→80.664s（+2.91%）、p50 48,652→51,124us（+5.08%），并把 `create_lease_fallback` 从 0 变为 14/25，属协议降级；已完全回退。不关闭写路径性能项：wall 仍由每文件 4 次 Authority/Raft 有序持久边界决定，后续只接受协议级融合/批量 + crash-prefix + 同 ELF A/B。见 docs/writepath-legacy-direct-pinned-close-ab-20261210.md。跨机、掉电、24h、正式性能仍 OPEN。
 
 
 2026-12-10 CLOSED scoped（fused lane deferred 覆盖）/ OPEN（写路径 wall）：唯一内容 fused whole-file 实测 baseline 4 / deferred 2 Authority bbolt tx（prepare 2→1、publish 2→1），读回与稳定 cut 通过；`-count=2` 2.331s、race 2.858s。结论：O1 覆盖当前 lane，事务数不是 wall 上限；下一步产品 10k c8 block/off-CPU。共享内容 placement-reuse 发布未断言；同宿主 fixture，非正式性能/跨机/掉电。见 docs/writepath-fused-deferred-lane-20261210.md。
