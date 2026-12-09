@@ -25,6 +25,7 @@ type StartedRollbackArtifactPreparationConfig struct {
 	OperationPath              string
 	FenceSHA256                string
 	TargetStateDigest          string
+	TargetStableStateDigest    string
 	AuthorityDestinationSHA256 string
 	AuthorityQuarantineSHA256  string
 	Begin                      func(context.Context, cm.MigrationOperation) (cm.MigrationAdminResult, error)
@@ -116,6 +117,10 @@ func (r *MigrationRollout) PrepareStartedRollbackArtifactsFromAuthorityOptions(c
 	if err != nil {
 		return zero, fmt.Errorf("%w: hash HashiCorp rollback inventory %q for started rollback preparation: %v", ErrMigrationRolloutState, inventoryPath, err)
 	}
+	targetStableStateDigest, err := cm.HashiCorpTargetStateStableSHA256(target, inventory)
+	if err != nil {
+		return zero, fmt.Errorf("%w: hash HashiCorp rollback stable projection %q for started rollback preparation: %v", ErrMigrationRolloutState, inventoryPath, err)
+	}
 	status, err := authority.Status(ctx)
 	if err != nil {
 		return zero, fmt.Errorf("%w: read live Authority status for started rollback preparation: %v", ErrMigrationRollout, err)
@@ -137,6 +142,7 @@ func (r *MigrationRollout) PrepareStartedRollbackArtifactsFromAuthorityOptions(c
 	return PrepareStartedRollbackArtifacts(ctx, StartedRollbackArtifactPreparationConfig{
 		Rollout: r, OperationPath: operationPath, FenceSHA256: fenceSHA256,
 		TargetStateDigest:          targetStateDigest,
+		TargetStableStateDigest:    targetStableStateDigest,
 		AuthorityDestinationSHA256: state.HashiCorpAuthorityDestinationSHA256,
 		AuthorityQuarantineSHA256:  state.HashiCorpAuthorityQuarantineSHA256,
 		FenceTemplate:              template,
@@ -225,6 +231,7 @@ func PrepareStartedRollbackArtifacts(ctx context.Context, cfg StartedRollbackArt
 	}
 	digests := map[string]string{
 		"target state":          cfg.TargetStateDigest,
+		"target stable state":   cfg.TargetStableStateDigest,
 		"Authority destination": cfg.AuthorityDestinationSHA256, "Authority quarantine": cfg.AuthorityQuarantineSHA256,
 	}
 	if !useFenceBegin {
@@ -328,8 +335,9 @@ func PrepareStartedRollbackArtifacts(ctx context.Context, cfg StartedRollbackArt
 		AuthorityMigrationID: state.AuthorityMigrationID, NativeMigrationID: state.NativeMigrationID,
 		Destination: state.Destination, SourceFenceSHA256: operation.FenceSHA256,
 		OperationToken: operation.Token, OperationFenceSHA256: operation.FenceSHA256,
-		TargetStateDigest: cfg.TargetStateDigest, AuthorityDestinationSHA256: cfg.AuthorityDestinationSHA256,
-		AuthorityQuarantineSHA256: cfg.AuthorityQuarantineSHA256,
+		TargetStateDigest: cfg.TargetStateDigest, TargetStableStateDigest: cfg.TargetStableStateDigest,
+		AuthorityDestinationSHA256: cfg.AuthorityDestinationSHA256,
+		AuthorityQuarantineSHA256:  cfg.AuthorityQuarantineSHA256,
 	}
 	current, currentExists, err := readMigrationRolloutState(cfg.Rollout.cfg.StatePath)
 	if err != nil || !currentExists {
@@ -340,7 +348,7 @@ func PrepareStartedRollbackArtifacts(ctx context.Context, cfg StartedRollbackArt
 	}
 	if current.StartedRollbackIntent != nil {
 		existing := *current.StartedRollbackIntent
-		if existing.MigrationID != operation.MigrationID || existing.OperationToken != operation.Token || existing.OperationFenceSHA256 != operation.FenceSHA256 || existing.SourceFenceSHA256 != operation.FenceSHA256 || existing.TargetStateDigest != cfg.TargetStateDigest || existing.AuthorityDestinationSHA256 != cfg.AuthorityDestinationSHA256 || existing.AuthorityQuarantineSHA256 != cfg.AuthorityQuarantineSHA256 {
+		if existing.MigrationID != operation.MigrationID || existing.OperationToken != operation.Token || existing.OperationFenceSHA256 != operation.FenceSHA256 || existing.SourceFenceSHA256 != operation.FenceSHA256 || existing.TargetStateDigest != cfg.TargetStateDigest || existing.TargetStableStateDigest != cfg.TargetStableStateDigest || existing.AuthorityDestinationSHA256 != cfg.AuthorityDestinationSHA256 || existing.AuthorityQuarantineSHA256 != cfg.AuthorityQuarantineSHA256 {
 			return operation, fmt.Errorf("%w: existing started rollback intent differs from artifact inputs", ErrMigrationRolloutProof)
 		}
 		intent = existing

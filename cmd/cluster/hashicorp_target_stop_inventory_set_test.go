@@ -28,7 +28,7 @@ func TestHashiCorpTargetStopInventorySetRunsManifestOrderAndRetriesMarkers(t *te
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
 	supervisors := make(map[string]HashiCorpTargetStopSupervisor, len(manifest.Members))
 	for i, member := range manifest.Members {
-		completion, completionDir, intentDir := publishManifestBoundCompletion(t, root, manifest, member.NodeID, strings.Repeat(string('1'+byte(i)), 64), time.Date(2026, 12, 6, 16, i, 0, 0, time.UTC))
+		completion, completionDir, intentDir := publishManifestBoundCompletion(t, root, manifest, member.NodeID, strings.Repeat(string('1'+byte(i)), 64), startedRollbackTestStableDigest, time.Date(2026, 12, 6, 16, i, 0, 0, time.UTC))
 		request, err := cm.NewHashiCorpTargetStopRequest(completion.IntentPath, completion.StopIntentSHA256, member.NodeID, completion.SupervisorID)
 		if err != nil {
 			t.Fatal(err)
@@ -86,7 +86,7 @@ func TestHashiCorpTargetStopInventorySetRejectsLooseBindings(t *testing.T) {
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
 	base := make(map[string]HashiCorpTargetStopSupervisor, len(manifest.Members))
 	for i, member := range manifest.Members {
-		completion, completionDir, _ := publishManifestBoundCompletion(t, root, manifest, member.NodeID, strings.Repeat(string('a'+byte(i)), 64), time.Date(2026, 12, 6, 17, i, 0, 0, time.UTC))
+		completion, completionDir, _ := publishManifestBoundCompletion(t, root, manifest, member.NodeID, strings.Repeat(string('a'+byte(i)), 64), startedRollbackTestStableDigest, time.Date(2026, 12, 6, 17, i, 0, 0, time.UTC))
 		request, err := cm.NewHashiCorpTargetStopRequest(completion.IntentPath, completion.StopIntentSHA256, member.NodeID, completion.SupervisorID)
 		if err != nil {
 			t.Fatal(err)
@@ -222,7 +222,7 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 				}
 				return 0, nil
 			},
-			InventorySHA256: func(context.Context) (string, error) {
+			InventoryDigests: func(context.Context) (cm.HashiCorpTargetStateDigests, error) {
 				stateMu.Lock()
 				inventoryCalls++
 				missing := ""
@@ -236,7 +236,7 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 				if missing != "" {
 					t.Fatalf("inventory started before member %s stopped", missing)
 				}
-				return strings.Repeat("b", 64), nil
+				return cm.HashiCorpTargetStateDigests{InventorySHA256: strings.Repeat("b", 64), StableSHA256: strings.Repeat("d", 64)}, nil
 			},
 			Now: func() time.Time {
 				stateMu.Lock()
@@ -274,7 +274,7 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 	}
 	set.ParallelStop = true
 	set.ParallelComplete = true
-	set.InventorySHA256 = func(context.Context) (string, error) {
+	set.InventoryDigests = func(context.Context) (cm.HashiCorpTargetStateDigests, error) {
 		stateMu.Lock()
 		batchInventoryCalls++
 		missing := ""
@@ -288,7 +288,7 @@ func TestHashiCorpTargetStopInventorySetStopsAllBeforeInventoryAndRetriesStopped
 		if missing != "" {
 			t.Fatalf("batch inventory started before member %s stopped", missing)
 		}
-		return strings.Repeat("c", 64), nil
+		return cm.HashiCorpTargetStateDigests{InventorySHA256: strings.Repeat("c", 64), StableSHA256: strings.Repeat("e", 64)}, nil
 	}
 	if _, err := set.RunAllStoppedThenInventory(context.Background()); err == nil {
 		t.Fatal("first two-phase run unexpectedly succeeded")

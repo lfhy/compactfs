@@ -11,8 +11,13 @@ import (
 )
 
 const (
-	startedRollbackIntentFormat  = "compactfs-migration-started-rollback-intent"
-	startedRollbackIntentVersion = uint32(1)
+	startedRollbackIntentFormat = "compactfs-migration-started-rollback-intent"
+	// Version 2 adds the stable target-state projection that is invariant
+	// across serving writes and a graceful Raft stop. Version 1 intents remain
+	// readable, but cannot produce a target proof because they lack that
+	// projection.
+	startedRollbackIntentVersion   = uint32(2)
+	startedRollbackIntentVersionV1 = uint32(1)
 )
 
 // retireServingTargetProof removes the prior serving target proof when a
@@ -43,6 +48,7 @@ type MigrationStartedRollbackIntent struct {
 	OperationToken             string             `json:"operation_token"`
 	OperationFenceSHA256       string             `json:"operation_fence_sha256"`
 	TargetStateDigest          string             `json:"target_state_digest"`
+	TargetStableStateDigest    string             `json:"target_stable_state_digest,omitempty"`
 	AuthorityDestinationSHA256 string             `json:"authority_destination_sha256"`
 	AuthorityQuarantineSHA256  string             `json:"authority_quarantine_sha256"`
 	HoldStarted                bool               `json:"hold_started,omitempty"`
@@ -68,12 +74,20 @@ func validateStartedRollbackDigest(label, digest string) error {
 }
 
 func (intent MigrationStartedRollbackIntent) validate(state migrationRolloutState) error {
-	if intent.Format != startedRollbackIntentFormat || intent.ProtocolVersion != startedRollbackIntentVersion ||
+	if intent.Format != startedRollbackIntentFormat ||
+		(intent.ProtocolVersion != startedRollbackIntentVersionV1 && intent.ProtocolVersion != startedRollbackIntentVersion) ||
 		intent.MigrationID != state.MigrationID || intent.AuthorityMigrationID != state.AuthorityMigrationID ||
 		intent.NativeMigrationID != state.NativeMigrationID || intent.Destination != state.Destination ||
 		!state.StartAttempted || state.Phase != migrationRolloutPhaseRoll ||
 		state.RollbackOriginPhase != intent.OriginPhase {
 		return ErrMigrationRolloutState
+	}
+	if intent.ProtocolVersion == startedRollbackIntentVersion {
+		if err := validateStartedRollbackDigest("target stable state", intent.TargetStableStateDigest); err != nil {
+			return err
+		}
+	} else if intent.TargetStableStateDigest != "" {
+		return fmt.Errorf("%w: legacy started rollback intent v1 cannot carry a stable target-state digest", ErrMigrationRolloutState)
 	}
 	switch intent.OriginPhase {
 	case migrationRolloutPhaseTarget, migrationRolloutPhaseReleasePending, migrationRolloutPhaseServe:

@@ -798,10 +798,15 @@ func (c *migrationRolloutCommand) prepareStartedRollbackControl(ctx context.Cont
 	}
 	// intent.TargetStateDigest is the rollback restore baseline recorded before
 	// the fence; it cannot predict the stopped Raft bytes, because a graceful
-	// stop rewrites term/vote/log state. The proved post-stop inventory is the
-	// observed state that the copy below must reproduce byte-for-byte.
+	// stop rewrites term/vote/log state. TargetStableStateDigest excludes those
+	// volatile bytes and must equal every completion's stable projection. The
+	// proved post-stop inventory is the observed state that the copy below must
+	// reproduce byte-for-byte.
 	if len(intent.TargetStateDigest) != 64 || !isLowerStartedRollbackHex(intent.TargetStateDigest) {
 		return errors.New("started-rollback-control restore baseline is not a SHA-256 digest")
+	}
+	if len(intent.TargetStableStateDigest) != 64 || !isLowerStartedRollbackHex(intent.TargetStableStateDigest) {
+		return errors.New("started-rollback-control stable target-state projection is not a SHA-256 digest")
 	}
 	if len(targetProof.Target.PostStopInventorySHA256) != 64 || !isLowerStartedRollbackHex(targetProof.Target.PostStopInventorySHA256) {
 		return errors.New("started-rollback-control proved post-stop inventory is not a SHA-256 digest")
@@ -837,6 +842,9 @@ func (c *migrationRolloutCommand) prepareStartedRollbackControl(ctx context.Cont
 	for _, completion := range completions {
 		if completion.Completion.TargetStateInventorySHA256 != targetProof.Target.PostStopInventorySHA256 {
 			return fmt.Errorf("started-rollback-control completion %q differs from the proved post-stop inventory", completion.MemberID)
+		}
+		if completion.Completion.TargetStateStableSHA256 != intent.TargetStableStateDigest {
+			return fmt.Errorf("started-rollback-control completion %q differs from the stable target-state projection", completion.MemberID)
 		}
 		if _, duplicate := seen[completion.MemberID]; duplicate {
 			return fmt.Errorf("started-rollback-control repeats completion %q", completion.MemberID)

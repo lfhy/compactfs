@@ -30,12 +30,13 @@ type HashiCorpTargetStopInventorySet struct {
 	// are capped at four workers, all are joined, and errors are selected in
 	// manifest order. Callers must provide disjoint completion directories.
 	ParallelComplete bool
-	// InventorySHA256 is an optional caller-owned batch reader. When set,
+	// InventoryDigests is an optional caller-owned batch reader. When set,
 	// RunAllStoppedThenInventory invokes it once after every member has a
-	// stopped marker, then gives the resulting aggregate digest to each
-	// supervisor. This avoids rescanning the whole target state tree once per
-	// member while preserving per-member completion bindings.
-	InventorySHA256 func(context.Context) (string, error)
+	// stopped marker, then gives the resulting full inventory and stable
+	// projection digests to each supervisor. This avoids rescanning the whole
+	// target state tree once per member while preserving per-member completion
+	// bindings.
+	InventoryDigests func(context.Context) (cm.HashiCorpTargetStateDigests, error)
 }
 
 const maxParallelHashiCorpTargetStops = 4
@@ -54,7 +55,7 @@ func NewHashiCorpTargetStopInventorySetWithStateDirectories(manifest cm.HashiCor
 	if err != nil {
 		return set, err
 	}
-	set.InventorySHA256 = reader.Read
+	set.InventoryDigests = reader.Read
 	return set, nil
 }
 
@@ -144,7 +145,7 @@ func (s HashiCorpTargetStopInventorySet) Run(ctx context.Context) ([]MigrationSt
 		if completion.MemberID != member.NodeID || completion.IntentPath != request.IntentPath || completion.StopIntentSHA256 != intentSHA || completion.SupervisorID != request.CallerID {
 			return nil, fmt.Errorf("%w: target stop completion differs for member %q", ErrMigrationRolloutProof, member.NodeID)
 		}
-		if completion.AcceptedAt == "" || completion.TargetStateInventorySHA256 == "" {
+		if completion.AcceptedAt == "" || completion.TargetStateInventorySHA256 == "" || completion.TargetStateStableSHA256 == "" {
 			return nil, fmt.Errorf("%w: target stop completion lacks accepted or inventory evidence for member %q", ErrMigrationRolloutProof, member.NodeID)
 		}
 		if _, err := cm.MarshalHashiCorpTargetStopCompletion(completion); err != nil {
@@ -250,8 +251,9 @@ func (s HashiCorpTargetStopInventorySet) RunAllStoppedThenInventory(ctx context.
 		}
 	}
 	completions := make([]MigrationStartedRollbackTargetCompletion, 0, len(stopped))
-	batchInventory := ""
-	if s.InventorySHA256 != nil {
+	var batchInventory cm.HashiCorpTargetStateDigests
+	batchInventoryReady := false
+	if s.InventoryDigests != nil {
 		needsInventory := false
 		for _, item := range stopped {
 			_, loadErr := cm.LoadHashiCorpTargetStopCompletion(cm.HashiCorpTargetStopCompletionPath(item.supervisor.CompletionDirectory))
@@ -265,16 +267,17 @@ func (s HashiCorpTargetStopInventorySet) RunAllStoppedThenInventory(ctx context.
 				return nil, err
 			}
 			var err error
-			batchInventory, err = s.InventorySHA256(ctx)
+			batchInventory, err = s.InventoryDigests(ctx)
 			if err != nil {
 				return nil, fmt.Errorf("%w: batch target inventory: %v", ErrMigrationRolloutProof, err)
 			}
 			if err := ctx.Err(); err != nil {
 				return nil, err
 			}
-			if err := validateSHA256Digest("batch target post-stop inventory", batchInventory); err != nil {
+			if err := validateTargetStateDigests("batch target post-stop", batchInventory); err != nil {
 				return nil, err
 			}
+			batchInventoryReady = true
 		}
 	}
 	completeOne := func(index int) (MigrationStartedRollbackTargetCompletion, error) {
@@ -285,7 +288,7 @@ func (s HashiCorpTargetStopInventorySet) RunAllStoppedThenInventory(ctx context.
 		item := &stopped[index]
 		var completion cm.HashiCorpTargetStopCompletion
 		var err error
-		if s.InventorySHA256 != nil && batchInventory != "" {
+		if s.InventoryDigests != nil && batchInventoryReady {
 			completion, err = item.supervisor.CompleteWithInventory(ctx, item.accepted, item.exitStatus, batchInventory)
 		} else {
 			completion, err = item.supervisor.Complete(ctx, item.accepted, item.exitStatus)
@@ -296,7 +299,7 @@ func (s HashiCorpTargetStopInventorySet) RunAllStoppedThenInventory(ctx context.
 		if completion.MemberID != item.member.NodeID || completion.IntentPath != item.request.IntentPath || completion.StopIntentSHA256 != item.intentSHA || completion.SupervisorID != item.request.CallerID {
 			return zero, fmt.Errorf("%w: target stop completion differs for member %q", ErrMigrationRolloutProof, item.member.NodeID)
 		}
-		if completion.AcceptedAt == "" || completion.TargetStateInventorySHA256 == "" {
+		if completion.AcceptedAt == "" || completion.TargetStateInventorySHA256 == "" || completion.TargetStateStableSHA256 == "" {
 			return zero, fmt.Errorf("%w: target stop completion lacks accepted or inventory evidence for member %q", ErrMigrationRolloutProof, item.member.NodeID)
 		}
 		if _, err := cm.MarshalHashiCorpTargetStopCompletion(completion); err != nil {

@@ -15,8 +15,8 @@ func TestBuildStartedRollbackTargetProofFromCompletionsIsOrderIndependent(t *tes
 	// baseline: a graceful Raft stop legitimately rewrites term/vote/log bytes
 	// after the last served write, so the proof must publish what it observed.
 	observed := strings.Repeat("7", 64)
-	first := startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), observed, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
-	second := startedRollbackTargetCompletion(t, "member-b", strings.Repeat("b", 64), observed, time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC))
+	first := startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), observed, intent.TargetStableStateDigest, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
+	second := startedRollbackTargetCompletion(t, "member-b", strings.Repeat("b", 64), observed, intent.TargetStableStateDigest, time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC))
 	frontier := strings.Repeat("3", 64)
 	proofAB, err := BuildMigrationStartedRollbackTargetProofFromCompletions(intent, "target-a", frontier, []MigrationStartedRollbackTargetCompletion{first, second})
 	if err != nil {
@@ -52,10 +52,30 @@ func TestBuildStartedRollbackTargetProofFromCompletionsIsOrderIndependent(t *tes
 	}
 }
 
+func TestBuildStartedRollbackTargetProofFromCompletionsRejectsStableProjectionDrift(t *testing.T) {
+	_, intent := startedRollbackTestState()
+	inventory := strings.Repeat("7", 64)
+	first := startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), inventory, intent.TargetStableStateDigest, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
+	drifted := startedRollbackTargetCompletion(t, "member-b", strings.Repeat("b", 64), inventory, strings.Repeat("9", 64), time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC))
+	frontier := strings.Repeat("3", 64)
+	if _, err := BuildMigrationStartedRollbackTargetProofFromCompletions(intent, "target-a", frontier, []MigrationStartedRollbackTargetCompletion{first, drifted}); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("member stable-projection drift accepted: %v", err)
+	}
+	if _, err := BuildMigrationStartedRollbackTargetProofFromCompletions(intent, "target-a", frontier, []MigrationStartedRollbackTargetCompletion{first}); err != nil {
+		t.Fatalf("matching stable projection rejected: %v", err)
+	}
+	legacyIntent := intent
+	legacyIntent.ProtocolVersion = startedRollbackIntentVersionV1
+	legacyIntent.TargetStableStateDigest = ""
+	if _, err := BuildMigrationStartedRollbackTargetProofFromCompletions(legacyIntent, "target-a", frontier, []MigrationStartedRollbackTargetCompletion{first}); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("version 1 intent without stable projection accepted: %v", err)
+	}
+}
+
 func TestBuildStartedRollbackTargetProofFromCompletionsRejectsIncompleteEvidence(t *testing.T) {
 	_, intent := startedRollbackTestState()
-	valid := startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
-	other := startedRollbackTargetCompletion(t, "member-b", strings.Repeat("b", 64), intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC))
+	valid := startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), intent.TargetStateDigest, intent.TargetStableStateDigest, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
+	other := startedRollbackTargetCompletion(t, "member-b", strings.Repeat("b", 64), intent.TargetStateDigest, intent.TargetStableStateDigest, time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC))
 	frontier := strings.Repeat("3", 64)
 	tests := map[string]func([]MigrationStartedRollbackTargetCompletion) []MigrationStartedRollbackTargetCompletion{
 		"empty": func([]MigrationStartedRollbackTargetCompletion) []MigrationStartedRollbackTargetCompletion {
@@ -63,6 +83,10 @@ func TestBuildStartedRollbackTargetProofFromCompletionsRejectsIncompleteEvidence
 		},
 		"missing inventory": func(got []MigrationStartedRollbackTargetCompletion) []MigrationStartedRollbackTargetCompletion {
 			got[0].Completion.TargetStateInventorySHA256 = ""
+			return got
+		},
+		"missing stable projection": func(got []MigrationStartedRollbackTargetCompletion) []MigrationStartedRollbackTargetCompletion {
+			got[0].Completion.TargetStateStableSHA256 = ""
 			return got
 		},
 		"divergent member inventory": func(got []MigrationStartedRollbackTargetCompletion) []MigrationStartedRollbackTargetCompletion {
@@ -104,7 +128,7 @@ func TestBuildStartedRollbackTargetProofFromCompletionsRejectsIncompleteEvidence
 	}
 }
 
-func startedRollbackTargetCompletion(t *testing.T, memberID, stopIntentSHA256, inventorySHA256 string, acceptedAt time.Time) MigrationStartedRollbackTargetCompletion {
+func startedRollbackTargetCompletion(t *testing.T, memberID, stopIntentSHA256, inventorySHA256, stableSHA256 string, acceptedAt time.Time) MigrationStartedRollbackTargetCompletion {
 	t.Helper()
 	path := "/srv/compactfs-xfs/disk4/migration-started-rollback-adapter/" + memberID + "/intent.json"
 	request, err := cm.NewHashiCorpTargetStopRequest(path, stopIntentSHA256, memberID, "supervisor-"+memberID)
@@ -116,7 +140,9 @@ func startedRollbackTargetCompletion(t *testing.T, memberID, stopIntentSHA256, i
 		IntentPath: path, IntentSHA256: stopIntentSHA256, MemberID: memberID, CallerID: "supervisor-" + memberID,
 		AcceptedAt: acceptedAt.UTC().Format(time.RFC3339),
 	}
-	completion, err := cm.BuildHashiCorpTargetStopCompletionFromAccepted(request, accepted, 0, acceptedAt.Add(time.Minute), inventorySHA256)
+	completion, err := cm.BuildHashiCorpTargetStopCompletionFromAcceptedWithDigests(request, accepted, 0, acceptedAt.Add(time.Minute), cm.HashiCorpTargetStateDigests{
+		InventorySHA256: inventorySHA256, StableSHA256: stableSHA256,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,7 +151,7 @@ func startedRollbackTargetCompletion(t *testing.T, memberID, stopIntentSHA256, i
 
 func TestBuildStartedRollbackTargetProofFromCompletionsRejectsInvalidArguments(t *testing.T) {
 	_, intent := startedRollbackTestState()
-	completion := startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), strings.Repeat("1", 64), time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
+	completion := startedRollbackTargetCompletion(t, "member-a", strings.Repeat("a", 64), strings.Repeat("1", 64), startedRollbackTestStableDigest, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
 	for name, pair := range map[string][2]string{
 		"target identity": [2]string{"", strings.Repeat("3", 64)},
 		"frontier":        [2]string{"target-a", strings.Repeat("Z", 64)},

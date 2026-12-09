@@ -61,7 +61,7 @@ func TestStartedRollbackExecutorConsumesManifestCompletionDirectoryMaps(t *testi
 	// completion of the same stop set must carry that exact digest.
 	inventoryDigest := intent.TargetStateDigest
 	for i, member := range target.Members {
-		completion, completionDirectory, intentDirectory := publishManifestBoundCompletion(t, root, target, member.NodeID, inventoryDigest, time.Date(2026, 12, 6, 14, i, 0, 0, time.UTC))
+		completion, completionDirectory, intentDirectory := publishManifestBoundCompletion(t, root, target, member.NodeID, inventoryDigest, intent.TargetStableStateDigest, time.Date(2026, 12, 6, 14, i, 0, 0, time.UTC))
 		if completion.MemberID != member.NodeID {
 			t.Fatalf("completion member=%q want=%q", completion.MemberID, member.NodeID)
 		}
@@ -168,10 +168,11 @@ func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T)
 		t.Fatal(err)
 	}
 	intent := MigrationStartedRollbackIntent{
+		Format: startedRollbackIntentFormat, ProtocolVersion: startedRollbackIntentVersion, OriginPhase: migrationRolloutPhaseTarget,
 		MigrationID: migrationID, AuthorityMigrationID: manifest.MigrationID,
 		NativeMigrationID: nativeManifest.MigrationID, Destination: cfg.Destination,
 		SourceFenceSHA256: operation.FenceSHA256, OperationToken: operation.Token,
-		OperationFenceSHA256: operation.FenceSHA256, TargetStateDigest: strings.Repeat("a", 64),
+		OperationFenceSHA256: operation.FenceSHA256, TargetStateDigest: strings.Repeat("a", 64), TargetStableStateDigest: startedRollbackTestStableDigest,
 		AuthorityDestinationSHA256: strings.Repeat("b", 64), AuthorityQuarantineSHA256: strings.Repeat("c", 64),
 	}
 	r := &MigrationRollout{cfg: cfg}
@@ -181,9 +182,9 @@ func TestStartedRollbackExecutorRetriesFromDurableMemberCheckpoint(t *testing.T)
 
 	checkpointPath := filepath.Join(filepath.Dir(cfg.StatePath), "started-rollback.checkpoint.json")
 	allCompletions := []MigrationStartedRollbackTargetCompletion{
-		startedRollbackTargetCompletion(t, "target-a", strings.Repeat("a", 64), intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)),
-		startedRollbackTargetCompletion(t, "target-b", strings.Repeat("b", 64), intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC)),
-		startedRollbackTargetCompletion(t, "target-c", strings.Repeat("c", 64), intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 2, 0, 0, time.UTC)),
+		startedRollbackTargetCompletion(t, "target-a", strings.Repeat("a", 64), intent.TargetStateDigest, intent.TargetStableStateDigest, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC)),
+		startedRollbackTargetCompletion(t, "target-b", strings.Repeat("b", 64), intent.TargetStateDigest, intent.TargetStableStateDigest, time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC)),
+		startedRollbackTargetCompletion(t, "target-c", strings.Repeat("c", 64), intent.TargetStateDigest, intent.TargetStableStateDigest, time.Date(2026, 12, 6, 10, 2, 0, 0, time.UTC)),
 	}
 	missingMemberProof, err := BuildMigrationStartedRollbackTargetProofFromCompletions(intent, "target-a", strings.Repeat("3", 64), allCompletions[:2])
 	if err != nil {
@@ -350,7 +351,7 @@ func TestStartedRollbackExecutorFinalizesEndedHoldThroughEndStatus(t *testing.T)
 		AuthorityMigrationID: authorityManifest.MigrationID, NativeMigrationID: nativeManifest.MigrationID,
 		Destination: cfg.Destination, SourceFenceSHA256: operation.FenceSHA256,
 		OperationToken: operation.Token, OperationFenceSHA256: operation.FenceSHA256,
-		TargetStateDigest: strings.Repeat("a", 64), AuthorityDestinationSHA256: strings.Repeat("b", 64),
+		TargetStateDigest: strings.Repeat("a", 64), TargetStableStateDigest: startedRollbackTestStableDigest, AuthorityDestinationSHA256: strings.Repeat("b", 64),
 		AuthorityQuarantineSHA256: strings.Repeat("c", 64), HoldStarted: true, HoldEnded: true,
 	}
 	state.StartedRollbackIntent = &intent

@@ -70,7 +70,7 @@ func newStartedRollbackFenceTestFixture(t *testing.T) *startedRollbackFenceTestF
 		t.Fatal(err)
 	}
 	frontier := strings.Repeat("3", 64)
-	completion := startedRollbackTargetCompletion(t, "member-a", intent.TargetStateDigest, strings.Repeat("f", 64), time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC))
+	completion := startedRollbackTargetCompletion(t, "member-a", intent.TargetStateDigest, strings.Repeat("f", 64), intent.TargetStableStateDigest, time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC))
 	proof, err := BuildMigrationStartedRollbackTargetProofFromCompletions(intent, "target-a", frontier, []MigrationStartedRollbackTargetCompletion{completion})
 	if err != nil {
 		t.Fatal(err)

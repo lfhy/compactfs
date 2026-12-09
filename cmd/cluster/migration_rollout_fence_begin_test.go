@@ -46,7 +46,7 @@ func TestPrepareStartedRollbackArtifactsFenceBeginPublishesInstalledDigest(t *te
 	fenceBeginCalls, endCalls := 0, 0
 	prep := StartedRollbackArtifactPreparationConfig{
 		Rollout: cfgRolloutForTest(cfg), OperationPath: operationPath,
-		TargetStateDigest: strings.Repeat("a", 64), AuthorityDestinationSHA256: strings.Repeat("b", 64),
+		TargetStateDigest: strings.Repeat("a", 64), TargetStableStateDigest: startedRollbackTestStableDigest, AuthorityDestinationSHA256: strings.Repeat("b", 64),
 		AuthorityQuarantineSHA256: strings.Repeat("c", 64),
 		FenceTemplate:             template,
 		FenceBegin: func(_ context.Context, gotTemplate cm.MigrationFence, token string) (cm.MigrationAdminResult, error) {

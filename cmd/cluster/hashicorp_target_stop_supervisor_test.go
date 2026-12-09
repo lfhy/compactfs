@@ -91,13 +91,13 @@ func TestHashiCorpTargetStopSupervisorRecoversFromTargetOwnedStoppedMarker(t *te
 	inventoried := false
 	supervisor := HashiCorpTargetStopSupervisor{
 		Request: request, CompletionDirectory: completionDir, RequireInventory: true,
-		InventorySHA256: func(context.Context) (string, error) {
+		InventoryDigests: func(context.Context) (cm.HashiCorpTargetStateDigests, error) {
 			inventoried = true
-			return strings.Repeat("b", 64), nil
+			return cm.HashiCorpTargetStateDigests{InventorySHA256: strings.Repeat("b", 64), StableSHA256: strings.Repeat("c", 64)}, nil
 		},
 	}
 	completion, err := supervisor.Run(context.Background())
-	if err != nil || !inventoried || completion.ExitStatus != 0 || completion.TargetStateInventorySHA256 != strings.Repeat("b", 64) {
+	if err != nil || !inventoried || completion.ExitStatus != 0 || completion.TargetStateInventorySHA256 != strings.Repeat("b", 64) || completion.TargetStateStableSHA256 != strings.Repeat("c", 64) {
 		t.Fatalf("recovered completion=%+v inventoried=%t err=%v", completion, inventoried, err)
 	}
 }
@@ -198,9 +198,9 @@ func TestHashiCorpTargetStopSupervisorOrdersCallbacksAndPersistsCompletion(t *te
 		RequireInventory: true,
 		CancelTarget:     func(context.Context) error { order = append(order, "cancel"); return nil },
 		WaitTarget:       func(context.Context) (int, error) { order = append(order, "wait"); return -1, nil },
-		InventorySHA256: func(context.Context) (string, error) {
+		InventoryDigests: func(context.Context) (cm.HashiCorpTargetStateDigests, error) {
 			order = append(order, "inventory")
-			return strings.Repeat("b", 64), nil
+			return cm.HashiCorpTargetStateDigests{InventorySHA256: strings.Repeat("b", 64), StableSHA256: strings.Repeat("c", 64)}, nil
 		},
 		Now: func() time.Time { return time.Date(2026, 12, 6, 12, 1, 2, 0, time.UTC) },
 	}
@@ -211,7 +211,7 @@ func TestHashiCorpTargetStopSupervisorOrdersCallbacksAndPersistsCompletion(t *te
 	if strings.Join(order, ",") != "cancel,wait,inventory" {
 		t.Fatalf("callback order=%v", order)
 	}
-	if completion.ExitStatus != -1 || completion.IntentPath != request.IntentPath || completion.AcceptedAt == "" || completion.TargetStateInventorySHA256 != strings.Repeat("b", 64) {
+	if completion.ExitStatus != -1 || completion.IntentPath != request.IntentPath || completion.AcceptedAt == "" || completion.TargetStateInventorySHA256 != strings.Repeat("b", 64) || completion.TargetStateStableSHA256 != strings.Repeat("c", 64) {
 		t.Fatalf("completion=%+v", completion)
 	}
 	// The persisted completion is the retry boundary; the target may already
@@ -220,7 +220,10 @@ func TestHashiCorpTargetStopSupervisorOrdersCallbacksAndPersistsCompletion(t *te
 	second := supervisor
 	second.CancelTarget = func(context.Context) error { t.Fatal("cancel called on idempotent retry"); return nil }
 	second.WaitTarget = func(context.Context) (int, error) { t.Fatal("wait called on idempotent retry"); return 0, nil }
-	second.InventorySHA256 = func(context.Context) (string, error) { t.Fatal("inventory called on idempotent retry"); return "", nil }
+	second.InventoryDigests = func(context.Context) (cm.HashiCorpTargetStateDigests, error) {
+		t.Fatal("inventory called on idempotent retry")
+		return cm.HashiCorpTargetStateDigests{}, nil
+	}
 	second.RequireInventory = true
 	retried, err := second.Run(context.Background())
 	if err != nil || retried != completion {
@@ -242,7 +245,9 @@ func TestHashiCorpTargetStopSupervisorRequiresCanonicalInventoryWhenStrict(t *te
 	if _, err := supervisor.Run(context.Background()); !errors.Is(err, ErrMigrationRolloutProof) || cancelled || waited {
 		t.Fatalf("missing strict inventory callback err=%v cancelled=%t waited=%t", err, cancelled, waited)
 	}
-	supervisor.InventorySHA256 = func(context.Context) (string, error) { return "", nil }
+	supervisor.InventoryDigests = func(context.Context) (cm.HashiCorpTargetStateDigests, error) {
+		return cm.HashiCorpTargetStateDigests{}, nil
+	}
 	if _, err := supervisor.Run(context.Background()); !errors.Is(err, ErrMigrationRolloutProof) || !cancelled || !waited {
 		t.Fatalf("empty strict inventory err=%v cancelled=%t waited=%t", err, cancelled, waited)
 	}
@@ -255,9 +260,11 @@ func TestHashiCorpTargetStopSupervisorRejectsInvalidOrLegacyInventoryOnRetry(t *
 	request := newHashiCorpTargetStopSupervisorRequest(t)
 	client, cleanup := newHashiCorpTargetStopSupervisorFixture(t, request)
 	t.Cleanup(cleanup)
-	for name, inventory := range map[string]string{
-		"uppercase": strings.Repeat("A", 64),
-		"padded":    " " + strings.Repeat("b", 64),
+	for name, digests := range map[string]cm.HashiCorpTargetStateDigests{
+		"uppercase inventory": {InventorySHA256: strings.Repeat("A", 64), StableSHA256: strings.Repeat("c", 64)},
+		"padded inventory":    {InventorySHA256: " " + strings.Repeat("b", 64), StableSHA256: strings.Repeat("c", 64)},
+		"missing stable":      {InventorySHA256: strings.Repeat("b", 64)},
+		"uppercase stable":    {InventorySHA256: strings.Repeat("b", 64), StableSHA256: strings.Repeat("C", 64)},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dir := newHashiCorpTargetStopSupervisorCompletionDir(t)
@@ -265,8 +272,8 @@ func TestHashiCorpTargetStopSupervisorRejectsInvalidOrLegacyInventoryOnRetry(t *
 				Client: client, Request: request, CompletionDirectory: dir, RequireInventory: true,
 				CancelTarget: func(context.Context) error { return nil },
 				WaitTarget:   func(context.Context) (int, error) { return 0, nil },
-				InventorySHA256: func(context.Context) (string, error) {
-					return inventory, nil
+				InventoryDigests: func(context.Context) (cm.HashiCorpTargetStateDigests, error) {
+					return digests, nil
 				},
 			}
 			if _, err := supervisor.Run(context.Background()); !errors.Is(err, ErrMigrationRolloutProof) {
@@ -352,7 +359,10 @@ func TestHashiCorpTargetStopSupervisorStopsBeforeWaitAndInventoryErrors(t *testi
 	waited, inventoried := false, false
 	cancelErr := errors.New("cancel failed")
 	supervisor := HashiCorpTargetStopSupervisor{Client: client, Request: request, CompletionDirectory: dir,
-		CancelTarget: func(context.Context) error { return cancelErr }, WaitTarget: func(context.Context) (int, error) { waited = true; return 0, nil }, InventorySHA256: func(context.Context) (string, error) { inventoried = true; return "", nil }}
+		CancelTarget: func(context.Context) error { return cancelErr }, WaitTarget: func(context.Context) (int, error) { waited = true; return 0, nil }, InventoryDigests: func(context.Context) (cm.HashiCorpTargetStateDigests, error) {
+			inventoried = true
+			return cm.HashiCorpTargetStateDigests{}, nil
+		}}
 	if _, err := supervisor.Run(context.Background()); !errors.Is(err, cancelErr) || waited || inventoried {
 		t.Fatalf("cancel failure err=%v waited=%t inventoried=%t", err, waited, inventoried)
 	}

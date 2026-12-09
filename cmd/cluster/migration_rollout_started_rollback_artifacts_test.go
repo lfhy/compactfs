@@ -74,7 +74,7 @@ func TestPrepareStartedRollbackArtifactsBindsLiveAuthorityAndReusesToken(t *test
 	}
 	prep := StartedRollbackArtifactPreparationConfig{
 		Rollout: cfgRolloutForTest(cfg), OperationPath: operationPath, FenceSHA256: fenceSHA,
-		TargetStateDigest: strings.Repeat("a", 64), AuthorityDestinationSHA256: strings.Repeat("b", 64),
+		TargetStateDigest: strings.Repeat("a", 64), TargetStableStateDigest: startedRollbackTestStableDigest, AuthorityDestinationSHA256: strings.Repeat("b", 64),
 		AuthorityQuarantineSHA256: strings.Repeat("c", 64), Begin: begin,
 	}
 	operation, err := PrepareStartedRollbackArtifacts(t.Context(), prep)

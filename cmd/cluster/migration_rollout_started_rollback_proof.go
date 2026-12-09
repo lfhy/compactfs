@@ -241,10 +241,15 @@ func BuildMigrationStartedRollbackTargetProofFromCompletionFiles(intent Migratio
 // BuildMigrationStartedRollbackTargetProofFromCompletions converts complete
 // per-member supervisor markers into the strict target proof consumed by the
 // started rollback executor. Each completion must carry the same observed
-// post-stop inventory digest, which becomes the proof's aggregate inventory;
-// the immutable intent's TargetStateDigest is the rollback restore baseline
-// and is not used to predict stopped Raft bytes. It never infers inventory,
-// serving state, accepted writes, or Authority lifecycle from an exit status.
+// post-stop inventory digest, which becomes the proof's aggregate inventory,
+// and the same stable target-state projection, which must equal the immutable
+// intent's stable digest. The full intent TargetStateDigest remains the
+// rollback restore baseline and is not used to predict stopped Raft bytes,
+// because a graceful stop rewrites term/vote/log bytes. The stable projection
+// excludes those volatile bytes, so it binds the observed members to the
+// prepare-time target group without pretending byte identity. It never infers
+// inventory, serving state, accepted writes, or Authority lifecycle from an
+// exit status.
 func BuildMigrationStartedRollbackTargetProofFromCompletions(intent MigrationStartedRollbackIntent, targetIdentity, preStopFrontierSHA256 string, completions []MigrationStartedRollbackTargetCompletion) (MigrationStartedRollbackProof, error) {
 	if len(completions) == 0 {
 		return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target completion set is empty", ErrMigrationRolloutProof)
@@ -253,6 +258,12 @@ func BuildMigrationStartedRollbackTargetProofFromCompletions(intent MigrationSta
 		return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target identity is empty", ErrMigrationRolloutProof)
 	}
 	if err := validateSHA256Digest("target pre-stop frontier", preStopFrontierSHA256); err != nil {
+		return MigrationStartedRollbackProof{}, err
+	}
+	if intent.ProtocolVersion != startedRollbackIntentVersion || intent.TargetStableStateDigest == "" {
+		return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target proof requires a version 2 intent with a stable target-state projection", ErrMigrationRolloutProof)
+	}
+	if err := validateSHA256Digest("target stable state", intent.TargetStableStateDigest); err != nil {
 		return MigrationStartedRollbackProof{}, err
 	}
 	ordered := append([]MigrationStartedRollbackTargetCompletion(nil), completions...)
@@ -266,8 +277,8 @@ func BuildMigrationStartedRollbackTargetProofFromCompletions(intent MigrationSta
 		if ordered[i].Completion.MemberID != ordered[i].MemberID || ordered[i].Completion.StopIntentSHA256 != ordered[i].StopIntentSHA256 {
 			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target completion binding differs for member %q", ErrMigrationRolloutProof, ordered[i].MemberID)
 		}
-		if ordered[i].Completion.IntentPath == "" || ordered[i].Completion.AcceptedAt == "" || ordered[i].Completion.TargetStateInventorySHA256 == "" {
-			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target completion lacks accepted path or post-stop inventory for member %q", ErrMigrationRolloutProof, ordered[i].MemberID)
+		if ordered[i].Completion.IntentPath == "" || ordered[i].Completion.AcceptedAt == "" || ordered[i].Completion.TargetStateInventorySHA256 == "" || ordered[i].Completion.TargetStateStableSHA256 == "" {
+			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target completion lacks accepted path, inventory, or stable projection for member %q", ErrMigrationRolloutProof, ordered[i].MemberID)
 		}
 		if _, err := cm.MarshalHashiCorpTargetStopCompletion(ordered[i].Completion); err != nil {
 			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: validate target completion for member %q: %v", ErrMigrationRolloutProof, ordered[i].MemberID, err)
@@ -276,28 +287,34 @@ func BuildMigrationStartedRollbackTargetProofFromCompletions(intent MigrationSta
 	sort.SliceStable(ordered, func(i, j int) bool { return ordered[i].MemberID < ordered[j].MemberID })
 	memberProofs := make([]MigrationStartedRollbackMemberProof, 0, len(ordered))
 	inventoryDigest := ""
+	stableDigest := ""
 	for i, item := range ordered {
 		if i > 0 && item.MemberID == ordered[i-1].MemberID {
 			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: duplicate target completion member %q", ErrMigrationRolloutProof, item.MemberID)
 		}
 		// Every completion must carry the same aggregate post-stop inventory
-		// digest, so the stop set describes one observed target state. It is
-		// deliberately not compared with intent.TargetStateDigest: that digest
-		// is the rollback restore baseline, and a graceful Raft stop rewrites
-		// term/vote/log bytes, so no prepare-time digest can predict the
-		// stopped bytes. Agreement plus the intent/target-stop binding below is
-		// the provable property; the observed digest is what control-copy and
-		// quarantine then reproduce byte-for-byte.
+		// digest and the same stable projection. The full digest describes the
+		// stopped bytes that control-copy and quarantine reproduce; the stable
+		// projection excludes volatile Raft bytes and must match the
+		// prepare-time intent exactly.
 		if inventoryDigest == "" {
 			inventoryDigest = item.Completion.TargetStateInventorySHA256
 		} else if item.Completion.TargetStateInventorySHA256 != inventoryDigest {
 			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target completion inventory differs between members", ErrMigrationRolloutProof)
+		}
+		if stableDigest == "" {
+			stableDigest = item.Completion.TargetStateStableSHA256
+		} else if item.Completion.TargetStateStableSHA256 != stableDigest {
+			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target stable projection differs between members", ErrMigrationRolloutProof)
 		}
 		completionDigest, err := cm.HashiCorpTargetStopCompletionSHA256(item.Completion)
 		if err != nil {
 			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: hash target completion for member %q: %v", ErrMigrationRolloutProof, item.MemberID, err)
 		}
 		memberProofs = append(memberProofs, MigrationStartedRollbackMemberProof{MemberID: item.MemberID, Identity: item.Identity, Stopped: true, ExitEvidenceSHA256: completionDigest})
+	}
+	if stableDigest != intent.TargetStableStateDigest {
+		return MigrationStartedRollbackProof{}, fmt.Errorf("%w: target stable projection differs from the prepare-time intent", ErrMigrationRolloutProof)
 	}
 	memberIDs := make([]string, 0, len(memberProofs))
 	for _, member := range memberProofs {

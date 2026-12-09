@@ -19,8 +19,8 @@ func TestBuildStartedRollbackTargetProofFromCompletionFilesLoadsCanonicalMarkers
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	first, firstPath := publishStartedRollbackBoundCompletion(t, root, "member-a", intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
-	second, secondPath := publishStartedRollbackBoundCompletion(t, root, "member-b", intent.TargetStateDigest, time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC))
+	first, firstPath := publishStartedRollbackBoundCompletion(t, root, "member-a", intent.TargetStateDigest, intent.TargetStableStateDigest, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
+	second, secondPath := publishStartedRollbackBoundCompletion(t, root, "member-b", intent.TargetStateDigest, intent.TargetStableStateDigest, time.Date(2026, 12, 6, 10, 1, 0, 0, time.UTC))
 	files := []MigrationStartedRollbackTargetCompletionFile{
 		{Directory: secondPath, MemberID: second.MemberID, Identity: second.Identity, StopIntentSHA256: second.StopIntentSHA256, IntentPath: second.Completion.IntentPath},
 		{Directory: firstPath, MemberID: first.MemberID, Identity: first.Identity, StopIntentSHA256: first.StopIntentSHA256, IntentPath: first.Completion.IntentPath},
@@ -44,7 +44,7 @@ func TestLoadMigrationStartedRollbackTargetCompletionsRejectsMissingOrUnsafeMark
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(root) })
-	valid, validDirectory := publishStartedRollbackBoundCompletion(t, root, "member-a", strings.Repeat("1", 64), time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
+	valid, validDirectory := publishStartedRollbackBoundCompletion(t, root, "member-a", strings.Repeat("1", 64), startedRollbackTestStableDigest, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC))
 	missingDirectory := filepath.Join(root, "missing")
 	linkDirectory := filepath.Join(root, "link")
 	if err := os.Symlink(validDirectory, linkDirectory); err != nil {
@@ -92,7 +92,7 @@ func TestLoadMigrationStartedRollbackTargetCompletionsForManifestBindsExactMembe
 	completionDirectories := make(map[string]string, len(target.Members))
 	intentDirectories := make(map[string]string, len(target.Members))
 	for i, member := range target.Members {
-		completion, completionDirectory, intentDirectory := publishManifestBoundCompletion(t, root, target, member.NodeID, strings.Repeat(fmt.Sprintf("%x", i+1), 64)[:64], time.Date(2026, 12, 6, 13, i, 0, 0, time.UTC))
+		completion, completionDirectory, intentDirectory := publishManifestBoundCompletion(t, root, target, member.NodeID, strings.Repeat(fmt.Sprintf("%x", i+1), 64)[:64], startedRollbackTestStableDigest, time.Date(2026, 12, 6, 13, i, 0, 0, time.UTC))
 		if completion.MemberID != member.NodeID {
 			t.Fatalf("completion member=%q want=%q", completion.MemberID, member.NodeID)
 		}
@@ -151,7 +151,7 @@ func publishStartedRollbackCompletion(t *testing.T, root string, completion cm.H
 	return directory
 }
 
-func publishStartedRollbackBoundCompletion(t *testing.T, root, memberID, inventorySHA256 string, acceptedAt time.Time) (MigrationStartedRollbackTargetCompletion, string) {
+func publishStartedRollbackBoundCompletion(t *testing.T, root, memberID, inventorySHA256, stableSHA256 string, acceptedAt time.Time) (MigrationStartedRollbackTargetCompletion, string) {
 	t.Helper()
 	sourceDir := filepath.Join(root, "source-"+memberID)
 	a, err := cm.Open(cm.Config{Directory: sourceDir, ClusterID: "cluster-" + memberID, NodeID: "source-" + memberID, PeerNodeID: "peer-" + memberID, Incarnation: "incarnation-" + memberID, Epoch: 1, Role: cm.Leader, Weighted: true})
@@ -187,7 +187,9 @@ func publishStartedRollbackBoundCompletion(t *testing.T, root, memberID, invento
 		t.Fatal(err)
 	}
 	accepted := cm.HashiCorpTargetStopAccepted{Format: "compactfs-hashicorp-target-stop-accepted", FormatVersion: 1, Phase: "accepted", IntentPath: intentPath, IntentSHA256: intentSHA, MemberID: memberID, CallerID: request.CallerID, AcceptedAt: acceptedAt.UTC().Format(time.RFC3339)}
-	completion, err := cm.BuildHashiCorpTargetStopCompletionFromAccepted(request, accepted, 0, acceptedAt.Add(time.Minute), inventorySHA256)
+	completion, err := cm.BuildHashiCorpTargetStopCompletionFromAcceptedWithDigests(request, accepted, 0, acceptedAt.Add(time.Minute), cm.HashiCorpTargetStateDigests{
+		InventorySHA256: inventorySHA256, StableSHA256: stableSHA256,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +200,7 @@ func publishStartedRollbackBoundCompletion(t *testing.T, root, memberID, invento
 	return MigrationStartedRollbackTargetCompletion{MemberID: memberID, Identity: intent.Incarnation, StopIntentSHA256: intentSHA, Completion: completion}, completionDir
 }
 
-func publishManifestBoundCompletion(t *testing.T, root string, target cm.HashiCorpTargetManifest, memberID, inventorySHA256 string, acceptedAt time.Time) (cm.HashiCorpTargetStopCompletion, string, string) {
+func publishManifestBoundCompletion(t *testing.T, root string, target cm.HashiCorpTargetManifest, memberID, inventorySHA256, stableSHA256 string, acceptedAt time.Time) (cm.HashiCorpTargetStopCompletion, string, string) {
 	t.Helper()
 	intentDirectory := filepath.Join(root, "intent-"+memberID)
 	intent, err := cm.BuildHashiCorpTargetStopIntent(target, strings.Repeat("f", 32), strings.Repeat("e", 64), memberID, acceptedAt)
@@ -218,7 +220,9 @@ func publishManifestBoundCompletion(t *testing.T, root string, target cm.HashiCo
 		t.Fatal(err)
 	}
 	accepted := cm.HashiCorpTargetStopAccepted{Format: "compactfs-hashicorp-target-stop-accepted", FormatVersion: 1, Phase: "accepted", IntentPath: intentPath, IntentSHA256: intentSHA, MemberID: memberID, CallerID: request.CallerID, AcceptedAt: acceptedAt.UTC().Format(time.RFC3339)}
-	completion, err := cm.BuildHashiCorpTargetStopCompletionFromAccepted(request, accepted, 0, acceptedAt.Add(time.Minute), inventorySHA256)
+	completion, err := cm.BuildHashiCorpTargetStopCompletionFromAcceptedWithDigests(request, accepted, 0, acceptedAt.Add(time.Minute), cm.HashiCorpTargetStateDigests{
+		InventorySHA256: inventorySHA256, StableSHA256: stableSHA256,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -96,6 +96,45 @@ func TestHashiCorpTargetStopCompletionFromAcceptedRetainsExitObservation(t *test
 	}
 }
 
+func TestHashiCorpTargetStopCompletionV2RequiresStableProjection(t *testing.T) {
+	intentSHA := strings.Repeat("a", 64)
+	inventorySHA := strings.Repeat("b", 64)
+	stableSHA := strings.Repeat("c", 64)
+	finished := time.Date(2026, 12, 6, 10, 11, 12, 0, time.UTC)
+	marker, err := BuildHashiCorpTargetStopCompletionWithStableProjection(intentSHA, "node-a", 0, finished, inventorySHA, stableSHA, "supervisor-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if marker.FormatVersion != hashicorpTargetStopCompletionVersion || marker.TargetStateStableSHA256 != stableSHA {
+		t.Fatalf("v2 marker=%+v", marker)
+	}
+	dir := newHashiCorpTargetStopCompletionTestDir(t)
+	if err := PublishHashiCorpTargetStopCompletion(dir, marker); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadHashiCorpTargetStopCompletion(HashiCorpTargetStopCompletionPath(dir))
+	if err != nil || loaded != marker {
+		t.Fatalf("loaded=%+v err=%v want=%+v", loaded, err, marker)
+	}
+	if _, err := BuildHashiCorpTargetStopCompletionWithStableProjection(intentSHA, "node-a", 0, finished, inventorySHA, "", "supervisor-a"); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("v2 without stable projection accepted: %v", err)
+	}
+	if _, err := BuildHashiCorpTargetStopCompletionWithStableProjection(intentSHA, "node-a", 0, finished, inventorySHA, strings.Repeat("C", 64), "supervisor-a"); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("v2 with uppercase stable projection accepted: %v", err)
+	}
+	legacy, err := BuildHashiCorpTargetStopCompletion(intentSHA, "node-a", 0, finished, inventorySHA, "supervisor-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if legacy.FormatVersion != hashicorpTargetStopCompletionVersionV1 || legacy.TargetStateStableSHA256 != "" {
+		t.Fatalf("legacy builder produced=%+v", legacy)
+	}
+	legacy.TargetStateStableSHA256 = stableSHA
+	if _, err := MarshalHashiCorpTargetStopCompletion(legacy); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("v1 marker with stable projection accepted: %v", err)
+	}
+}
+
 func TestHashiCorpTargetStopCompletionRejectsMalformedAndInvalidValues(t *testing.T) {
 	base, err := BuildHashiCorpTargetStopCompletion(strings.Repeat("a", 64), "node-a", 0, time.Date(2026, 12, 6, 10, 0, 0, 0, time.UTC), "", "supervisor-a")
 	if err != nil {

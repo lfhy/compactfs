@@ -16,19 +16,26 @@ import (
 )
 
 const (
-	hashicorpTargetStopCompletionFormat   = "compactfs-hashicorp-target-stop-completion"
-	hashicorpTargetStopCompletionVersion  = uint32(1)
-	hashicorpTargetStopCompletionPhase    = "completed"
-	hashicorpTargetStopCompletionFile     = "hashicorp-target-stop-completion.json"
-	maxHashicorpTargetStopCompletionBytes = int64(16 << 10)
+	hashicorpTargetStopCompletionFormat  = "compactfs-hashicorp-target-stop-completion"
+	hashicorpTargetStopCompletionVersion = uint32(2)
+	// Version 1 is the legacy completion shape without a stable-state
+	// projection. It remains loadable for already published stop-only markers,
+	// but the started-rollback proof adapter rejects it because version 1
+	// cannot bind a prepare-time target to the observed stopped state.
+	hashicorpTargetStopCompletionVersionV1 = uint32(1)
+	hashicorpTargetStopCompletionPhase     = "completed"
+	hashicorpTargetStopCompletionFile      = "hashicorp-target-stop-completion.json"
+	maxHashicorpTargetStopCompletionBytes  = int64(16 << 10)
 )
 
 // HashiCorpTargetStopCompletion is immutable, offline evidence produced by a
 // supervisor after a target process has exited. It binds the exact stop
 // intent, member and supervisor identities, and records the observed process
 // exit status and completion time. An optional target inventory digest binds a
-// separately collected post-stop readback. This artifact never stops a
-// process, grants serving, or establishes distributed agreement.
+// separately collected post-stop readback. Version 2 additionally binds the
+// stable target-state projection that excludes volatile Raft bytes. This
+// artifact never stops a process, grants serving, or establishes distributed
+// agreement.
 type HashiCorpTargetStopCompletion struct {
 	Format                     string `json:"format"`
 	FormatVersion              uint32 `json:"format_version"`
@@ -40,6 +47,7 @@ type HashiCorpTargetStopCompletion struct {
 	AcceptedAt                 string `json:"accepted_at,omitempty"`
 	FinishedAt                 string `json:"finished_at"`
 	TargetStateInventorySHA256 string `json:"target_state_inventory_sha256,omitempty"`
+	TargetStateStableSHA256    string `json:"target_state_stable_sha256,omitempty"`
 	SupervisorID               string `json:"supervisor_id"`
 }
 
@@ -57,7 +65,7 @@ func BuildHashiCorpTargetStopCompletion(stopIntentSHA256, memberID string, exitS
 		finishedAt = time.Now().UTC()
 	}
 	marker := HashiCorpTargetStopCompletion{
-		Format: hashicorpTargetStopCompletionFormat, FormatVersion: hashicorpTargetStopCompletionVersion,
+		Format: hashicorpTargetStopCompletionFormat, FormatVersion: hashicorpTargetStopCompletionVersionV1,
 		Phase: hashicorpTargetStopCompletionPhase, StopIntentSHA256: stopIntentSHA256,
 		MemberID: memberID, ExitStatus: exitStatus, FinishedAt: finishedAt.UTC().Format(time.RFC3339),
 		TargetStateInventorySHA256: targetStateInventorySHA256, SupervisorID: supervisorID,
@@ -73,6 +81,28 @@ func NewHashiCorpTargetStopCompletion(stopIntentSHA256, memberID string, exitSta
 	return BuildHashiCorpTargetStopCompletion(stopIntentSHA256, memberID, exitStatus, finishedAt, targetStateInventorySHA256, supervisorID)
 }
 
+// BuildHashiCorpTargetStopCompletionWithStableProjection constructs a version 2
+// completion that binds both the observed full inventory digest and the stable
+// target-state projection. Both digests must be canonical lower-case SHA-256
+// values; the full digest remains the byte-reproduction baseline and the
+// stable digest is the prepare-time binding.
+func BuildHashiCorpTargetStopCompletionWithStableProjection(stopIntentSHA256, memberID string, exitStatus int, finishedAt time.Time, targetStateInventorySHA256, targetStateStableSHA256, supervisorID string) (HashiCorpTargetStopCompletion, error) {
+	if finishedAt.IsZero() {
+		finishedAt = time.Now().UTC()
+	}
+	marker := HashiCorpTargetStopCompletion{
+		Format: hashicorpTargetStopCompletionFormat, FormatVersion: hashicorpTargetStopCompletionVersion,
+		Phase: hashicorpTargetStopCompletionPhase, StopIntentSHA256: stopIntentSHA256,
+		MemberID: memberID, ExitStatus: exitStatus, FinishedAt: finishedAt.UTC().Format(time.RFC3339),
+		TargetStateInventorySHA256: targetStateInventorySHA256, TargetStateStableSHA256: targetStateStableSHA256,
+		SupervisorID: supervisorID,
+	}
+	if err := validateHashiCorpTargetStopCompletion(marker); err != nil {
+		return HashiCorpTargetStopCompletion{}, err
+	}
+	return marker, nil
+}
+
 // BuildHashiCorpTargetStopCompletionFromAccepted extends the legacy
 // completion shape with the exact accepted request path and timestamp while
 // retaining the observed process exit status and existing digest fields.
@@ -81,6 +111,25 @@ func BuildHashiCorpTargetStopCompletionFromAccepted(request HashiCorpTargetStopR
 		return HashiCorpTargetStopCompletion{}, err
 	}
 	marker, err := BuildHashiCorpTargetStopCompletion(request.IntentSHA256, request.MemberID, exitStatus, finishedAt, targetStateInventorySHA256, request.CallerID)
+	if err != nil {
+		return HashiCorpTargetStopCompletion{}, err
+	}
+	marker.IntentPath = request.IntentPath
+	marker.AcceptedAt = accepted.AcceptedAt
+	if err := validateHashiCorpTargetStopCompletion(marker); err != nil {
+		return HashiCorpTargetStopCompletion{}, err
+	}
+	return marker, nil
+}
+
+// BuildHashiCorpTargetStopCompletionFromAcceptedWithDigests is the version 2
+// form used by the started-rollback supervisor. It carries both the observed
+// full inventory digest and the stable target-state projection.
+func BuildHashiCorpTargetStopCompletionFromAcceptedWithDigests(request HashiCorpTargetStopRequest, accepted HashiCorpTargetStopAccepted, exitStatus int, finishedAt time.Time, digests HashiCorpTargetStateDigests) (HashiCorpTargetStopCompletion, error) {
+	if err := ValidateHashiCorpTargetStopAccepted(accepted, request); err != nil {
+		return HashiCorpTargetStopCompletion{}, err
+	}
+	marker, err := BuildHashiCorpTargetStopCompletionWithStableProjection(request.IntentSHA256, request.MemberID, exitStatus, finishedAt, digests.InventorySHA256, digests.StableSHA256, request.CallerID)
 	if err != nil {
 		return HashiCorpTargetStopCompletion{}, err
 	}
@@ -186,8 +235,17 @@ func InspectHashiCorpTargetStopCompletion(path, stopIntentSHA256, memberID, supe
 }
 
 func validateHashiCorpTargetStopCompletion(marker HashiCorpTargetStopCompletion) error {
-	if marker.Format != hashicorpTargetStopCompletionFormat || marker.FormatVersion != hashicorpTargetStopCompletionVersion || marker.Phase != hashicorpTargetStopCompletionPhase {
+	if marker.Format != hashicorpTargetStopCompletionFormat ||
+		(marker.FormatVersion != hashicorpTargetStopCompletionVersionV1 && marker.FormatVersion != hashicorpTargetStopCompletionVersion) ||
+		marker.Phase != hashicorpTargetStopCompletionPhase {
 		return fmt.Errorf("%w: unsupported HashiCorp target stop completion", ErrMigrationMismatch)
+	}
+	if marker.FormatVersion == hashicorpTargetStopCompletionVersion {
+		if !isLowerHex(marker.TargetStateStableSHA256, sha256.Size*2) {
+			return fmt.Errorf("%w: missing or invalid target state stable digest in completion v2", ErrMigrationMismatch)
+		}
+	} else if marker.TargetStateStableSHA256 != "" {
+		return fmt.Errorf("%w: legacy target stop completion v1 cannot carry a stable digest", ErrMigrationMismatch)
 	}
 	if !isLowerHex(marker.StopIntentSHA256, sha256.Size*2) {
 		return fmt.Errorf("%w: invalid target stop intent digest in completion", ErrMigrationMismatch)

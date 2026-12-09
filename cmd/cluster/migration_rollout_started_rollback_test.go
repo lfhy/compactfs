@@ -154,6 +154,8 @@ func TestStartedRollbackCheckpointRequiresBoundOperation(t *testing.T) {
 	}
 }
 
+const startedRollbackTestStableDigest = "2222222222222222222222222222222222222222222222222222222222222222"
+
 func startedRollbackTestState() (migrationRolloutState, MigrationStartedRollbackIntent) {
 	state := migrationRolloutState{
 		Format: migrationRolloutFormat, FormatVersion: migrationRolloutVersion,
@@ -170,6 +172,7 @@ func startedRollbackTestState() (migrationRolloutState, MigrationStartedRollback
 		Destination:       state.Destination,
 		SourceFenceSHA256: strings.Repeat("d", 64), OperationToken: strings.Repeat("e", 64),
 		OperationFenceSHA256: strings.Repeat("d", 64), TargetStateDigest: strings.Repeat("f", 64),
+		TargetStableStateDigest:    startedRollbackTestStableDigest,
 		AuthorityDestinationSHA256: strings.Repeat("0", 64), AuthorityQuarantineSHA256: strings.Repeat("1", 64),
 	}
 	return state, intent
@@ -379,7 +382,7 @@ func TestStartedRollbackIntentBindsRealDurableFenceAndOperation(t *testing.T) {
 	intent := MigrationStartedRollbackIntent{
 		MigrationID: state.MigrationID, AuthorityMigrationID: state.AuthorityMigrationID, NativeMigrationID: state.NativeMigrationID,
 		Destination: state.Destination, SourceFenceSHA256: operation.FenceSHA256, OperationToken: operation.Token,
-		OperationFenceSHA256: operation.FenceSHA256, TargetStateDigest: strings.Repeat("a", 64),
+		OperationFenceSHA256: operation.FenceSHA256, TargetStateDigest: strings.Repeat("a", 64), TargetStableStateDigest: startedRollbackTestStableDigest,
 		AuthorityDestinationSHA256: strings.Repeat("b", 64), AuthorityQuarantineSHA256: strings.Repeat("c", 64),
 	}
 	r := &MigrationRollout{cfg: cfg}
@@ -522,7 +525,7 @@ func TestObserveStartedRollbackOperationRequiresDurableEnd(t *testing.T) {
 		Format: startedRollbackIntentFormat, ProtocolVersion: startedRollbackIntentVersion, OriginPhase: migrationRolloutPhaseTarget,
 		MigrationID: state.MigrationID, AuthorityMigrationID: state.AuthorityMigrationID, NativeMigrationID: state.NativeMigrationID,
 		Destination: state.Destination, SourceFenceSHA256: operation.FenceSHA256, OperationToken: operation.Token,
-		OperationFenceSHA256: operation.FenceSHA256, TargetStateDigest: strings.Repeat("a", 64),
+		OperationFenceSHA256: operation.FenceSHA256, TargetStateDigest: strings.Repeat("a", 64), TargetStableStateDigest: startedRollbackTestStableDigest,
 		AuthorityDestinationSHA256: strings.Repeat("b", 64), AuthorityQuarantineSHA256: strings.Repeat("c", 64),
 		HoldStarted: true,
 	}

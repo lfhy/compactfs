@@ -120,7 +120,7 @@ func TestPrepareStartedRollbackOwnerProofRetainsExactEvidence(t *testing.T) {
 	if err := r.PersistStartedRollbackOwnerProofCheckpoint(context.Background(), checkpointPath, proof, result); err != nil {
 		t.Fatalf("idempotent owner checkpoint retry: %v", err)
 	}
-	targetCompletion := startedRollbackTargetCompletion(t, "member-a", intent.TargetStateDigest, strings.Repeat("f", 64), time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC))
+	targetCompletion := startedRollbackTargetCompletion(t, "member-a", intent.TargetStateDigest, strings.Repeat("f", 64), intent.TargetStableStateDigest, time.Date(2026, 12, 7, 10, 0, 0, 0, time.UTC))
 	targetProof, err := BuildMigrationStartedRollbackTargetProofFromCompletions(intent, "target-a", strings.Repeat("3", 64), []MigrationStartedRollbackTargetCompletion{targetCompletion})
 	if err != nil {
 		t.Fatalf("build target proof: %v", err)

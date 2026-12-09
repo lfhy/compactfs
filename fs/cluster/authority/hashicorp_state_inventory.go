@@ -107,6 +107,15 @@ type HashiCorpTargetStateInventory struct {
 	CreatedAt     string                       `json:"created_at"`
 }
 
+// HashiCorpTargetStateDigests carries the two complementary inventory
+// digests produced by one inspection pass: the full byte digest used to
+// reproduce a stopped target state, and the stable projection used to bind it
+// to the prepare-time intent across volatile Raft rewrites.
+type HashiCorpTargetStateDigests struct {
+	InventorySHA256 string `json:"inventory_sha256"`
+	StableSHA256    string `json:"stable_sha256"`
+}
+
 // HashiCorpTargetStateInventorySHA256 returns the stable digest that a
 // rollback proof binds to the currently observed target member state. It
 // covers the target identity and ordered member records, while deliberately
@@ -123,6 +132,40 @@ func HashiCorpTargetStateInventorySHA256(target HashiCorpTargetManifest, invento
 	raw, err := json.Marshal(payload)
 	if err != nil {
 		return "", fmt.Errorf("%w: encode HashiCorp target state digest: %v", ErrMigrationMismatch, err)
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// HashiCorpTargetStateStableSHA256 returns a projection of the inventory that
+// excludes bytes a serving process and a graceful Raft stop may legitimately
+// rewrite: raft.db (term/vote/log state) and the snapshot tree. The projection
+// covers the manifest target digest plus each member's immutable identity and
+// completed bootstrap marker, so it can bind a prepare-time inventory to a
+// post-stop inventory without pretending that stopped Raft bytes equal the
+// pre-start bytes. The full inventory digest remains the byte-reproduction
+// baseline for control copies and quarantine.
+func HashiCorpTargetStateStableSHA256(target HashiCorpTargetManifest, inventory HashiCorpTargetStateInventory) (string, error) {
+	if err := ValidateHashiCorpTargetStateInventory(target, inventory); err != nil {
+		return "", err
+	}
+	type stableMember struct {
+		NodeID          string `json:"node_id"`
+		IdentitySHA256  string `json:"identity_sha256"`
+		BootstrapSHA256 string `json:"bootstrap_sha256"`
+	}
+	payload := struct {
+		TargetDigest string         `json:"target_digest"`
+		Members      []stableMember `json:"members"`
+	}{TargetDigest: target.TargetDigest, Members: make([]stableMember, 0, len(inventory.Members))}
+	for _, record := range inventory.Members {
+		payload.Members = append(payload.Members, stableMember{
+			NodeID: record.NodeID, IdentitySHA256: record.IdentitySHA256, BootstrapSHA256: record.BootstrapSHA256,
+		})
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		return "", fmt.Errorf("%w: encode HashiCorp target stable-state digest: %v", ErrMigrationMismatch, err)
 	}
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:]), nil

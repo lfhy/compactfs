@@ -57,26 +57,34 @@ func NewHashiCorpTargetStateInventoryReader(target cm.HashiCorpTargetManifest, d
 	return reader, nil
 }
 
-// Read performs one complete local inventory pass and returns its stable
-// aggregate SHA-256 digest. The digest excludes the inventory timestamp, so a
-// retry can compare equivalent state without coordinating wall-clock values.
-func (r HashiCorpTargetStateInventoryReader) Read(ctx context.Context) (string, error) {
+// Read performs one complete local inventory pass and returns both the full
+// aggregate SHA-256 digest and the stable target-state projection. The full
+// digest is the byte-reproduction baseline for control copies; the stable
+// projection excludes volatile Raft bytes so a later stop can be bound to the
+// prepare-time inventory. Both exclude the inventory timestamp, so a retry can
+// compare equivalent state without coordinating wall-clock values.
+func (r HashiCorpTargetStateInventoryReader) Read(ctx context.Context) (cm.HashiCorpTargetStateDigests, error) {
+	var zero cm.HashiCorpTargetStateDigests
 	if ctx == nil {
-		return "", fmt.Errorf("%w: target inventory reader context is nil", ErrMigrationRolloutState)
+		return zero, fmt.Errorf("%w: target inventory reader context is nil", ErrMigrationRolloutState)
 	}
 	if err := ctx.Err(); err != nil {
-		return "", err
+		return zero, err
 	}
 	inventory, err := cm.InspectHashiCorpTargetState(r.target, r.directories, r.now())
 	if err != nil {
-		return "", fmt.Errorf("%w: inspect stopped target state: %v", ErrMigrationRolloutProof, err)
+		return zero, fmt.Errorf("%w: inspect stopped target state: %v", ErrMigrationRolloutProof, err)
 	}
 	if err := ctx.Err(); err != nil {
-		return "", err
+		return zero, err
 	}
 	digest, err := cm.HashiCorpTargetStateInventorySHA256(r.target, inventory)
 	if err != nil {
-		return "", fmt.Errorf("%w: hash stopped target state inventory: %v", ErrMigrationRolloutProof, err)
+		return zero, fmt.Errorf("%w: hash stopped target state inventory: %v", ErrMigrationRolloutProof, err)
 	}
-	return digest, nil
+	stableDigest, err := cm.HashiCorpTargetStateStableSHA256(r.target, inventory)
+	if err != nil {
+		return zero, fmt.Errorf("%w: hash stopped target stable projection: %v", ErrMigrationRolloutProof, err)
+	}
+	return cm.HashiCorpTargetStateDigests{InventorySHA256: digest, StableSHA256: stableDigest}, nil
 }

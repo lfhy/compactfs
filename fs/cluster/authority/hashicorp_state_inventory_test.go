@@ -240,3 +240,81 @@ func TestLoadHashiCorpTargetStateInventoryRequiresCanonicalBoundRecord(t *testin
 		t.Fatalf("inventory symlink accepted: %v", err)
 	}
 }
+
+func TestHashiCorpTargetStateStableProjectionExcludesVolatileRaftBytes(t *testing.T) {
+	source, _, _ := newMigrationFixture(t)
+	authorityManifest, err := PlanAuthorityMigration(source, hashicorpConsensusEngine, time.Date(2026, 11, 25, 15, 16, 17, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, err := NewHashiCorpTargetManifest(authorityManifest, authorityManifest.Source.ClusterID, "inventory-group", 11, authorityManifest.Source.Epoch, targetManifestMembers(), time.Date(2026, 11, 25, 15, 16, 18, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	directories := make(map[string]string, len(target.Members))
+	for _, member := range target.Members {
+		directory := filepath.Join(root, member.NodeID)
+		writeInventoryStateMember(t, directory, target, member)
+		directories[member.NodeID] = directory
+	}
+	inspected, err := InspectHashiCorpTargetState(target, directories, time.Date(2026, 11, 25, 15, 16, 19, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullBefore, err := HashiCorpTargetStateInventorySHA256(target, inspected)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stableBefore, err := HashiCorpTargetStateStableSHA256(target, inspected)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Serving writes and a graceful stop rewrite raft.db and may add a
+	// snapshot. The full byte digest must change; the stable projection must
+	// not.
+	first := directories[target.Members[0].NodeID]
+	if err := os.WriteFile(filepath.Join(first, "raft.db"), []byte("stopped-raft-store-with-a-new-term"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(first, "snapshots", "snapshots", "0000000000000001-0000000000000010"), []byte("snapshot"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stopped, err := InspectHashiCorpTargetState(target, directories, time.Date(2026, 11, 25, 15, 16, 20, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fullAfter, err := HashiCorpTargetStateInventorySHA256(target, stopped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stableAfter, err := HashiCorpTargetStateStableSHA256(target, stopped)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fullAfter == fullBefore {
+		t.Fatal("full inventory digest ignored volatile Raft/snapshot bytes")
+	}
+	if stableAfter != stableBefore {
+		t.Fatalf("stable projection changed across volatile Raft bytes: %q != %q", stableAfter, stableBefore)
+	}
+
+	// Identity and bootstrap marker bytes are part of the stable projection.
+	for name, mutate := range map[string]func(*HashiCorpTargetStateRecord){
+		"identity":  func(record *HashiCorpTargetStateRecord) { record.IdentitySHA256 = strings.Repeat("1", 64) },
+		"bootstrap": func(record *HashiCorpTargetStateRecord) { record.BootstrapSHA256 = strings.Repeat("2", 64) },
+	} {
+		drifted := stopped
+		drifted.Members = append([]HashiCorpTargetStateRecord(nil), stopped.Members...)
+		mutate(&drifted.Members[0])
+		drifted.Members[0].StateSHA256 = combinedStateDigest(drifted.Members[0].IdentitySHA256, drifted.Members[0].RaftStoreSHA256, drifted.Members[0].BootstrapSHA256, drifted.Members[0].SnapshotsSHA256)
+		digest, err := HashiCorpTargetStateStableSHA256(target, drifted)
+		if err != nil {
+			t.Fatalf("%s drift digest: %v", name, err)
+		}
+		if digest == stableBefore {
+			t.Fatalf("stable projection ignored %s drift", name)
+		}
+	}
+}

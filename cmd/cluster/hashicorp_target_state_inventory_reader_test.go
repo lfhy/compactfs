@@ -42,17 +42,21 @@ func TestHashiCorpTargetStateInventoryReaderBindsAndHashesReadOnlyState(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
+	wantStable, err := cm.HashiCorpTargetStateStableSHA256(target, wantInventory)
+	if err != nil {
+		t.Fatal(err)
+	}
 	got, err := reader.Read(context.Background())
-	if err != nil || got != want {
-		t.Fatalf("reader digest=%q want=%q err=%v", got, want, err)
+	if err != nil || got.InventorySHA256 != want || got.StableSHA256 != wantStable {
+		t.Fatalf("reader digests=%+v want=%q/%q err=%v", got, want, wantStable, err)
 	}
 	// Construction copies the map; caller mutation cannot redirect the read.
 	for memberID := range directories {
 		directories[memberID] = filepath.Join(root, "missing", memberID)
 		break
 	}
-	if retried, err := reader.Read(context.Background()); err != nil || retried != want {
-		t.Fatalf("copied reader digest=%q want=%q err=%v", retried, want, err)
+	if retried, err := reader.Read(context.Background()); err != nil || retried.InventorySHA256 != want || retried.StableSHA256 != wantStable {
+		t.Fatalf("copied reader digests=%+v want=%q/%q err=%v", retried, want, wantStable, err)
 	}
 	if _, err := reader.Read(nil); !errors.Is(err, ErrMigrationRolloutState) {
 		t.Fatalf("nil context error=%v", err)
@@ -119,9 +123,13 @@ func TestNewHashiCorpTargetStopInventorySetWithStateDirectoriesBindsBatchReader(
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := set.InventorySHA256(context.Background())
-	if err != nil || got != want {
-		t.Fatalf("builder batch digest=%q want=%q err=%v", got, want, err)
+	wantStable, err := cm.HashiCorpTargetStateStableSHA256(target, wantInventory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := set.InventoryDigests(context.Background())
+	if err != nil || got.InventorySHA256 != want || got.StableSHA256 != wantStable {
+		t.Fatalf("builder batch digests=%+v want=%q/%q err=%v", got, want, wantStable, err)
 	}
 }
 

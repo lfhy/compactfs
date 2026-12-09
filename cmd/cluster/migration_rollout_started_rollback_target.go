@@ -235,7 +235,9 @@ func (r *MigrationRollout) AdvanceStartedRollbackRetainedTargetProofCheckpoint(c
 	// hash to the retained digest. The observed post-stop inventory is not
 	// compared with intent.TargetStateDigest: that digest is the rollback
 	// restore baseline, while a graceful Raft stop legitimately rewrites
-	// term/vote/log bytes after the last served write.
+	// term/vote/log bytes after the last served write. The rebuild instead
+	// requires the completion stable projection to equal the intent's stable
+	// target-state digest.
 	expected, err := BuildMigrationStartedRollbackTargetProofFromCompletions(intent, targetIdentity, preStopFrontierSHA256, completions)
 	if err != nil {
 		return fmt.Errorf("%w: rebuild retained target proof: %v", ErrMigrationRolloutProof, err)
