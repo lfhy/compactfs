@@ -41,6 +41,16 @@ type wholeFileCoalesceCall struct {
 	abandoned bool
 }
 
+// wholeFileKeyGate serializes groups that target the same parent and
+// connection generation. Same-key groups must stay ordered: dispatching two
+// of them concurrently makes the first batch's writers return early, so the
+// next window sees a thinner arrival stream and forms smaller batches. Gates
+// are reference counted so an idle parent leaves no map entry behind.
+type wholeFileKeyGate struct {
+	ch   chan struct{}
+	refs int
+}
+
 // wholeFileCoalescer is an opt-in bounded immediate-batching lane for scalar
 // CreateDataWriteClose calls. It only ever drives the already proven K-file
 // create/prepare/publish batch protocol; it does not merge sessions, leases,
@@ -64,6 +74,17 @@ type wholeFileCoalescer struct {
 	done     chan struct{}
 	once     sync.Once
 	wg       sync.WaitGroup
+
+	// dispatchSem bounds how many independent groups prepare/upload/publish
+	// at once. The server already admits each item independently; running
+	// groups concurrently keeps a multi-parent burst from collapsing into a
+	// serial sequence of singleton scalar calls. The bound is the same K used
+	// by one group, so the coalescer never multiplies the configured batch
+	// width by an unbounded worker pool.
+	dispatchSem chan struct{}
+	dispatchWG  sync.WaitGroup
+	keyMu       sync.Mutex
+	keyGates    map[wholeFileCoalesceKey]*wholeFileKeyGate
 
 	// cleanupMu gates cleanup goroutine registration against stop. Once stop
 	// has closed the gate, an abandoned handle is closed inline with the
@@ -100,6 +121,7 @@ func (c *Client) EnableWholeFileCoalescing(window time.Duration, maxItems int) e
 	co := &wholeFileCoalescer{
 		client: c, window: window, maxItems: maxItems, ctx: ctx, cancel: cancel,
 		queue: make(chan *wholeFileCoalesceCall, maxItems*4), done: make(chan struct{}),
+		dispatchSem: make(chan struct{}, maxItems), keyGates: make(map[wholeFileCoalesceKey]*wholeFileKeyGate),
 	}
 	if old := c.coalescer.Swap(co); old != nil {
 		old.stop()
@@ -218,7 +240,10 @@ func (co *wholeFileCoalescer) cleanup(result WholeFileCloseResult) {
 }
 
 func (co *wholeFileCoalescer) run() {
-	defer close(co.done)
+	defer func() {
+		co.dispatchWG.Wait()
+		close(co.done)
+	}()
 	for {
 		var first *wholeFileCoalesceCall
 		select {
@@ -233,7 +258,7 @@ func (co *wholeFileCoalescer) run() {
 			group := append(groups[key], call)
 			if len(group) >= co.maxItems {
 				delete(groups, key)
-				co.dispatch(group)
+				co.submit(group)
 				return
 			}
 			groups[key] = group
@@ -257,12 +282,70 @@ func (co *wholeFileCoalescer) run() {
 			}
 		}
 		deadline.Stop()
-		// One group at a time: the server serializes session-close ownership
-		// per session, so concurrent batches from one Client would fall back
-		// to the scalar lane and lose the benefit.
 		for _, group := range groups {
-			co.dispatch(group)
+			co.submit(group)
 		}
+		// Let this window's groups finish before collecting the next one.
+		// Same-key writers then queue behind a real batch instead of drifting
+		// into many tiny windows, which is what keeps K near maxItems under
+		// sustained load. Distinct keys still run concurrently inside the
+		// window; the wait is the batching boundary, not a global lock.
+		co.dispatchWG.Wait()
+	}
+}
+
+// submit starts one already-formed group and returns while it runs. Groups
+// for distinct keys may prepare/upload/publish concurrently; groups for the
+// same key wait on a small gate so their writers cannot return early and
+// fragment the next collection window into smaller batches. The semaphore
+// bounds the number of keys actually driving RPCs at once; a waiting group
+// holds no slot. Shutdown cancels both waits and drains every submitted group.
+func (co *wholeFileCoalescer) submit(group []*wholeFileCoalesceCall) {
+	if len(group) == 0 {
+		return
+	}
+	key := wholeFileCoalesceKey{parent: group[0].parent, generation: group[0].generation}
+	gate := co.acquireKeyGate(key)
+	co.dispatchWG.Add(1)
+	go func() {
+		defer co.dispatchWG.Done()
+		defer co.releaseKeyGate(key, gate)
+		select {
+		case gate.ch <- struct{}{}:
+			defer func() { <-gate.ch }()
+		case <-co.ctx.Done():
+			co.failGroup(group, co.ctx.Err())
+			return
+		}
+		select {
+		case co.dispatchSem <- struct{}{}:
+			defer func() { <-co.dispatchSem }()
+		case <-co.ctx.Done():
+			co.failGroup(group, co.ctx.Err())
+			return
+		}
+		co.dispatch(group)
+	}()
+}
+
+func (co *wholeFileCoalescer) acquireKeyGate(key wholeFileCoalesceKey) *wholeFileKeyGate {
+	co.keyMu.Lock()
+	defer co.keyMu.Unlock()
+	gate := co.keyGates[key]
+	if gate == nil {
+		gate = &wholeFileKeyGate{ch: make(chan struct{}, 1)}
+		co.keyGates[key] = gate
+	}
+	gate.refs++
+	return gate
+}
+
+func (co *wholeFileCoalescer) releaseKeyGate(key wholeFileCoalesceKey, gate *wholeFileKeyGate) {
+	co.keyMu.Lock()
+	defer co.keyMu.Unlock()
+	gate.refs--
+	if gate.refs == 0 {
+		delete(co.keyGates, key)
 	}
 }
 

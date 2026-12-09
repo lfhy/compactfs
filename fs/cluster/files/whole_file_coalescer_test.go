@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/core"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 // enableWholeFileCoalescer is the only supported test/opt-in surface. The
@@ -100,6 +101,74 @@ func TestWholeFileCoalescerGroupsConcurrentScalarCalls(t *testing.T) {
 	}
 	if groups := f.groupSnapshot(); len(groups) != 2 {
 		t.Fatalf("coalesced ranges=%+v want 2", groups)
+	}
+}
+
+// Two independent parents must be able to prepare and publish at the same
+// time. Before the concurrent dispatcher, run() blocked inside the first
+// group's publish RPC, so a multi-directory burst became a serial sequence of
+// batch round trips even though the server admits every item independently.
+func TestWholeFileCoalescerDispatchesDistinctParentsConcurrently(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, nil)
+	parents := make([]uint64, 2)
+	for index := range parents {
+		entry, err := f.namespace.Create(f.ctx, 1, fmt.Sprintf("coalesced-dir-%d", index), meta.KindDirectory, 0o755, 0, 0)
+		if err != nil {
+			t.Fatalf("create parent %d: %v", index, err)
+		}
+		parents[index] = entry.Inode
+	}
+	entered := make(chan struct{}, 2)
+	release := make(chan struct{})
+	concurrent := make(chan struct{})
+	var once sync.Once
+	go func() {
+		select {
+		case <-entered:
+		case <-time.After(2 * time.Second):
+			once.Do(func() { close(release) })
+			return
+		}
+		select {
+		case <-entered:
+			close(concurrent)
+		case <-time.After(2 * time.Second):
+		}
+		once.Do(func() { close(release) })
+	}()
+	client, _ := newWholeFileClient(t, f.files, false, func(_ context.Context, method string, _ json.RawMessage, next func() (any, error)) (any, error) {
+		if method == publishCloseBatchMethod {
+			entered <- struct{}{}
+			<-release
+		}
+		return next()
+	})
+	enableWholeFileCoalescer(t, client, 2)
+
+	const writers = 4
+	var wg sync.WaitGroup
+	errs := make([]error, writers)
+	for index := 0; index < writers; index++ {
+		wg.Add(1)
+		go func(index int) {
+			defer wg.Done()
+			result, err := client.CreateDataWriteClose(f.ctx, parents[index%len(parents)], fmt.Sprintf("coalesced-concurrent-%d", index), []byte("concurrent dispatch"))
+			if err == nil && (!result.Closed || result.Outcome != WholeFileCloseDurableClosed) {
+				err = fmt.Errorf("item %d not durably closed: %+v", index, result)
+			}
+			errs[index] = err
+		}(index)
+	}
+	wg.Wait()
+	for index, err := range errs {
+		if err != nil {
+			t.Fatalf("writer %d: %v", index, err)
+		}
+	}
+	select {
+	case <-concurrent:
+	case <-time.After(time.Second):
+		t.Fatal("independent coalescer groups never overlapped in publish")
 	}
 }
 
