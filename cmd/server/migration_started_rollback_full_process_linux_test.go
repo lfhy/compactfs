@@ -259,6 +259,20 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	if err != nil || stopped.Stage != "target_stopped" || stopped.ProofSHA256 == "" {
 		t.Fatalf("product target-proof checkpoint drift: %+v err=%v", stopped, err)
 	}
+	// A retry after the checkpoint has legitimately advanced to target_stopped
+	// must recover the retained owner proof offline and be a true no-op: the
+	// Authority writer is already gone, so any attempt to redial it would fail.
+	ownerProofBefore := startedRollbackFileSHA256(t, ownerProofPath)
+	ownerRerunArgs := append(append(append([]string{}, common...), "started-rollback-owner-proof"), base...)
+	ownerRerunArgs = append(ownerRerunArgs, ownerArgs...)
+	runStartedRollbackProductCLI(t, rollout.productBinary, root, "started-rollback-owner-proof", ownerRerunArgs, 120*time.Second)
+	if got := startedRollbackFileSHA256(t, ownerProofPath); got != ownerProofBefore {
+		t.Fatalf("owner-proof retry rewrote the retained artifact: %s != %s", got, ownerProofBefore)
+	}
+	if retried, err := clusterruntime.LoadMigrationStartedRollbackCheckpoint(checkpointPath); err != nil || retried.Stage != "target_stopped" || retried.ProofSHA256 != stopped.ProofSHA256 {
+		t.Fatalf("owner-proof retry changed the target_stopped checkpoint: %+v err=%v", retried, err)
+	}
+	t.Logf("owner-proof retry after target_stopped was an offline no-op")
 	for i := range nodes {
 		select {
 		case <-nodes[i].done:
