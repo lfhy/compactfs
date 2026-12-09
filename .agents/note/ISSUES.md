@@ -1,3 +1,5 @@
+2026-12-10 CLOSED scoped（同宿主 netns/veth/iptables 网络隔离与多数派丢失）/ OPEN（跨机/长分区/成员变更）：clean `dbf9a2fd` 三 gate 8.49s/18.67s/17.74s 全 PASS；单/双 follower 隔离、孤立 leader 拒绝写、旧 leader 换主与 stale session/fence 拒绝、恢复精确收敛均有真实端口 DROP/veth 证据。分区期间成员变更、跨物理机、物理掉电、24h 仍 OPEN。
+
 2026-12-10 CLOSED scoped（migration prepare/rollback 失败注入）/ OPEN（真实迁移组合）：staging 冲突、engine mismatch、prepared DB meta 损坏、manifest 篡改都在 CLI 层 fail closed，destination/source/quarantine 不被替换。真实迁移→HashiCorp 三进程服务→started-rollback→weighted 读回、跨机、掉电、K8s/HSM/远程审计仍 OPEN。
 
 2026-12-10 CLOSED negative（legacy direct 文件锁等待）/ OPEN（写路径墙钟）：把 `tryLegacyDirect` 的 `f.mu` 等待移出 `Server.mu` 在 10k c8 两组交替中 wall +0.41%、p99 +2.0%，无收益，候选已回退。mutex profile 的高 delay 不等于吞吐上限；下一步验证 O1 是否覆盖当前 lane，再评估减少每文件有序 range/持久边界的协议融合。仍禁止关闭 Sync/RF3/Lease/CAS；跨机、掉电、24h 与正式性能 OPEN。

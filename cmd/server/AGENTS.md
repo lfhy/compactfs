@@ -1,3 +1,6 @@
+2026-12-10 网络隔离三 gate 在当前 HEAD 复验 scoped PASS：clean `dbf9a2fd`、产品 ELF `47f01ea9...`。`TestMetaHashiCorpIptablesNetworkIsolationNetNS` 8.49s 按 netns 只 DROP Raft 端口：单 follower 隔离多数派继续提交且 follower 不前进；双 follower 隔离后孤立 leader 失去 Active、写不改 cut；旧 leader 在 paused RF3 发布后隔离，replacement 拒绝旧 session/fence、旧 plan ESTALE；恢复重启后 last=committed=applied=52。`TestMetaHashiCorpNetworkIsolationNetNS` veth 18.67s、`TestMetaWeightedNetworkIsolationNetNS` veth 17.74s 复验 follower/majority 丢失与 old-leader replacement/rejoin。证据根 disk4 `compactfs-hashicorp-netns-40359223`、`compactfs-hashicorp-netns-3237007706`、`compactfs-weighted-netns-367990169`。仅同宿主；跨机/掉电/长分区/分区期成员变更/24h OPEN。
+
+
 2026-12-10 Migration Authority prepare/rollback fail-closed tests scoped PASS：新增 `TestMigrationAuthorityPrepareAndRollbackFailClosed`，用真实源 `authority.db` 与 CLI 执行器覆盖四类操作员失败面：预置 migration staging 冲突时 prepare 失败且 destination 未创建、staging sentinel 与源库字节不变；`--destination-engine` 与已发布 manifest 不一致时零 destination；prepared `authority.db` 两个 meta page 被破坏后 rollback 失败且 destination 仍在、quarantine 未创建；prepared manifest 被追加篡改后 rollback 同样 fail closed。未改生产代码，现有 `ValidatePreparedAuthorityMigration`/rollback 校验已满足这些边界。`cmd/server` 60.153s PASS，focused race 1.096s。仅离线目录/CLI，不是真实迁移→HashiCorp 服务→started-rollback→weighted 组合，也不是跨机/掉电/正式性能。
 
 

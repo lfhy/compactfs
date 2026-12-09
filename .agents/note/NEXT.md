@@ -1,3 +1,5 @@
+2026-12-10 Next（网络隔离复审后）：同宿主 netns/iptables/veth 三 gate 已在 `dbf9a2fd` 复验。下一步做分区期间成员变更（隔离一个 voter 后执行 plan/AddVoter/RemoveServer，再恢复并验证 plan/cert/catch-up），以及更长但仍有界的部分分区；跨机与物理掉电继续作为外部阻塞。随后回到迁移→HashiCorp→started-rollback→weighted 组合与写路径 lane/persist 归属验证。
+
 2026-12-10 Next（migration 失败面已闭）：下一步做真实三 Meta 迁移到 HashiCorp 服务后 started-rollback 再回 weighted 的单一多进程组合；同时验证 prepared 源库摘要绑定与 operator 重启。写路径先确认 deferred native/WAL 对当前 lane 的覆盖，再评估协议融合。direct/session 有界重连、网络长分区+成员变更、物理 RAID/EC 仍 OPEN。
 
 2026-12-10 Next（五条线复审后）：写路径先做 lane/range/persist 归属验证，确认 `--authority-deferred-native-wal` 对当前 10k c8 请求是否真正生效；若未生效先修覆盖，再做协议融合，任何改动需 SIGKILL 前缀、冷重放与同 ELF 两轮 A/B。HashiCorp 优先级：process 级 prepare 幂等/错误 digest/staging 冲突注入，再组合真实迁移→HashiCorp 服务→started-rollback→weighted 读回。RAID/EC 转真实满盘/短写/热插拔（若设备可控）；direct/session 做有界重连抖动；网络做长分区+成员变更。默认切换、跨机、掉电、24h、K8s/HSM/远程审计仍 OPEN。
