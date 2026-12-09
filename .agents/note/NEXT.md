@@ -1,3 +1,5 @@
+2026-12-10 Next（R4 已闭 scoped）：单一真实产品生命周期 migration→HashiCorp serving→started-rollback→reverse→weighted native replay/serving 已由 `COMPACTFS_META_STARTED_ROLLBACK_REVERSE=1` 串通并通过 `-count=2`（30.504s），cut45→native45、新写 applied59、leader SIGKILL 后重读。下一步按用户点名下一条推进写路径性能：先采生产 10k c8 block/off-CPU 与阶段等待，任何改动保留 Sync/RF3/Lease/Fencing/CAS 并带 crash-prefix 与同 ELF A/B；随后 RAID/EC 重建期热替换/介质抖动、direct/session 有界 2–4h churn、分区期成员变更。生产默认仍 weighted；跨机、物理掉电、24h、K8s/HSM/远程审计与正式性能仍 OPEN。
+
 2026-12-10 Next（R4）：把 migration→HashiCorp serving→started-rollback→reverse→weighted native replay/serving 串成单一真实产品生命周期，并在链内复用 cut 57 读回与两次 leader SIGKILL；之后处理 P1 写路径 profile/批量 release、P2 重建期介质抖动、P3 2–4h churn、P4 分区期成员变更。生产默认仍 weighted；跨机、物理掉电、24h、K8s/HSM/远程审计与正式性能仍 OPEN。
 
 2026-12-10 Next（R3b）：在 R3a 重建出的 cut 47 native 状态上启动真实多进程 Meta/Data serving，逐字节读回 target post-cut 文件，并在 native replay/serving 阶段做两次 coordinator SIGKILL；随后 R4 单一 migration→HashiCorp serving→started-rollback→reverse→weighted 组合。禁止复制 target native DB、禁止清旧 weighted source fence；Data 读回前不得把离线 cut 等同 serving 资格。跨机、物理掉电、24h、生产默认与正式性能仍 OPEN。

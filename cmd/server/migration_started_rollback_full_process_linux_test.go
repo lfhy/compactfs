@@ -520,23 +520,29 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		t.Fatalf("weighted source fence drifted after started-rollback: before=%+v after=%+v", sourceFenceBefore.Source, sourceFence.Source)
 	}
 	t.Logf("weighted source authority stayed byte-identical and fenced at cut=%d (operation token retained=%t); serving resume remains an explicit operator decision", sourceFence.Source.Applied, sourceFence.OperationToken != "")
+	var reverse map[string]any
+	if metaStartedRollbackReverseEnabled() {
+		reverse = runMetaStartedRollbackReverseLifecycle(t, root, rollout.productBinary, postClosed,
+			ids, identity, adminPath, adminRPC, httpClient, preCutReads)
+	}
 	record := map[string]any{
-		"scope":                   fmt.Sprintf("same-host real product ELF target-stop RPC -> target-proof -> whole-root control copies -> %d control-only -> quarantine -> End -> closed", len(ids)),
-		"product_binary":          rollout.productBinary,
-		"operation":               operation,
-		"target_identity":         targetIdentity,
-		"pre_stop_frontier":       frontier,
-		"target_proof_inventory":  targetProof.Target.PostStopInventorySHA256,
-		"control_manifest":        controlManifestPath,
-		"control_leader":          ids[controlLeader],
-		"control_term":            controlStatuses[ids[controlLeader]].Term,
-		"checkpoint_stage":        final.Stage,
-		"quarantine_digests":      originalDigests,
-		"post_closed_serving":     postClosed,
-		"source_authority_digest": sourceDigestBefore,
-		"source_fence_retained":   true,
-		"source_fence_cut":        sourceFence.Source.Applied,
-		"source_operation_token":  sourceFence.OperationToken != "",
+		"scope":                    fmt.Sprintf("same-host real product ELF target-stop RPC -> target-proof -> whole-root control copies -> %d control-only -> quarantine -> End -> closed", len(ids)),
+		"product_binary":           rollout.productBinary,
+		"operation":                operation,
+		"target_identity":          targetIdentity,
+		"pre_stop_frontier":        frontier,
+		"target_proof_inventory":   targetProof.Target.PostStopInventorySHA256,
+		"control_manifest":         controlManifestPath,
+		"control_leader":           ids[controlLeader],
+		"control_term":             controlStatuses[ids[controlLeader]].Term,
+		"checkpoint_stage":         final.Stage,
+		"quarantine_digests":       originalDigests,
+		"post_closed_serving":      postClosed.Record,
+		"reverse_weighted_serving": reverse,
+		"source_authority_digest":  sourceDigestBefore,
+		"source_fence_retained":    true,
+		"source_fence_cut":         sourceFence.Source.Applied,
+		"source_operation_token":   sourceFence.OperationToken != "",
 	}
 	raw, err := json.Marshal(record)
 	if err != nil {
@@ -548,6 +554,20 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	t.Logf("full started-rollback lifecycle closed: leader=%s term=%d checkpoint=%s", ids[controlLeader], controlStatuses[ids[controlLeader]].Term, final.Stage)
 }
 
+// metaStartedRollbackPostClosedProcesses keeps the real post-`closed` serving
+// processes and their exact specs alive for a caller that continues the same
+// lifecycle (for example the reverse HashiCorp-to-weighted conversion). The
+// record remains the serializable evidence map.
+type metaStartedRollbackPostClosedProcesses struct {
+	Specs     []metaFirstStartServingSpec
+	Nodes     []*metaFirstStartServingProcess
+	DataSpecs []metaFirstStartServingSpec
+	DataNodes []*metaFirstStartServingProcess
+	Leader    int
+	Status    cm.Status
+	Record    map[string]any
+}
+
 // runMetaStartedRollbackPostClosedServing is the explicit post-`closed`
 // recovery plan: stop the control-only copies, restart the verified complete
 // control roots as full Meta processes, restart the same RF3 Data roots, clear
@@ -557,7 +577,7 @@ func runMetaStartedRollbackPostClosedServing(t *testing.T, root, binary string,
 	specs, dataSpecs []metaFirstStartServingSpec, ids []string, controlRoots map[string]string,
 	controlSpecs []metaFirstStartServingSpec, controlProcesses []*metaRestartProcess,
 	controlLeader int, controlTerm uint64, identity cluster.Config, operation cm.MigrationOperation,
-	adminPath string, adminRPC cluster.RPCClientConfig, httpClient *http.Client, preCutReads []metaPostClosedRead) map[string]any {
+	adminPath string, adminRPC cluster.RPCClientConfig, httpClient *http.Client, preCutReads []metaPostClosedRead) *metaStartedRollbackPostClosedProcesses {
 	t.Helper()
 	if len(specs) != len(ids) || len(controlSpecs) != len(ids) || len(controlProcesses) != len(ids) || len(dataSpecs) == 0 {
 		t.Fatalf("post-closed recovery fixture mismatch: specs=%d controlSpecs=%d controlProcesses=%d ids=%d data=%d",
@@ -605,8 +625,9 @@ func runMetaStartedRollbackPostClosedServing(t *testing.T, root, binary string,
 	// against an inactive Authority and delays the next attempt by the
 	// node-failover backoff. They must be running before the serving health
 	// wait, because Meta activation opens Files only after Data registration.
-	for _, dataSpec := range dataSpecs {
-		_ = startMetaFirstStartServingRuntimeProcess(t, root, dataSpec)
+	postDataNodes := make([]*metaFirstStartServingProcess, len(dataSpecs))
+	for i, dataSpec := range dataSpecs {
+		postDataNodes[i] = startMetaFirstStartServingRuntimeProcess(t, root, dataSpec)
 	}
 	leader, status := waitMetaFirstStartServingHealth(t, httpClient, postNodes, heldStatus.Last, controlTerm)
 	for _, dataSpec := range dataSpecs {
@@ -646,7 +667,15 @@ func runMetaStartedRollbackPostClosedServing(t *testing.T, root, binary string,
 	}
 	t.Logf("post-closed recovery served from control roots: leader=%s term=%d cut=%d; pre-cut reads and new write succeeded; ended token=%s absent",
 		ids[leader], status.Term, status.Last, hex.EncodeToString(token[:]))
-	return map[string]any{
+	result := &metaStartedRollbackPostClosedProcesses{
+		Specs:     postSpecs,
+		Nodes:     postNodes,
+		DataSpecs: dataSpecs,
+		DataNodes: postDataNodes,
+		Leader:    leader,
+		Status:    status,
+	}
+	result.Record = map[string]any{
 		"scope":                        "same-host real product ELF control-root restart -> exact fence clear -> active serving -> pre-cut readback/new write -> ended-token absence",
 		"leader":                       ids[leader],
 		"term":                         status.Term,
@@ -657,6 +686,7 @@ func runMetaStartedRollbackPostClosedServing(t *testing.T, root, binary string,
 		"fence_cleared":                true,
 		"operation_absent":             true,
 	}
+	return result
 }
 
 // readMetaRestartFileEventually waits for Data registration and placement
