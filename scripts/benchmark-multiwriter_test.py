@@ -67,9 +67,20 @@ class WritePathProfileTest(unittest.TestCase):
         self.assertEqual(plan["matrix"]["files_per_cell"], 10000)
         self.assertEqual(plan["matrix"]["writers"], [1, 8])
         self.assertEqual(plan["whole_file_coalescing"], "off")
+        self.assertEqual(plan["meta_authority_group_commit"]["enabled"], False)
+        self.assertEqual(plan["meta_authority_group_commit"]["window_us"], 0)
         custom = self.runner("--writepath-files", "20000", "--writepath-writers", "1,2,8").plan_writepath()
         self.assertEqual(custom["matrix"]["files_per_cell"], 20000)
         self.assertEqual(custom["matrix"]["writers"], [1, 2, 8])
+
+    def test_group_commit_window_is_explicit_and_argv_bound(self):
+        runner = self.runner("--meta-group-commit-window-us", "250", "--meta-group-commit-callers", "8")
+        self.assertEqual(runner.plan_writepath()["meta_authority_group_commit"]["enabled"], True)
+        self.assertEqual(
+            runner.writepath_meta_group_commit_args(),
+            ["--authority-group-commit-window", "250us", "--authority-group-commit-callers", "8"],
+        )
+        self.assertEqual(self.runner().writepath_meta_group_commit_args(), [])
 
     def test_rejects_unbounded_or_duplicate_matrix(self):
         for values in (("--writepath-files", "99"), ("--writepath-files", "100001"),
@@ -80,9 +91,16 @@ class WritePathProfileTest(unittest.TestCase):
                 BENCHMARK.parse_args(["--profile", "writepath", *values])
 
     def test_writepath_options_are_profile_scoped(self):
-        for args in (["--writepath-files", "20000"], ["--writepath-writers", "1,2"]):
+        for args in (["--writepath-files", "20000"], ["--writepath-writers", "1,2"],
+                     ["--meta-group-commit-window-us", "250"], ["--meta-group-commit-callers", "4"]):
             with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 BENCHMARK.parse_args(["--profile", "smoke", *args])
+
+    def test_group_commit_bounds(self):
+        for values in (("--meta-group-commit-window-us", "-1"), ("--meta-group-commit-window-us", "100001"),
+                       ("--meta-group-commit-callers", "1"), ("--meta-group-commit-callers", "33")):
+            with self.subTest(values=values), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                BENCHMARK.parse_args(["--profile", "writepath", *values])
 
     def test_run_uses_one_process_per_declared_writer(self):
         runner = self.runner("--writepath-files", "1000")
