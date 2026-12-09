@@ -1,3 +1,5 @@
+2026-12-09 CLOSED scoped（Data 生产16槽准入）：有界 `AdmissionWait`/`AdmissionQueue` 修复了8/32 writer K=8在默认16槽下的503风暴；32 writer off 260.1/271.6/284.7 files/s、p99 168–184ms（64x同宿主fixture）。仍 OPEN：真实多进程产品 Data16 端到端、跨Client聚合、32+ writer尾延迟策略、v4吞吐资格、FUSE deferred-create、跨机、物理掉电、24h、正式性能。不得把本fixture结果当正式性能。见 docs/data-admission-queue-20261209.md。
+
 2026-12-09 OPEN（HashiCorp 生产审批/审计/轮换）：systemd transient-unit 外部 supervisor 生命周期已 PASS scoped（三 Meta+三 RF3 Data，`-count=3` 20.420s，unit MainPID `ppid=1` + InvocationID 证据），但这不等于生产 K8s/operator/跨机编排，也没有双人审批、审计日志或在线证书热轮换。仍 OPEN：migrated-target 四成员冷重启 + started-rollback、双人审批/审计、证书热轮换、跨机、物理掉电、24h、正式性能。见 docs/authority-hashicorp-systemd-supervisor-20261209.md。
 
 2026-12-09 OPEN（Data 容量/32 writer）：重试预算仍为有界30次（约6.5s），持续过载会最终返回503；32 writer 仍仅在单次同宿主 fixture 通过，v4 尾延迟更高，生产 Data 默认16槽、跨机、掉电、24h 与正式性能均未资格。证据 docs/writepath-capacity-busy-budget-20261209.md。

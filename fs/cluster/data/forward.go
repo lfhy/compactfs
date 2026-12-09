@@ -15,15 +15,20 @@ type ForwardConfig struct {
 	HTTPClient     *http.Client
 	MaxObjectBytes int64
 	MaxConcurrent  int
+	// AdmissionWait and AdmissionQueue mirror the Data server's bounded FIFO
+	// admission. Zero uses the same defaults.
+	AdmissionWait  time.Duration
+	AdmissionQueue int
 }
 
 // Forwarder forwards opaque signed requests without taking ownership of
 // credentials or file publication. It has a separate bounded connection pool.
 type Forwarder struct {
-	cfg   ForwardConfig
-	http  *http.Client
-	slots chan struct{}
-	owned *http.Transport
+	cfg     ForwardConfig
+	http    *http.Client
+	slots   chan struct{}
+	waiters chan struct{}
+	owned   *http.Transport
 }
 
 func NewForwarder(cfg ForwardConfig) (*Forwarder, error) {
@@ -42,7 +47,19 @@ func NewForwarder(cfg ForwardConfig) (*Forwarder, error) {
 	if cfg.MaxConcurrent < 1 || cfg.MaxConcurrent > 4096 {
 		return nil, ErrInvalid
 	}
-	f := &Forwarder{cfg: cfg, slots: make(chan struct{}, cfg.MaxConcurrent)}
+	if cfg.AdmissionWait == 0 {
+		cfg.AdmissionWait = DefaultAdmissionWait
+	}
+	if cfg.AdmissionWait < 0 || cfg.AdmissionWait > 30*time.Second {
+		return nil, ErrInvalid
+	}
+	if cfg.AdmissionQueue == 0 {
+		cfg.AdmissionQueue = DefaultAdmissionQueue
+	}
+	if cfg.AdmissionQueue < 1 || cfg.AdmissionQueue > 65536 {
+		return nil, ErrInvalid
+	}
+	f := &Forwarder{cfg: cfg, slots: make(chan struct{}, cfg.MaxConcurrent), waiters: make(chan struct{}, cfg.AdmissionQueue)}
 	if cfg.HTTPClient != nil {
 		copy := *cfg.HTTPClient
 		copy.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
@@ -113,13 +130,15 @@ func (f *Forwarder) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "unavailable target", http.StatusBadGateway)
 		return
 	}
-	select {
-	case f.slots <- struct{}{}:
-		defer func() { <-f.slots }()
-	default:
-		http.Error(w, ErrBusy.Error(), http.StatusServiceUnavailable)
+	release, err := acquireAdmission(r.Context(), f.slots, f.waiters, f.cfg.AdmissionWait)
+	if err != nil {
+		if errors.Is(err, ErrBusy) {
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, ErrBusy.Error(), http.StatusServiceUnavailable)
+		}
 		return
 	}
+	defer release()
 	u, err := endpointURL(node.Endpoints[0], t.Descriptor.ObjectID)
 	if err != nil {
 		http.Error(w, "invalid approved target", http.StatusBadGateway)

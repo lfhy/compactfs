@@ -26,6 +26,10 @@ import (
 // the resulting 8-writer boundary are recorded in the 2026-12-08 matrix report.
 // The 32-writer K=8 cell is opt-in (CPFS_WHOLEFILE_BENCH_OVERLOAD=1) because it
 // exceeds the fixture's per-request budget and has no throughput claim.
+// CPFS_WHOLEFILE_BENCH_DATA_CONCURRENCY optionally overrides the fixture Data
+// operation slots (default 128, valid 1..4096) so a cell can be run at the
+// production default 16 without changing production defaults.
+//
 // Setting CPFS_WHOLEFILE_BENCH_PRODUCTION_PLANS=1 keeps the Files plan budget
 // at the production default (64) instead of raising it to 1024, so the
 // 8-writer K=8 cell measures the production admission boundary rather than an
@@ -68,7 +72,15 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 					b.Skip("overloaded cell: set CPFS_WHOLEFILE_BENCH_OVERLOAD=1 to observe the recorded failure")
 				}
 				previousConcurrency := cdcConsensusDataConcurrency
-				cdcConsensusDataConcurrency = 128
+				dataConcurrency := 128
+				if raw := os.Getenv("CPFS_WHOLEFILE_BENCH_DATA_CONCURRENCY"); raw != "" {
+					parsed, err := strconv.Atoi(raw)
+					if err != nil || parsed < 1 || parsed > 4096 {
+						b.Fatalf("invalid CPFS_WHOLEFILE_BENCH_DATA_CONCURRENCY %q", raw)
+					}
+					dataConcurrency = parsed
+				}
+				cdcConsensusDataConcurrency = dataConcurrency
 				defer func() { cdcConsensusDataConcurrency = previousConcurrency }()
 				previousLeases := cdcConsensusLeaseCapacity
 				cdcConsensusLeaseCapacity = 4096
@@ -130,6 +142,7 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 				})
 				f := fixture
 				b.Logf("product-range=%t fused-release=%t fused-release-batch=%t", productRange, fusedRelease, fusedReleaseBatch)
+				b.Logf("Data MaxConcurrent=%d", dataConcurrency)
 				b.Logf("files MaxPlans=%d production-plans-lane=%t", f.files.server.cfg.MaxPlans, productionPlans)
 				var leader *cdcConsensusNode
 				for _, node := range f.nodes {

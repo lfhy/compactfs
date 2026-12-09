@@ -26,6 +26,13 @@ type ServerConfig struct {
 	StagingDir         string
 	MaxObjectBytes     int64
 	MaxConcurrent      int
+	// AdmissionWait bounds how long a new transfer waits for a bounded
+	// operation slot before returning the pre-admission ErrBusy refusal. Zero
+	// uses DefaultAdmissionWait; negative is invalid.
+	AdmissionWait time.Duration
+	// AdmissionQueue bounds the number of requests waiting for a slot. Zero
+	// uses DefaultAdmissionQueue.
+	AdmissionQueue int
 	// RequestTimeout bounds guard/lock admission, body I/O and response flush.
 	// Zero uses DefaultRequestTimeout; callers may choose a larger bound.
 	RequestTimeout time.Duration
@@ -43,7 +50,20 @@ type ServerConfig struct {
 	Guard func(context.Context, func() error) error
 }
 
-const DefaultRequestTimeout = 2 * time.Minute
+const (
+	DefaultRequestTimeout = 2 * time.Minute
+	// DefaultAdmissionWait turns the bounded Data slots into a short FIFO
+	// admission queue. A multi-file whole-file batch can issue many more
+	// replica PUTs than one Data process has slots; refusing every excess
+	// request after authorization caused avoidable 503 storms at the
+	// production 16-slot default. The wait stays bounded and the refusal still
+	// happens before the body is read, the object lock is taken or staging is
+	// touched.
+	DefaultAdmissionWait = 2 * time.Second
+	// DefaultAdmissionQueue caps waiting requests independently of the slot
+	// count so a client storm cannot create unbounded goroutines.
+	DefaultAdmissionQueue = 4096
+)
 
 // Server does not own its Backend. Each active transfer borrows one bounded
 // scratch buffer and PUT owns one temporary file, deleted before the handler
@@ -52,6 +72,7 @@ type Server struct {
 	cfg               ServerConfig
 	immutable         backend.ImmutablePutter
 	slots             chan struct{}
+	waiters           chan struct{}
 	gets              atomic.Uint64
 	puts              atomic.Uint64
 	readBytes         atomic.Uint64
@@ -91,6 +112,18 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	if cfg.MaxConcurrent < 1 || cfg.MaxConcurrent > 4096 {
 		return nil, errors.New("invalid data concurrency")
 	}
+	if cfg.AdmissionWait == 0 {
+		cfg.AdmissionWait = DefaultAdmissionWait
+	}
+	if cfg.AdmissionWait < 0 || cfg.AdmissionWait > 30*time.Second {
+		return nil, errors.New("data admission wait must be 0..30s")
+	}
+	if cfg.AdmissionQueue == 0 {
+		cfg.AdmissionQueue = DefaultAdmissionQueue
+	}
+	if cfg.AdmissionQueue < 1 || cfg.AdmissionQueue > 65536 {
+		return nil, errors.New("invalid data admission queue")
+	}
 	if cfg.RequestTimeout == 0 {
 		cfg.RequestTimeout = DefaultRequestTimeout
 	}
@@ -115,7 +148,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	if cfg.MaintenancePath != "" && (cfg.Guard == nil || cfg.SignResponse == nil) {
 		return nil, errors.New("data maintenance requires generation guard and signed responses")
 	}
-	s := &Server{cfg: cfg, immutable: immutable, slots: make(chan struct{}, cfg.MaxConcurrent)}
+	s := &Server{cfg: cfg, immutable: immutable, slots: make(chan struct{}, cfg.MaxConcurrent), waiters: make(chan struct{}, cfg.AdmissionQueue)}
 	for i := range s.objectLocks {
 		s.objectLocks[i] = make(chan struct{}, 1)
 	}
@@ -225,14 +258,15 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	select {
-	case s.slots <- struct{}{}:
-		defer func() { <-s.slots }()
-	default:
-		w.Header().Set("Retry-After", "1")
-		http.Error(w, ErrBusy.Error(), http.StatusServiceUnavailable)
+	release, err := acquireAdmission(r.Context(), s.slots, s.waiters, s.cfg.AdmissionWait)
+	if err != nil {
+		if errors.Is(err, ErrBusy) {
+			w.Header().Set("Retry-After", "1")
+			http.Error(w, ErrBusy.Error(), http.StatusServiceUnavailable)
+		}
 		return
 	}
+	defer release()
 	if r.Method == http.MethodHead {
 		err = s.probe(w, r, t)
 	} else if op == Write {
