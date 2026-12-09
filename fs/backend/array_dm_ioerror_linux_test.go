@@ -262,6 +262,18 @@ func (m *dMIOMember) injectError(t *testing.T) {
 	m.mapperLoaded = true
 }
 
+func (m *dMIOMember) injectFlakey(t *testing.T, up, down time.Duration) {
+	t.Helper()
+	if m.mapperLoaded {
+		dmIOCommand(t, "dmsetup", "suspend", strings.TrimPrefix(m.device, "/dev/mapper/"))
+	}
+	if err := m.loadFlakey(up, down); err != nil {
+		t.Fatalf("load the dm-flakey table: %v", err)
+	}
+	dmIOCommand(t, "dmsetup", "resume", strings.TrimPrefix(m.device, "/dev/mapper/"))
+	m.mapperLoaded = true
+}
+
 // recover restores the healthy linear table. The kernel marks the file system
 // emergency read-only after the injected metadata/data write fails, so the
 // mounted file system must be unmounted before the table can be replaced; that
@@ -294,19 +306,45 @@ func (m *dMIOMember) recover(t *testing.T) {
 // so read-path assertions must not rely on the table alone.
 func (m *dMIOMember) assertError(t *testing.T) {
 	t.Helper()
-	file, err := os.OpenFile(m.device, os.O_RDONLY, 0)
-	if err != nil {
-		t.Fatalf("open dm device %s: %v", m.device, err)
+	if !m.waitBlockError(5 * time.Second) {
+		t.Fatalf("dm device %s never returned EIO during the fault window", m.device)
 	}
-	var buffer [4096]byte
-	_, readErr := file.ReadAt(buffer[:], 0)
-	closeErr := file.Close()
-	if !errors.Is(readErr, syscall.EIO) {
-		t.Fatalf("dm device %s returned read error %v, want EIO (close=%v)", m.device, readErr, closeErr)
+}
+
+// waitBlockError polls the block device directly. A mounted ext4 may satisfy
+// cached reads while the underlying flakey table is in its down window, so this
+// is the only reliable observation that the real kernel target is failing.
+func (m *dMIOMember) waitBlockError(timeout time.Duration) bool {
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		// The block-device page cache can satisfy an ordinary read even while
+		// the flakey target is in its down window. O_DIRECT with an mmap-backed
+		// page-aligned buffer forces the read through the target.
+		fd, err := unix.Open(m.device, unix.O_RDONLY|unix.O_DIRECT|unix.O_CLOEXEC, 0)
+		if err != nil {
+			time.Sleep(20 * time.Millisecond)
+			continue
+		}
+		buffer, mapErr := unix.Mmap(-1, 0, 4096, unix.PROT_READ|unix.PROT_WRITE, unix.MAP_ANON|unix.MAP_PRIVATE)
+		if mapErr != nil {
+			_ = unix.Close(fd)
+			time.Sleep(20 * time.Millisecond)
+			continue
+		}
+		_, readErr := unix.Pread(fd, buffer, 0)
+		_ = unix.Munmap(buffer)
+		_ = unix.Close(fd)
+		if errors.Is(readErr, syscall.EIO) {
+			return true
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-	if closeErr != nil {
-		t.Fatalf("close dm device %s: %v", m.device, closeErr)
-	}
+	return false
+}
+
+func (m *dMIOMember) clearPageCache(t *testing.T) {
+	t.Helper()
+	evictDMIOMemberCache(t, m)
 }
 
 // evictDMIOMemberCache drops clean page-cache pages for every file below a
@@ -351,13 +389,29 @@ func (m *dMIOMember) withTable(kind string) error {
 
 func (m *dMIOMember) load(kind string) error {
 	table := m.table(kind)
+	return m.loadTable(table)
+}
+
+func (m *dMIOMember) loadTable(table string) error {
 	command := exec.Command("dmsetup", "load", strings.TrimPrefix(m.device, "/dev/mapper/"))
 	command.Stdin = strings.NewReader(table + "\n")
 	output, err := command.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("dmsetup load %s: %v; %s", kind, err, output)
+		return fmt.Errorf("dmsetup load %q: %v; %s", table, err, output)
 	}
 	return nil
+}
+
+// loadFlakey alternates between healthy and failing I/O windows on the real
+// loop backing device. dm-flakey starts with the up window, then returns EIO
+// for every read and write during the down window. It is a same-host kernel
+// fault, not a physical hot swap or torn-write qualification.
+func (m *dMIOMember) loadFlakey(up, down time.Duration) error {
+	if up < time.Second || down < time.Second {
+		return fmt.Errorf("dm-flakey windows must be at least 1s")
+	}
+	// The kernel target takes whole seconds, not milliseconds.
+	return m.loadTable(fmt.Sprintf("0 %d flakey %s 0 %d %d", m.sectors, m.loop, int64(up/time.Second), int64(down/time.Second)))
 }
 
 func (m *dMIOMember) table(kind string) string {

@@ -1,3 +1,5 @@
+2026-12-10 Next（P2 dm-flakey 已闭 scoped）：raid10/ec(k4,m2) 重建期真实内核间歇 EIO 已证明 fail-closed + cursor/resume + 写读回 + record 一致性（`-count=3` 8.683s、race 4.267s）。RAID/EC 剩余只余物理热插拔、短写/撕裂写、控制器缓存掉电、2–4h 持续写、跨机、24h 与正式性能，均为外部或长时门禁。下一步按用户点名顺序优先 HashiCorp 生产切换剩余项（真实分区期间成员变更、生产 supervisor/operator drain、跨机/掉电/24h 仍 OPEN）与写路径 profile 后的单一边界改动（必须 crash-prefix + 同 ELF A/B，禁止减 Sync/RF3/Lease/CAS），并保留 direct/session 有界重连抖动独立评估。
+
 2026-12-10 Next（R4 已闭 scoped）：单一真实产品生命周期 migration→HashiCorp serving→started-rollback→reverse→weighted native replay/serving 已由 `COMPACTFS_META_STARTED_ROLLBACK_REVERSE=1` 串通并通过 `-count=2`（30.504s），cut45→native45、新写 applied59、leader SIGKILL 后重读。下一步按用户点名下一条推进写路径性能：先采生产 10k c8 block/off-CPU 与阶段等待，任何改动保留 Sync/RF3/Lease/Fencing/CAS 并带 crash-prefix 与同 ELF A/B；随后 RAID/EC 重建期热替换/介质抖动、direct/session 有界 2–4h churn、分区期成员变更。生产默认仍 weighted；跨机、物理掉电、24h、K8s/HSM/远程审计与正式性能仍 OPEN。
 
 2026-12-10 Next（R4）：把 migration→HashiCorp serving→started-rollback→reverse→weighted native replay/serving 串成单一真实产品生命周期，并在链内复用 cut 57 读回与两次 leader SIGKILL；之后处理 P1 写路径 profile/批量 release、P2 重建期介质抖动、P3 2–4h churn、P4 分区期成员变更。生产默认仍 weighted；跨机、物理掉电、24h、K8s/HSM/远程审计与正式性能仍 OPEN。
