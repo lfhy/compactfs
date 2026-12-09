@@ -24,6 +24,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -256,6 +257,7 @@ func run() (resultData result, runErr error) {
 	timeout := flag.Duration("timeout", 6*time.Hour, "whole worker deadline")
 	coalesceWindowUS := flag.Int("whole-file-coalesce-window-us", 0, "opt-in scalar whole-file coalescing window in microseconds (0 disables)")
 	coalesceMax := flag.Int("whole-file-coalesce-max", 8, "whole-file coalescing group cap (2..8)")
+	concurrency := flag.Int("concurrency", 1, "write-only goroutines sharing this Client (1..64)")
 	flag.Parse()
 	resultOutput = *resultPath
 	resultData = result{
@@ -273,7 +275,7 @@ func run() (resultData result, runErr error) {
 		*workerCount < 1 || *workerIndex < 0 || *workerIndex >= *workerCount || *count < 0 || *payloadBytes < 0 ||
 		*payloadBytes > 8<<20 || *sampleEvery < 0 || *population < 0 || *count > 1_000_000 || *population > 1_000_000 ||
 		*batchK < 1 || *batchK > 8 || *coalesceWindowUS < 0 || *coalesceWindowUS > 25_000 ||
-		*coalesceMax < 2 || *coalesceMax > 8 {
+		*coalesceMax < 2 || *coalesceMax > 8 || *concurrency < 1 || *concurrency > 64 {
 		return fail(errors.New("invalid or missing worker argument"))
 	}
 	if *action != "list" && *action != "prepare_shared" && *action != "verify_shared" && *action != "range_write" &&
@@ -291,6 +293,9 @@ func run() (resultData result, runErr error) {
 	}
 	if *action == "write_batch" && (*count > 1_000_000 / *batchK || !*flat) {
 		return fail(errors.New("write_batch requires flat placement and at most 1000000 files"))
+	}
+	if *concurrency > 1 && *action != "write" {
+		return fail(errors.New("-concurrency > 1 is only valid for the write action"))
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
 	defer cancel()
@@ -325,6 +330,9 @@ func run() (resultData result, runErr error) {
 		}
 		w.checks["whole_file_coalescing"] = fmt.Sprintf("window_us=%d max=%d", *coalesceWindowUS, *coalesceMax)
 	}
+	if *concurrency > 1 {
+		w.checks["client_threads"] = strconv.Itoa(*concurrency)
+	}
 	if client.HasCreateWithLease() && *action == "write" {
 		w.checks["create_data_path"] = "create_data_with_lease"
 	} else {
@@ -349,7 +357,7 @@ func run() (resultData result, runErr error) {
 		return fail(err)
 	}
 	started := time.Now()
-	err = w.execute()
+	err = w.executeConcurrent(*concurrency)
 	resultData.ExecSeconds = time.Since(started).Seconds()
 	if !w.measureStart.IsZero() {
 		resultData.MeasurementSecs = w.measureFinish.Sub(w.measureStart).Seconds()
@@ -543,6 +551,102 @@ func (w *worker) execute() error {
 		return w.deleteShared()
 	default:
 		return fmt.Errorf("unknown action %q", w.action)
+	}
+}
+
+// executeConcurrent runs the same worker range as N goroutines that share one
+// Client. This is the deployment shape of a FUSE/Afero mount: many concurrent
+// application requests cross one SDK connection, so an opt-in per-Client lane
+// can actually see peers. Each shard keeps disjoint indices and its own
+// statistics; counters and latency buckets are merged afterwards.
+func (w *worker) executeConcurrent(threads int) error {
+	if threads <= 1 || w.count < threads {
+		return w.execute()
+	}
+	shards := make([]*worker, threads)
+	for index := 0; index < threads; index++ {
+		start := w.count * index / threads
+		end := w.count * (index + 1) / threads
+		shard := *w
+		shard.start = w.start + start
+		shard.count = end - start
+		shard.requested = shard.count
+		shard.hist = newLatencyHistogram()
+		shard.checks = make(map[string]string)
+		shard.dirCache = make(map[string]uint64)
+		shard.checkHash = nil
+		if w.wholeFileClose != nil {
+			shard.wholeFileClose = newWholeFileCloseStats()
+		}
+		shards[index] = &shard
+	}
+	errs := make([]error, threads)
+	var wg sync.WaitGroup
+	for index, shard := range shards {
+		wg.Add(1)
+		go func(index int, shard *worker) {
+			defer wg.Done()
+			errs[index] = shard.execute()
+		}(index, shard)
+	}
+	wg.Wait()
+	for _, shard := range shards {
+		w.mergeShard(shard)
+	}
+	return errors.Join(errs...)
+}
+
+// mergeShard folds one concurrent shard into the owning worker. Name ranges are
+// disjoint, so counters add; the process checksum binds each shard digest in
+// shard order so the combined value stays deterministic.
+func (w *worker) mergeShard(shard *worker) {
+	w.ops += shard.ops
+	w.failures += shard.failures
+	w.bytes += shard.bytes
+	w.pages += shard.pages
+	w.entries += shard.entries
+	w.verified += shard.verified
+	w.timedBytes += shard.timedBytes
+	w.checksumBytes += shard.checksumBytes
+	w.withLeaseCreates += shard.withLeaseCreates
+	w.scalarCreates += shard.scalarCreates
+	w.listExpected += shard.listExpected
+	w.listUnique += shard.listUnique
+	w.listUniqueInodes += shard.listUniqueInodes
+	if shard.checkHash != nil {
+		if w.checkHash == nil {
+			w.checkHash = sha256.New()
+		}
+		_, _ = w.checkHash.Write(shard.checkHash.Sum(nil))
+	}
+	for key, value := range shard.hist.counts {
+		w.hist.counts[key] += value
+	}
+	if shard.hist.maxUS > w.hist.maxUS {
+		w.hist.maxUS = shard.hist.maxUS
+	}
+	for key, value := range shard.checks {
+		w.checks[key] = value
+	}
+	if w.wholeFileClose != nil && shard.wholeFileClose != nil {
+		w.wholeFileClose.Attempts += shard.wholeFileClose.Attempts
+		for key, value := range shard.wholeFileClose.Paths {
+			w.wholeFileClose.Paths[key] += value
+		}
+		for key, value := range shard.wholeFileClose.Outcomes {
+			w.wholeFileClose.Outcomes[key] += value
+		}
+	}
+	if !shard.measureStart.IsZero() && (w.measureStart.IsZero() || shard.measureStart.Before(w.measureStart)) {
+		w.measureStart = shard.measureStart
+	}
+	if shard.measureFinish.After(w.measureFinish) {
+		w.measureFinish = shard.measureFinish
+	}
+	for name, inode := range shard.dirCache {
+		if _, ok := w.dirCache[name]; !ok {
+			w.dirCache[name] = inode
+		}
 	}
 }
 

@@ -406,7 +406,7 @@ SMOKE_MATRIX = {
 }
 COALESCE_MATRIX = {
     "files_per_cell": 1_000,
-    "concurrency": [1, 2, 4, 8],
+    "threads": [1, 2, 4, 8],
     "payload_bytes": 4_096,
     "full_readback": True,
 }
@@ -1575,7 +1575,7 @@ class Benchmark:
     def run_workers(self, key, action, count, workers, dataset=None, prefix=None, payload_bytes=65536, salt=1,
                     sample_every=0, rename_from="f", rename_to="r", path=None, shared_bytes=None,
                     route="proxy", requested=None, setup=False, randomize=False, population=None,
-                    flat=False, scale_label=None, batch_k=None, full_readback=False):
+                    flat=False, scale_label=None, batch_k=None, full_readback=False, threads=1):
         if hasattr(self, "deadline") and time.monotonic() >= self.deadline:
             raise RuntimeError(f"{key}: max total wall-time budget exhausted before new stage")
         if action == "write_batch" and batch_k is None:
@@ -1586,6 +1586,8 @@ class Benchmark:
             raise RuntimeError(f"{key}: write_batch requires flat placement so one batch shares a parent")
         if full_readback and action != "write":
             raise RuntimeError(f"{key}: full_readback is only valid for write")
+        if threads < 1 or threads > 64 or (threads > 1 and action != "write"):
+            raise RuntimeError(f"{key}: threads must be 1..64 and only above 1 for write")
         files_count = int(count) * int(batch_k or 1)
         requested_value = int(requested if requested is not None else files_count)
         if count < 0 or files_count > MAX_OBJECTS or int(population or 0) > MAX_OBJECTS:
@@ -1640,6 +1642,8 @@ class Benchmark:
                 argv += ["-full-readback"]
             if batch_k is not None:
                 argv += ["-batch-k", str(batch_k)]
+            if action == "write":
+                argv += ["-concurrency", str(threads)]
             if action == "write" and self.args.whole_file_coalesce_window_us > 0:
                 argv += ["-whole-file-coalesce-window-us", str(self.args.whole_file_coalesce_window_us),
                          "-whole-file-coalesce-max", str(self.args.whole_file_coalesce_max)]
@@ -2384,6 +2388,8 @@ class Benchmark:
         return {
             "name": "coalesce",
             "matrix": COALESCE_MATRIX,
+            "client_processes": 1,
+            "threads": COALESCE_MATRIX["threads"],
             "whole_file_coalescing": {
                 "window_us": int(self.args.whole_file_coalesce_window_us),
                 "max_items": int(self.args.whole_file_coalesce_max),
@@ -2391,8 +2397,9 @@ class Benchmark:
             "purpose": (
                 "Same-host loopback A/B of the product SDK scalar CreateDataWriteClose lane with "
                 "per-client whole-file aggregation off (window_us=0) versus on, using the same product "
-                "ELF, three Meta voters, three RF3 Data processes and 1,000 new files at c=1,2,4,8 "
-                "with 4 KiB bodies and full post-write readback."
+                "ELF, three Meta voters, three RF3 Data processes and 1,000 new files at c=1,2,4,8. "
+                "Each cell is one SDK process whose concurrent goroutines share one Client, which is the "
+                "shape a FUSE/Afero mount presents; bodies are 4 KiB and every file is read back."
             ),
             "scope": (
                 "Diagnostic product-wiring and throughput evidence only: one host, loopback TCP, no crash "
@@ -2635,10 +2642,11 @@ class Benchmark:
     def run_coalesce(self):
         files = COALESCE_MATRIX["files_per_cell"]
         payload_bytes = COALESCE_MATRIX["payload_bytes"]
-        for concurrency in COALESCE_MATRIX["concurrency"]:
+        for concurrency in COALESCE_MATRIX["threads"]:
             self.current_scale = files
             self.run_workers(
-                f"coalesce-write-c{concurrency}", "write", files, concurrency,
+                f"coalesce-write-c{concurrency}", "write", files, 1,
+                threads=concurrency,
                 prefix=f"coal-w{concurrency}", payload_bytes=payload_bytes,
                 salt=0x7770 + concurrency, sample_every=0, full_readback=True,
             )
