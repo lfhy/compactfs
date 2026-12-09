@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -20,8 +21,8 @@ import (
 // cluster and does not change membership. The resulting file is passed to the
 // product Meta processes and later authorizes an AddVoter/RemoveServer.
 type membershipPlanCommand struct {
-	config, previous, bootstrap, members, pins, identities, out string
-	revision                                                    uint64
+	config, previous, bootstrap, members, pins, certificateSets, identities, out string
+	revision                                                                     uint64
 }
 
 func (c *membershipPlanCommand) Init(args ...string) error {
@@ -37,6 +38,7 @@ func (c *membershipPlanCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.bootstrap, "bootstrap", "membership_plan", "bootstrap", "", "original bootstrap voters, comma-separated ID@host:port")
 	f.StringConfigVar(&c.members, "members", "membership_plan", "members", "", "target voters, comma-separated ID@host:port")
 	f.StringConfigVar(&c.pins, "peer-certificates", "membership_plan", "peer_certificates", "", "target certificate pins, comma-separated ID=sha256")
+	f.StringConfigVar(&c.certificateSets, "peer-certificate-sets", "membership_plan", "peer_certificate_sets", "", "JSON object mapping every member ID to an old+new certificate fingerprint array; emits a version 2 plan")
 	f.StringConfigVar(&c.identities, "member-identities", "membership_plan", "member_identities", "", "optional JSON array binding every voter's PeerNodeID/Incarnation/Epoch")
 	f.StringConfigVar(&c.out, "out", "membership_plan", "out", "", "output membership-plan.json path")
 	if err := f.Parse(args); err != nil {
@@ -47,6 +49,9 @@ func (c *membershipPlanCommand) Init(args ...string) error {
 	}
 	if strings.TrimSpace(c.config) == "" || strings.TrimSpace(c.out) == "" {
 		return errors.New("server membership-plan requires --cluster-config and --out")
+	}
+	if strings.TrimSpace(c.pins) != "" && strings.TrimSpace(c.certificateSets) != "" {
+		return errors.New("server membership-plan accepts either --peer-certificates or --peer-certificate-sets, not both")
 	}
 	return nil
 }
@@ -126,9 +131,27 @@ func (c *membershipPlanCommand) Run(...string) error {
 			return errors.New("member identities contain an id not present in --members")
 		}
 	}
-	plan, err := hashicorpraft.BuildMembershipPlanWithIdentities(cfg.ClusterID, cfg.Consensus.GroupID, c.revision, previous, bootstrap, planned, pins)
-	if err != nil {
-		return err
+	var plan hashicorpraft.MembershipPlan
+	if strings.TrimSpace(c.certificateSets) != "" {
+		if len(pins) != 0 {
+			return errors.New("version 2 certificate sets cannot be combined with --peer-certificates")
+		}
+		sets, err := loadMembershipPlanCertificateSets(conf.ExpandUser(c.certificateSets))
+		if err != nil {
+			return err
+		}
+		plan, err = hashicorpraft.BuildMembershipPlanWithCertificateSets(cfg.ClusterID, cfg.Consensus.GroupID, c.revision, previous, bootstrap, planned, sets)
+		if err != nil {
+			return err
+		}
+	} else {
+		if previous != nil && previous.Version == 2 {
+			return errors.New("a version 2 plan requires --peer-certificate-sets so its overlap window is preserved")
+		}
+		plan, err = hashicorpraft.BuildMembershipPlanWithIdentities(cfg.ClusterID, cfg.Consensus.GroupID, c.revision, previous, bootstrap, planned, pins)
+		if err != nil {
+			return err
+		}
 	}
 	if err := hashicorpraft.PublishMembershipPlanFile(conf.ExpandUser(c.out), plan); err != nil {
 		return err
@@ -139,6 +162,42 @@ func (c *membershipPlanCommand) Run(...string) error {
 	}
 	_, err = fmt.Fprintf(os.Stdout, "%s\n", raw)
 	return err
+}
+
+const maxMembershipPlanCertificateSetsSize = 64 << 10
+
+// loadMembershipPlanCertificateSets reads one strict JSON object. Requiring an
+// explicit file keeps long rotation windows out of shell history and gives the
+// operator a reviewable artifact before PublishMembershipPlanFile writes the
+// canonical plan.
+func loadMembershipPlanCertificateSets(path string) (map[string][]string, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, fmt.Errorf("read peer certificate sets: %w", err)
+	}
+	if !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("peer certificate sets %q is not a regular file", path)
+	}
+	if info.Size() > maxMembershipPlanCertificateSetsSize {
+		return nil, fmt.Errorf("peer certificate sets exceed %d bytes", maxMembershipPlanCertificateSetsSize)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read peer certificate sets: %w", err)
+	}
+	var sets map[string][]string
+	decoder := json.NewDecoder(strings.NewReader(string(raw)))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&sets); err != nil {
+		return nil, fmt.Errorf("decode peer certificate sets: %w", err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return nil, errors.New("peer certificate sets contain trailing data")
+	}
+	if len(sets) == 0 {
+		return nil, errors.New("peer certificate sets are empty")
+	}
+	return sets, nil
 }
 
 func parseMembershipVoters(value string) ([]hashicorpraft.Member, error) {

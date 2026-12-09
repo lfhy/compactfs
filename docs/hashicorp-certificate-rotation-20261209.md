@@ -78,6 +78,18 @@ Startup assembly (`cmd/cluster`) now consumes v2 plan sets, so a v2
 accepts an operator-supplied leaf and stages v2 plans is not included in this
 commit; it is the next independent step.
 
+## Operator plan authoring
+
+`compactfs server membership-plan` now accepts
+`--peer-certificate-sets <json-file>`, a strict bounded JSON object that maps
+every planned member ID to its old+new fingerprint array. It selects the
+version 2 builder and is mutually exclusive with `--peer-certificates`.
+`TestMembershipPlanCommandPublishesRevisionChain` covers v1 -> v2 old+new,
+v2 -> new-only closure, identity preservation, and rejection of a v2 successor
+without the overlap file. This is plan authoring only: it does not open Raft,
+install a plan, or touch a running process. The runtime admin RPC and
+real-process certificate drill remain the next step.
+
 ## Real in-process mTLS test
 
 `TestHashicorpRaftCertificateRotationInProcess` starts three real `Node`

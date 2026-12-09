@@ -76,12 +76,46 @@ func TestMembershipPlanCommandPublishesRevisionChain(t *testing.T) {
 	if plan == nil || plan.Revision != 3 || len(plan.Members) != 1 || plan.Members[0].PeerNodeID != "raft:meta-1" || plan.Members[0].Epoch != 1 {
 		t.Fatalf("identity-carrying revision 3 plan: %+v", plan)
 	}
-	command.revision = 4
-	command.identities = ""
-	if err := command.Run(); err == nil {
-		t.Fatal("revision 4 unexpectedly dropped the identity binding")
+	newPin := strings.Repeat("b", 64)
+	setsPath := filepath.Join(directory, "certificate-sets.json")
+	if err := os.WriteFile(setsPath, []byte(`{"meta-1":["`+pin+`","`+newPin+`"]}`), 0o600); err != nil {
+		t.Fatal(err)
 	}
 	command.revision = 4
+	command.previous = out
+	command.pins = ""
+	command.certificateSets = setsPath
+	if err := command.Run(); err != nil {
+		t.Fatal(err)
+	}
+	plan, err = hashicorpraft.LoadMembershipPlanFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan == nil || plan.Version != 2 || len(plan.PeerCertificateSets["meta-1"]) != 2 || len(plan.PeerCertificates) != 0 || plan.Members[0].PeerNodeID != "raft:meta-1" {
+		t.Fatalf("certificate-set revision 4 plan: %+v", plan)
+	}
+	if err := os.WriteFile(setsPath, []byte(`{"meta-1":["`+newPin+`"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command.revision = 5
+	if err := command.Run(); err != nil {
+		t.Fatal(err)
+	}
+	plan, err = hashicorpraft.LoadMembershipPlanFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan == nil || plan.Version != 2 || len(plan.PeerCertificateSets["meta-1"]) != 1 || plan.PeerCertificateSets["meta-1"][0] != newPin {
+		t.Fatalf("new-only revision 5 plan: %+v", plan)
+	}
+	command.revision = 6
+	command.identities = ""
+	if err := command.Run(); err == nil {
+		t.Fatal("revision 6 unexpectedly dropped the identity binding")
+	}
+	command.revision = 6
+	command.previous = ""
 	if err := command.Run(); err == nil {
 		t.Fatal("revision jump without the exact previous plan was accepted")
 	}
