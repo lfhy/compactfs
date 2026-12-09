@@ -108,9 +108,16 @@ func TestCreateDataWithLeaseThreeVotersSingleRangeAndFirstWriteReuse(t *testing.
 	if marker := f.nodes["a"].a.Status().DomainApplied[writerlease.Domain]; marker != createLeaseMarker {
 		t.Fatalf("first write proposed another writerlease command: marker=%d create=%d", marker, createLeaseMarker)
 	}
-	listed, err = f.nodes["a"].leases.List(f.ctx, writerlease.Selector{SessionID: client.session}, 16)
-	if err != nil || len(listed.Leases) != 0 {
-		t.Fatalf("first write retained wrong leases: %+v err=%v", listed, err)
+	// Adoption hands the reserved token to the direct plan; its release stays
+	// asynchronous and may be coalesced with other abandoned create leases.
+	// The postcondition is that no lease survives, not that cleanup already ran
+	// inside WriteAt's acknowledgement.
+	if err := f.wait(func() bool {
+		var listErr error
+		listed, listErr = f.nodes["a"].leases.List(f.ctx, writerlease.Selector{SessionID: client.session}, 16)
+		return listErr == nil && len(listed.Leases) == 0
+	}); err != nil {
+		t.Fatalf("first write retained wrong leases: %+v wait=%v", listed, err)
 	}
 	publishCommitReadback(t, f.files, remote.Inode(), body)
 	if err := remote.CloseLocal(f.ctx); err != nil {

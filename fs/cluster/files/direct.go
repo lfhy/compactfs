@@ -196,7 +196,7 @@ func (s *Server) dropLease(id string) {
 			}
 		}
 		if l.durable != nil {
-			s.releaseDurableLease(*l.durable, l.cleanupSlot)
+			s.releaseDurableLeaseMode(*l.durable, l.cleanupSlot, l.createFirst)
 		}
 	}
 	delete(s.leases, id)
@@ -205,18 +205,33 @@ func (s *Server) dropLease(id string) {
 // releaseDurableLease runs off the server request lock. A failed release is
 // safe because admission rejects the plan at its recorded expiry.
 func (s *Server) releaseDurableLease(record writerlease.Record, reserved bool) {
+	s.releaseDurableLeaseMode(record, reserved, false)
+}
+
+// releaseDurableLeaseMode queues an exact token for the asynchronous cleanup
+// worker. coalesce is only a scheduling hint for create-with-lease tokens; the
+// durable release identity, expiry and fence checks are unchanged.
+func (s *Server) releaseDurableLeaseMode(record writerlease.Record, reserved, coalesce bool) {
 	if s.cfg.Leases == nil {
 		if reserved {
 			<-s.cleanupSlots
 		}
 		return
 	}
+	// A lone create has nobody to wait for: dispatch immediately and keep the
+	// post-commit lease visible for no longer than the old queue hand-off. Only
+	// while another create still holds its cleanup permit does this release
+	// volunteer for the bounded window, because a sibling release is likely to
+	// arrive within it.
+	if coalesce && len(s.cleanupSlots) < 2 {
+		coalesce = false
+	}
 	s.releaseWG.Add(1)
 	if reserved {
 		// A permit was reserved before Acquire and is transferred exactly
 		// once. At most cap(queue)-1 other jobs can be queued, so this send
 		// cannot block and never needs overflow work or a dropped record.
-		s.cleanupQueue <- leaseCleanup{record: record, deadline: time.Now().Add(5 * time.Second)}
+		s.cleanupQueue <- leaseCleanup{record: record, deadline: time.Now().Add(5 * time.Second), coalesce: coalesce}
 		return
 	}
 	leases := s.cfg.Leases

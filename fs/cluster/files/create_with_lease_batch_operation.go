@@ -352,7 +352,7 @@ func (s *Server) handleCreateDataWithLeaseBatch(ctx context.Context, p cluster.P
 				if reserved {
 					cleanupReserved--
 				}
-				s.releaseDurableLease(plan.Record(), reserved)
+				s.releaseDurableLeaseMode(plan.Record(), reserved, true)
 				released[index] = true
 			}
 		}

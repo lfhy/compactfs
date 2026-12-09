@@ -140,6 +140,98 @@ func waitCleanupTasks(t *testing.T, server *Server) {
 	}
 }
 
+// TestLeaseCleanupCoalescesCreateLeaseArrivalsWithinWindow proves that the
+// worker waits its bounded window for two create-with-lease tokens and releases
+// them in one ReleaseBatch range. The delay is cleanup-only: both new-file
+// reservations were already abandoned and neither caller was waiting.
+func TestLeaseCleanupCoalescesCreateLeaseArrivalsWithinWindow(t *testing.T) {
+	previous := leaseCleanupWindow
+	leaseCleanupWindow = 500 * time.Millisecond
+	t.Cleanup(func() { leaseCleanupWindow = previous })
+	leases := newCleanupBatchLeases(false)
+	f := cleanupFixture(t, 8, leases)
+	deadline := time.Now().Add(time.Second)
+	f.server.releaseWG.Add(2)
+	f.server.cleanupSlots <- struct{}{}
+	f.server.cleanupSlots <- struct{}{}
+	f.server.cleanupQueue <- leaseCleanup{record: writerlease.Record{ID: "coalesced-first", Epoch: 1}, deadline: deadline, coalesce: true}
+	f.server.cleanupQueue <- leaseCleanup{record: writerlease.Record{ID: "coalesced-second", Epoch: 2}, deadline: deadline, coalesce: true}
+	call := nextCleanupBatch(t, leases)
+	if len(call.records) != 2 {
+		t.Fatalf("coalesced cleanup records=%d want=2", len(call.records))
+	}
+	want := map[string]bool{"coalesced-first": true, "coalesced-second": true}
+	for _, record := range call.records {
+		if !want[record.ID] {
+			t.Fatalf("coalesced cleanup contained unknown record %q", record.ID)
+		}
+		delete(want, record.ID)
+	}
+	if len(want) != 0 {
+		t.Fatalf("coalesced cleanup lost records: %v", want)
+	}
+	waitCleanupTasks(t, f.server)
+	if len(f.server.cleanupSlots) != 0 {
+		t.Fatalf("coalesced cleanup leaked permits: %d", len(f.server.cleanupSlots))
+	}
+}
+
+// TestLeaseCleanupOrdinaryLeaseDispatchesWithoutWindow keeps rewrite/append
+// release latency unchanged: a normal direct lease is not held for the
+// create-with-lease coalescing window.
+func TestLeaseCleanupOrdinaryLeaseDispatchesWithoutWindow(t *testing.T) {
+	previous := leaseCleanupWindow
+	leaseCleanupWindow = 500 * time.Millisecond
+	t.Cleanup(func() { leaseCleanupWindow = previous })
+	leases := newCleanupBatchLeases(false)
+	f := cleanupFixture(t, 8, leases)
+	file, plan := beginCleanupPlan(t, f, "ordinary")
+	started := time.Now()
+	abortCleanupPlan(t, file, plan)
+	call := nextCleanupBatch(t, leases)
+	if len(call.records) != 1 || call.records[0].ID != plan.ID {
+		t.Fatalf("ordinary cleanup batch=%+v", call.records)
+	}
+	if elapsed := time.Since(started); elapsed > 100*time.Millisecond {
+		t.Fatalf("ordinary lease release waited %v for the coalescing window", elapsed)
+	}
+	waitCleanupTasks(t, f.server)
+}
+
+// TestLeaseCleanupIdleCreateLeaseDispatchesImmediately keeps a lone create
+// writer on the old schedule: the coalescing window is only entered while
+// another create still owns a cleanup permit, so there is a sibling release to
+// wait for. An adopted create lease must not linger after its acknowledged
+// write just because the worker could batch nothing.
+func TestLeaseCleanupIdleCreateLeaseDispatchesImmediately(t *testing.T) {
+	previous := leaseCleanupWindow
+	leaseCleanupWindow = 500 * time.Millisecond
+	t.Cleanup(func() { leaseCleanupWindow = previous })
+	leases := newCleanupBatchLeases(false)
+	s := &Server{cfg: ServerConfig{Leases: leases}, cleanupBatch: leases, cleanupSlots: make(chan struct{}, 4), cleanupQueue: make(chan leaseCleanup, 4), cleanupWorkerDone: make(chan struct{})}
+	s.cleanupSlots <- struct{}{}
+	go s.runLeaseCleanup()
+	started := time.Now()
+	s.releaseDurableLeaseMode(writerlease.Record{ID: "lone-create", Epoch: 1}, true, true)
+	call := nextCleanupBatch(t, leases)
+	if len(call.records) != 1 || call.records[0].ID != "lone-create" {
+		t.Fatalf("lone create cleanup batch=%+v", call.records)
+	}
+	if elapsed := time.Since(started); elapsed > 100*time.Millisecond {
+		t.Fatalf("lone create release waited %v for the coalescing window", elapsed)
+	}
+	close(s.cleanupQueue)
+	select {
+	case <-s.cleanupWorkerDone:
+	case <-time.After(time.Second):
+		t.Fatal("worker did not finish")
+	}
+	waitCleanupTasks(t, s)
+	if len(s.cleanupSlots) != 0 {
+		t.Fatalf("lone create cleanup leaked its permit: %d", len(s.cleanupSlots))
+	}
+}
+
 func TestLeaseCleanupBatchRealRPCBudgetAndRenewedExactTokens(t *testing.T) {
 	leases := newCleanupBatchLeases(true)
 	f := cleanupFixture(t, 3, leases)

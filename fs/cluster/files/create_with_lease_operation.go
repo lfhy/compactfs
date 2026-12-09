@@ -212,7 +212,7 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 		// never wait for Authority work from this defer. A definite pre-proposal
 		// failure owns only the unused permit, even if preparation ran.
 		if failClosed && acquired != nil && acquired.Record().ID != "" {
-			s.releaseDurableLease(acquired.Record(), cleanupSlot)
+			s.releaseDurableLeaseMode(acquired.Record(), cleanupSlot, true)
 		} else if cleanupSlot {
 			<-s.cleanupSlots
 		}
@@ -388,7 +388,7 @@ func (s *Server) releaseCreateLeaseLocked(f *sharedFile) {
 	}
 	reserved := f.createLease
 	f.createLease = nil
-	s.releaseDurableLease(reserved.record, reserved.cleanupSlot)
+	s.releaseDurableLeaseMode(reserved.record, reserved.cleanupSlot, true)
 }
 
 // createLeaseMatch classifies the file's reserved first-write lease against
