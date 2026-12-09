@@ -201,6 +201,9 @@ func Open(opts Options) (*Node, error) {
 	if opts.Membership != nil {
 		plan := opts.Membership.clone()
 		opts.Membership = &plan
+		if opts.SnapshotPeerNodeIDs == nil {
+			opts.SnapshotPeerNodeIDs = plan.snapshotPeerNodeIDs()
+		}
 	}
 	if opts.SnapshotPeerNodeIDs != nil {
 		peers := make(map[string]string, len(opts.SnapshotPeerNodeIDs))
@@ -323,6 +326,11 @@ func ValidateOptions(raw Options) error {
 	if opts.Membership != nil {
 		if err := opts.Membership.validateFor(opts.ClusterID, opts.GroupID, opts.NodeID, opts.Advertise, opts.Members, opts.JoinExisting); err != nil {
 			return err
+		}
+		if local, ok := opts.Membership.EffectiveMember(opts.NodeID); ok && local.PeerNodeID != "" {
+			if local.Address != opts.Advertise || local.PeerNodeID != opts.PeerNodeID || local.Incarnation != opts.Incarnation || local.Epoch != opts.Epoch {
+				return fmt.Errorf("%w: plan identity for local node %q differs from the engine identity", ErrIdentity, opts.NodeID)
+			}
 		}
 		runtimeMembers = opts.Membership.members()
 	}
@@ -926,6 +934,11 @@ func (n *Node) InstallMembershipPlan(ctx context.Context, plan MembershipPlan) e
 		return fmt.Errorf("%w: local node %q at %q is not in the planned voter set",
 			ErrMembershipPlan, n.opts.NodeID, n.opts.Advertise)
 	}
+	if local, ok := plan.EffectiveMember(n.opts.NodeID); ok && local.PeerNodeID != "" {
+		if local.PeerNodeID != n.opts.PeerNodeID || local.Incarnation != n.opts.Incarnation || local.Epoch != n.opts.Epoch {
+			return fmt.Errorf("%w: plan identity for local node %q differs from the running engine", ErrMembershipPlan, n.opts.NodeID)
+		}
+	}
 	if secure != nil {
 		if len(plan.PeerCertificates) != len(plan.Members) {
 			return fmt.Errorf("%w: successor plan must pin every planned member certificate", ErrMembershipPlan)
@@ -955,6 +968,9 @@ func (n *Node) InstallMembershipPlan(ctx context.Context, plan MembershipPlan) e
 		}
 	}
 	boundStore.installMembershipPlan(&plan)
+	if peers := plan.snapshotPeerNodeIDs(); peers != nil && n.fsm != nil {
+		n.fsm.setSnapshotPeerNodeIDs(peers)
+	}
 	n.membership.Store(&plan)
 	return nil
 }

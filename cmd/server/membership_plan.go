@@ -20,8 +20,8 @@ import (
 // cluster and does not change membership. The resulting file is passed to the
 // product Meta processes and later authorizes an AddVoter/RemoveServer.
 type membershipPlanCommand struct {
-	config, previous, bootstrap, members, pins, out string
-	revision                                        uint64
+	config, previous, bootstrap, members, pins, identities, out string
+	revision                                                    uint64
 }
 
 func (c *membershipPlanCommand) Init(args ...string) error {
@@ -37,6 +37,7 @@ func (c *membershipPlanCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.bootstrap, "bootstrap", "membership_plan", "bootstrap", "", "original bootstrap voters, comma-separated ID@host:port")
 	f.StringConfigVar(&c.members, "members", "membership_plan", "members", "", "target voters, comma-separated ID@host:port")
 	f.StringConfigVar(&c.pins, "peer-certificates", "membership_plan", "peer_certificates", "", "target certificate pins, comma-separated ID=sha256")
+	f.StringConfigVar(&c.identities, "member-identities", "membership_plan", "member_identities", "", "optional JSON array binding every voter's PeerNodeID/Incarnation/Epoch")
 	f.StringConfigVar(&c.out, "out", "membership_plan", "out", "", "output membership-plan.json path")
 	if err := f.Parse(args); err != nil {
 		return err
@@ -93,7 +94,39 @@ func (c *membershipPlanCommand) Run(...string) error {
 			return errors.New("previous plan does not belong to this cluster/group")
 		}
 	}
-	plan, err := hashicorpraft.BuildMembershipPlan(cfg.ClusterID, cfg.Consensus.GroupID, c.revision, previous, bootstrap, members, pins)
+	planned := make([]hashicorpraft.MembershipMember, len(members))
+	for i, member := range members {
+		planned[i] = hashicorpraft.MembershipMember{ID: member.ID, Address: member.Address}
+	}
+	if strings.TrimSpace(c.identities) != "" {
+		identities, err := loadMembershipPlanIdentities(conf.ExpandUser(c.identities))
+		if err != nil {
+			return err
+		}
+		byID := make(map[string]hashicorpraft.MembershipMember, len(identities))
+		for _, identity := range identities {
+			byID[identity.ID] = identity
+		}
+		if len(byID) != len(identities) {
+			return errors.New("member identities contain duplicate ids")
+		}
+		for i := range planned {
+			identity, ok := byID[planned[i].ID]
+			if !ok {
+				return fmt.Errorf("member identities do not cover %s", planned[i].ID)
+			}
+			if identity.Address != planned[i].Address {
+				return fmt.Errorf("member identity address for %s differs from --members", planned[i].ID)
+			}
+			planned[i].PeerNodeID = identity.PeerNodeID
+			planned[i].Incarnation = identity.Incarnation
+			planned[i].Epoch = identity.Epoch
+		}
+		if len(byID) != len(planned) {
+			return errors.New("member identities contain an id not present in --members")
+		}
+	}
+	plan, err := hashicorpraft.BuildMembershipPlanWithIdentities(cfg.ClusterID, cfg.Consensus.GroupID, c.revision, previous, bootstrap, planned, pins)
 	if err != nil {
 		return err
 	}
@@ -128,4 +161,23 @@ func parseMembershipVoters(value string) ([]hashicorpraft.Member, error) {
 	}
 	sort.Slice(result, func(i, j int) bool { return result[i].ID < result[j].ID })
 	return result, nil
+}
+
+func loadMembershipPlanIdentities(path string) ([]hashicorpraft.MembershipMember, error) {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read member identities: %w", err)
+	}
+	var identities []hashicorpraft.MembershipMember
+	decoder := json.NewDecoder(strings.NewReader(string(raw)))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&identities); err != nil {
+		return nil, fmt.Errorf("decode member identities: %w", err)
+	}
+	for _, identity := range identities {
+		if strings.TrimSpace(identity.ID) == "" || strings.TrimSpace(identity.Address) == "" {
+			return nil, errors.New("member identity requires id and address")
+		}
+	}
+	return identities, nil
 }

@@ -90,6 +90,7 @@ type callbackFSM struct {
 	hooks               Hooks
 	ctx                 context.Context
 	maxSnapshotBytes    int64
+	snapshotPeerMu      sync.RWMutex
 	snapshotPeerNodeIDs map[string]string
 
 	mu             sync.Mutex
@@ -211,15 +212,31 @@ func (f *callbackFSM) poison(err error) {
 	}
 }
 
+func (f *callbackFSM) setSnapshotPeerNodeIDs(peers map[string]string) {
+	var copyMap map[string]string
+	if peers != nil {
+		copyMap = make(map[string]string, len(peers))
+		for node, peer := range peers {
+			copyMap[node] = peer
+		}
+	}
+	f.snapshotPeerMu.Lock()
+	f.snapshotPeerNodeIDs = copyMap
+	f.snapshotPeerMu.Unlock()
+}
+
 func (f *callbackFSM) validateSnapshot(meta SnapshotMeta) error {
 	if meta.Engine != EngineName || meta.FormatVersion != FormatVersion {
 		return fmt.Errorf("%w: engine=%q format=%d", ErrSnapshotIdentity,
 			meta.Engine, meta.FormatVersion)
 	}
 	expectedPeer := f.identity.PeerNodeID
-	if f.snapshotPeerNodeIDs != nil {
+	f.snapshotPeerMu.RLock()
+	peerBindings := f.snapshotPeerNodeIDs
+	f.snapshotPeerMu.RUnlock()
+	if peerBindings != nil {
 		var known bool
-		expectedPeer, known = f.snapshotPeerNodeIDs[meta.NodeID]
+		expectedPeer, known = peerBindings[meta.NodeID]
 		if !known || expectedPeer == "" {
 			return fmt.Errorf("%w: snapshot producer %q is not a bound static member", ErrSnapshotIdentity, meta.NodeID)
 		}

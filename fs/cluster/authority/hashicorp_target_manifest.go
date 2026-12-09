@@ -131,10 +131,14 @@ func ValidateHashiCorpTargetManifestForAuthority(target HashiCorpTargetManifest,
 }
 
 // validateHashiCorpTargetManifestForRuntime binds an already validated target
-// manifest to the local runtime configuration that will open it. The offline
+// manifest to the local runtime configuration that will open it. The immutable
+// target manifest describes the original migrated group; a live membership
+// plan may add or remove voters and is authoritative for the effective set.
+// Every target member still present in the plan must match exactly, and any
+// plan-added member must carry a complete identity binding. The offline
 // manifest is intentionally kept independent from Config so it can be
 // published before a process is configured, but a process must fail before
-// opening Raft when its local static identity differs from that manifest.
+// opening Raft when its local identity differs.
 func validateHashiCorpTargetManifestForRuntime(target HashiCorpTargetManifest, cfg Config) error {
 	h := cfg.Hashicorp
 	if h == nil || cfg.Engine != EngineHashiCorpRaft {
@@ -148,6 +152,57 @@ func validateHashiCorpTargetManifestForRuntime(target HashiCorpTargetManifest, c
 	}
 	if target.Epoch != cfg.Epoch {
 		return fmt.Errorf("%w: target epoch %d differs from runtime epoch %d", ErrMigrationMismatch, target.Epoch, cfg.Epoch)
+	}
+	targetMembers := make(map[string]HashiCorpTargetMember, len(target.Members))
+	for _, member := range target.Members {
+		targetMembers[member.NodeID] = member
+	}
+	if h.Membership != nil {
+		overlap := 0
+		for _, member := range h.Membership.Members {
+			original, ok := targetMembers[member.ID]
+			if !ok {
+				if member.PeerNodeID == "" || member.Incarnation == "" || member.Epoch == 0 {
+					return fmt.Errorf("%w: plan-added member %q has no complete identity binding", ErrMigrationMismatch, member.ID)
+				}
+				continue
+			}
+			overlap++
+			if member.Address != original.Address {
+				return fmt.Errorf("%w: planned member %q address differs from target manifest", ErrMigrationMismatch, member.ID)
+			}
+			if member.PeerNodeID != "" && (member.PeerNodeID != original.PeerNodeID || member.Incarnation != original.Incarnation || member.Epoch != original.Epoch) {
+				return fmt.Errorf("%w: planned member %q identity differs from target manifest", ErrMigrationMismatch, member.ID)
+			}
+			if h.Transport != nil {
+				pinned := strings.ToLower(strings.TrimSpace(h.Transport.PeerCertificates[member.ID]))
+				if pinned != "" && pinned != original.CertificateFingerprint {
+					return fmt.Errorf("%w: target certificate pin for member %q differs from runtime", ErrMigrationMismatch, member.ID)
+				}
+			}
+		}
+		if overlap == 0 {
+			return fmt.Errorf("%w: membership plan does not overlap the target manifest", ErrMigrationMismatch)
+		}
+		local, ok := h.Membership.EffectiveMember(cfg.NodeID)
+		if !ok || local.Address != h.Advertise {
+			return fmt.Errorf("%w: target manifest has no active planned local member %q", ErrMigrationMismatch, cfg.NodeID)
+		}
+		if local.PeerNodeID != "" {
+			if local.Incarnation != cfg.Incarnation || local.Epoch != cfg.Epoch {
+				return fmt.Errorf("%w: planned local identity for %q differs from runtime", ErrMigrationMismatch, cfg.NodeID)
+			}
+			return nil
+		}
+		original, ok := targetMembers[cfg.NodeID]
+		if !ok {
+			return fmt.Errorf("%w: plan-added local member %q has no identity binding", ErrMigrationMismatch, cfg.NodeID)
+		}
+		if original.Address != h.Advertise || original.PeerNodeID != cfg.PeerNodeID ||
+			original.Incarnation != cfg.Incarnation || original.Epoch != cfg.Epoch {
+			return fmt.Errorf("%w: target local identity for %q differs from runtime", ErrMigrationMismatch, cfg.NodeID)
+		}
+		return nil
 	}
 	runtimeMembers := make(map[string]string, len(h.Members))
 	for _, member := range h.Members {

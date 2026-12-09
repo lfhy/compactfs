@@ -35,10 +35,17 @@ var (
 )
 
 // MembershipMember is one voter admitted by an operator-staged plan. Voters
-// only; the adapter deliberately does not support non-voters.
+// only; the adapter deliberately does not support non-voters. The optional
+// identity fields bind a planned voter that is not present in the immutable
+// migration target manifest (for example a member added online): PeerNodeID,
+// Incarnation and Epoch must either all be present or all be empty. Empty
+// fields preserve legacy revision-1 plans and static fresh clusters.
 type MembershipMember struct {
-	ID      string `json:"id"`
-	Address string `json:"address"`
+	ID          string `json:"id"`
+	Address     string `json:"address"`
+	PeerNodeID  string `json:"peer_node_id,omitempty"`
+	Incarnation string `json:"incarnation,omitempty"`
+	Epoch       uint64 `json:"epoch,omitempty"`
 }
 
 // MembershipPlan is the versioned, operator-authored target voter set for one
@@ -116,6 +123,31 @@ func validateMembershipPlanSuccessor(current, next MembershipPlan) error {
 	if !sameMembershipMembers(next.PreviousMembers, current.Members) {
 		return fmt.Errorf("%w: previous member set does not match the live plan", ErrMembershipPlan)
 	}
+	return validateMembershipIdentitySuccessor(current, next)
+}
+
+// validateMembershipIdentitySuccessor forbids a plan from silently changing an
+// existing voter's address or dropping/drifting its identity binding. Newly
+// added voters may be legacy-empty only when the surrounding migration context
+// does not require provenance.
+func validateMembershipIdentitySuccessor(current, next MembershipPlan) error {
+	currentByID := make(map[string]MembershipMember, len(current.Members))
+	for _, member := range current.Members {
+		currentByID[member.ID] = member
+	}
+	for _, member := range next.Members {
+		previous, ok := currentByID[member.ID]
+		if !ok {
+			continue
+		}
+		if previous.Address != member.Address {
+			return fmt.Errorf("%w: member %q address changed in successor plan", ErrMembershipPlan, member.ID)
+		}
+		if previous.PeerNodeID != "" &&
+			(previous.PeerNodeID != member.PeerNodeID || previous.Incarnation != member.Incarnation || previous.Epoch != member.Epoch) {
+			return fmt.Errorf("%w: member %q identity binding changed in successor plan", ErrMembershipPlan, member.ID)
+		}
+	}
 	return nil
 }
 
@@ -128,6 +160,31 @@ func (p MembershipPlan) hasMember(id, address string) bool {
 	return false
 }
 
+// EffectiveMember returns the planned voter by Raft server ID. The returned
+// identity fields are operator-authorized plan data, not live process claims.
+func (p MembershipPlan) EffectiveMember(id string) (MembershipMember, bool) {
+	for _, member := range p.Members {
+		if member.ID == id {
+			return member, true
+		}
+	}
+	return MembershipMember{}, false
+}
+
+// snapshotPeerNodeIDs returns the complete producer binding only when every
+// planned member carries an identity. A legacy plan returns nil so callers
+// retain the shared-peer compatibility rule instead of half-binding a group.
+func (p MembershipPlan) snapshotPeerNodeIDs() map[string]string {
+	if len(p.Members) == 0 || p.Members[0].PeerNodeID == "" {
+		return nil
+	}
+	peers := make(map[string]string, len(p.Members))
+	for _, member := range p.Members {
+		peers[member.ID] = member.PeerNodeID
+	}
+	return peers
+}
+
 func (p MembershipPlan) canonicalDigest() (string, error) {
 	copy := p
 	copy.Digest = ""
@@ -137,6 +194,23 @@ func (p MembershipPlan) canonicalDigest() (string, error) {
 	}
 	sum := sha256.Sum256(raw)
 	return hex.EncodeToString(sum[:]), nil
+}
+
+// validateMembershipMemberIdentity accepts the legacy all-empty identity and
+// requires a complete, distinct producer identity when any field is present.
+// The producer identity is separate from the Raft server ID so snapshot
+// provenance cannot be satisfied by reusing the member's own ID.
+func validateMembershipMemberIdentity(member MembershipMember) error {
+	if member.PeerNodeID == "" && member.Incarnation == "" && member.Epoch == 0 {
+		return nil
+	}
+	if strings.TrimSpace(member.PeerNodeID) == "" || strings.TrimSpace(member.Incarnation) == "" || member.Epoch == 0 {
+		return fmt.Errorf("%w: member %q has an incomplete identity binding", ErrMembershipPlan, member.ID)
+	}
+	if member.PeerNodeID == member.ID {
+		return fmt.Errorf("%w: member %q peer identity equals its server id", ErrMembershipPlan, member.ID)
+	}
+	return nil
 }
 
 func (p MembershipPlan) validate() error {
@@ -156,12 +230,16 @@ func (p MembershipPlan) validate() error {
 		if strings.TrimSpace(member.ID) == "" || strings.TrimSpace(member.Address) == "" {
 			return fmt.Errorf("%w: previous member id and address are required", ErrMembershipPlan)
 		}
+		if err := validateMembershipMemberIdentity(member); err != nil {
+			return err
+		}
 	}
 	if len(p.Members) == 0 || len(p.Members) > 1024 {
 		return fmt.Errorf("%w: member count %d", ErrMembershipPlan, len(p.Members))
 	}
 	ids := make(map[string]struct{}, len(p.Members))
 	addresses := make(map[string]struct{}, len(p.Members))
+	peers := make(map[string]string, len(p.Members))
 	for _, member := range p.Members {
 		if strings.TrimSpace(member.ID) == "" || strings.TrimSpace(member.Address) == "" {
 			return fmt.Errorf("%w: member id and address are required", ErrMembershipPlan)
@@ -172,8 +250,26 @@ func (p MembershipPlan) validate() error {
 		if _, exists := addresses[member.Address]; exists {
 			return fmt.Errorf("%w: duplicate member address %q", ErrMembershipPlan, member.Address)
 		}
+		if err := validateMembershipMemberIdentity(member); err != nil {
+			return err
+		}
+		if member.PeerNodeID != "" {
+			if previous, exists := peers[member.PeerNodeID]; exists {
+				return fmt.Errorf("%w: peer identity %q is shared by members %q and %q", ErrMembershipPlan, member.PeerNodeID, previous, member.ID)
+			}
+			peers[member.PeerNodeID] = member.ID
+		}
 		ids[member.ID] = struct{}{}
 		addresses[member.Address] = struct{}{}
+	}
+	bound := 0
+	for _, member := range p.Members {
+		if member.PeerNodeID != "" {
+			bound++
+		}
+	}
+	if bound != 0 && bound != len(p.Members) {
+		return fmt.Errorf("%w: identity binding must cover every planned member", ErrMembershipPlan)
 	}
 	if len(p.PeerCertificates) != 0 {
 		if len(p.PeerCertificates) != len(p.Members) {
@@ -315,6 +411,9 @@ func PublishMembershipPlanFile(path string, plan MembershipPlan) error {
 				return fmt.Errorf("%w: previous member set does not match the prior plan", ErrMembershipPlan)
 			}
 		}
+		if err := validateMembershipIdentitySuccessor(*existing, plan); err != nil {
+			return err
+		}
 	}
 	raw, err := json.Marshal(plan)
 	if err != nil {
@@ -361,6 +460,18 @@ func PublishMembershipPlanFile(path string, plan MembershipPlan) error {
 }
 
 func newMembershipPlan(clusterID, groupID string, revision uint64, previous string, previousMembers, bootstrap, members []Member) (MembershipPlan, error) {
+	planned := make([]MembershipMember, len(members))
+	for i, member := range members {
+		planned[i] = MembershipMember{ID: member.ID, Address: member.Address}
+	}
+	previousPlanned := make([]MembershipMember, len(previousMembers))
+	for i, member := range previousMembers {
+		previousPlanned[i] = MembershipMember{ID: member.ID, Address: member.Address}
+	}
+	return newMembershipPlanMembers(clusterID, groupID, revision, previous, previousPlanned, bootstrap, planned)
+}
+
+func newMembershipPlanMembers(clusterID, groupID string, revision uint64, previous string, previousMembers []MembershipMember, bootstrap []Member, members []MembershipMember) (MembershipPlan, error) {
 	digest, err := configurationDigest(raftConfiguration(bootstrap))
 	if err != nil {
 		return MembershipPlan{}, err
@@ -370,12 +481,8 @@ func newMembershipPlan(clusterID, groupID string, revision uint64, previous stri
 		ClusterID: clusterID, GroupID: groupID, Revision: revision,
 		BootstrapSHA256: digest, PreviousSHA256: previous,
 	}
-	for _, member := range members {
-		plan.Members = append(plan.Members, MembershipMember{ID: member.ID, Address: member.Address})
-	}
-	for _, member := range previousMembers {
-		plan.PreviousMembers = append(plan.PreviousMembers, MembershipMember{ID: member.ID, Address: member.Address})
-	}
+	plan.Members = append([]MembershipMember(nil), members...)
+	plan.PreviousMembers = append([]MembershipMember(nil), previousMembers...)
 	sort.Slice(plan.Members, func(i, j int) bool { return plan.Members[i].ID < plan.Members[j].ID })
 	sort.Slice(plan.PreviousMembers, func(i, j int) bool { return plan.PreviousMembers[i].ID < plan.PreviousMembers[j].ID })
 	plan.Digest, err = plan.canonicalDigest()
@@ -394,6 +501,18 @@ func newMembershipPlan(clusterID, groupID string, revision uint64, previous stri
 // pins are optional but, when present, become authoritative for the planned
 // member set.
 func BuildMembershipPlan(clusterID, groupID string, revision uint64, previous *MembershipPlan, bootstrap, members []Member, peerCertificates map[string]string) (MembershipPlan, error) {
+	planned := make([]MembershipMember, len(members))
+	for i, member := range members {
+		planned[i] = MembershipMember{ID: member.ID, Address: member.Address}
+	}
+	return BuildMembershipPlanWithIdentities(clusterID, groupID, revision, previous, bootstrap, planned, peerCertificates)
+}
+
+// BuildMembershipPlanWithIdentities is the identity-carrying builder for
+// plans that must authorize a member absent from the immutable migration
+// target manifest. Every planned member may optionally carry PeerNodeID,
+// Incarnation and Epoch; the plan digest then binds those identities.
+func BuildMembershipPlanWithIdentities(clusterID, groupID string, revision uint64, previous *MembershipPlan, bootstrap []Member, members []MembershipMember, peerCertificates map[string]string) (MembershipPlan, error) {
 	if revision == 0 {
 		return MembershipPlan{}, fmt.Errorf("%w: revision must be positive", ErrMembershipPlan)
 	}
@@ -409,14 +528,12 @@ func BuildMembershipPlan(clusterID, groupID string, revision uint64, previous *M
 		}
 	}
 	var previousDigest string
-	var previousMembers []Member
+	var previousMembers []MembershipMember
 	if previous != nil {
 		previousDigest = previous.Digest
-		for _, member := range previous.Members {
-			previousMembers = append(previousMembers, Member{ID: member.ID, Address: member.Address})
-		}
+		previousMembers = append([]MembershipMember(nil), previous.Members...)
 	}
-	plan, err := newMembershipPlan(clusterID, groupID, revision, previousDigest, previousMembers, bootstrap, members)
+	plan, err := newMembershipPlanMembers(clusterID, groupID, revision, previousDigest, previousMembers, bootstrap, members)
 	if err != nil {
 		return MembershipPlan{}, err
 	}

@@ -3,6 +3,7 @@
 package hashicorpraft
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -83,6 +84,82 @@ func TestMembershipPlanValidationAndRevisionChain(t *testing.T) {
 	badPrevious.PreviousMembers[0].Address = "127.0.0.1:21999"
 	if err := validateMembershipPlanSuccessor(plan, badPrevious); !errors.Is(err, ErrMembershipPlan) {
 		t.Fatalf("previous-member mismatch err=%v", err)
+	}
+}
+
+func TestMembershipPlanBindsAddedMemberIdentity(t *testing.T) {
+	bootstrap := []Member{{ID: "node-1", Address: "127.0.0.1:21001"}, {ID: "node-2", Address: "127.0.0.1:21002"}}
+	members := []MembershipMember{
+		{ID: "node-1", Address: "127.0.0.1:21001", PeerNodeID: "raft:node-1", Incarnation: "inc-1", Epoch: 7},
+		{ID: "node-2", Address: "127.0.0.1:21002", PeerNodeID: "raft:node-2", Incarnation: "inc-1", Epoch: 7},
+		{ID: "node-3", Address: "127.0.0.1:21003", PeerNodeID: "raft:node-3", Incarnation: "inc-1", Epoch: 7},
+	}
+	plan, err := BuildMembershipPlanWithIdentities("membership-test-cluster", "membership-test-group", 1, nil, bootstrap, members, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := plan.EffectiveMember("node-3"); !ok || got.PeerNodeID != "raft:node-3" || got.Epoch != 7 {
+		t.Fatalf("added member identity=%+v ok=%t", got, ok)
+	}
+	raw, err := json.Marshal(plan)
+	if err != nil || !bytes.Contains(raw, []byte(`"peer_node_id":"raft:node-3"`)) {
+		t.Fatalf("plan does not serialize the added identity: %s err=%v", raw, err)
+	}
+
+	incomplete := plan
+	incomplete.Members = append([]MembershipMember(nil), plan.Members...)
+	incomplete.Members[2].Incarnation = ""
+	incomplete.Digest, err = incomplete.canonicalDigest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := incomplete.validate(); !errors.Is(err, ErrMembershipPlan) {
+		t.Fatalf("incomplete added identity err=%v", err)
+	}
+	duplicate := plan
+	duplicate.Members = append([]MembershipMember(nil), plan.Members...)
+	duplicate.Members[2].PeerNodeID = duplicate.Members[1].PeerNodeID
+	duplicate.Digest, err = duplicate.canonicalDigest()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := duplicate.validate(); !errors.Is(err, ErrMembershipPlan) {
+		t.Fatalf("duplicate peer identity err=%v", err)
+	}
+	tampered := plan
+	tampered.Members = append([]MembershipMember(nil), plan.Members...)
+	tampered.Members[2].PeerNodeID = "raft:tampered"
+	if err := tampered.validate(); !errors.Is(err, ErrMembershipPlan) {
+		t.Fatalf("identity mutation escaped plan digest: %v", err)
+	}
+}
+
+func TestMembershipPlanInstallRefreshesSnapshotProducerBinding(t *testing.T) {
+	root := t.TempDir()
+	addr := testTCPAddr(t)
+	bootstrap := []Member{{ID: "node-1", Address: addr}, {ID: "node-2", Address: "127.0.0.1:21002"}}
+	plan1 := membershipPlanForTest(t, 1, "", nil, bootstrap, bootstrap)
+	if err := PublishMembershipPlan(root, plan1); err != nil {
+		t.Fatal(err)
+	}
+	node, _ := openMembershipTestNode(t, root, "node-1", addr, bootstrap, plan1, false)
+	defer func() { _ = node.Close() }()
+	members := []MembershipMember{
+		{ID: "node-1", Address: addr, PeerNodeID: "raft:membership-test", Incarnation: "membership-incarnation", Epoch: 1},
+		{ID: "node-2", Address: "127.0.0.1:21002", PeerNodeID: "raft:node-2", Incarnation: "membership-incarnation", Epoch: 1},
+	}
+	plan2, err := BuildMembershipPlanWithIdentities("membership-test-cluster", "membership-test-group", 2, &plan1, bootstrap, members, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := node.InstallMembershipPlan(context.Background(), plan2); err != nil {
+		t.Fatalf("install identity plan: %v", err)
+	}
+	node.fsm.snapshotPeerMu.RLock()
+	peers := node.fsm.snapshotPeerNodeIDs
+	node.fsm.snapshotPeerMu.RUnlock()
+	if len(peers) != 2 || peers["node-1"] != "raft:membership-test" || peers["node-2"] != "raft:node-2" {
+		t.Fatalf("snapshot producer binding after plan install = %v", peers)
 	}
 }
 

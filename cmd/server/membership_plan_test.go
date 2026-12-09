@@ -58,6 +58,29 @@ func TestMembershipPlanCommandPublishesRevisionChain(t *testing.T) {
 	if plan == nil || plan.Revision != 2 || plan.PreviousSHA256 == "" {
 		t.Fatalf("unexpected revision 2 plan: %+v", plan)
 	}
+	identityPath := filepath.Join(directory, "identities.json")
+	identityBody := `[{"id":"meta-1","address":"127.0.0.1:17411","peer_node_id":"raft:meta-1","incarnation":"one","epoch":1}]`
+	if err := os.WriteFile(identityPath, []byte(identityBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command.revision = 3
+	command.previous = out
+	command.identities = identityPath
+	if err := command.Run(); err != nil {
+		t.Fatal(err)
+	}
+	plan, err = hashicorpraft.LoadMembershipPlanFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan == nil || plan.Revision != 3 || len(plan.Members) != 1 || plan.Members[0].PeerNodeID != "raft:meta-1" || plan.Members[0].Epoch != 1 {
+		t.Fatalf("identity-carrying revision 3 plan: %+v", plan)
+	}
+	command.revision = 4
+	command.identities = ""
+	if err := command.Run(); err == nil {
+		t.Fatal("revision 4 unexpectedly dropped the identity binding")
+	}
 	command.revision = 4
 	if err := command.Run(); err == nil {
 		t.Fatal("revision jump without the exact previous plan was accepted")

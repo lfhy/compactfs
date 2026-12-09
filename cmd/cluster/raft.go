@@ -56,7 +56,7 @@ func AuthorityConfigChecked(cfg cluster.Config, directory string) (cm.Config, er
 			return cm.Config{}, fmt.Errorf("HashiCorp membership plan does not match cluster %q group %q", cfg.ClusterID, h.GroupID)
 		}
 	}
-	peerNodeID, err := resolveHashiCorpPeerNodeID(directory, cfg, h)
+	peerNodeID, err := resolveHashiCorpPeerNodeID(directory, cfg, h, membership)
 	if err != nil {
 		return cm.Config{}, err
 	}
@@ -111,15 +111,30 @@ func AuthorityConfigChecked(cfg cluster.Config, directory string) (cm.Config, er
 }
 
 // resolveHashiCorpPeerNodeID keeps legacy standalone HashiCorp configurations
-// readable while making a published target manifest authoritative for a
-// migrated multi-member group. The manifest is versioned and carries the
-// exact per-member identity that runtime preflight verifies before opening
-// Raft; it is never synthesized from a local process name.
-func resolveHashiCorpPeerNodeID(directory string, cfg cluster.Config, h *cluster.HashicorpConsensusConfig) (string, error) {
+// readable while making a published target manifest and the live membership
+// plan authoritative for a migrated multi-member group. The target manifest is
+// the immutable original set; the plan may add or remove voters and carries
+// the exact identity for every voter it introduces. A plan-only voter without
+// a complete identity is rejected because snapshot provenance would otherwise
+// have no durable binding.
+func resolveHashiCorpPeerNodeID(directory string, cfg cluster.Config, h *cluster.HashicorpConsensusConfig, membership *hashicorpraft.MembershipPlan) (string, error) {
 	legacy := "raft:" + h.GroupID
 	manifest, err := cm.LoadHashiCorpTargetManifest(cm.HashiCorpTargetManifestPath(directory))
 	if errors.Is(err, os.ErrNotExist) {
-		return legacy, nil
+		if membership == nil {
+			return legacy, nil
+		}
+		member, ok := membership.EffectiveMember(cfg.ReplicaID)
+		if !ok || member.Address != h.Advertise {
+			return "", fmt.Errorf("%w: plan has no local member %q at %q", cm.ErrMigrationMismatch, cfg.ReplicaID, h.Advertise)
+		}
+		if member.PeerNodeID == "" {
+			return legacy, nil
+		}
+		if member.Incarnation != cfg.Incarnation || member.Epoch != cfg.AuthEpoch {
+			return "", fmt.Errorf("%w: plan identity for local member %q differs from runtime", cm.ErrMigrationMismatch, cfg.ReplicaID)
+		}
+		return member.PeerNodeID, nil
 	}
 	if err != nil {
 		return "", fmt.Errorf("load HashiCorp target manifest for runtime identity: %w", err)
@@ -127,30 +142,77 @@ func resolveHashiCorpPeerNodeID(directory string, cfg cluster.Config, h *cluster
 	if manifest.ClusterID != cfg.ClusterID || manifest.GroupID != h.GroupID || manifest.Generation != h.Generation || manifest.Epoch != cfg.AuthEpoch {
 		return "", fmt.Errorf("%w: HashiCorp target manifest does not match runtime identity", cm.ErrMigrationMismatch)
 	}
-	runtimeMembers := make(map[string]string, len(h.Members))
-	for _, member := range h.Members {
-		runtimeMembers[member.ID] = member.Address
-	}
-	if len(runtimeMembers) != len(manifest.Members) {
-		return "", fmt.Errorf("%w: target member count differs from runtime static membership", cm.ErrMigrationMismatch)
-	}
+	targetMembers := make(map[string]cm.HashiCorpTargetMember, len(manifest.Members))
 	for _, member := range manifest.Members {
-		if address, ok := runtimeMembers[member.NodeID]; !ok || address != member.Address {
-			return "", fmt.Errorf("%w: target member %q does not match runtime static membership", cm.ErrMigrationMismatch, member.NodeID)
+		targetMembers[member.NodeID] = member
+	}
+	if membership == nil {
+		runtimeMembers := make(map[string]string, len(h.Members))
+		for _, member := range h.Members {
+			runtimeMembers[member.ID] = member.Address
+		}
+		if len(runtimeMembers) != len(manifest.Members) {
+			return "", fmt.Errorf("%w: target member count differs from runtime static membership", cm.ErrMigrationMismatch)
+		}
+		for _, member := range manifest.Members {
+			if address, ok := runtimeMembers[member.NodeID]; !ok || address != member.Address {
+				return "", fmt.Errorf("%w: target member %q does not match runtime static membership", cm.ErrMigrationMismatch, member.NodeID)
+			}
+		}
+		for _, member := range manifest.Members {
+			if member.NodeID == cfg.ReplicaID {
+				if member.Address != h.Advertise || member.Incarnation != cfg.Incarnation || member.Epoch != cfg.AuthEpoch {
+					return "", fmt.Errorf("%w: target local member %q does not match runtime identity", cm.ErrMigrationMismatch, cfg.ReplicaID)
+				}
+				if pin, ok := h.PeerCertificates[member.NodeID]; ok && strings.ToLower(strings.TrimSpace(pin)) != member.CertificateFingerprint {
+					return "", fmt.Errorf("%w: target certificate pin for local member %q differs from runtime", cm.ErrMigrationMismatch, cfg.ReplicaID)
+				}
+				return member.PeerNodeID, nil
+			}
+		}
+		return "", fmt.Errorf("%w: HashiCorp target manifest has no local member %q", cm.ErrMigrationMismatch, cfg.ReplicaID)
+	}
+	overlap := 0
+	for _, member := range membership.Members {
+		targetMember, original := targetMembers[member.ID]
+		if !original {
+			if member.PeerNodeID == "" || member.Incarnation == "" || member.Epoch == 0 {
+				return "", fmt.Errorf("%w: plan-added member %q has no complete identity binding", cm.ErrMigrationMismatch, member.ID)
+			}
+			continue
+		}
+		overlap++
+		if member.Address != targetMember.Address {
+			return "", fmt.Errorf("%w: planned member %q address differs from target manifest", cm.ErrMigrationMismatch, member.ID)
+		}
+		if member.PeerNodeID != "" && (member.PeerNodeID != targetMember.PeerNodeID || member.Incarnation != targetMember.Incarnation || member.Epoch != targetMember.Epoch) {
+			return "", fmt.Errorf("%w: planned member %q identity differs from target manifest", cm.ErrMigrationMismatch, member.ID)
+		}
+		pin := strings.ToLower(strings.TrimSpace(membership.PeerCertificates[member.ID]))
+		if pin != "" && pin != targetMember.CertificateFingerprint {
+			return "", fmt.Errorf("%w: planned certificate pin for member %q differs from target manifest", cm.ErrMigrationMismatch, member.ID)
 		}
 	}
-	for _, member := range manifest.Members {
-		if member.NodeID == cfg.ReplicaID {
-			if member.Address != h.Advertise || member.Incarnation != cfg.Incarnation || member.Epoch != cfg.AuthEpoch {
-				return "", fmt.Errorf("%w: target local member %q does not match runtime identity", cm.ErrMigrationMismatch, cfg.ReplicaID)
-			}
-			if pin, ok := h.PeerCertificates[member.NodeID]; ok && strings.ToLower(strings.TrimSpace(pin)) != member.CertificateFingerprint {
-				return "", fmt.Errorf("%w: target certificate pin for local member %q differs from runtime", cm.ErrMigrationMismatch, cfg.ReplicaID)
-			}
-			return member.PeerNodeID, nil
-		}
+	if overlap == 0 {
+		return "", fmt.Errorf("%w: membership plan does not overlap the target manifest", cm.ErrMigrationMismatch)
 	}
-	return "", fmt.Errorf("%w: HashiCorp target manifest has no local member %q", cm.ErrMigrationMismatch, cfg.ReplicaID)
+	local, ok := membership.EffectiveMember(cfg.ReplicaID)
+	if !ok || local.Address != h.Advertise {
+		return "", fmt.Errorf("%w: plan has no local member %q at %q", cm.ErrMigrationMismatch, cfg.ReplicaID, h.Advertise)
+	}
+	if local.PeerNodeID != "" {
+		if local.Incarnation != cfg.Incarnation || local.Epoch != cfg.AuthEpoch {
+			return "", fmt.Errorf("%w: plan identity for local member %q differs from runtime", cm.ErrMigrationMismatch, cfg.ReplicaID)
+		}
+		return local.PeerNodeID, nil
+	}
+	if targetMember, original := targetMembers[cfg.ReplicaID]; original {
+		if targetMember.Address != h.Advertise || targetMember.Incarnation != cfg.Incarnation || targetMember.Epoch != cfg.AuthEpoch {
+			return "", fmt.Errorf("%w: target local member %q does not match runtime identity", cm.ErrMigrationMismatch, cfg.ReplicaID)
+		}
+		return targetMember.PeerNodeID, nil
+	}
+	return "", fmt.Errorf("%w: plan-added local member %q has no identity binding", cm.ErrMigrationMismatch, cfg.ReplicaID)
 }
 
 func UsesHashicorpConsensus(cfg cluster.Config) bool {

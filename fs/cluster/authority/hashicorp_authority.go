@@ -404,7 +404,38 @@ func (a *Authority) hashicorpSnapshotPeersIfPresent() (map[string]string, error)
 	if err := a.validateHashiCorpConversionEvidenceWithCut(authority, target, verifyCut); err != nil {
 		return nil, err
 	}
+	// The effective producer map follows the membership plan, not the
+	// immutable original target set: an online AddVoter introduces a voter
+	// absent from hashicorp-target.json, while a removed voter may remain in
+	// the historical manifest. Plan identity fields are mandatory for added
+	// voters; original voters fall back to their manifest identity.
 	peers := make(map[string]string, len(target.Members))
+	targetByID := make(map[string]HashiCorpTargetMember, len(target.Members))
+	for _, member := range target.Members {
+		targetByID[member.NodeID] = member
+	}
+	if a.cfg.Hashicorp != nil && a.cfg.Hashicorp.Membership != nil {
+		for _, member := range a.cfg.Hashicorp.Membership.Members {
+			peer := member.PeerNodeID
+			if peer == "" {
+				original, ok := targetByID[member.ID]
+				if !ok {
+					return nil, fmt.Errorf("%w: plan-added member %q has no identity binding", ErrMigrationMismatch, member.ID)
+				}
+				peer = original.PeerNodeID
+			}
+			if peer == "" || peer == member.ID {
+				return nil, fmt.Errorf("%w: invalid snapshot producer binding for %q", ErrMigrationMismatch, member.ID)
+			}
+			for node, existing := range peers {
+				if existing == peer {
+					return nil, fmt.Errorf("%w: snapshot producer peer %q is bound to both %q and %q", ErrMigrationMismatch, peer, node, member.ID)
+				}
+			}
+			peers[member.ID] = peer
+		}
+		return peers, nil
+	}
 	for _, member := range target.Members {
 		peers[member.NodeID] = member.PeerNodeID
 	}
