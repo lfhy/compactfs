@@ -34,7 +34,7 @@
 
 # scripts：构建、基准与恢复验证
 
-2026-12-09 `benchmark-multiwriter.py` 新增 `--profile coalesce`：在真实产品 ELF（三 Meta voter + 三 RF3 Data + Gateway/Auth）上，对 1,000 个新文件、4 KiB body、线程数 1/2/4/8 的 `write` lane 做同宿主 A/B。每格是一个 SDK 进程、N 个 goroutine 共享同一个 Client（FUSE/Afero 的部署形态），因此 per-Client coalescer 才能看到并发 peer；`--whole-file-coalesce-window-us`（0..25000）与 `--whole-file-coalesce-max`（2..8）只在该 profile 生效，argv 只对 `write` 注入，plan 记录 window/max 且 not_run 明确排除正式矩阵、跨机与掉电。客户端 `benchmark-multiwriter-client.go` 对应开关并在结果 checks 中记录生效值；窗口 0 为 scalar 基线；不同窗口是独立调用、独立 work root，不得合并。测试覆盖计划字段、线程矩阵与非法参数。
+2026-12-09 `benchmark-multiwriter.py` 新增 `--profile coalesce`：在真实产品 ELF（三 Meta voter + 三 RF3 Data + Gateway/Auth）上，对 1,000 个新文件、4 KiB body、线程数 1/2/4/8 的 `write` lane 做同宿主 A/B。每格是一个 SDK 进程、N 个 goroutine 共享同一个 Client（FUSE/Afero 的部署形态），因此 per-Client coalescer 才能看到并发 peer；`--whole-file-coalesce-window-us`（0..25000）与 `--whole-file-coalesce-max`（2..8）只在该 profile 生效，argv 只对 `write` 注入，plan 记录 window/max 且 not_run 明确排除正式矩阵、跨机与掉电。客户端 `benchmark-multiwriter-client.go` 对应开关并在结果 checks 中记录生效值；窗口 0 为 scalar 基线；不同窗口是独立调用、独立 work root，不得合并。`--coalesce-files`（100..100000，默认 1,000）只在该 profile 生效，并把每 cell 的文件数写入 plan 与资源估算；10k 运行（`40e724ab`）只在 8 线程同父目录获益（1.30x），1–4 线程变慢，因此默认仍关闭。测试覆盖计划字段、线程矩阵、文件数与非法参数。
 
 2026-11-26 `verify-old-singlewriter-formal_test.py` 新增回归：fixture 先声明 2×2 矩阵，再恢复 verifier 默认 3×3 全局后调用 `verify()`，确认验证器读取 report.configuration 而不是依赖预置模块状态；静态测试 61 项通过。
 
