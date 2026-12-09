@@ -1,3 +1,5 @@
+2026-12-09 OPEN（deferred-grant product A/B）：产品多进程 1k 文件、1 writer K=8 三对轮次 PASS scoped（+11.92% 中位，scalar 持平），但 p99 只有三样本、无 10k/100k/1M、无 8/32 writer、无跨机/掉电/24h/正式性能；不得把 1k 同宿主诊断升级为容量或尾延迟结论。见 docs/writepath-deferred-grants-product-ab-20261209.md。
+
 2026-12-09 OPEN（membership approval）：`--membership-approval=required` 是每进程内存门禁；pending/token 上限 1024，Meta 重启即丢弃并要求重新审批，不跨进程聚合、不是 Raft 共识、不是 HSM/KMS、没有远程不可抵赖审计。plan/certificate 是节点本地操作，因此每个 voter 各自审批；add/remove 走 leader，所以要在当前 leader 上审批。四进程真实 approval-required 生命周期已 PASS scoped；leader 切换后旧 token 的显式负例、K8s/operator 与 CA/HSM 策略仍 OPEN。见 docs/meta-membership-approval-process-20261209.md。
 
 2026-12-09 OPEN（admin audit）：本地 JSONL 审计只覆盖 Meta 进程的选定高风险 RPC；没有双人审批、远程 syslog/不可抵赖存储、轮转/保留、Auth 侧管理面覆盖或 K8s/operator 汇聚。结果 append 失败时 mutation 可能已 apply，客户端必须查 status 而不是重试。见 docs/meta-admin-audit-20261209.md。

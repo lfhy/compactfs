@@ -1,3 +1,5 @@
+2026-12-09 Next（write path）：产品多进程 K=8 deferred-grant A/B 已在 1k 文件、1 writer 上完成（中位 +11.92%，scalar 持平）；下一步扩到 10k、8/32 writer 并记录 p99/尾延迟，同时确认 32 writer 的 Data 容量边界。不得把 1k 同宿主诊断当正式性能。
+
 2026-12-09 Next（membership approval）：四进程真实 approval-required 生命周期已 PASS（add/remove/plan/certificate、leader SIGKILL/重启）；下一步补 leader 切换后旧 token 明确拒绝的负例，并把 K8s/operator 编排、远程审计汇聚与 CA/HSM 策略纳入生产演练。不得把单进程内存 token 说成分布式双控。
 
 2026-12-09 Next（HashiCorp 生产运维）：本地 Meta admin 审计已落地；下一步是双人审批（两个独立 admin 身份的 plan/approve，或外部 KMS/HSM 签名策略）、远程审计汇聚与轮转，再把 systemd/K8s supervisor 组合进 started-rollback。不得把本地 append-only 文件称为防篡改或合规审计。
