@@ -70,14 +70,40 @@ it is not remote, tamper-evident or dual-control evidence.
   `.../meta-source-capture-3300782133`.
 - Audit JSONL is retained under the same roots as `<member>.audit.jsonl`.
 
+## Systemd-supervised rerun
+
+The same fixture also runs all product Meta/Data children as real systemd
+transient units with `CPFS_META_SYSTEMD_SUPERVISOR=1`. The target Meta/Data
+startup, the SIGKILLed serving leader's restart, the three control-only
+processes, and the post-closed three Meta plus three Data restart now all use
+the product-ELF process lane instead of the in-package helper. The test-owned
+SIGKILL path was extended to stop an external systemd unit and wait for its
+inactive state without claiming physical power loss.
+
+- `-count=1` PASS 11.97 s at
+  `/srv/compactfs-xfs/disk4/sourcecap-startedrb-sysd-20261209c/meta-source-capture-3435357626`.
+- `systemd-units.log` contains 16 unit starts, each with `ppid=1` and a distinct
+  invocation ID: initial 3 Meta + 3 Data, restarted `target-meta-3` after
+  SIGKILL, 3 control-only, post-closed 3 Meta + 3 Data.
+- Runtime JSON: `success=true`, `started_rollback_prepare=true`,
+  `started_rollback_full=true`, `started_rollback_audit_events=50`, product ELF
+  `d977b29c...`.
+- The non-systemd helper lane also passes at
+  `/srv/compactfs-xfs/disk4/sourcecap-startedrb-helper-20261209d/meta-source-capture-3475314554`
+  (`-count=1` PASS 11.98 s).
+
+This is a same-host systemd service manager, not Kubernetes/operator
+choreography, cross-host transport or physical power loss.
+
 ## Boundaries kept OPEN
 
 - Same-host loopback processes; no cross-physical-host transport or clock
   independence.
 - SIGKILL of test-owned processes is not power loss, torn write or disk-cache
   loss.
-- The test owns the stop/restart choreography; it is not a Kubernetes operator
-  or a production systemd unit in this lane.
+- The test owns the stop/restart choreography. The opt-in systemd lane uses
+  transient units under the host service manager, but it is not a Kubernetes
+  operator or production unit policy.
 - Three target Meta members only; `>3` member started-rollback composition is
   separate.
 - 24-hour retention and formal performance are not measured.

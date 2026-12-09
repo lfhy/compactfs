@@ -382,10 +382,26 @@ func pauseMetaMemberCaptureData(t *testing.T, data []*metaFirstStartServingProce
 // exit and proves every listener was released. A clean exit is an error.
 func killMetaFirstStartServingProcess(t *testing.T, p *metaFirstStartServingProcess) {
 	t.Helper()
-	if p == nil || p.stopped || p.cmd == nil || p.cmd.Process == nil || p.spec.Config.Role != "meta" {
+	if p == nil || p.stopped || p.spec.Config.Role != "meta" {
 		t.Fatal("SIGKILL requires this fixture's owned running Meta child")
 	}
 	p.stopped = true
+	if p.external != nil {
+		if err := p.external.stop(syscall.SIGKILL); err != nil {
+			t.Fatalf("SIGKILL external Meta %s: %v", p.spec.Label, err)
+		}
+		select {
+		case <-p.done:
+		case <-time.After(12 * time.Second):
+			t.Fatalf("external Meta %s did not exit after SIGKILL", p.spec.Label)
+		}
+		assertMetaFirstStartServingProcessLog(t, p.logPath)
+		assertMetaFirstStartServingPortsFree(t, p.spec.Ports)
+		return
+	}
+	if p.cmd == nil || p.cmd.Process == nil {
+		t.Fatal("SIGKILL requires this fixture's owned running Meta child")
+	}
 	_ = p.stdin.Close()
 	if err := p.cmd.Process.Signal(syscall.SIGKILL); err != nil {
 		t.Fatalf("SIGKILL owned Meta %s: %v", p.spec.Label, err)
@@ -399,7 +415,12 @@ func killMetaFirstStartServingProcess(t *testing.T, p *metaFirstStartServingProc
 		t.Fatalf("owned Meta %s stayed running after SIGKILL", p.spec.Label)
 	}
 	assertMetaFirstStartServingProcessLog(t, p.logPath)
-	for _, address := range p.spec.Ports {
+	assertMetaFirstStartServingPortsFree(t, p.spec.Ports)
+}
+
+func assertMetaFirstStartServingPortsFree(t *testing.T, ports []string) {
+	t.Helper()
+	for _, address := range ports {
 		listener, err := net.Listen("tcp", address)
 		if err != nil {
 			t.Errorf("SIGKILLed Meta product retained listener %s: %v", address, err)

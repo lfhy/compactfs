@@ -646,7 +646,7 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 		spec := metaFirstStartServingSpec{Config: metaCfg, Args: args, Label: id, Advertise: targetMetaURLs[i], Ports: []string{targetHTTP[i], targetMembers[i].Address},
 			TargetStop: startedRollback, AuthorityDirectory: targetRoots[id]}
 		targetSpecs = append(targetSpecs, spec)
-		targetNodes = append(targetNodes, startMetaFirstStartServingProcess(t, root, spec))
+		targetNodes = append(targetNodes, startMetaFirstStartServingRuntimeProcess(t, root, spec))
 	}
 	targetClient := &http.Client{Transport: metaRestartTransport(), Timeout: 500 * time.Millisecond}
 	t.Cleanup(targetClient.CloseIdleConnections)
@@ -675,7 +675,7 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 			"--directory", filepath.Join(root, id), "--heartbeat", "40ms", "--request-timeout", "10s", "--gw", gatewayURL}
 		spec := metaFirstStartServingSpec{Config: dataCfg, Args: args, Label: id, Advertise: "http://" + address, Ports: []string{address}}
 		targetDataSpecs[i] = spec
-		targetDataNodes[i] = startMetaFirstStartServingProcess(t, root, spec)
+		targetDataNodes[i] = startMetaFirstStartServingRuntimeProcess(t, root, spec)
 	}
 	holdSHA, err := cm.HashiCorpFirstStartActivationHoldSHA256(hold)
 	if err != nil {
@@ -812,7 +812,7 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 	}
 	pausedWriter.assertOldSessionFenced(t, t.Context(), targetMetaURLs[servedReplacement])
 	pausedWriter.assertReplacement(t, t.Context(), targetMetaURLs[servedReplacement])
-	targetNodes[killedLeader] = startMetaFirstStartServingProcess(t, root, targetSpecs[killedLeader])
+	targetNodes[killedLeader] = startMetaFirstStartServingRuntimeProcess(t, root, targetSpecs[killedLeader])
 	recoveredLeader, recoveredStatus := waitMetaFirstStartServingHealth(t, targetClient, targetNodes, replacementStatus.Last, servedStatus.Term)
 	recovered, err := clusterfs.Dial(t.Context(), clusterfs.ClientConfig{Server: targetMetaURLs[recoveredLeader], DataRoute: "direct", HTTPClient: targetClient,
 		ClusterID: targetIdentity.ClusterID, NodeID: targetIdentity.MetaNodeID, AccessKeyID: "client", SecretAccessKey: targetIdentity.Identities["client"].SecretAccessKey})
