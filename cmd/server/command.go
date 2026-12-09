@@ -55,6 +55,7 @@ type Command struct {
 	migrationAuthorityFirstStart                                                                                 *migrationAuthorityFirstStartCommand
 	migrationAuthorityTargetStatus                                                                               *migrationAuthorityTargetStatusCommand
 	migrationAuthorityEvidence                                                                                   *migrationAuthorityEvidenceCommand
+	migrationAuthorityReverse                                                                                    *migrationAuthorityReverseCommand
 	membershipPlan                                                                                               *membershipPlanCommand
 	membershipCertificate                                                                                        *membershipCertificateCommand
 	membershipApprove                                                                                            *membershipApproveCommand
@@ -94,11 +95,11 @@ type Command struct {
 
 func (*Command) Name() string { return "server" }
 func (*Command) Help() string {
-	return "集群服务：init、meta/data/compress、supervise/promote、migration-rollout、migration-authority、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-native、migration-authority-evidence、migration-fence、deletion-fence、drain、migration-serving-release、maintain、backup/namespace-backup、writerlease、snapshot、raft compact-wal"
+	return "集群服务：init、meta/data/compress、supervise/promote、migration-rollout、migration-authority、migration-authority-reverse、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-native、migration-authority-evidence、migration-fence、deletion-fence、drain、migration-serving-release、maintain、backup/namespace-backup、writerlease、snapshot、raft compact-wal"
 }
 func (c *Command) Init(args ...string) error {
 	if len(args) == 0 {
-		return errors.New("server 需要 init、raft-init、meta、data、compress、gateway、supervise、promote、migration-rollout、migration-authority、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-native、migration-authority-evidence、migration-fence、deletion-fence、drain、migration-serving-release、maintain、backup、namespace-backup、writerlease、snapshot 或 raft 子命令")
+		return errors.New("server 需要 init、raft-init、meta、data、compress、gateway、supervise、promote、migration-rollout、migration-authority、migration-authority-reverse、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-native、migration-authority-evidence、migration-fence、deletion-fence、drain、migration-serving-release、maintain、backup、namespace-backup、writerlease、snapshot 或 raft 子命令")
 	}
 	c.action, args = args[0], args[1:]
 	if c.action == "raft-init" {
@@ -176,6 +177,10 @@ func (c *Command) Init(args ...string) error {
 	if c.action == "migration-authority" {
 		c.migrationAuthority = &migrationAuthorityCommand{}
 		return c.migrationAuthority.Init(args...)
+	}
+	if c.action == "migration-authority-reverse" {
+		c.migrationAuthorityReverse = &migrationAuthorityReverseCommand{}
+		return c.migrationAuthorityReverse.Init(args...)
 	}
 	if c.action == "migration-authority-root-set" {
 		c.migrationAuthorityRootSet = &migrationAuthorityRootSetCommand{}
@@ -395,6 +400,9 @@ func (c *Command) Run(...string) (result error) {
 	}
 	if c.migrationAuthority != nil {
 		return c.migrationAuthority.Run()
+	}
+	if c.migrationAuthorityReverse != nil {
+		return c.migrationAuthorityReverse.Run()
 	}
 	if c.migrationAuthorityRootSet != nil {
 		return c.migrationAuthorityRootSet.Run()

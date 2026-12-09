@@ -34,7 +34,7 @@ Implemented in `fs/cluster/authority/hashicorp_reverse_genesis.go`:
   - weighted `authority-engine.json`;
   - fresh weighted Raft state from the existing
     `InitializeWeightedRaftFromAuthority`;
-  - v1 `authority-reverse-genesis.json` binding source engine/cut/head,
+  - v2 `authority-reverse-genesis.json` binding source engine/cut/head,
     journal and control bucket digests, destination identity, Raft group and
     bounded replay options.
 - `ValidateHashiCorpReverseManifest` re-reads the canonical manifest and checks
@@ -76,14 +76,15 @@ in `152.074s`.
 ## Boundary
 
 Same-host offline artifact only. The target was stopped; no live serving,
-reverse CLI, native DB replay readback, Data RF3 object readback, started-rollback
+native DB replay readback, Data RF3 object readback, started-rollback
 composition, cross-host, physical power loss, 24-hour retention or formal
-performance qualification is claimed. The next gates are:
+performance qualification is claimed. The operator CLI and real-process
+prepare SIGKILL boundary are recorded in
+[authority-hashicorp-reverse-cli-20261210.md](authority-hashicorp-reverse-cli-20261210.md).
+The next gates are:
 
-1. product CLI `migration-authority-reverse prepare|rollback` with no-replace,
-   quarantine and repeated-execution semantics;
-2. real empty native DBs and byte-for-byte file readback from target post-cut
+1. real empty native DBs and byte-for-byte file readback from target post-cut
    writes;
-3. two coordinator SIGKILL windows and restart replay;
-4. the single migration → HashiCorp serving → started-rollback → reverse →
+2. two coordinator SIGKILL windows around native replay/serving and restart;
+3. the single migration → HashiCorp serving → started-rollback → reverse →
    weighted lifecycle.

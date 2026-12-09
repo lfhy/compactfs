@@ -21,6 +21,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -32,7 +33,7 @@ import (
 
 const (
 	hashicorpReverseFormat      = "compactfs-authority-hashicorp-reverse"
-	hashicorpReverseVersion     = uint32(1)
+	hashicorpReverseVersion     = uint32(2)
 	hashicorpReverseManifest    = "authority-reverse-genesis.json"
 	hashicorpReverseDBTemp      = ".authority-reverse.db"
 	hashicorpReverseStagingTag  = ".authority-reverse-staging-"
@@ -40,6 +41,7 @@ const (
 	hashicorpReverseMaxControl  = 8
 	hashicorpReverseMaxDomains  = 64
 	hashicorpReverseMaxIdentity = 128
+	hashicorpReverseMaxManifest = 4 << 20
 )
 
 var (
@@ -58,6 +60,7 @@ type HashiCorpReverseCut struct {
 	SourceVersion     uint32            `json:"source_engine_version"`
 	ClusterID         string            `json:"cluster_id"`
 	SourceNodeID      string            `json:"source_node_id"`
+	SourcePeerNodeID  string            `json:"source_peer_node_id"`
 	SourceIncarnation string            `json:"source_incarnation"`
 	SourceEpoch       uint64            `json:"source_epoch"`
 	Last              uint64            `json:"last"`
@@ -105,13 +108,13 @@ type HashiCorpReverseManifest struct {
 // domains are intentionally absent: they must start empty and be rebuilt by
 // replaying the retained journal.
 type ReverseDestination struct {
-	ClusterID     string   `json:"cluster_id"`
-	NodeID        string   `json:"node_id"`
-	PeerNodeID    string   `json:"peer_node_id"`
-	Incarnation   string   `json:"incarnation"`
-	Epoch         uint64   `json:"epoch"`
-	RaftClusterID string   `json:"raft_cluster_id"`
-	Members       []string `json:"members,omitempty"`
+	ClusterID     string        `json:"cluster_id"`
+	NodeID        string        `json:"node_id"`
+	PeerNodeID    string        `json:"peer_node_id"`
+	Incarnation   string        `json:"incarnation"`
+	Epoch         uint64        `json:"epoch"`
+	RaftClusterID string        `json:"raft_cluster_id"`
+	Members       []raft.Member `json:"members,omitempty"`
 }
 
 // ReverseGenesisOptions records only the bounded replay parameters that are
@@ -150,7 +153,36 @@ func InspectHashiCorpReverseCut(source io.Reader) (HashiCorpReverseCut, error) {
 	return inspectHashiCorpReverseFile(path)
 }
 
+func inspectHashiCorpReverseBytes(source []byte) (HashiCorpReverseCut, error) {
+	if len(source) == 0 || int64(len(source)) > MaxSnapshotBytes {
+		return HashiCorpReverseCut{}, fmt.Errorf("%w: source export size is invalid", ErrReverseMigration)
+	}
+	return InspectHashiCorpReverseCut(bytes.NewReader(source))
+}
+
+// PrepareHashiCorpWeightedGenesisFile is the operator-facing file variant of
+// PrepareHashiCorpWeightedGenesis. It opens the source with the same bounded,
+// regular-file, non-symlink checks used by the other offline Authority tools,
+// reads that descriptor once, and converts the resulting immutable bytes. The
+// caller must still have stopped all target processes before invoking it.
+func PrepareHashiCorpWeightedGenesisFile(sourcePath, destination string, opts HashiCorpWeightedGenesisOptions) (HashiCorpReverseManifest, error) {
+	var zero HashiCorpReverseManifest
+	sourcePath, err := filepath.Abs(sourcePath)
+	if err != nil {
+		return zero, err
+	}
+	body, err := readHashiCorpRegularFile(sourcePath, MaxSnapshotBytes)
+	if err != nil {
+		return zero, fmt.Errorf("%w: read source authority export: %v", ErrReverseMigration, err)
+	}
+	return prepareHashiCorpWeightedGenesisBytes(body, destination, opts)
+}
+
 func inspectHashiCorpReverseFile(path string) (HashiCorpReverseCut, error) {
+	return inspectReverseAuthorityFile(path, EngineHashiCorpRaft)
+}
+
+func inspectReverseAuthorityFile(path string, wantEngine EngineID) (HashiCorpReverseCut, error) {
 	var zero HashiCorpReverseCut
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -229,7 +261,7 @@ func inspectHashiCorpReverseFile(path string) (HashiCorpReverseCut, error) {
 	if err != nil {
 		return zero, err
 	}
-	if err := validateHashiCorpReverseStatus(status, entries, domainApplied); err != nil {
+	if err := validateReverseStatus(status, entries, domainApplied, wantEngine); err != nil {
 		return zero, err
 	}
 	journalDigest, err := reverseJournalDigest(entries)
@@ -244,10 +276,11 @@ func inspectHashiCorpReverseFile(path string) (HashiCorpReverseCut, error) {
 	return HashiCorpReverseCut{
 		Format:            hashicorpReverseFormat,
 		FormatVersion:     hashicorpReverseVersion,
-		SourceEngine:      EngineHashiCorpRaft,
+		SourceEngine:      wantEngine,
 		SourceVersion:     EngineVersionV1,
 		ClusterID:         status.ClusterID,
 		SourceNodeID:      status.NodeID,
+		SourcePeerNodeID:  status.PeerNodeID,
 		SourceIncarnation: status.Incarnation,
 		SourceEpoch:       status.Epoch,
 		Last:              status.Last,
@@ -262,9 +295,9 @@ func inspectHashiCorpReverseFile(path string) (HashiCorpReverseCut, error) {
 	}, nil
 }
 
-func validateHashiCorpReverseStatus(status Status, entries []Entry, domainApplied map[string]uint64) error {
-	if status.Consensus != string(EngineHashiCorpRaft) {
-		return fmt.Errorf("%w: source engine is %q, want %q", ErrReverseMigration, status.Consensus, EngineHashiCorpRaft)
+func validateReverseStatus(status Status, entries []Entry, domainApplied map[string]uint64, wantEngine EngineID) error {
+	if status.Consensus != string(wantEngine) {
+		return fmt.Errorf("%w: source engine is %q, want %q", ErrReverseMigration, status.Consensus, wantEngine)
 	}
 	if status.Version != 1 {
 		return fmt.Errorf("%w: unsupported authority state version %d", ErrReverseMigration, status.Version)
@@ -390,17 +423,20 @@ func PrepareHashiCorpWeightedGenesis(source io.Reader, destination string, opts 
 	if int64(len(body)) == 0 || int64(len(body)) > MaxSnapshotBytes {
 		return zero, fmt.Errorf("%w: source export size is invalid", ErrReverseMigration)
 	}
-	cut, err := InspectHashiCorpReverseCut(bytes.NewReader(body))
+	return prepareHashiCorpWeightedGenesisBytes(body, destination, opts)
+}
+
+func prepareHashiCorpWeightedGenesisBytes(source []byte, destination string, opts HashiCorpWeightedGenesisOptions) (HashiCorpReverseManifest, error) {
+	var zero HashiCorpReverseManifest
+	cut, err := inspectHashiCorpReverseBytes(source)
 	if err != nil {
 		return zero, err
 	}
-	return prepareHashiCorpWeightedGenesisCut(bytes.NewReader(body), cut, destination, opts)
-}
-
-func prepareHashiCorpWeightedGenesisCut(source io.Reader, cut HashiCorpReverseCut, destination string, opts HashiCorpWeightedGenesisOptions) (HashiCorpReverseManifest, error) {
-	var zero HashiCorpReverseManifest
 	if destination == "" || !filepath.IsAbs(destination) {
 		return zero, fmt.Errorf("%w: destination must be an absolute path", ErrReverseMigration)
+	}
+	if err := rejectAuthorityMigrationPathSymlinks(destination); err != nil {
+		return zero, fmt.Errorf("%w: destination path: %v", ErrReverseMigration, err)
 	}
 	if opts.NodeID == "" || opts.PeerNodeID == "" || opts.Incarnation == "" || opts.Epoch == 0 || opts.RaftClusterID == "" {
 		return zero, fmt.Errorf("%w: destination identity and Raft cluster are required", ErrReverseMigration)
@@ -418,6 +454,16 @@ func prepareHashiCorpWeightedGenesisCut(source io.Reader, cut HashiCorpReverseCu
 	if opts.Epoch <= cut.SourceEpoch || opts.Incarnation == cut.SourceIncarnation {
 		return zero, fmt.Errorf("%w: destination requires a new epoch and incarnation", ErrReverseMigration)
 	}
+	members, err := normalizeReverseMembers(opts.Members)
+	if err != nil {
+		return zero, err
+	}
+	if len(members) == 0 {
+		members = []raft.Member{{ID: opts.NodeID, Weight: 1, Priority: 100}}
+	}
+	if len(members) != 0 && !reverseMemberPresent(members, opts.NodeID) {
+		return zero, fmt.Errorf("%w: destination node %q is absent from the Raft members", ErrReverseMigration, opts.NodeID)
+	}
 	if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
 		if err == nil {
 			return zero, fmt.Errorf("%w: destination already exists", ErrReverseMigration)
@@ -429,12 +475,18 @@ func prepareHashiCorpWeightedGenesisCut(source io.Reader, cut HashiCorpReverseCu
 		return zero, err
 	}
 
-	// The staging directory is created exclusively under the final parent and
-	// removed on every failure. The published name is created only by rename
-	// after every artifact is durable.
-	stage, err := os.MkdirTemp(parent, filepath.Base(destination)+hashicorpReverseStagingTag)
-	if err != nil {
-		return zero, err
+	// The staging directory is deterministic for this exact journal so a blind
+	// retry after SIGKILL fails closed instead of accumulating hidden partial
+	// conversions. The operator archives residue before retrying. The published
+	// name is created only by rename after every artifact is durable.
+	stage := destination + hashicorpReverseStagingTag + cut.JournalSHA256[:16]
+	if info, stageErr := os.Lstat(stage); stageErr == nil {
+		return zero, fmt.Errorf("%w: staging directory already exists (%s)", ErrReverseMigration, info.Mode())
+	} else if !errors.Is(stageErr, os.ErrNotExist) {
+		return zero, fmt.Errorf("%w: inspect staging directory: %v", ErrReverseMigration, stageErr)
+	}
+	if err := os.Mkdir(stage, 0700); err != nil {
+		return zero, fmt.Errorf("%w: create staging directory: %v", ErrReverseMigration, err)
 	}
 	complete := false
 	defer func() {
@@ -446,14 +498,7 @@ func prepareHashiCorpWeightedGenesisCut(source io.Reader, cut HashiCorpReverseCu
 		return zero, err
 	}
 
-	sourceBody, err := io.ReadAll(io.LimitReader(source, MaxSnapshotBytes+1))
-	if err != nil {
-		return zero, err
-	}
-	if int64(len(sourceBody)) == 0 || int64(len(sourceBody)) > MaxSnapshotBytes {
-		return zero, fmt.Errorf("%w: source export size is invalid", ErrReverseMigration)
-	}
-	converted, err := convertHashiCorpReverseDB(sourceBody, stage, cut, opts)
+	converted, err := convertHashiCorpReverseDB(source, stage, cut, opts)
 	if err != nil {
 		return zero, err
 	}
@@ -471,7 +516,7 @@ func prepareHashiCorpWeightedGenesisCut(source io.Reader, cut HashiCorpReverseCu
 		Directory:       filepath.Join(stage, "raft"),
 		ClusterID:       opts.RaftClusterID,
 		NodeID:          opts.NodeID,
-		Members:         append([]raft.Member(nil), opts.Members...),
+		Members:         append([]raft.Member(nil), members...),
 		MaxBatchEntries: opts.MaxBatchEntries,
 		MaxBatchBytes:   opts.MaxBatchBytes,
 		MaxEntryBytes:   opts.MaxEntryBytes,
@@ -483,14 +528,6 @@ func prepareHashiCorpWeightedGenesisCut(source io.Reader, cut HashiCorpReverseCu
 	if err := InitializeWeightedRaftFromAuthority(raftConfig, bytes.NewReader(convertedBody)); err != nil {
 		return zero, fmt.Errorf("%w: weighted genesis: %v", ErrReverseMigration, err)
 	}
-	members := make([]string, 0, len(opts.Members))
-	for _, member := range opts.Members {
-		if member.ID == "" {
-			return zero, fmt.Errorf("%w: destination member identity is empty", ErrReverseMigration)
-		}
-		members = append(members, member.ID)
-	}
-	sort.Strings(members)
 	manifest := HashiCorpReverseManifest{
 		Format:        hashicorpReverseFormat,
 		FormatVersion: hashicorpReverseVersion,
@@ -498,7 +535,7 @@ func prepareHashiCorpWeightedGenesisCut(source io.Reader, cut HashiCorpReverseCu
 		Destination: ReverseDestination{
 			ClusterID: cut.ClusterID, NodeID: opts.NodeID, PeerNodeID: opts.PeerNodeID,
 			Incarnation: opts.Incarnation, Epoch: opts.Epoch, RaftClusterID: opts.RaftClusterID,
-			Members: members,
+			Members: append([]raft.Member(nil), members...),
 		},
 		CreatedAt: time.Now().UTC().Format(time.RFC3339),
 		Options: ReverseGenesisOptions{
@@ -613,44 +650,300 @@ func sealHashiCorpReverseManifest(manifest *HashiCorpReverseManifest) error {
 	return nil
 }
 
+func normalizeReverseMembers(members []raft.Member) ([]raft.Member, error) {
+	normalized := append([]raft.Member(nil), members...)
+	sort.Slice(normalized, func(i, j int) bool { return normalized[i].ID < normalized[j].ID })
+	var totalWeight uint64
+	for index, member := range normalized {
+		if member.ID == "" || strings.TrimSpace(member.ID) != member.ID || len(member.ID) > hashicorpReverseMaxIdentity {
+			return nil, fmt.Errorf("%w: destination member identity is invalid", ErrReverseMigration)
+		}
+		if index != 0 && normalized[index-1].ID == member.ID {
+			return nil, fmt.Errorf("%w: duplicate destination member %q", ErrReverseMigration, member.ID)
+		}
+		if ^uint64(0)-totalWeight < member.Weight {
+			return nil, fmt.Errorf("%w: destination member weight overflows", ErrReverseMigration)
+		}
+		totalWeight += member.Weight
+	}
+	if len(normalized) != 0 && totalWeight == 0 {
+		return nil, fmt.Errorf("%w: destination Raft group has no voting weight", ErrReverseMigration)
+	}
+	return normalized, nil
+}
+
+func reverseMemberPresent(members []raft.Member, id string) bool {
+	index := sort.Search(len(members), func(index int) bool { return members[index].ID >= id })
+	return index < len(members) && members[index].ID == id
+}
+
 // ValidateHashiCorpReverseManifest re-reads a published manifest and checks
 // its canonical digest and cut invariants. It does not prove native replay or
 // serving readiness.
 func ValidateHashiCorpReverseManifest(path string, manifest HashiCorpReverseManifest) error {
-	body, err := os.ReadFile(path)
+	decoded, err := readHashiCorpReverseManifest(path)
 	if err != nil {
 		return err
-	}
-	var decoded HashiCorpReverseManifest
-	if err := json.Unmarshal(body, &decoded); err != nil {
-		return err
-	}
-	fileDigest := decoded.Digest
-	if err := sealHashiCorpReverseManifest(&decoded); err != nil {
-		return err
-	}
-	if decoded.Digest != fileDigest {
-		return fmt.Errorf("%w: manifest bytes do not match their digest", ErrReverseMigration)
 	}
 	want := manifest
 	if err := sealHashiCorpReverseManifest(&want); err != nil {
 		return err
 	}
-	if decoded.Format != hashicorpReverseFormat || decoded.FormatVersion != hashicorpReverseVersion || decoded.Digest != want.Digest {
+	if err := validateHashiCorpReverseManifest(&want); err != nil {
+		return err
+	}
+	if decoded.Digest != want.Digest {
 		return fmt.Errorf("%w: manifest format or digest differs", ErrReverseMigration)
 	}
-	if decoded.Cut.Format != hashicorpReverseFormat || decoded.Cut.FormatVersion != hashicorpReverseVersion ||
-		decoded.Cut.SourceEngine != EngineHashiCorpRaft || decoded.Cut.SourceVersion != EngineVersionV1 {
+	return nil
+}
+
+func readHashiCorpReverseManifest(path string) (HashiCorpReverseManifest, error) {
+	var zero HashiCorpReverseManifest
+	body, err := readHashiCorpRegularFile(path, hashicorpReverseMaxManifest)
+	if err != nil {
+		return zero, err
+	}
+	decoder := json.NewDecoder(bytes.NewReader(body))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&zero); err != nil {
+		return zero, fmt.Errorf("%w: decode manifest: %v", ErrReverseMigration, err)
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		return zero, fmt.Errorf("%w: manifest has trailing data", ErrReverseMigration)
+	}
+	fileDigest := zero.Digest
+	if err := sealHashiCorpReverseManifest(&zero); err != nil {
+		return zero, err
+	}
+	if zero.Digest != fileDigest {
+		return zero, fmt.Errorf("%w: manifest bytes do not match their digest", ErrReverseMigration)
+	}
+	if err := validateHashiCorpReverseManifest(&zero); err != nil {
+		return zero, err
+	}
+	return zero, nil
+}
+
+func validateHashiCorpReverseManifest(manifest *HashiCorpReverseManifest) error {
+	if manifest == nil {
+		return errors.New("reverse manifest is nil")
+	}
+	if manifest.Format != hashicorpReverseFormat || manifest.FormatVersion != hashicorpReverseVersion ||
+		!reverseHex(manifest.Digest, 32) {
+		return fmt.Errorf("%w: manifest format or digest is unsupported", ErrReverseMigration)
+	}
+	cut := manifest.Cut
+	if cut.Format != hashicorpReverseFormat || cut.FormatVersion != hashicorpReverseVersion ||
+		cut.SourceEngine != EngineHashiCorpRaft || cut.SourceVersion != EngineVersionV1 {
 		return fmt.Errorf("%w: manifest cut format is unsupported", ErrReverseMigration)
 	}
-	if decoded.Cut.ClusterID == "" || decoded.Cut.Last != decoded.Cut.Committed || decoded.Cut.Committed != decoded.Cut.Applied ||
-		decoded.Cut.HeadHash == "" || decoded.Cut.EntryCount != decoded.Cut.Last || decoded.Cut.Last == 0 {
+	if cut.ClusterID == "" || len(cut.ClusterID) > hashicorpReverseMaxIdentity ||
+		cut.SourceNodeID == "" || cut.SourcePeerNodeID == "" || cut.SourceNodeID == cut.SourcePeerNodeID ||
+		len(cut.SourceNodeID) > hashicorpReverseMaxIdentity || len(cut.SourcePeerNodeID) > hashicorpReverseMaxIdentity ||
+		cut.SourceIncarnation == "" || len(cut.SourceIncarnation) > hashicorpReverseMaxIdentity ||
+		cut.SourceEpoch == 0 {
+		return fmt.Errorf("%w: manifest source identity is incomplete", ErrReverseMigration)
+	}
+	if cut.Last == 0 || cut.Last != cut.Committed || cut.Committed != cut.Applied ||
+		cut.EntryCount != cut.Last || !reverseHex(cut.HeadHash, 16) || !reverseHex(cut.JournalSHA256, 32) ||
+		!reverseHex(cut.StateSHA256, 32) {
 		return fmt.Errorf("%w: manifest cut is not stable", ErrReverseMigration)
 	}
-	if decoded.Destination.ClusterID != decoded.Cut.ClusterID || decoded.Destination.NodeID == "" ||
-		decoded.Destination.PeerNodeID == "" || decoded.Destination.Incarnation == "" || decoded.Destination.Epoch <= decoded.Cut.SourceEpoch ||
-		decoded.Destination.RaftClusterID == "" {
+	if len(cut.DomainApplied) == 0 || len(cut.DomainApplied) > hashicorpReverseMaxDomains {
+		return fmt.Errorf("%w: manifest domain watermarks are invalid", ErrReverseMigration)
+	}
+	for domain, applied := range cut.DomainApplied {
+		if domain == "" || len(domain) > hashicorpReverseMaxIdentity || applied == 0 || applied > cut.Applied {
+			return fmt.Errorf("%w: manifest domain watermark is invalid", ErrReverseMigration)
+		}
+	}
+	if len(cut.ControlSHA256) != len(reverseControlBuckets) {
+		return fmt.Errorf("%w: manifest control digest set is incomplete", ErrReverseMigration)
+	}
+	for _, name := range reverseControlBuckets {
+		digest, present := cut.ControlSHA256[name]
+		if !present || (digest != "absent" && !reverseHex(digest, 32)) {
+			return fmt.Errorf("%w: manifest control digest %q is invalid", ErrReverseMigration, name)
+		}
+	}
+	destination := manifest.Destination
+	if destination.ClusterID != cut.ClusterID || destination.NodeID == "" || destination.PeerNodeID == "" ||
+		destination.NodeID == destination.PeerNodeID || destination.Incarnation == "" || destination.Incarnation == cut.SourceIncarnation ||
+		destination.Epoch <= cut.SourceEpoch || destination.RaftClusterID == "" ||
+		len(destination.NodeID) > hashicorpReverseMaxIdentity || len(destination.PeerNodeID) > hashicorpReverseMaxIdentity ||
+		len(destination.Incarnation) > hashicorpReverseMaxIdentity || len(destination.RaftClusterID) > hashicorpReverseMaxIdentity {
 		return fmt.Errorf("%w: manifest destination identity is incomplete", ErrReverseMigration)
 	}
+	members, err := normalizeReverseMembers(destination.Members)
+	if err != nil {
+		return err
+	}
+	if len(members) == 0 || !slices.Equal(members, destination.Members) || !reverseMemberPresent(members, destination.NodeID) {
+		return fmt.Errorf("%w: manifest destination members are invalid", ErrReverseMigration)
+	}
+	if manifest.Options.MaxBatchEntries < 0 || manifest.Options.MaxBatchBytes < 0 || manifest.Options.MaxEntryBytes < 0 {
+		return fmt.Errorf("%w: manifest batch limits are negative", ErrReverseMigration)
+	}
+	if _, err := time.Parse(time.RFC3339, manifest.CreatedAt); err != nil {
+		return fmt.Errorf("%w: manifest creation time is invalid", ErrReverseMigration)
+	}
 	return nil
+}
+
+func reverseHex(value string, bytes int) bool {
+	if len(value) != bytes*2 {
+		return false
+	}
+	decoded, err := hex.DecodeString(value)
+	return err == nil && hex.EncodeToString(decoded) == value
+}
+
+// ValidatePreparedHashiCorpReverseGenesis re-reads a stopped, prepared
+// destination without starting it. It binds the weighted engine marker,
+// converted journal/cut, domain watermarks and durable weighted Raft identity
+// to the published manifest. It deliberately does not replay native domains or
+// prove that native files match the cut.
+func ValidatePreparedHashiCorpReverseGenesis(directory string) (HashiCorpReverseManifest, error) {
+	directory, err := filepath.Abs(directory)
+	if err != nil {
+		return HashiCorpReverseManifest{}, err
+	}
+	if err := rejectAuthorityMigrationPathSymlinks(directory); err != nil {
+		return HashiCorpReverseManifest{}, fmt.Errorf("%w: destination path: %v", ErrReverseMigration, err)
+	}
+	release, err := lockAuthorityEngineDirectory(directory)
+	if err != nil {
+		return HashiCorpReverseManifest{}, fmt.Errorf("%w: %v", ErrReverseMigration, err)
+	}
+	defer release()
+	return validatePreparedHashiCorpReverseGenesisLocked(directory)
+}
+
+func validatePreparedHashiCorpReverseGenesisLocked(directory string) (HashiCorpReverseManifest, error) {
+	var zero HashiCorpReverseManifest
+	manifest, err := readHashiCorpReverseManifest(filepath.Join(directory, hashicorpReverseManifest))
+	if err != nil {
+		return zero, err
+	}
+	identity, exists, err := readEngineIdentity(directory)
+	if err != nil {
+		return zero, err
+	}
+	if !exists {
+		return zero, fmt.Errorf("%w: destination engine marker is missing", ErrReverseMigration)
+	}
+	source, err := identity.consensusEngine()
+	if err != nil {
+		return zero, err
+	}
+	if source != weightedConsensusEngine {
+		return zero, fmt.Errorf("%w: destination engine marker is %s/v%d", ErrReverseMigration, source.ID, source.Version)
+	}
+	prepared, err := inspectReverseAuthorityFile(filepath.Join(directory, filename), EngineWeightedRaft)
+	if err != nil {
+		return zero, err
+	}
+	cut := manifest.Cut
+	if prepared.ClusterID != cut.ClusterID || prepared.SourceNodeID != manifest.Destination.NodeID ||
+		prepared.SourcePeerNodeID != manifest.Destination.PeerNodeID || prepared.SourceIncarnation != manifest.Destination.Incarnation ||
+		prepared.SourceEpoch != manifest.Destination.Epoch || prepared.Last != cut.Last ||
+		prepared.Committed != cut.Committed || prepared.Applied != cut.Applied || prepared.HeadHash != cut.HeadHash ||
+		prepared.EntryCount != cut.EntryCount || prepared.JournalSHA256 != cut.JournalSHA256 ||
+		!slices.Equal(domainAppliedKeys(prepared.DomainApplied), domainAppliedKeys(cut.DomainApplied)) {
+		return zero, fmt.Errorf("%w: prepared destination cut differs from manifest", ErrReverseMigration)
+	}
+	for domain, applied := range cut.DomainApplied {
+		if prepared.DomainApplied[domain] != applied {
+			return zero, fmt.Errorf("%w: prepared domain %q watermark differs", ErrReverseMigration, domain)
+		}
+	}
+	for _, name := range reverseControlBuckets {
+		if prepared.ControlSHA256[name] != "absent" {
+			return zero, fmt.Errorf("%w: prepared destination retained control bucket %q", ErrReverseMigration, name)
+		}
+	}
+	durable, err := raft.InspectDurableConfig(filepath.Join(directory, "raft"))
+	if err != nil {
+		return zero, fmt.Errorf("%w: inspect destination Raft: %v", ErrReverseMigration, err)
+	}
+	if durable.ClusterID != manifest.Destination.RaftClusterID || durable.NodeID != manifest.Destination.NodeID ||
+		durable.Commit != cut.Last {
+		return zero, fmt.Errorf("%w: destination Raft identity or commit differs", ErrReverseMigration)
+	}
+	if err := raft.ValidateConfigHash(manifest.Destination.RaftClusterID, manifest.Destination.Members, durable.ConfigHash); err != nil {
+		return zero, fmt.Errorf("%w: destination Raft members differ: %v", ErrReverseMigration, err)
+	}
+	return manifest, nil
+}
+
+func domainAppliedKeys(values map[string]uint64) []string {
+	keys := make([]string, 0, len(values))
+	for key := range values {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// QuarantineHashiCorpReverseGenesis moves one validated, stopped reverse
+// destination to a new quarantine path in the same filesystem. It never
+// deletes or rewrites either directory and fails closed when the quarantine
+// path already exists.
+func QuarantineHashiCorpReverseGenesis(destinationDirectory, quarantineDirectory string) (HashiCorpReverseManifest, error) {
+	var zero HashiCorpReverseManifest
+	destinationDirectory, err := filepath.Abs(destinationDirectory)
+	if err != nil {
+		return zero, err
+	}
+	quarantineDirectory, err = filepath.Abs(quarantineDirectory)
+	if err != nil {
+		return zero, err
+	}
+	if err := validateAuthorityMigrationPaths("destination", destinationDirectory, "quarantine", quarantineDirectory); err != nil {
+		return zero, fmt.Errorf("%w: %v", ErrReverseMigration, err)
+	}
+	release, err := lockAuthorityEngineDirectory(destinationDirectory)
+	if err != nil {
+		return zero, fmt.Errorf("%w: %v", ErrReverseMigration, err)
+	}
+	defer release()
+	manifest, err := validatePreparedHashiCorpReverseGenesisLocked(destinationDirectory)
+	if err != nil {
+		return zero, err
+	}
+	if info, statErr := os.Lstat(quarantineDirectory); statErr == nil {
+		return zero, fmt.Errorf("%w: quarantine directory already exists (%s)", ErrReverseMigration, info.Mode())
+	} else if !errors.Is(statErr, os.ErrNotExist) {
+		return zero, fmt.Errorf("%w: inspect quarantine directory: %v", ErrReverseMigration, statErr)
+	}
+	parent := filepath.Dir(quarantineDirectory)
+	if err := os.MkdirAll(parent, 0700); err != nil {
+		return zero, err
+	}
+	if err := os.Rename(destinationDirectory, quarantineDirectory); err != nil {
+		return zero, fmt.Errorf("%w: quarantine reverse destination: %v", ErrReverseMigration, err)
+	}
+	if err := utils.SyncDir(parent); err != nil {
+		return zero, fmt.Errorf("%w: sync quarantine parent: %v", ErrReverseMigration, err)
+	}
+	return manifest, nil
+}
+
+// ValidateQuarantinedHashiCorpReverseGenesis verifies a destination after the
+// single quarantine rename. It does not restore or delete the artifact.
+func ValidateQuarantinedHashiCorpReverseGenesis(quarantineDirectory string) (HashiCorpReverseManifest, error) {
+	quarantineDirectory, err := filepath.Abs(quarantineDirectory)
+	if err != nil {
+		return HashiCorpReverseManifest{}, err
+	}
+	if err := rejectAuthorityMigrationPathSymlinks(quarantineDirectory); err != nil {
+		return HashiCorpReverseManifest{}, fmt.Errorf("%w: quarantine path: %v", ErrReverseMigration, err)
+	}
+	release, err := lockAuthorityEngineDirectory(quarantineDirectory)
+	if err != nil {
+		return HashiCorpReverseManifest{}, fmt.Errorf("%w: %v", ErrReverseMigration, err)
+	}
+	defer release()
+	return validatePreparedHashiCorpReverseGenesisLocked(quarantineDirectory)
 }

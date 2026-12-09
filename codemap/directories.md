@@ -444,4 +444,6 @@ FUSE 目录实现：`directory.go` 提供分页游标，`raw.go` 处理有界 RE
 [Native锁争用诊断](../docs/metadata-mutex-validation-20261114.md)及[JSON](../docs/metadata-mutex-validation-20261114.json)绑定临时main/stat overlay与collector、16叶工具资格及race、真实挂载资格和固定两例profile。工具/ELF/profile留在外部测试目录；主线未新增包或接口，全部差分与full/fresh及资源证据分别保留。
 2026-12-01 `cmd/cluster/migration_rollout.go` owns the post-activation readback recheck while `fs/cluster/authority` remains the canonical target inventory reader. See [record](../docs/migration-rollout-first-start-readback-recheck-20261201.md).
 
-2026-12-10 HashiCorp reverse genesis stays inside `fs/cluster/authority`: the new offline primitive and its v1 manifest live beside the existing migration manifest, weighted genesis and snapshot-image code. No new package, directory, dependency, RPC namespace or volume format; native DBs are deliberately not produced.
+2026-12-10 `cmd/server/migration_authority_reverse.go` owns the operator CLI and strict member parsing; `fs/cluster/authority/hashicorp_reverse_genesis.go` owns bounded source reading, manifest validation, deterministic staging and quarantine. No new package or dependency direction; the command still imports Authority and does not expose a serving switch.
+
+2026-12-10 HashiCorp reverse genesis stays inside `fs/cluster/authority`: the new offline primitive and its v2 manifest live beside the existing migration manifest, weighted genesis and snapshot-image code. No new package, directory, dependency, RPC namespace or volume format; native DBs are deliberately not produced.

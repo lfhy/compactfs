@@ -274,4 +274,177 @@ func TestHashiCorpReverseManifestDigestAndCutOrdering(t *testing.T) {
 	if !reflect.DeepEqual(keys, []string{"namespace"}) {
 		t.Fatalf("reverse manifest domains=%v", keys)
 	}
+	v1 := manifest
+	v1.FormatVersion = 1
+	v1.Cut.FormatVersion = 1
+	if err := sealHashiCorpReverseManifest(&v1); err != nil {
+		t.Fatal(err)
+	}
+	v1Body, err := json.MarshalIndent(v1, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(v1Body, '\n'), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := ValidateHashiCorpReverseManifest(path, v1); !errors.Is(err, ErrReverseMigration) {
+		t.Fatalf("v1 reverse manifest err=%v, want ErrReverseMigration", err)
+	}
+}
+
+func TestHashiCorpReversePreparedValidationAndQuarantineFailClosed(t *testing.T) {
+	image, _ := genesisJournal(t, false)
+	source := rewriteReverseSource(t, image, string(EngineHashiCorpRaft), false, false)
+	root := t.TempDir()
+	sourcePath := filepath.Join(root, "authority.db")
+	if err := os.WriteFile(sourcePath, source, 0600); err != nil {
+		t.Fatal(err)
+	}
+	destination := filepath.Join(root, "reverse-authority")
+	members := []raft.Member{
+		{ID: "reverse-c", Weight: 1, Priority: 10},
+		{ID: "reverse-a", Weight: 2, Priority: 100},
+		{ID: "reverse-b", Weight: 1, Priority: 20},
+	}
+	cut, err := InspectHashiCorpReverseCut(bytes.NewReader(source))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stage := destination + hashicorpReverseStagingTag + cut.JournalSHA256[:16]
+	if err := os.Mkdir(stage, 0700); err != nil {
+		t.Fatal(err)
+	}
+	sentinel := filepath.Join(stage, "operator-sentinel")
+	if err := os.WriteFile(sentinel, []byte("keep"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := PrepareHashiCorpWeightedGenesisFile(sourcePath, destination, HashiCorpWeightedGenesisOptions{
+		NodeID: "reverse-a", PeerNodeID: "raft:reverse-a", Incarnation: "reverse-generation",
+		Epoch: 9, RaftClusterID: "reverse-group", Members: members,
+	}); !errors.Is(err, ErrReverseMigration) {
+		t.Fatalf("staging collision err=%v, want ErrReverseMigration", err)
+	}
+	if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("staging collision published destination: %v", err)
+	}
+	if body, err := os.ReadFile(sentinel); err != nil || string(body) != "keep" {
+		t.Fatalf("staging collision consumed sentinel: %q err=%v", body, err)
+	}
+	if err := os.RemoveAll(stage); err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := PrepareHashiCorpWeightedGenesisFile(sourcePath, destination, HashiCorpWeightedGenesisOptions{
+		NodeID: "reverse-a", PeerNodeID: "raft:reverse-a", Incarnation: "reverse-generation",
+		Epoch: 9, RaftClusterID: "reverse-group", Members: members,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prepared, err := ValidatePreparedHashiCorpReverseGenesis(destination)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if prepared.Digest != manifest.Digest {
+		t.Fatalf("prepared manifest digest=%s want=%s", prepared.Digest, manifest.Digest)
+	}
+	if manifest.Destination.Members[1].ID != "reverse-b" || manifest.Destination.Members[2].ID != "reverse-c" || manifest.Destination.Members[0].ID != "reverse-a" ||
+		manifest.Destination.Members[0].Weight != 2 || manifest.Destination.Members[0].Priority != 100 {
+		t.Fatalf("reverse members were not normalized: %+v", manifest.Destination.Members)
+	}
+	if _, err := PrepareHashiCorpWeightedGenesisFile(sourcePath, destination, HashiCorpWeightedGenesisOptions{
+		NodeID: "reverse-a", PeerNodeID: "raft:reverse-a", Incarnation: "reverse-generation",
+		Epoch: 9, RaftClusterID: "reverse-group", Members: members,
+	}); !errors.Is(err, ErrReverseMigration) {
+		t.Fatalf("repeated file prepare err=%v, want ErrReverseMigration", err)
+	}
+
+	quarantine := filepath.Join(root, "reverse-quarantine")
+	rolled, err := QuarantineHashiCorpReverseGenesis(destination, quarantine)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rolled.Digest != manifest.Digest {
+		t.Fatalf("rolled manifest digest=%s want=%s", rolled.Digest, manifest.Digest)
+	}
+	if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("destination remains after quarantine: %v", err)
+	}
+	validated, err := ValidateQuarantinedHashiCorpReverseGenesis(quarantine)
+	if err != nil || validated.Digest != manifest.Digest {
+		t.Fatalf("quarantine validation=%+v err=%v", validated, err)
+	}
+	if _, err := QuarantineHashiCorpReverseGenesis(destination, quarantine); !errors.Is(err, ErrReverseMigration) {
+		t.Fatalf("repeated quarantine err=%v, want ErrReverseMigration", err)
+	}
+	if _, err := os.Stat(filepath.Join(quarantine, hashicorpReverseManifest)); err != nil {
+		t.Fatalf("repeated quarantine changed artifact: %v", err)
+	}
+}
+
+func TestHashiCorpReversePreparedValidationRejectsTampering(t *testing.T) {
+	image, _ := genesisJournal(t, false)
+	source := rewriteReverseSource(t, image, string(EngineHashiCorpRaft), false, false)
+	root := t.TempDir()
+	destination := filepath.Join(root, "reverse")
+	if _, err := PrepareHashiCorpWeightedGenesis(bytes.NewReader(source), destination, HashiCorpWeightedGenesisOptions{
+		NodeID: "reverse-a", PeerNodeID: "raft:reverse-a", Incarnation: "reverse-generation",
+		Epoch: 9, RaftClusterID: "reverse-group",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(destination, filename)
+	db, err := bolt.Open(path, 0600, &bolt.Options{Timeout: time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.Update(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(stateBucket)
+		var status Status
+		if err := json.Unmarshal(bucket.Get(stateKey), &status); err != nil {
+			return err
+		}
+		status.HeadHash = "tampered"
+		return putState(tx, status)
+	})
+	if err == nil {
+		err = db.Sync()
+	}
+	err = errors.Join(err, db.Close())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ValidatePreparedHashiCorpReverseGenesis(destination); !errors.Is(err, ErrReverseMigration) {
+		t.Fatalf("tampered destination validation err=%v, want ErrReverseMigration", err)
+	}
+	quarantine := filepath.Join(root, "quarantine")
+	if _, err := QuarantineHashiCorpReverseGenesis(destination, quarantine); !errors.Is(err, ErrReverseMigration) {
+		t.Fatalf("tampered destination quarantine err=%v, want ErrReverseMigration", err)
+	}
+	if _, err := os.Stat(filepath.Join(destination, hashicorpReverseManifest)); err != nil {
+		t.Fatalf("failed quarantine removed destination: %v", err)
+	}
+	if _, err := os.Lstat(quarantine); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed quarantine created quarantine: %v", err)
+	}
+
+	manifestPath := filepath.Join(destination, hashicorpReverseManifest)
+	body, err := os.ReadFile(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(body, &raw); err != nil {
+		t.Fatal(err)
+	}
+	raw["unknown"] = true
+	body, err = json.Marshal(raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(manifestPath, append(body, '\n'), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := readHashiCorpReverseManifest(manifestPath); !errors.Is(err, ErrReverseMigration) {
+		t.Fatalf("unknown manifest field err=%v, want ErrReverseMigration", err)
+	}
 }
