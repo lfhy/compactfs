@@ -17,8 +17,9 @@ func writeInventoryStateMember(t *testing.T, directory string, target HashiCorpT
 	if err := os.MkdirAll(directory, 0700); err != nil {
 		t.Fatal(err)
 	}
-	staticMembers := make([]hashicorpraft.Member, 0, len(target.Members))
-	for _, targetMember := range target.Members {
+	static := HashiCorpTargetStaticMembers(target)
+	staticMembers := make([]hashicorpraft.Member, 0, len(static))
+	for _, targetMember := range static {
 		staticMembers = append(staticMembers, hashicorpraft.Member{ID: targetMember.NodeID, Address: targetMember.Address})
 	}
 	identity, err := hashicorpraft.EnsureIdentity(directory, hashicorpraft.IdentitySpec{

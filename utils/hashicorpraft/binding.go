@@ -101,6 +101,22 @@ func validateConfigurationIdentity(configuration raft.Configuration, identity Id
 	return nil
 }
 
+// validateSnapshotConfiguration chooses the authorization set for a durable
+// snapshot configuration. Without a membership plan the immutable bootstrap
+// digest stays authoritative. With a plan the configuration must be a complete
+// voter subset of that exact plan: AddVoter legitimately widens the live
+// configuration beyond the bootstrap identity, while the plan still bounds
+// every member ID/address and rejects unknown or duplicate voters.
+func validateSnapshotConfiguration(configuration raft.Configuration, fsm *callbackFSM) error {
+	if fsm != nil {
+		if plan := fsm.membershipPlan(); plan != nil {
+			return validateConfigurationInPlan(configuration, *plan)
+		}
+		return validateConfigurationIdentity(configuration, fsm.identity)
+	}
+	return fmt.Errorf("%w: snapshot FSM is nil", ErrConfiguration)
+}
+
 // staticConfigurationLogStore prevents upstream Raft from persisting any
 // configuration-change entry other than the exact static voter set bound in the
 // durable identity. It therefore rejects a configuration delivered by an

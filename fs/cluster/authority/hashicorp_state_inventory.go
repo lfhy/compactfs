@@ -90,6 +90,11 @@ type HashiCorpTargetStateRecord struct {
 	IdentitySHA256  string `json:"identity_sha256"`
 	RaftStoreSHA256 string `json:"raft_store_sha256"`
 	BootstrapSHA256 string `json:"bootstrap_sha256"`
+	// BootstrapState distinguishes an original migrated member's completed
+	// bootstrap marker from a plan-added joiner whose durable state was
+	// installed through the raft snapshot path. Version-1 inventories leave
+	// this field empty, so their canonical digests are unchanged.
+	BootstrapState  string `json:"bootstrap_state,omitempty"`
 	SnapshotsSHA256 string `json:"snapshots_sha256"`
 	SnapshotFiles   uint64 `json:"snapshot_files"`
 	SnapshotBytes   uint64 `json:"snapshot_bytes"`
@@ -270,6 +275,21 @@ func ValidateHashiCorpTargetStateInventory(target HashiCorpTargetManifest, inven
 		if record.StateSHA256 != combinedStateDigest(record.IdentitySHA256, record.RaftStoreSHA256, record.BootstrapSHA256, record.SnapshotsSHA256) {
 			return fmt.Errorf("%w: state digest does not cover component digests for %q", ErrMigrationMismatch, record.NodeID)
 		}
+		switch record.BootstrapState {
+		case "":
+			// Version-1 inventories predate the explicit bootstrap-state field
+			// and remain canonical without it.
+		case "complete":
+			if !hashiCorpTargetMemberIsStatic(target, record.NodeID) {
+				return fmt.Errorf("%w: plan-added member %q records a completed bootstrap marker", ErrMigrationMismatch, record.NodeID)
+			}
+		case "absent":
+			if hashiCorpTargetMemberIsStatic(target, record.NodeID) {
+				return fmt.Errorf("%w: static member %q records an absent bootstrap marker", ErrMigrationMismatch, record.NodeID)
+			}
+		default:
+			return fmt.Errorf("%w: invalid bootstrap state %q for %q", ErrMigrationMismatch, record.BootstrapState, record.NodeID)
+		}
 		previous = record.NodeID
 	}
 	return nil
@@ -304,8 +324,12 @@ func inspectHashiCorpTargetStateMember(target HashiCorpTargetManifest, member Ha
 }
 
 func hashicorpTargetStateConfigurationDigest(target HashiCorpTargetManifest) (string, error) {
-	staticMembers := make([]hashicorpraft.Member, 0, len(target.Members))
-	for _, targetMember := range target.Members {
+	members := target.Members
+	if target.FormatVersion == hashicorpRollbackTargetManifestVersion {
+		members = target.StaticMembers
+	}
+	staticMembers := make([]hashicorpraft.Member, 0, len(members))
+	for _, targetMember := range members {
 		staticMembers = append(staticMembers, hashicorpraft.Member{ID: targetMember.NodeID, Address: targetMember.Address})
 	}
 	configurationDigest, err := hashicorpraft.StaticConfigurationSHA256(staticMembers)
@@ -323,10 +347,32 @@ func validateHashiCorpTargetStateMemberIdentity(target HashiCorpTargetManifest, 
 	if err != nil {
 		return err
 	}
-	return validateHashiCorpTargetStateMemberIdentityWithConfigurationDigest(target, member, directory, allowInitializing, configurationDigest)
+	return validateHashiCorpTargetStateMemberIdentityWithConfigurationDigestAndBootstrap(target, member, directory, allowInitializing, hashiCorpTargetMemberIsStatic(target, member.NodeID), configurationDigest)
 }
 
 func validateHashiCorpTargetStateMemberIdentityWithConfigurationDigest(target HashiCorpTargetManifest, member HashiCorpTargetMember, directory string, allowInitializing bool, configurationDigest string) error {
+	return validateHashiCorpTargetStateMemberIdentityWithConfigurationDigestAndBootstrap(target, member, directory, allowInitializing, hashiCorpTargetMemberIsStatic(target, member.NodeID), configurationDigest)
+}
+
+// hashiCorpTargetMemberIsStatic reports whether the member belongs to the
+// immutable migrated target configuration. A version-2 rollback target keeps
+// the original member list in StaticMembers and may additionally list members
+// added by the live plan. Static members retain the bootstrap marker written
+// by the real first-start restore; plan-added members have no such marker
+// because their first durable state arrives through InstallSnapshot.
+func hashiCorpTargetMemberIsStatic(target HashiCorpTargetManifest, nodeID string) bool {
+	if target.FormatVersion != hashicorpRollbackTargetManifestVersion {
+		return true
+	}
+	for _, member := range target.StaticMembers {
+		if member.NodeID == nodeID {
+			return true
+		}
+	}
+	return false
+}
+
+func validateHashiCorpTargetStateMemberIdentityWithConfigurationDigestAndBootstrap(target HashiCorpTargetManifest, member HashiCorpTargetMember, directory string, allowInitializing, requireBootstrap bool, configurationDigest string) error {
 	info, err := os.Lstat(directory)
 	if err != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
 		return fmt.Errorf("%w: state directory for %q is not a regular directory: %v", ErrMigrationMismatch, member.NodeID, err)
@@ -335,10 +381,21 @@ func validateHashiCorpTargetStateMemberIdentityWithConfigurationDigest(target Ha
 	storePath := filepath.Join(directory, "raft.db")
 	bootstrapPath := filepath.Join(directory, "bootstrap-state.json")
 	snapshotsPath := filepath.Join(directory, "snapshots")
-	for _, path := range []string{identityPath, storePath, bootstrapPath} {
+	required := []string{identityPath, storePath}
+	if requireBootstrap {
+		required = append(required, bootstrapPath)
+	}
+	for _, path := range required {
 		info, err := os.Lstat(path)
 		if err != nil || !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 || info.Size() == 0 {
 			return fmt.Errorf("%w: required state file %s is missing, empty, or non-regular", ErrMigrationMismatch, path)
+		}
+	}
+	if !requireBootstrap {
+		if _, statErr := os.Lstat(bootstrapPath); statErr == nil {
+			return fmt.Errorf("%w: plan-added member %q unexpectedly has a bootstrap marker", ErrMigrationMismatch, member.NodeID)
+		} else if !errors.Is(statErr, os.ErrNotExist) {
+			return fmt.Errorf("%w: inspect bootstrap marker for %q: %v", ErrMigrationMismatch, member.NodeID, statErr)
 		}
 	}
 	snapshotInfo, err := os.Lstat(snapshotsPath)
@@ -357,12 +414,14 @@ func validateHashiCorpTargetStateMemberIdentityWithConfigurationDigest(target Ha
 	if identity.ConfigurationSHA256 != configurationDigest {
 		return fmt.Errorf("%w: identity for %q has a different static configuration", ErrMigrationMismatch, member.NodeID)
 	}
-	expectation := bootstrapMarkerCompleted
-	if allowInitializing {
-		expectation = bootstrapMarkerInitializing
-	}
-	if err := validateBootstrapMarker(bootstrapPath, identity, expectation); err != nil {
-		return err
+	if requireBootstrap {
+		expectation := bootstrapMarkerCompleted
+		if allowInitializing {
+			expectation = bootstrapMarkerInitializing
+		}
+		if err := validateBootstrapMarker(bootstrapPath, identity, expectation); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -376,7 +435,8 @@ func inspectHashiCorpTargetStateMemberWithBootstrap(target HashiCorpTargetManife
 }
 
 func inspectHashiCorpTargetStateMemberWithBootstrapAndConfigurationDigest(target HashiCorpTargetManifest, member HashiCorpTargetMember, directory string, allowInitializing bool, configurationDigest string) (HashiCorpTargetStateRecord, error) {
-	if err := validateHashiCorpTargetStateMemberIdentityWithConfigurationDigest(target, member, directory, allowInitializing, configurationDigest); err != nil {
+	requireBootstrap := hashiCorpTargetMemberIsStatic(target, member.NodeID)
+	if err := validateHashiCorpTargetStateMemberIdentityWithConfigurationDigestAndBootstrap(target, member, directory, allowInitializing, requireBootstrap, configurationDigest); err != nil {
 		return HashiCorpTargetStateRecord{}, err
 	}
 	identityPath := filepath.Join(directory, "engine-identity.json")
@@ -391,9 +451,25 @@ func inspectHashiCorpTargetStateMemberWithBootstrapAndConfigurationDigest(target
 	if err != nil {
 		return HashiCorpTargetStateRecord{}, err
 	}
-	bootstrapDigest, err := hashFileSHA256(bootstrapPath, maxStateInventorySmallFile)
-	if err != nil {
-		return HashiCorpTargetStateRecord{}, err
+	bootstrapDigest, bootstrapState := "", ""
+	if requireBootstrap {
+		bootstrapDigest, err = hashFileSHA256(bootstrapPath, maxStateInventorySmallFile)
+		if err != nil {
+			return HashiCorpTargetStateRecord{}, err
+		}
+		bootstrapState = "complete"
+	} else if _, statErr := os.Lstat(bootstrapPath); errors.Is(statErr, os.ErrNotExist) {
+		// A plan-added joiner receives its first state through the validated
+		// raft snapshot; product's join path does not write a static bootstrap
+		// marker. Bind that absence explicitly so a later appearing marker is
+		// a digest change rather than silent drift.
+		sum := sha256.Sum256([]byte("absent"))
+		bootstrapDigest = hex.EncodeToString(sum[:])
+		bootstrapState = "absent"
+	} else if statErr != nil {
+		return HashiCorpTargetStateRecord{}, statErr
+	} else {
+		return HashiCorpTargetStateRecord{}, fmt.Errorf("%w: plan-added member %q unexpectedly has a bootstrap marker", ErrMigrationMismatch, member.NodeID)
 	}
 	snapshotDigest, snapshotFiles, snapshotBytes, err := hashSnapshotTree(snapshotsPath)
 	if err != nil {
@@ -401,7 +477,7 @@ func inspectHashiCorpTargetStateMemberWithBootstrapAndConfigurationDigest(target
 	}
 	return HashiCorpTargetStateRecord{
 		NodeID: member.NodeID, IdentitySHA256: identityDigest, RaftStoreSHA256: storeDigest,
-		BootstrapSHA256: bootstrapDigest, SnapshotsSHA256: snapshotDigest,
+		BootstrapSHA256: bootstrapDigest, BootstrapState: bootstrapState, SnapshotsSHA256: snapshotDigest,
 		SnapshotFiles: snapshotFiles, SnapshotBytes: snapshotBytes,
 		StateSHA256: combinedStateDigest(identityDigest, storeDigest, bootstrapDigest, snapshotDigest),
 	}, nil

@@ -476,6 +476,7 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 	defer func() { revokeReplay() }()
 	fsm := newCallbackFSM(identity, hooks, replayCtx, n.opts.MaxSnapshotBytes)
 	fsm.snapshotPeerNodeIDs = n.opts.SnapshotPeerNodeIDs
+	fsm.setMembershipPlan(n.membership.Load())
 	snapshotStore := newCallbackSnapshotStore(snapshotFile, fsm)
 	decision, err := prepareBootstrap(n.opts.Dir, identity, store, snapshotStore, configuration, n.opts.JoinExisting, n.opts.Membership, n.opts.Members)
 	if err != nil {
@@ -987,6 +988,9 @@ func (n *Node) InstallMembershipPlan(ctx context.Context, plan MembershipPlan) e
 	boundStore.installMembershipPlan(&plan)
 	if peers := plan.snapshotPeerNodeIDs(); peers != nil && n.fsm != nil {
 		n.fsm.setSnapshotPeerNodeIDs(peers)
+	}
+	if n.fsm != nil {
+		n.fsm.setMembershipPlan(&plan)
 	}
 	n.membership.Store(&plan)
 	return nil

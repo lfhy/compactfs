@@ -100,6 +100,16 @@ func NewHashiCorpStartedRollbackTargetStopInventorySet(cfg HashiCorpStartedRollb
 	if err != nil {
 		return nil, fmt.Errorf("%w: load runtime target manifest: %v", ErrMigrationRolloutProof, err)
 	}
+	// A started-rollback plan widens only the live effective target: the
+	// immutable on-disk manifest stays three members while the committed
+	// HashiCorp membership (and this stop set) has four. Re-derive the exact
+	// effective target from the byte-bound plan instead of treating the
+	// plan-added member as unknown.
+	binding, err := cfg.Rollout.startedRollbackTarget()
+	if err != nil {
+		return nil, err
+	}
+	manifest = binding.Target
 	for memberID, directory := range cfg.TargetCompletionDirectories {
 		if err := validateMigrationRolloutPath("target "+memberID+" completion directory", directory); err != nil {
 			return nil, err

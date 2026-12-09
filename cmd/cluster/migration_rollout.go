@@ -112,6 +112,18 @@ type MigrationRolloutConfig struct {
 	HashiCorpTargetManifestPath    string
 	HashiCorpTargetInventoryPath   string
 	HashiCorpConversionReceiptPath string
+	// HashiCorpStartedRollbackPlanPath binds the derived started-rollback
+	// effective target to an explicit operator plan. It is optional and only
+	// meaningful for the started-rollback actions. The immutable
+	// HashiCorpTargetManifestPath/rollout state keep binding the original
+	// migrated member set; the plan can only widen that set through an exact,
+	// re-derived version-2 target and the byte-exact live membership plan.
+	HashiCorpStartedRollbackPlanPath string
+	// HashiCorpMembershipPlanPath is the live HashiCorp membership plan file
+	// the plan was derived from. Every started-rollback action reloads and
+	// re-derives the effective target from this exact file, so a swapped or
+	// edited plan fails closed before target stop, control copy or quarantine.
+	HashiCorpMembershipPlanPath string
 	// First-start fields bind an initializing seed to the offline sidecar
 	// bundle. They are intentionally separate from the completed target
 	// inventory: a seed marker must never satisfy the serving evidence gate.
@@ -426,6 +438,13 @@ func NewMigrationRollout(cfg MigrationRolloutConfig) (*MigrationRollout, error) 
 		if strings.TrimSpace(cfg.HashiCorpMaterializationCheckpointPath) != "" {
 			evidencePaths["HashiCorp materialization checkpoint"] = cfg.HashiCorpMaterializationCheckpointPath
 		}
+	}
+	if strings.TrimSpace(cfg.HashiCorpStartedRollbackPlanPath) != "" || strings.TrimSpace(cfg.HashiCorpMembershipPlanPath) != "" {
+		if strings.TrimSpace(cfg.HashiCorpStartedRollbackPlanPath) == "" || strings.TrimSpace(cfg.HashiCorpMembershipPlanPath) == "" {
+			return nil, fmt.Errorf("%w: started rollback plan and live membership plan must be provided together", ErrMigrationRollout)
+		}
+		evidencePaths["HashiCorp started rollback plan"] = cfg.HashiCorpStartedRollbackPlanPath
+		evidencePaths["HashiCorp live membership plan"] = cfg.HashiCorpMembershipPlanPath
 	}
 	seenEvidencePaths := make(map[string]string, len(evidencePaths))
 	for name, path := range evidencePaths {
@@ -2939,6 +2958,8 @@ func validateMigrationRolloutManagedPaths(cfg MigrationRolloutConfig) error {
 		{name: "meta quiesce evidence", path: cfg.MetaQuiesceEvidencePath},
 		{name: "Auth quiesce evidence", path: cfg.AuthQuiesceEvidencePath},
 		{name: "native drain evidence", path: cfg.NativeDrainEvidencePath},
+		{name: "HashiCorp started rollback plan", path: cfg.HashiCorpStartedRollbackPlanPath},
+		{name: "HashiCorp live membership plan", path: cfg.HashiCorpMembershipPlanPath},
 	}
 	if cfg.Destination.Engine == clusterauthority.EngineHashiCorpRaft {
 		paths = append(paths, struct {

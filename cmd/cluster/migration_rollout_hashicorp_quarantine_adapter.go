@@ -22,7 +22,7 @@ type HashiCorpStartedRollbackQuarantineSet struct {
 	target                   cm.HashiCorpTargetManifest
 	authority                cm.AuthorityMigrationManifest
 	authoritySourceDirectory string
-	targetManifestPath       string
+	targetLoader             func() (cm.HashiCorpTargetManifest, error)
 	inventoryPath            string
 	inventorySHA256          string
 	destinations             map[string]string
@@ -48,9 +48,9 @@ func NewHashiCorpStartedRollbackQuarantineSet(rollout *MigrationRollout) (*Hashi
 	if strings.TrimSpace(rollout.cfg.HashiCorpTargetRollbackInventoryPath) == "" {
 		return nil, fmt.Errorf("%w: durable HashiCorp rollback inventory path is required", ErrMigrationRolloutState)
 	}
-	target, err := cm.LoadHashiCorpTargetManifest(rollout.cfg.HashiCorpTargetManifestPath)
+	target, err := rollout.startedRollbackTargetManifest()
 	if err != nil {
-		return nil, fmt.Errorf("%w: load HashiCorp quarantine target: %v", ErrMigrationRolloutProof, err)
+		return nil, err
 	}
 	authority, err := cm.ValidateAuthorityMigrationSource(rollout.cfg.AuthoritySourceDirectory, cm.EngineHashiCorpRaft)
 	if err != nil {
@@ -78,10 +78,14 @@ func NewHashiCorpStartedRollbackQuarantineSet(rollout *MigrationRollout) (*Hashi
 	for _, member := range target.Members {
 		memberIDs[member.NodeID] = struct{}{}
 	}
+	binding, err := rollout.startedRollbackTarget()
+	if err != nil {
+		return nil, err
+	}
 	for name, paths := range map[string]map[string]string{
-		"destination": rollout.cfg.HashiCorpAuthorityDestinationDirectories,
-		"quarantine":  rollout.cfg.HashiCorpAuthorityQuarantineDirectories,
-		"state":       rollout.cfg.HashiCorpTargetStateDirectories,
+		"destination": binding.Destinations,
+		"quarantine":  binding.Quarantines,
+		"state":       binding.States,
 	} {
 		if err := validateHashiCorpQuarantineMemberMap(name, paths, memberIDs); err != nil {
 			return nil, err
@@ -90,12 +94,12 @@ func NewHashiCorpStartedRollbackQuarantineSet(rollout *MigrationRollout) (*Hashi
 	return &HashiCorpStartedRollbackQuarantineSet{
 		target: target, authority: authority,
 		authoritySourceDirectory: rollout.cfg.AuthoritySourceDirectory,
-		targetManifestPath:       rollout.cfg.HashiCorpTargetManifestPath,
+		targetLoader:             rollout.startedRollbackTargetManifest,
 		inventoryPath:            rollout.cfg.HashiCorpTargetRollbackInventoryPath,
 		inventorySHA256:          inventorySHA256,
-		destinations:             cloneStringMap(rollout.cfg.HashiCorpAuthorityDestinationDirectories),
-		quarantines:              cloneStringMap(rollout.cfg.HashiCorpAuthorityQuarantineDirectories),
-		targetStateDirs:          cloneStringMap(rollout.cfg.HashiCorpTargetStateDirectories), memberIDs: memberIDs,
+		destinations:             cloneStringMap(binding.Destinations),
+		quarantines:              cloneStringMap(binding.Quarantines),
+		targetStateDirs:          cloneStringMap(binding.States), memberIDs: memberIDs,
 	}, nil
 }
 
@@ -149,7 +153,7 @@ func (q *HashiCorpStartedRollbackQuarantineSet) Members(ctx context.Context, mem
 			return fmt.Errorf("%w: quarantine member %q lacks stopped zero-write non-serving proof", ErrMigrationRolloutProof, member.MemberID)
 		}
 	}
-	target, err := cm.LoadHashiCorpTargetManifest(q.targetManifestPath)
+	target, err := q.targetLoader()
 	if err != nil || target.MigrationID != q.target.MigrationID || target.TargetDigest != q.target.TargetDigest || !reflect.DeepEqual(target.Members, q.target.Members) {
 		return fmt.Errorf("%w: HashiCorp quarantine target manifest changed", ErrMigrationRolloutProof)
 	}

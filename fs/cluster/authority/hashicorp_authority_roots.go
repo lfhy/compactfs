@@ -301,6 +301,7 @@ func ValidateHashiCorpAuthorityRuntimeRootSet(target HashiCorpTargetManifest, au
 	}
 	for _, member := range target.Members {
 		nodeID := member.NodeID
+		static := hashiCorpTargetMemberIsStatic(target, nodeID)
 		root := resolvedDestinations[nodeID]
 		stateDirectory := resolvedStateDirectories[nodeID]
 		expectedStateDirectory := filepath.Join(root, hashicorpStateDirName)
@@ -311,21 +312,62 @@ func ValidateHashiCorpAuthorityRuntimeRootSet(target HashiCorpTargetManifest, au
 		if statErr != nil || !rootInfo.IsDir() || rootInfo.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("%w: opened Authority root for %q is not a regular directory: %v", ErrMigrationMismatch, nodeID, statErr)
 		}
-		manifest, manifestErr := LoadAuthorityMigrationManifest(root)
-		if manifestErr != nil {
-			return fmt.Errorf("%w: load opened Authority migration for %q: %v", ErrMigrationMismatch, nodeID, manifestErr)
-		}
-		if !sameMigrationIdentity(manifest, authorityManifest) {
-			return fmt.Errorf("%w: opened Authority migration for %q differs", ErrMigrationMismatch, nodeID)
-		}
-		gotTarget, targetErr := LoadHashiCorpTargetManifest(HashiCorpTargetManifestPath(root))
-		if targetErr != nil {
-			return fmt.Errorf("%w: load opened HashiCorp target for %q: %v", ErrMigrationMismatch, nodeID, targetErr)
-		}
-		gotDigest, gotDigestErr := hashicorpTargetDigest(gotTarget)
-		wantDigest, wantDigestErr := hashicorpTargetDigest(target)
-		if gotDigestErr != nil || wantDigestErr != nil || gotTarget.MigrationID != target.MigrationID || gotTarget.TargetDigest != target.TargetDigest || gotDigest != wantDigest {
-			return fmt.Errorf("%w: opened HashiCorp target for %q differs", ErrMigrationMismatch, nodeID)
+		if static {
+			manifest, manifestErr := LoadAuthorityMigrationManifest(root)
+			if manifestErr != nil {
+				return fmt.Errorf("%w: load opened Authority migration for %q: %v", ErrMigrationMismatch, nodeID, manifestErr)
+			}
+			if !sameMigrationIdentity(manifest, authorityManifest) {
+				return fmt.Errorf("%w: opened Authority migration for %q differs", ErrMigrationMismatch, nodeID)
+			}
+			gotTarget, targetErr := LoadHashiCorpTargetManifest(HashiCorpTargetManifestPath(root))
+			if targetErr != nil {
+				return fmt.Errorf("%w: load opened HashiCorp target for %q: %v", ErrMigrationMismatch, nodeID, targetErr)
+			}
+			if target.FormatVersion == hashicorpRollbackTargetManifestVersion {
+				// A plan-added member has no migrated target file. A static
+				// member must retain exactly the immutable source target; the
+				// derived rollback target never rewrites or replaces it.
+				staticTarget := HashiCorpTargetManifest{
+					Format: hashicorpTargetManifestFormat, FormatVersion: hashicorpTargetManifestVersion,
+					MigrationID: target.MigrationID, ClusterID: target.ClusterID, GroupID: target.GroupID,
+					Generation: target.Generation, Epoch: target.Epoch,
+					Members: append([]HashiCorpTargetMember(nil), target.StaticMembers...),
+				}
+				staticDigest, digestErr := hashicorpTargetDigestV1(staticTarget)
+				if digestErr != nil || staticDigest != target.SourceTargetDigest {
+					return fmt.Errorf("%w: derived rollback target has an invalid static member set", ErrMigrationMismatch)
+				}
+				staticTarget.TargetDigest = staticDigest
+				staticTarget.CreatedAt = gotTarget.CreatedAt
+				if gotTarget.FormatVersion != hashicorpTargetManifestVersion || gotTarget.MigrationID != target.MigrationID ||
+					gotTarget.TargetDigest != target.SourceTargetDigest || gotTarget.ClusterID != target.ClusterID || gotTarget.GroupID != target.GroupID ||
+					gotTarget.Generation != target.Generation || gotTarget.Epoch != target.Epoch || !equalHashiCorpTargetMembers(gotTarget.Members, target.StaticMembers) {
+					return fmt.Errorf("%w: opened HashiCorp target for %q differs from the immutable source target", ErrMigrationMismatch, nodeID)
+				}
+			} else {
+				gotDigest, gotDigestErr := hashicorpTargetDigest(gotTarget)
+				wantDigest, wantDigestErr := hashicorpTargetDigest(target)
+				if gotDigestErr != nil || wantDigestErr != nil || gotTarget.MigrationID != target.MigrationID || gotTarget.TargetDigest != target.TargetDigest || gotDigest != wantDigest {
+					return fmt.Errorf("%w: opened HashiCorp target for %q differs", ErrMigrationMismatch, nodeID)
+				}
+			}
+		} else {
+			// A plan-added voter joined an existing group from an empty root.
+			// Its root must not claim a migrated Authority or a static target;
+			// the effective rollback identity is bound through the plan digest
+			// in the derived target and the durable raft snapshot.
+			if _, err := os.Lstat(filepath.Join(root, authorityMigrationFile)); !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("%w: plan-added Authority root %q unexpectedly has a migration manifest: %v", ErrMigrationMismatch, nodeID, err)
+			}
+			if _, err := os.Lstat(HashiCorpTargetManifestPath(root)); !errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("%w: plan-added Authority root %q unexpectedly has a target manifest: %v", ErrMigrationMismatch, nodeID, err)
+			}
+			for _, marker := range []string{filepath.Join(root, hashicorpBootstrapFile), filepath.Join(stateDirectory, hashicorpBootstrapFile)} {
+				if _, err := os.Lstat(marker); !errors.Is(err, os.ErrNotExist) {
+					return fmt.Errorf("%w: plan-added Authority root %q unexpectedly has a bootstrap marker %s: %v", ErrMigrationMismatch, nodeID, marker, err)
+				}
+			}
 		}
 		identity, exists, identityErr := readEngineIdentity(root)
 		if identityErr != nil {
@@ -350,6 +392,18 @@ func ValidateHashiCorpAuthorityRuntimeRootSet(target HashiCorpTargetManifest, au
 		}
 	}
 	return nil
+}
+
+func equalHashiCorpTargetMembers(left, right []HashiCorpTargetMember) bool {
+	if len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		if left[index] != right[index] {
+			return false
+		}
+	}
+	return true
 }
 
 // RollbackHashiCorpAuthorityRootSetToQuarantines moves a fresh root set to

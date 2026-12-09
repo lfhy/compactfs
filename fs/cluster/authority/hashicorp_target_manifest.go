@@ -18,10 +18,16 @@ import (
 )
 
 const (
-	hashicorpTargetManifestFormat   = "compactfs-hashicorp-target"
-	hashicorpTargetManifestVersion  = uint32(1)
-	hashicorpTargetManifestFile     = "hashicorp-target.json"
-	maxHashicorpTargetManifestBytes = int64(128 << 10)
+	hashicorpTargetManifestFormat  = "compactfs-hashicorp-target"
+	hashicorpTargetManifestVersion = uint32(1)
+	// hashicorpRollbackTargetManifestVersion derives an effective rollback
+	// member set without mutating the immutable original target manifest. The
+	// original file remains version 1 and keeps only the migrated members;
+	// version 2 records that source digest plus the live plan's effective
+	// members and the original static identity configuration.
+	hashicorpRollbackTargetManifestVersion = uint32(2)
+	hashicorpTargetManifestFile            = "hashicorp-target.json"
+	maxHashicorpTargetManifestBytes        = int64(128 << 10)
 )
 
 // HashiCorpTargetMember records one physical target identity. The certificate
@@ -49,8 +55,17 @@ type HashiCorpTargetManifest struct {
 	Generation    uint64                  `json:"generation"`
 	Epoch         uint64                  `json:"epoch"`
 	Members       []HashiCorpTargetMember `json:"members"`
-	TargetDigest  string                  `json:"target_digest"`
-	CreatedAt     string                  `json:"created_at"`
+	// StaticMembers is present only in the derived rollback target (version
+	// 2). It is exactly the immutable source target's member list and keeps
+	// every engine identity bound to the original static configuration digest
+	// even when the live plan has added voters. Nothing in the original
+	// version-1 target manifest changes.
+	StaticMembers          []HashiCorpTargetMember `json:"static_members,omitempty"`
+	SourceTargetDigest     string                  `json:"source_target_digest,omitempty"`
+	MembershipPlanRevision uint64                  `json:"membership_plan_revision,omitempty"`
+	MembershipPlanDigest   string                  `json:"membership_plan_digest,omitempty"`
+	TargetDigest           string                  `json:"target_digest"`
+	CreatedAt              string                  `json:"created_at"`
 }
 
 // HashiCorpTargetManifestPath returns the reserved target-manifest location
@@ -63,7 +78,7 @@ func HashiCorpTargetManifestPath(directory string) string {
 // uniqueness/order and target digest. It deliberately does not inspect or
 // create any Raft state.
 func ValidateHashiCorpTargetManifest(manifest HashiCorpTargetManifest) error {
-	if manifest.Format != hashicorpTargetManifestFormat || manifest.FormatVersion != hashicorpTargetManifestVersion {
+	if manifest.Format != hashicorpTargetManifestFormat || (manifest.FormatVersion != hashicorpTargetManifestVersion && manifest.FormatVersion != hashicorpRollbackTargetManifestVersion) {
 		return fmt.Errorf("%w: unsupported HashiCorp target manifest", ErrMigrationMismatch)
 	}
 	if !migrationIDPattern.MatchString(manifest.MigrationID) {
@@ -74,6 +89,40 @@ func ValidateHashiCorpTargetManifest(manifest HashiCorpTargetManifest) error {
 	}
 	if len(manifest.Members) == 0 {
 		return fmt.Errorf("%w: HashiCorp target has no static members", ErrMigrationMismatch)
+	}
+	if manifest.FormatVersion == hashicorpTargetManifestVersion {
+		if len(manifest.StaticMembers) != 0 || manifest.SourceTargetDigest != "" || manifest.MembershipPlanRevision != 0 || manifest.MembershipPlanDigest != "" {
+			return fmt.Errorf("%w: version 1 HashiCorp target cannot carry rollback membership fields", ErrMigrationMismatch)
+		}
+	} else {
+		if len(manifest.StaticMembers) == 0 || !isLowerHex(manifest.SourceTargetDigest, 64) ||
+			manifest.MembershipPlanRevision == 0 || !isLowerHex(manifest.MembershipPlanDigest, 64) {
+			return fmt.Errorf("%w: derived rollback target lacks source target or membership plan binding", ErrMigrationMismatch)
+		}
+		staticVerify := manifest
+		staticVerify.Members = manifest.StaticMembers
+		staticDigest, err := hashicorpTargetDigestV1(staticVerify)
+		if err != nil || staticDigest != manifest.SourceTargetDigest {
+			return fmt.Errorf("%w: derived rollback target source digest does not cover the static members", ErrMigrationMismatch)
+		}
+		static := make(map[string]HashiCorpTargetMember, len(manifest.StaticMembers))
+		previousStatic := ""
+		for _, member := range manifest.StaticMembers {
+			if member.NodeID == "" || previousStatic != "" && member.NodeID <= previousStatic {
+				return fmt.Errorf("%w: rollback static members are not sorted", ErrMigrationMismatch)
+			}
+			if _, duplicate := static[member.NodeID]; duplicate {
+				return fmt.Errorf("%w: duplicate rollback static member", ErrMigrationMismatch)
+			}
+			static[member.NodeID] = member
+			previousStatic = member.NodeID
+		}
+		for _, member := range manifest.Members {
+			original, present := static[member.NodeID]
+			if present && original != member {
+				return fmt.Errorf("%w: effective member %q differs from its static target identity", ErrMigrationMismatch, member.NodeID)
+			}
+		}
 	}
 	previous := ""
 	seenNode, seenAddress, seenPeer := map[string]bool{}, map[string]bool{}, map[string]bool{}
@@ -254,6 +303,57 @@ func validateHashiCorpTargetManifestForRuntime(target HashiCorpTargetManifest, c
 }
 
 func hashicorpTargetDigest(manifest HashiCorpTargetManifest) (string, error) {
+	if manifest.FormatVersion == hashicorpRollbackTargetManifestVersion {
+		type identityV2 struct {
+			ClusterID              string                  `json:"cluster_id"`
+			GroupID                string                  `json:"group_id"`
+			Generation             uint64                  `json:"generation"`
+			Epoch                  uint64                  `json:"epoch"`
+			Members                []HashiCorpTargetMember `json:"members"`
+			StaticMembers          []HashiCorpTargetMember `json:"static_members"`
+			SourceTargetDigest     string                  `json:"source_target_digest"`
+			MembershipPlanRevision uint64                  `json:"membership_plan_revision"`
+			MembershipPlanDigest   string                  `json:"membership_plan_digest"`
+		}
+		raw, err := json.Marshal(identityV2{manifest.ClusterID, manifest.GroupID, manifest.Generation, manifest.Epoch,
+			manifest.Members, manifest.StaticMembers, manifest.SourceTargetDigest,
+			manifest.MembershipPlanRevision, manifest.MembershipPlanDigest})
+		if err != nil {
+			return "", fmt.Errorf("%w: encode rollback target identity: %v", ErrMigrationMismatch, err)
+		}
+		sum := sha256.Sum256(raw)
+		return hex.EncodeToString(sum[:]), nil
+	}
+	return hashicorpTargetDigestV1(manifest)
+}
+
+// HashiCorpTargetMatchesDurableIdentity binds an effective target manifest to
+// the immutable target identity recorded in durable rollout state. The exact
+// version-1 manifest must equal the recorded digest. A version-2 rollback
+// target is accepted only when its SourceTargetDigest is that same immutable
+// digest, so plan-added voters can be rolled back without rewriting the
+// original target or pretending that its digest covers them.
+func HashiCorpTargetMatchesDurableIdentity(target HashiCorpTargetManifest, migrationID, targetDigest string) bool {
+	if target.MigrationID != migrationID {
+		return false
+	}
+	if target.FormatVersion == hashicorpTargetManifestVersion {
+		return target.TargetDigest == targetDigest
+	}
+	return target.FormatVersion == hashicorpRollbackTargetManifestVersion && target.SourceTargetDigest == targetDigest
+}
+
+// HashiCorpTargetStaticMembers returns the immutable migrated member set. For
+// a version-2 rollback target this is StaticMembers; a version-1 target is
+// entirely static.
+func HashiCorpTargetStaticMembers(target HashiCorpTargetManifest) []HashiCorpTargetMember {
+	if target.FormatVersion == hashicorpRollbackTargetManifestVersion {
+		return append([]HashiCorpTargetMember(nil), target.StaticMembers...)
+	}
+	return append([]HashiCorpTargetMember(nil), target.Members...)
+}
+
+func hashicorpTargetDigestV1(manifest HashiCorpTargetManifest) (string, error) {
 	type identity struct {
 		ClusterID  string                  `json:"cluster_id"`
 		GroupID    string                  `json:"group_id"`

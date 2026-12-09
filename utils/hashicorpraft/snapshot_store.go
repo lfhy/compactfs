@@ -29,7 +29,7 @@ func (s *callbackSnapshotStore) Create(version raft.SnapshotVersion, index, term
 	if configurationIndex == 0 {
 		return nil, fmt.Errorf("%w: snapshot configuration index is zero", ErrConfiguration)
 	}
-	if err := validateConfigurationIdentity(configuration, s.fsm.identity); err != nil {
+	if err := validateSnapshotConfiguration(configuration, s.fsm); err != nil {
 		return nil, fmt.Errorf("%w: reject snapshot configuration before publication", err)
 	}
 	sink, err := s.delegate.Create(version, index, term, configuration, configurationIndex, trans)
@@ -52,7 +52,7 @@ func (s *callbackSnapshotStore) Open(id string) (*raft.SnapshotMeta, io.ReadClos
 		_ = reader.Close()
 		return nil, nil, fmt.Errorf("%w: durable snapshot has no configuration index", ErrConfiguration)
 	}
-	if err := validateConfigurationIdentity(meta.Configuration, s.fsm.identity); err != nil {
+	if err := validateSnapshotConfiguration(meta.Configuration, s.fsm); err != nil {
 		_ = reader.Close()
 		return nil, nil, fmt.Errorf("%w: durable snapshot configuration", err)
 	}

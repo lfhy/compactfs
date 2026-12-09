@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
@@ -102,14 +103,15 @@ func (r *MigrationRollout) PrepareStartedRollbackArtifactsFromAuthorityOptions(c
 	if !state.StartAttempted || (state.Phase != migrationRolloutPhaseTarget && state.Phase != migrationRolloutPhaseReleasePending && state.Phase != migrationRolloutPhaseServe) {
 		return zero, fmt.Errorf("%w: started rollback Authority preparation requires target, release_pending or serving state", ErrMigrationRolloutState)
 	}
-	target, err := cm.LoadHashiCorpTargetManifest(r.cfg.HashiCorpTargetManifestPath)
+	binding, err := r.startedRollbackTarget()
 	if err != nil {
-		return zero, fmt.Errorf("%w: load HashiCorp target manifest for started rollback preparation: %v", ErrMigrationRolloutState, err)
+		return zero, err
 	}
-	if target.MigrationID != state.HashiCorpTargetID || target.TargetDigest != state.HashiCorpTargetDigest {
+	target := binding.Target
+	if target.MigrationID != state.HashiCorpTargetID || !cm.HashiCorpTargetMatchesDurableIdentity(target, state.HashiCorpTargetID, state.HashiCorpTargetDigest) {
 		return zero, fmt.Errorf("%w: HashiCorp target manifest differs from rollout state", ErrMigrationRolloutState)
 	}
-	inventory, inventoryPath, err := r.startedRollbackBaselineInventory(target)
+	inventory, inventoryPath, err := r.startedRollbackBaselineInventoryForBinding(binding)
 	if err != nil {
 		return zero, fmt.Errorf("%w: load HashiCorp rollback inventory for started rollback preparation: %v", ErrMigrationRolloutState, err)
 	}
@@ -120,6 +122,23 @@ func (r *MigrationRollout) PrepareStartedRollbackArtifactsFromAuthorityOptions(c
 	targetStableStateDigest, err := cm.HashiCorpTargetStateStableSHA256(target, inventory)
 	if err != nil {
 		return zero, fmt.Errorf("%w: hash HashiCorp rollback stable projection %q for started rollback preparation: %v", ErrMigrationRolloutState, inventoryPath, err)
+	}
+	authorityDestinationSHA256 := state.HashiCorpAuthorityDestinationSHA256
+	authorityQuarantineSHA256 := state.HashiCorpAuthorityQuarantineSHA256
+	if binding.Plan != nil {
+		// The immutable state map covers only the three migrated members.
+		// The plan-bound rollback maps cover the effective live set, so the
+		// operation intent must bind those exact widened maps. The target
+		// proof built from the same plan repeats these digests and cannot be
+		// replayed against a different member set.
+		authorityDestinationSHA256, err = hashicorpAuthorityDestinationDirectoriesDigest(binding.Destinations)
+		if err != nil {
+			return zero, fmt.Errorf("%w: hash started rollback destination map: %v", ErrMigrationRolloutState, err)
+		}
+		authorityQuarantineSHA256, err = hashicorpAuthorityDestinationDirectoriesDigest(binding.Quarantines)
+		if err != nil {
+			return zero, fmt.Errorf("%w: hash started rollback quarantine map: %v", ErrMigrationRolloutState, err)
+		}
 	}
 	status, err := authority.Status(ctx)
 	if err != nil {
@@ -143,8 +162,8 @@ func (r *MigrationRollout) PrepareStartedRollbackArtifactsFromAuthorityOptions(c
 		Rollout: r, OperationPath: operationPath, FenceSHA256: fenceSHA256,
 		TargetStateDigest:          targetStateDigest,
 		TargetStableStateDigest:    targetStableStateDigest,
-		AuthorityDestinationSHA256: state.HashiCorpAuthorityDestinationSHA256,
-		AuthorityQuarantineSHA256:  state.HashiCorpAuthorityQuarantineSHA256,
+		AuthorityDestinationSHA256: authorityDestinationSHA256,
+		AuthorityQuarantineSHA256:  authorityQuarantineSHA256,
 		FenceTemplate:              template,
 		FenceBegin:                 authority.BeginWithFence,
 		End:                        authority.End,
@@ -158,6 +177,31 @@ func (r *MigrationRollout) PrepareStartedRollbackArtifactsFromAuthorityOptions(c
 			return authority.Begin(beginCtx, operation)
 		},
 	})
+}
+
+// startedRollbackBaselineInventoryForBinding selects the target state baseline
+// for the exact effective rollback target. A plan-widened target cannot reuse
+// the migration-time completed inventory because that file is bound to the
+// immutable static member set and has no record for a plan-added joiner.
+// Instead, the prepare boundary takes a read-only inventory of the live
+// effective state directories; its digest is then durably bound into the
+// operation intent. The stopped-target proof still has to reproduce the same
+// stable projection from the actual stopped roots.
+func (r *MigrationRollout) startedRollbackBaselineInventoryForBinding(binding startedRollbackTargetBinding) (cm.HashiCorpTargetStateInventory, string, error) {
+	if binding.Plan == nil {
+		return r.startedRollbackBaselineInventory(binding.Target)
+	}
+	if _, err := os.Lstat(r.cfg.HashiCorpTargetRollbackInventoryPath); err == nil {
+		inventory, loadErr := cm.LoadHashiCorpTargetStateInventory(r.cfg.HashiCorpTargetRollbackInventoryPath, binding.Target)
+		return inventory, r.cfg.HashiCorpTargetRollbackInventoryPath, loadErr
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return cm.HashiCorpTargetStateInventory{}, "", err
+	}
+	inventory, err := cm.InspectHashiCorpTargetState(binding.Target, binding.States, time.Now().UTC())
+	if err != nil {
+		return cm.HashiCorpTargetStateInventory{}, "", fmt.Errorf("inspect live effective target state: %w", err)
+	}
+	return inventory, "live effective target state", nil
 }
 
 // startedRollbackBaselineInventory selects the target state baseline that the

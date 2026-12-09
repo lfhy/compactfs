@@ -107,6 +107,82 @@ func TestSnapshotStorePublishesCapturedAndInstalledEnvelopes(t *testing.T) {
 	})
 }
 
+func TestSnapshotStoreAcceptsPlanWidenedConfiguration(t *testing.T) {
+	logger := hclog.New(&hclog.LoggerOptions{Level: hclog.Error, Output: io.Discard})
+	_, transport := raft.NewInmemTransport("local")
+	defer func() { _ = transport.Close() }()
+	identity := snapshotTestIdentity("node-1")
+	bootstrap := []Member{{ID: "node-1", Address: "local"}}
+	planned := []Member{{ID: "node-1", Address: "local"}, {ID: "node-2", Address: "127.0.0.1:54322"}}
+	plan, err := BuildMembershipPlan(identity.ClusterID, identity.GroupID, 1, nil, bootstrap, planned, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fsm := newCallbackFSM(identity, Hooks{
+		Apply: func(context.Context, *raft.Log) any { return nil }, Capture: func(context.Context) ([]byte, error) { return nil, nil },
+		Restore: func(context.Context, SnapshotMeta, []byte) error { return nil },
+	}, context.Background(), 1024)
+	fsm.setMembershipPlan(&plan)
+	widened := raftConfiguration(planned)
+	if digest, err := configurationDigest(widened); err != nil || digest == identity.ConfigurationSHA256 {
+		t.Fatalf("fixture did not widen the static configuration: digest=%s err=%v", digest, err)
+	}
+
+	t.Run("create-and-open", func(t *testing.T) {
+		delegate, err := raft.NewFileSnapshotStoreWithLogger(t.TempDir(), 2, logger)
+		if err != nil {
+			t.Fatal(err)
+		}
+		store := newCallbackSnapshotStore(delegate, fsm)
+		sink, err := store.Create(1, 10, 3, widened, 2, transport)
+		if err != nil {
+			t.Fatalf("plan-widened snapshot create: %v", err)
+		}
+		payload := bytes.Repeat([]byte("widened"), 100)
+		if _, err := sink.(interface{ writeCapturedPayload([]byte) (int, error) }).writeCapturedPayload(payload); err != nil {
+			t.Fatal(err)
+		}
+		if err := sink.Close(); err != nil {
+			t.Fatal(err)
+		}
+		meta, reader, err := store.Open(sink.ID())
+		if err != nil {
+			t.Fatalf("plan-widened snapshot open: %v", err)
+		}
+		defer func() { _ = reader.Close() }()
+		if len(meta.Configuration.Servers) != 2 {
+			t.Fatalf("durable snapshot configuration members=%d, want 2", len(meta.Configuration.Servers))
+		}
+	})
+
+	t.Run("unknown-member-rejected", func(t *testing.T) {
+		delegate, err := raft.NewFileSnapshotStoreWithLogger(t.TempDir(), 2, logger)
+		if err != nil {
+			t.Fatal(err)
+		}
+		store := newCallbackSnapshotStore(delegate, fsm)
+		unknown := raftConfiguration([]Member{{ID: "node-1", Address: "local"}, {ID: "node-3", Address: "127.0.0.1:54323"}})
+		if _, err := store.Create(1, 10, 3, unknown, 2, transport); !errors.Is(err, ErrConfiguration) {
+			t.Fatalf("unknown plan member err=%v", err)
+		}
+	})
+
+	t.Run("without-plan-still-static", func(t *testing.T) {
+		staticFSM := newCallbackFSM(identity, Hooks{
+			Apply: func(context.Context, *raft.Log) any { return nil }, Capture: func(context.Context) ([]byte, error) { return nil, nil },
+			Restore: func(context.Context, SnapshotMeta, []byte) error { return nil },
+		}, context.Background(), 1024)
+		delegate, err := raft.NewFileSnapshotStoreWithLogger(t.TempDir(), 2, logger)
+		if err != nil {
+			t.Fatal(err)
+		}
+		store := newCallbackSnapshotStore(delegate, staticFSM)
+		if _, err := store.Create(1, 10, 3, widened, 2, transport); !errors.Is(err, ErrConfiguration) {
+			t.Fatalf("widened configuration without a plan err=%v", err)
+		}
+	})
+}
+
 func TestSnapshotStoreRejectsWrongStaticConfigurationAndEnvelope(t *testing.T) {
 	logger := hclog.New(&hclog.LoggerOptions{Level: hclog.Error, Output: io.Discard})
 	_, transport := raft.NewInmemTransport("local")

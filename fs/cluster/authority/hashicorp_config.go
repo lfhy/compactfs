@@ -10,6 +10,11 @@ import (
 
 const hashicorpStateDirName = "hashicorp"
 
+// HashiCorpStateDirectoryName is the fixed per-member state subdirectory under
+// an opened Authority runtime root. Started-rollback plan validation reuses it
+// so operator-supplied state maps cannot point at a different tree.
+const HashiCorpStateDirectoryName = hashicorpStateDirName
+
 // validate rejects an Authority config that can publish a hashicorp-raft
 // marker but cannot construct a local member. The adapter repeats these checks
 // immediately before listening and adds store/bootstrap validation, so a

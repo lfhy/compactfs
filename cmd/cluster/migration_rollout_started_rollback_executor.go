@@ -308,15 +308,11 @@ func (e *StartedRollbackExecutor) validateTargetManifest(state migrationRolloutS
 	if state.Destination.Engine != cm.EngineHashiCorpRaft {
 		return nil
 	}
-	path := e.Rollout.cfg.HashiCorpTargetManifestPath
-	if path == "" {
-		return fmt.Errorf("%w: HashiCorp started rollback requires a target manifest", ErrMigrationRolloutProof)
-	}
-	manifest, err := cm.LoadHashiCorpTargetManifest(path)
+	manifest, err := e.Rollout.startedRollbackTargetManifest()
 	if err != nil {
-		return fmt.Errorf("%w: load HashiCorp target manifest for started rollback: %v", ErrMigrationRolloutProof, err)
+		return err
 	}
-	if manifest.MigrationID != state.HashiCorpTargetID || manifest.TargetDigest != state.HashiCorpTargetDigest {
+	if manifest.MigrationID != state.HashiCorpTargetID || !cm.HashiCorpTargetMatchesDurableIdentity(manifest, state.HashiCorpTargetID, state.HashiCorpTargetDigest) {
 		return fmt.Errorf("%w: target manifest differs from durable rollout target identity", ErrMigrationRolloutProof)
 	}
 	memberIDs := make([]string, 0, len(manifest.Members))
@@ -368,13 +364,9 @@ func (e *StartedRollbackExecutor) targetProof(ctx context.Context, intent Migrat
 		if e.Rollout == nil {
 			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: manifest-bound target completion maps require rollout configuration", ErrMigrationRolloutProof)
 		}
-		path := e.Rollout.cfg.HashiCorpTargetManifestPath
-		if path == "" {
-			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: manifest-bound target completion maps require a HashiCorp target manifest", ErrMigrationRolloutProof)
-		}
-		manifest, err := cm.LoadHashiCorpTargetManifest(path)
+		manifest, err := e.Rollout.startedRollbackTargetManifest()
 		if err != nil {
-			return MigrationStartedRollbackProof{}, fmt.Errorf("%w: load HashiCorp target manifest for completion maps: %v", ErrMigrationRolloutProof, err)
+			return MigrationStartedRollbackProof{}, err
 		}
 		var loadErr error
 		completions, loadErr = LoadMigrationStartedRollbackTargetCompletionsForManifest(manifest, e.TargetCompletionDirectories, e.TargetIntentDirectories)

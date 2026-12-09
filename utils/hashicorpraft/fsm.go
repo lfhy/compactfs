@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"sync/atomic"
 
 	"github.com/hashicorp/raft"
 )
@@ -92,6 +93,13 @@ type callbackFSM struct {
 	maxSnapshotBytes    int64
 	snapshotPeerMu      sync.RWMutex
 	snapshotPeerNodeIDs map[string]string
+	// membership is the exact operator-staged plan whose history authorizes
+	// every durable Raft configuration. A live plan-widened cluster legitimately
+	// owns configurations larger than the immutable bootstrap identity digest;
+	// snapshot publication/install must validate against the plan instead of
+	// demanding the bootstrap digest. It is updated atomically because plans can
+	// be installed on a running node.
+	membership atomic.Pointer[MembershipPlan]
 
 	mu             sync.Mutex
 	restoredMax    uint64
@@ -223,6 +231,27 @@ func (f *callbackFSM) setSnapshotPeerNodeIDs(peers map[string]string) {
 	f.snapshotPeerMu.Lock()
 	f.snapshotPeerNodeIDs = copyMap
 	f.snapshotPeerMu.Unlock()
+}
+
+// setMembershipPlan binds the exact staged plan that authorizes configurations
+// beyond the static bootstrap set. The plan is copied so later caller mutation
+// cannot change the set a snapshot was validated against.
+func (f *callbackFSM) setMembershipPlan(plan *MembershipPlan) {
+	if plan == nil {
+		f.membership.Store(nil)
+		return
+	}
+	copyPlan := plan.clone()
+	f.membership.Store(&copyPlan)
+}
+
+func (f *callbackFSM) membershipPlan() *MembershipPlan {
+	plan := f.membership.Load()
+	if plan == nil {
+		return nil
+	}
+	copyPlan := plan.clone()
+	return &copyPlan
 }
 
 func (f *callbackFSM) validateSnapshot(meta SnapshotMeta) error {
