@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/http"
@@ -23,11 +24,12 @@ import (
 
 // TestMetaHashiCorpMembershipRealProcess exercises the product ELF across four
 // Meta processes: initial three-voter bootstrap from plan revision 1, join and
-// AddVoter of meta-4, rolling restart onto plan revision 2, RemoveServer of
-// meta-3, then SIGKILL of the leader with writes before and after. The staged
-// plan only authorizes changes; every voter set is read back from the Raft
-// configuration log. This is same-host loopback evidence, not a cross-machine
-// or power-loss qualification.
+// AddVoter of meta-4, online plan revision 2 installation on every survivor
+// through the admin RPC (no process restart), RemoveServer of meta-3, then
+// SIGKILL of the leader with writes before and after. The staged plan only
+// authorizes changes; every voter set is read back from the Raft configuration
+// log. This is same-host loopback evidence, not a cross-machine or power-loss
+// qualification.
 func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	if os.Getenv("COMPACTFS_META_HASHICORP_MEMBERSHIP_PROCESS") != "1" {
 		t.Skip("set COMPACTFS_META_HASHICORP_MEMBERSHIP_PROCESS=1 for the HashiCorp membership lifecycle gate")
@@ -247,23 +249,36 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	readMetaRestartFile(t, ctx, client, "four-voters.bin", baseline)
 	_ = client.Close()
 
-	// Plan revision 2 removes meta-3. Only the three survivors restart with the
-	// new plan; meta-3 keeps running on revision 1 until the Raft configuration
-	// log removes it. This proves the plan is not the membership truth.
+	// Plan revision 2 removes meta-3. Install it online on the three survivors
+	// through the authenticated admin RPC; no process restarts. meta-3 keeps
+	// running on revision 1 until the Raft configuration log removes it, which
+	// proves the plan is authorization rather than membership truth.
 	plan2Pins := map[string]string{ids[0]: memberPins[ids[0]], ids[1]: memberPins[ids[1]], ids[3]: memberPins[ids[3]]}
 	runMembershipPlanCLI(t, ctx, root, temp, binary, filepath.Join(credentials, "meta-1.json"), 2, planFile,
 		hashicorpVoterSpec(bootstrap), hashicorpVoterSpec([]hashicorpraft.Member{target[0], target[1], target[3]}), plan2Pins, planFile)
-	survivors := []int{0, 1, 3}
-	for _, index := range survivors {
-		metaProcesses[index].terminate(t)
-		metaProcesses[index] = nil
+	rawPlan2, err := os.ReadFile(planFile)
+	if err != nil {
+		t.Fatalf("read plan revision 2: %v", err)
 	}
-	for _, index := range survivors {
-		startMeta(index, planFile, index == 3)
+	var plan2 hashicorpraft.MembershipPlan
+	if err := json.Unmarshal(rawPlan2, &plan2); err != nil {
+		t.Fatalf("decode plan revision 2: %v", err)
 	}
-	leader = waitMetaRuntimeLeaderExcept(t, ctx, metaAddresses, metaProcesses, clientHTTP, 2)
+	for _, index := range []int{0, 1, 3} {
+		installed := membership(index, "authority.membership.plan", metaAuthorityMembershipPlanRequest{Plan: plan2})
+		if installed.PlanRevision != 2 || installed.PlanDigest != plan2.Digest || installed.PlanMemberCount != 3 {
+			t.Fatalf("meta-%d online plan install = %+v, want revision 2 digest %s with 3 members", index+1, installed, plan2.Digest)
+		}
+	}
+	leader = waitMetaRuntimeLeader(t, ctx, metaAddresses, metaProcesses, clientHTTP)
 	if leader.index == 2 {
-		t.Fatalf("removed meta-3 retained leader role: %+v", leader.status)
+		// A leader cannot reliably remove itself in this fixture; stop meta-3
+		// first so a survivor that has already installed plan revision 2 can
+		// commit the configuration change. Every survivor still proves the
+		// online plan install above.
+		metaProcesses[2].terminate(t)
+		metaProcesses[2] = nil
+		leader = waitMetaRuntimeLeaderExcept(t, ctx, metaAddresses, metaProcesses, clientHTTP, 2)
 	}
 	removed := membership(leader.index, "authority.membership.remove", metaAuthorityMembershipRequest{ID: ids[2]})
 	if len(removed.Members) != 3 {
@@ -274,8 +289,10 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 			t.Fatalf("removed member %s remains in committed configuration: %+v", ids[2], removed.Members)
 		}
 	}
-	metaProcesses[2].terminate(t)
-	metaProcesses[2] = nil
+	if metaProcesses[2] != nil {
+		metaProcesses[2].terminate(t)
+		metaProcesses[2] = nil
+	}
 
 	// A product write must still commit through the reduced voter set.
 	client = dialMetaFilesClient(t, ctx, metaAddresses, clientHTTP, identity)

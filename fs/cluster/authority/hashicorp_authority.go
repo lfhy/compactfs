@@ -912,13 +912,27 @@ func (a *Authority) HashiCorpConfiguration(ctx context.Context) ([]hashicorpraft
 	return r.node.Configuration(ctx)
 }
 
-// HashiCorpMembershipPlan returns the staged plan loaded by this process. A
-// nil result preserves the original static-membership behavior.
+// HashiCorpMembershipPlan returns the staged plan currently active in this
+// process. A nil result preserves the original static-membership behavior.
 func (a *Authority) HashiCorpMembershipPlan() *hashicorpraft.MembershipPlan {
 	if a == nil || a.cfg.Hashicorp == nil {
 		return nil
 	}
+	if r, err := a.hashicorpRuntime(); err == nil && r.node != nil {
+		return r.node.MembershipPlan()
+	}
 	return a.cfg.Hashicorp.Membership
+}
+
+// InstallHashiCorpMembershipPlan atomically publishes and activates the next
+// plan revision on this running process. Every existing voter must be updated
+// before a planned AddVoter/RemoveServer is submitted to the leader.
+func (a *Authority) InstallHashiCorpMembershipPlan(ctx context.Context, plan hashicorpraft.MembershipPlan) error {
+	r, err := a.hashicorpRuntime()
+	if err != nil {
+		return err
+	}
+	return r.node.InstallMembershipPlan(ctx, plan)
 }
 
 // AddHashiCorpVoter commits one planned voter addition. The Raft configuration

@@ -15,6 +15,10 @@ type metaAuthorityMembershipRequest struct {
 	Address string `json:"address"`
 }
 
+type metaAuthorityMembershipPlanRequest struct {
+	Plan hashicorpraft.MembershipPlan `json:"plan"`
+}
+
 type metaAuthorityMembershipResult struct {
 	Members         []hashicorpraft.Member `json:"members"`
 	PlanRevision    uint64                 `json:"plan_revision,omitempty"`
@@ -37,6 +41,17 @@ func newMetaAuthorityMembershipHandler(authority *cm.Authority) cluster.RPCHandl
 		}
 		switch method {
 		case "authority.membership.config":
+			return metaAuthorityMembershipState(ctx, authority)
+		case "authority.membership.plan":
+			var request metaAuthorityMembershipPlanRequest
+			decoder := json.NewDecoder(bytes.NewReader(raw))
+			decoder.DisallowUnknownFields()
+			if err := decoder.Decode(&request); err != nil {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, err.Error())
+			}
+			if err := authority.InstallHashiCorpMembershipPlan(ctx, request.Plan); err != nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, err.Error())
+			}
 			return metaAuthorityMembershipState(ctx, authority)
 		case "authority.membership.add", "authority.membership.remove":
 			var request metaAuthorityMembershipRequest

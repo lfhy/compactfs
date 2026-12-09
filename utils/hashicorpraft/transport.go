@@ -217,6 +217,7 @@ type secureStream struct {
 	pinned       map[string]string
 	capabilities []Capability
 
+	membershipMu     sync.RWMutex
 	handshakeTimeout time.Duration
 	logger           hclog.Logger
 }
@@ -322,6 +323,63 @@ func newSecureStreamFromListener(listener net.Listener, cfg SecureTransport, adv
 	}, nil
 }
 
+// installMembershipPlan atomically replaces the live peer-id/address/pin
+// tables. TLS configuration itself remains immutable; every new connection is
+// authenticated against the current table in verifyPeer. The local certificate
+// must remain pinned for this node, and every planned remote member must have a
+// distinct valid fingerprint.
+func (s *secureStream) installMembershipPlan(plan MembershipPlan) error {
+	members := plan.members()
+	if len(members) == 0 {
+		return fmt.Errorf("%w: membership plan has no members", ErrTransportIdentity)
+	}
+	if len(plan.PeerCertificates) != len(members) {
+		return fmt.Errorf("%w: membership plan pins %d certificates for %d members",
+			ErrTransportIdentity, len(plan.PeerCertificates), len(members))
+	}
+	localPin, ok := plan.PeerCertificates[s.localNodeID]
+	if !ok {
+		return fmt.Errorf("%w: membership plan has no local certificate pin for %q",
+			ErrTransportIdentity, s.localNodeID)
+	}
+	normalizedLocal, err := normalizeFingerprint(localPin)
+	if err != nil {
+		return fmt.Errorf("%w: local pin: %v", ErrTransportIdentity, err)
+	}
+	if len(s.clientTLS.Certificates) == 0 || normalizedLocal != leafFingerprint(s.clientTLS.Certificates[0]) {
+		return fmt.Errorf("%w: membership plan local certificate pin does not match the running certificate",
+			ErrTransportIdentity)
+	}
+	membersByID := make(map[string]Member, len(members))
+	memberByAddr := make(map[string]string, len(members))
+	pinned := make(map[string]string, len(members))
+	seen := make(map[string]string, len(members))
+	for _, member := range members {
+		fingerprint, ok := plan.PeerCertificates[member.ID]
+		if !ok {
+			return fmt.Errorf("%w: member %q has no pinned certificate", ErrTransportIdentity, member.ID)
+		}
+		normalized, err := normalizeFingerprint(fingerprint)
+		if err != nil {
+			return fmt.Errorf("%w: member %q: %v", ErrTransportIdentity, member.ID, err)
+		}
+		if other, exists := seen[normalized]; exists {
+			return fmt.Errorf("%w: members %q and %q pin the same certificate",
+				ErrTransportIdentity, other, member.ID)
+		}
+		seen[normalized] = member.ID
+		membersByID[member.ID] = member
+		memberByAddr[member.Address] = member.ID
+		pinned[member.ID] = normalized
+	}
+	s.membershipMu.Lock()
+	s.membersByID = membersByID
+	s.memberByAddr = memberByAddr
+	s.pinned = pinned
+	s.membershipMu.Unlock()
+	return nil
+}
+
 // Accept performs a mutual-TLS handshake and the static-identity exchange. An
 // unauthenticated peer is logged and dropped; the listener keeps serving so one
 // hostile connection cannot stop elections.
@@ -419,7 +477,9 @@ func (s *secureStream) handshakeIncoming(raw net.Conn) (net.Conn, error) {
 // then proves the peer's cluster/group identity before handing the stream to
 // raft. It never falls back to plaintext.
 func (s *secureStream) Dial(address raft.ServerAddress, timeout time.Duration) (net.Conn, error) {
+	s.membershipMu.RLock()
 	wantNodeID, ok := s.memberByAddr[string(address)]
+	s.membershipMu.RUnlock()
 	if !ok {
 		return nil, fmt.Errorf("%w: %q is not a static member address", ErrTransportIdentity, address)
 	}
@@ -474,7 +534,11 @@ func (s *secureStream) verifyPeer(conn *tls.Conn, hello transportHello, wantNode
 	if hello.NodeID == s.localNodeID {
 		return fmt.Errorf("%w: peer claimed the local node id %q", ErrTransportIdentity, hello.NodeID)
 	}
-	if _, ok := s.membersByID[hello.NodeID]; !ok {
+	s.membershipMu.RLock()
+	_, memberOK := s.membersByID[hello.NodeID]
+	pinned, pinOK := s.pinned[hello.NodeID]
+	s.membershipMu.RUnlock()
+	if !memberOK {
 		return fmt.Errorf("%w: node %q is not a static member", ErrTransportIdentity, hello.NodeID)
 	}
 	if wantNodeID != "" && hello.NodeID != wantNodeID {
@@ -489,7 +553,7 @@ func (s *secureStream) verifyPeer(conn *tls.Conn, hello transportHello, wantNode
 	if fingerprint != hello.CertFingerprint {
 		return fmt.Errorf("%w: handshake certificate fingerprint does not match the TLS chain", ErrTransportIdentity)
 	}
-	if pinned, ok := s.pinned[hello.NodeID]; !ok || pinned != fingerprint {
+	if !pinOK || pinned != fingerprint {
 		return fmt.Errorf("%w: certificate for %q is not the pinned member certificate", ErrTransportIdentity, hello.NodeID)
 	}
 	if hello.Incarnation == "" {

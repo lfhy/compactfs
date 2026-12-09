@@ -72,6 +72,18 @@ func TestMembershipPlanValidationAndRevisionChain(t *testing.T) {
 	if err := tampered.validate(); !errors.Is(err, ErrMembershipPlan) {
 		t.Fatalf("tampered plan err=%v", err)
 	}
+	if err := validateMembershipPlanSuccessor(plan, next); err != nil {
+		t.Fatalf("valid successor: %v", err)
+	}
+	if err := validateMembershipPlanSuccessor(next, plan); !errors.Is(err, ErrMembershipPlan) {
+		t.Fatalf("reverse successor err=%v", err)
+	}
+	badPrevious := next
+	badPrevious.PreviousMembers = append([]MembershipMember(nil), next.PreviousMembers...)
+	badPrevious.PreviousMembers[0].Address = "127.0.0.1:21999"
+	if err := validateMembershipPlanSuccessor(plan, badPrevious); !errors.Is(err, ErrMembershipPlan) {
+		t.Fatalf("previous-member mismatch err=%v", err)
+	}
 }
 
 func TestMembershipPlanGatesEngineMembershipCalls(t *testing.T) {
@@ -267,13 +279,12 @@ func TestMembershipPlanAddRemoveAndRestart(t *testing.T) {
 	}
 
 	for i := 0; i < 3; i++ {
-		if err := nodes[i].Shutdown(context.Background()); err != nil {
-			t.Fatal(err)
+		if err := nodes[i].InstallMembershipPlan(context.Background(), plan2); err != nil {
+			t.Fatalf("install plan2 on %s: %v", ids[i], err)
 		}
-		if err := PublishMembershipPlan(dirs[i], plan2); err != nil {
-			t.Fatalf("publish plan2 on %s: %v", ids[i], err)
+		if got := nodes[i].MembershipPlan(); got == nil || got.Digest != plan2.Digest {
+			t.Fatalf("live plan on %s = %+v, want revision %d", ids[i], got, plan2.Revision)
 		}
-		nodes[i], fsms[i] = openMembershipTestNode(t, dirs[i], ids[i], addrs[i], bootstrap, plan2, false)
 	}
 	if err := PublishMembershipPlan(dirs[3], plan2); err != nil {
 		t.Fatal(err)
@@ -293,21 +304,21 @@ func TestMembershipPlanAddRemoveAndRestart(t *testing.T) {
 		waitMembershipState(t, fsm, "after-add")
 	}
 
-	for i := 0; i < 4; i++ {
-		if err := nodes[i].Shutdown(context.Background()); err != nil {
-			t.Fatal(err)
-		}
+	if err := nodes[0].Shutdown(context.Background()); err != nil {
+		t.Fatal(err)
 	}
 	plan3 := membershipPlanForTest(t, 3, plan2.Digest, expanded, bootstrap, []Member{
 		{ID: ids[1], Address: addrs[1]}, {ID: ids[2], Address: addrs[2]}, {ID: ids[3], Address: addrs[3]},
 	})
 	remaining := make([]*Node, 0, 3)
 	for _, i := range []int{1, 2, 3} {
-		if err := PublishMembershipPlan(dirs[i], plan3); err != nil {
-			t.Fatalf("publish plan3 on %s: %v", ids[i], err)
+		if err := nodes[i].InstallMembershipPlan(context.Background(), plan3); err != nil {
+			t.Fatalf("install plan3 on %s: %v", ids[i], err)
 		}
-		node, _ := openMembershipTestNode(t, dirs[i], ids[i], addrs[i], bootstrap, plan3, i == 3)
-		remaining = append(remaining, node)
+		if got := nodes[i].MembershipPlan(); got == nil || got.Digest != plan3.Digest {
+			t.Fatalf("live plan on %s = %+v, want revision %d", ids[i], got, plan3.Revision)
+		}
+		remaining = append(remaining, nodes[i])
 	}
 	nodes = remaining
 	leader = waitMembershipLeader(t, nodes)
@@ -334,7 +345,7 @@ func TestMembershipPlanAddRemoveAndRestart(t *testing.T) {
 	if err := target.Shutdown(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	restarted, restartedFSM := openMembershipTestNode(t, dirs[restartIndex+1], ids[restartIndex+1], addrs[restartIndex+1], bootstrap, plan3, false)
+	restarted, restartedFSM := openMembershipTestNode(t, dirs[restartIndex+1], ids[restartIndex+1], addrs[restartIndex+1], bootstrap, plan3, ids[restartIndex+1] == ids[3])
 	nodes[restartIndex] = restarted
 	if _, err := leader.Propose(context.Background(), []byte("after-restart")); err != nil {
 		t.Fatal(err)

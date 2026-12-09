@@ -68,6 +68,57 @@ func (p MembershipPlan) members() []Member {
 	return members
 }
 
+// clone returns a deep copy so a live node never aliases an operator-supplied
+// plan slice or certificate map.
+func (p MembershipPlan) clone() MembershipPlan {
+	plan := p
+	plan.PreviousMembers = append([]MembershipMember(nil), p.PreviousMembers...)
+	plan.Members = append([]MembershipMember(nil), p.Members...)
+	if p.PeerCertificates != nil {
+		plan.PeerCertificates = make(map[string]string, len(p.PeerCertificates))
+		for id, fingerprint := range p.PeerCertificates {
+			plan.PeerCertificates[id] = fingerprint
+		}
+	}
+	return plan
+}
+
+func sameMembershipMembers(got, want []MembershipMember) bool {
+	if len(got) != len(want) {
+		return false
+	}
+	for i := range got {
+		if got[i] != want[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// validateMembershipPlanSuccessor enforces the operator-visible revision chain
+// for a live install. The plan file publisher enforces the same chain on disk;
+// this check prevents a process from adopting an unrelated file that happened
+// to be copied into its directory.
+func validateMembershipPlanSuccessor(current, next MembershipPlan) error {
+	if err := current.validate(); err != nil {
+		return err
+	}
+	if err := next.validate(); err != nil {
+		return err
+	}
+	if current.ClusterID != next.ClusterID || current.GroupID != next.GroupID ||
+		current.BootstrapSHA256 != next.BootstrapSHA256 {
+		return fmt.Errorf("%w: successor changed cluster, group or bootstrap identity", ErrMembershipPlan)
+	}
+	if next.Revision != current.Revision+1 || next.PreviousSHA256 != current.Digest {
+		return fmt.Errorf("%w: plan revision %d does not extend %d", ErrMembershipPlan, next.Revision, current.Revision)
+	}
+	if !sameMembershipMembers(next.PreviousMembers, current.Members) {
+		return fmt.Errorf("%w: previous member set does not match the live plan", ErrMembershipPlan)
+	}
+	return nil
+}
+
 func (p MembershipPlan) hasMember(id, address string) bool {
 	for _, member := range p.Members {
 		if member.ID == id && member.Address == address {

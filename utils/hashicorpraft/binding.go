@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
+	"sync/atomic"
 
 	"github.com/hashicorp/raft"
 	"github.com/lfhy/compactfs/utils/raftstore"
@@ -107,12 +108,35 @@ func validateConfigurationIdentity(configuration raft.Configuration, identity Id
 type staticConfigurationLogStore struct {
 	*raftstore.Store
 	identity  Identity
-	plan      *MembershipPlan
+	plan      atomic.Pointer[MembershipPlan]
 	bootstrap []Member
 }
 
 func newStaticConfigurationLogStore(store *raftstore.Store, identity Identity, plan *MembershipPlan, bootstrap []Member) *staticConfigurationLogStore {
-	return &staticConfigurationLogStore{Store: store, identity: identity, plan: plan, bootstrap: bootstrap}
+	bound := &staticConfigurationLogStore{Store: store, identity: identity, bootstrap: append([]Member(nil), bootstrap...)}
+	if plan != nil {
+		copy := plan.clone()
+		bound.plan.Store(&copy)
+	}
+	return bound
+}
+
+func (s *staticConfigurationLogStore) installMembershipPlan(plan *MembershipPlan) {
+	if plan == nil {
+		s.plan.Store(nil)
+		return
+	}
+	copy := plan.clone()
+	s.plan.Store(&copy)
+}
+
+func (s *staticConfigurationLogStore) membershipPlan() *MembershipPlan {
+	plan := s.plan.Load()
+	if plan == nil {
+		return nil
+	}
+	copy := plan.clone()
+	return &copy
 }
 
 // validateDurableConfigurations scans the persisted log before upstream
@@ -168,11 +192,12 @@ func (s *staticConfigurationLogStore) validate(log *raft.Log) error {
 		if err != nil {
 			return fmt.Errorf("%w: reject configuration log %d: %v", ErrConfiguration, log.Index, err)
 		}
-		if s.plan == nil {
+		plan := s.plan.Load()
+		if plan == nil {
 			if err := validateConfigurationIdentity(configuration, s.identity); err != nil {
 				return fmt.Errorf("reject configuration log %d: %w", log.Index, err)
 			}
-		} else if err := validateConfigurationInHistory(configuration, *s.plan, s.bootstrap); err != nil {
+		} else if err := validateConfigurationInHistory(configuration, *plan, s.bootstrap); err != nil {
 			return fmt.Errorf("reject configuration log %d: %w", log.Index, err)
 		}
 	case raft.LogAddPeerDeprecated, raft.LogRemovePeerDeprecated:

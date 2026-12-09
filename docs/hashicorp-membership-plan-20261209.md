@@ -117,7 +117,8 @@ in-process adapter 测试，不是真实三进程、SIGKILL、跨机或掉电资
 1. plan revision 1（bootstrap 3，目标 4）启动 meta-1..3；meta-4 以 `join_existing`
    空目录启动并等待现有 leader。
 2. leader `authority.membership.add` 提交 meta-4，读回 4 voters；写入并读回 32KiB。
-3. 发布 revision 2（成员 1/2/4），优雅停止并重启三个幸存者加载新 plan；
+3. 发布 revision 2（成员 1/2/4）；后续由 `authority.membership.plan` 在线安装到
+   每个 survivor（见 [在线 plan 安装记录](hashicorp-membership-online-plan-install-20261209.md)），
    `authority.membership.remove` 移除 meta-3，读回 3 voters；meta-3 随后停止。
 4. 写入/读回，再对当前 leader `SIGKILL`，剩余两 voter 选出新 leader，写入/读回
    32KiB；重启旧 leader 并追上 applied cut；最终配置仍为 3 voters。
@@ -128,7 +129,7 @@ in-process adapter 测试，不是真实三进程、SIGKILL、跨机或掉电资
 
 ## 仍 OPEN（更新）
 
-- plan 的在线安装（不重启加载新 pin）与审计后端；当前新 plan 需滚动重启使每个
-  进程加载新的精确 transport pin 集；
-- 动态 mTLS 证书轮换；
+- 在线成员证书热轮换（已有的 `authority.membership.plan` 只安装 plan/pin 集与路由，
+  不重载进程证书）；
+- 新成员加入后的 operator snapshot/restore 与生产 supervisor、双人审批/审计；
 - 跨物理机、物理掉电、24h retention 与正式性能。

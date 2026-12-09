@@ -375,8 +375,10 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 			return migrationAdmin(ctx, p, method, raw)
 		}
 		if strings.HasPrefix(method, "authority.membership.") {
-			if err := authority.Check(ctx); err != nil {
-				return nil, cluster.Error(cluster.CodeUnavailable, "Meta is not active quorum leader")
+			if method != "authority.membership.plan" {
+				if err := authority.Check(ctx); err != nil {
+					return nil, cluster.Error(cluster.CodeUnavailable, "Meta is not active quorum leader")
+				}
 			}
 			return newMetaAuthorityMembershipHandler(authority)(ctx, p, method, raw)
 		}

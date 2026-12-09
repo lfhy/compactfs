@@ -305,6 +305,78 @@ func readTransportHelloFrame(conn net.Conn) (transportHello, error) {
 	return zero, nil
 }
 
+func TestSecureStreamInstallMembershipPlanUpdatesRoutesAndPins(t *testing.T) {
+	ca := newTestAuthority(t)
+	cert1, fp1 := ca.issue(t, "node-1")
+	_, fp2 := ca.issue(t, "node-2")
+	cert3, fp3 := ca.issue(t, "node-3")
+	listener1, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr1 := listener1.Addr().String()
+	reserved2, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr2 := reserved2.Addr().String()
+	if err := reserved2.Close(); err != nil {
+		t.Fatal(err)
+	}
+	listener3, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr3 := listener3.Addr().String()
+	bootstrap := []Member{{ID: "node-1", Address: addr1}, {ID: "node-2", Address: addr2}}
+	expanded := []Member{{ID: "node-1", Address: addr1}, {ID: "node-2", Address: addr2}, {ID: "node-3", Address: addr3}}
+	pins1 := map[string]string{"node-1": fp1, "node-2": fp2}
+	pins3 := map[string]string{"node-1": fp1, "node-2": fp2, "node-3": fp3}
+	plan1, err := BuildMembershipPlan("cluster-a", "group-a", 1, nil, bootstrap, bootstrap, pins1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan3, err := BuildMembershipPlan("cluster-a", "group-a", 2, &plan1, bootstrap, expanded, pins3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream1, err := newSecureStreamFromListener(listener1, *secureConfig(t, ca, cert1, pins1),
+		addr1, bootstrap, "node-1", "cluster-a", "group-a", "inc-1", 3, 9, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream1.Close()
+	stream3, err := newSecureStreamFromListener(listener3, *secureConfig(t, ca, cert3, pins3),
+		addr3, expanded, "node-3", "cluster-a", "group-a", "inc-1", 3, 9, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream3.Close()
+	if _, err := stream1.Dial(raft.ServerAddress(addr3), time.Second); !errors.Is(err, ErrTransportIdentity) {
+		t.Fatalf("dialing unplanned node-3 err=%v, want %v", err, ErrTransportIdentity)
+	}
+	if err := stream1.installMembershipPlan(plan3); err != nil {
+		t.Fatalf("install plan: %v", err)
+	}
+	accepted := make(chan error, 1)
+	go func() {
+		conn, err := stream3.Accept()
+		if err != nil {
+			accepted <- err
+			return
+		}
+		accepted <- conn.Close()
+	}()
+	conn, err := stream1.Dial(raft.ServerAddress(addr3), 2*time.Second)
+	if err != nil {
+		t.Fatalf("dial after live plan install: %v", err)
+	}
+	_ = conn.Close()
+	if err := <-accepted; err != nil {
+		t.Fatalf("node-3 accept: %v", err)
+	}
+}
+
 func TestSecureStreamAcceptsPinnedMembers(t *testing.T) {
 	ca := newTestAuthority(t)
 	cert1, fp1 := ca.issue(t, "node-1")

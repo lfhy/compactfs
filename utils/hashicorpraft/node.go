@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	hclog "github.com/hashicorp/go-hclog"
@@ -172,8 +173,11 @@ type Node struct {
 
 	startMu      sync.Mutex
 	mu           sync.Mutex
+	membershipMu sync.Mutex
 	identity     Identity
 	store        *raftstore.Store
+	boundStore   *staticConfigurationLogStore
+	membership   atomic.Pointer[MembershipPlan]
 	trans        *raft.NetworkTransport
 	engine       *raft.Raft
 	fsm          *callbackFSM
@@ -195,14 +199,7 @@ func Open(opts Options) (*Node, error) {
 	opts = withDefaults(opts)
 	opts.Members = append([]Member(nil), opts.Members...)
 	if opts.Membership != nil {
-		plan := *opts.Membership
-		plan.Members = append([]MembershipMember(nil), opts.Membership.Members...)
-		if opts.Membership.PeerCertificates != nil {
-			plan.PeerCertificates = make(map[string]string, len(opts.Membership.PeerCertificates))
-			for id, fingerprint := range opts.Membership.PeerCertificates {
-				plan.PeerCertificates[id] = fingerprint
-			}
-		}
+		plan := opts.Membership.clone()
 		opts.Membership = &plan
 	}
 	if opts.SnapshotPeerNodeIDs != nil {
@@ -237,7 +234,9 @@ func Open(opts Options) (*Node, error) {
 		return nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	return &Node{opts: opts, identity: identity, lifecycle: ctx, cancel: cancel}, nil
+	node := &Node{opts: opts, identity: identity, lifecycle: ctx, cancel: cancel}
+	node.membership.Store(opts.Membership)
+	return node, nil
 }
 
 func (opts Options) identitySpec() IdentitySpec {
@@ -516,6 +515,7 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 		return err
 	}
 	n.store = store
+	n.boundStore = boundStore
 	n.trans = trans
 	n.secure = secure
 	n.engine = engine
@@ -586,6 +586,7 @@ func (n *Node) Shutdown(ctx context.Context) error {
 	n.engine = nil
 	n.trans = nil
 	n.store = nil
+	n.boundStore = nil
 	n.fsm = nil
 	n.snapshots = nil
 	n.snapshotRoot = nil
@@ -853,15 +854,126 @@ func (n *Node) Configuration(ctx context.Context) ([]Member, error) {
 	return members, nil
 }
 
+// MembershipPlan returns the current live plan. A nil result preserves the
+// original static-membership behavior. The returned value is a deep copy.
+func (n *Node) MembershipPlan() *MembershipPlan {
+	if n == nil {
+		return nil
+	}
+	plan := n.membership.Load()
+	if plan == nil {
+		return nil
+	}
+	copy := plan.clone()
+	return &copy
+}
+
+// InstallMembershipPlan durably publishes and activates the immediate revision
+// successor of the live plan without restarting the Raft engine. The plan file
+// is synced first, then the authenticated transport route/pin table and the
+// configuration-log authorization bound to the running engine. This is still
+// only authorization: voter changes continue to commit through the Raft
+// configuration log. A caller must install the same plan on every existing
+// voter before asking the leader to add or remove a member.
+func (n *Node) InstallMembershipPlan(ctx context.Context, plan MembershipPlan) error {
+	if n == nil {
+		return ErrClosed
+	}
+	if err := plan.validate(); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	n.membershipMu.Lock()
+	defer n.membershipMu.Unlock()
+	n.startMu.Lock()
+	defer n.startMu.Unlock()
+	n.mu.Lock()
+	if n.closed {
+		n.mu.Unlock()
+		return ErrClosed
+	}
+	if !n.started || n.boundStore == nil {
+		n.mu.Unlock()
+		return ErrNotStarted
+	}
+	secure := n.secure
+	boundStore := n.boundStore
+	current := n.membership.Load()
+	n.mu.Unlock()
+	if current == nil {
+		return ErrMembershipPlanRequired
+	}
+	if current.Digest == plan.Digest {
+		return nil
+	}
+	if err := validateMembershipPlanSuccessor(*current, plan); err != nil {
+		return err
+	}
+	if plan.ClusterID != n.opts.ClusterID || plan.GroupID != n.opts.GroupID {
+		return fmt.Errorf("%w: plan belongs to cluster/group %q/%q, local is %q/%q",
+			ErrMembershipPlan, plan.ClusterID, plan.GroupID, n.opts.ClusterID, n.opts.GroupID)
+	}
+	bootstrapDigest, err := configurationDigest(raftConfiguration(n.opts.Members))
+	if err != nil {
+		return fmt.Errorf("%w: bootstrap digest: %v", ErrMembershipPlan, err)
+	}
+	if plan.BootstrapSHA256 != bootstrapDigest {
+		return fmt.Errorf("%w: plan bootstrap digest does not match the engine bootstrap set", ErrMembershipPlan)
+	}
+	if !plan.hasMember(n.opts.NodeID, n.opts.Advertise) {
+		return fmt.Errorf("%w: local node %q at %q is not in the planned voter set",
+			ErrMembershipPlan, n.opts.NodeID, n.opts.Advertise)
+	}
+	if secure != nil {
+		if len(plan.PeerCertificates) != len(plan.Members) {
+			return fmt.Errorf("%w: successor plan must pin every planned member certificate", ErrMembershipPlan)
+		}
+		transport := *n.opts.SecureTransport
+		transport.PeerCertificates = plan.PeerCertificates
+		if err := transport.validate(n.opts.NodeID, plan.members()); err != nil {
+			return fmt.Errorf("%w: successor transport pins: %v", ErrMembershipPlan, err)
+		}
+	}
+	filePlan, err := LoadMembershipPlan(n.opts.Dir)
+	if err != nil {
+		return err
+	}
+	if filePlan != nil && filePlan.Digest != current.Digest {
+		return fmt.Errorf("%w: %s no longer matches the live plan", ErrMembershipPlan, membershipPlanFile)
+	}
+	if err := PublishMembershipPlan(n.opts.Dir, plan); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if secure != nil {
+		if err := secure.installMembershipPlan(plan); err != nil {
+			return fmt.Errorf("%w: install transport plan: %v", ErrMembershipPlan, err)
+		}
+	}
+	boundStore.installMembershipPlan(&plan)
+	n.membership.Store(&plan)
+	return nil
+}
+
 // AddVoter submits one planned voter addition through the Raft configuration
 // log. It succeeds only when this process currently leads and the addressed
 // server is present in the operator-staged plan. The caller must wait for the
 // returned future (done here) before treating the member as part of quorum.
 func (n *Node) AddVoter(ctx context.Context, id, address string) error {
-	if n == nil || n.opts.Membership == nil {
+	if n == nil {
 		return ErrMembershipPlanRequired
 	}
-	if !n.opts.Membership.hasMember(id, address) {
+	n.membershipMu.Lock()
+	defer n.membershipMu.Unlock()
+	plan := n.membership.Load()
+	if plan == nil {
+		return ErrMembershipPlanRequired
+	}
+	if !plan.hasMember(id, address) {
 		return fmt.Errorf("%w: %q at %q", ErrMemberNotPlanned, id, address)
 	}
 	engine, err := n.running()
@@ -877,7 +989,13 @@ func (n *Node) AddVoter(ctx context.Context, id, address string) error {
 // the plan requires publishing a new plan first. This prevents an accidental
 // removal from silently leaving the plan and the durable set inconsistent.
 func (n *Node) RemoveServer(ctx context.Context, id string) error {
-	if n == nil || n.opts.Membership == nil {
+	if n == nil {
+		return ErrMembershipPlanRequired
+	}
+	n.membershipMu.Lock()
+	defer n.membershipMu.Unlock()
+	plan := n.membership.Load()
+	if plan == nil {
 		return ErrMembershipPlanRequired
 	}
 	members, err := n.Configuration(ctx)
@@ -894,7 +1012,7 @@ func (n *Node) RemoveServer(ctx context.Context, id string) error {
 	if !current {
 		return fmt.Errorf("%w: %q is not a current voter", ErrMemberNotPlanned, id)
 	}
-	for _, member := range n.opts.Membership.Members {
+	for _, member := range plan.Members {
 		if member.ID == id {
 			return fmt.Errorf("%w: %q; publish the next plan first", ErrMemberStillPlanned, id)
 		}
