@@ -264,6 +264,17 @@ func (c *Client) HasCreateWithLeaseBatch() bool {
 	return c.info.CreateWithLeaseBatch
 }
 
+// HasCreateWithLeaseMultiParentBatch reports whether the current connection
+// advertises the multi-directory create batch.
+func (c *Client) HasCreateWithLeaseMultiParentBatch() bool {
+	if c == nil {
+		return false
+	}
+	c.connectionMu.RLock()
+	defer c.connectionMu.RUnlock()
+	return c.info.CreateWithLeaseMultiParentBatch && c.info.CreateWithLeaseBatch
+}
+
 // Consistency reports the normalized remote policy used for this session.
 func (c *Client) Consistency() option.ConsistencyConfig {
 	if c == nil {
@@ -411,6 +422,39 @@ func (c *Client) CreateDataWithLeaseBatch(ctx context.Context, parent uint64, it
 	return parseCreateBatchWireReply(c, generation, parent, items, r)
 }
 
+// CreateDataWithLeaseBatchMultiParent is the multi-directory form of
+// CreateDataWithLeaseBatch. Every item must carry a non-zero Parent; the
+// server advertises the capability only when its Files implementation can
+// prepare one namespace command across those directories.
+func (c *Client) CreateDataWithLeaseBatchMultiParent(ctx context.Context, items []CreateBatchItem) ([]core.DataFile, error) {
+	if err := validateCreateBatchItemsForParents(items, true); err != nil {
+		return nil, err
+	}
+	if !c.HasCreateWithLeaseMultiParentBatch() {
+		return c.createDataWithLeaseMultiParentBatchFallback(ctx, items)
+	}
+	r, generation, err := c.createWithLeaseMultiParentBatchCall(ctx, items)
+	if err != nil {
+		return nil, err
+	}
+	if r.CreateBatchStatus == createLeaseFallback {
+		if !validCreateBatchFallbackReply(r) {
+			return nil, errors.New("invalid create-with-lease multi-parent batch fallback")
+		}
+		return c.createDataWithLeaseMultiParentBatchFallback(ctx, items)
+	}
+	if !validCreateBatchSuccessReply(r, len(items)) {
+		return nil, errors.New("invalid create-with-lease multi-parent batch response")
+	}
+	return parseCreateBatchWireReply(c, generation, 0, items, r)
+}
+
+func (c *Client) createDataWithLeaseMultiParentBatchFallback(ctx context.Context, items []CreateBatchItem) ([]core.DataFile, error) {
+	return runCreateBatchFallback(items, func(index int, item CreateBatchItem) (core.DataFile, error) {
+		return c.CreateDataWithLease(ctx, item.Parent, item.Name, item.Size)
+	})
+}
+
 func validCreateBatchFallbackReply(r reply) bool {
 	return r.CreateLeaseStatus == "" && r.CreateBatchSequence == 0 && len(r.CreateBatch) == 0 &&
 		r.Handle == "" && emptyCreateBatchEntry(r.Entry) && r.Direct == nil && r.Errno == 0 &&
@@ -462,8 +506,12 @@ func parseCreateBatchReplyChecked(c *Client, generation, parent uint64, items []
 		result := r.CreateBatch[index]
 		plan := result.Direct
 		expectedSequence, sequenceOK := createBatchExpectedSequence(r.CreateBatchSequence, index)
+		expectedParent := parent
+		if item.Parent != 0 {
+			expectedParent = item.Parent
+		}
 		if !sequenceOK || result.Sequence != expectedSequence || result.Handle == "" || result.Entry.Inode == 0 ||
-			(requireFileKind && result.Entry.Kind != meta.KindFile) || result.Entry.Parent != parent || result.Entry.Name != item.Name ||
+			(requireFileKind && result.Entry.Kind != meta.KindFile) || result.Entry.Parent != expectedParent || result.Entry.Name != item.Name ||
 			result.Entry.Size != item.Size || len(result.Entry.Chunks) != 0 || plan.ID == "" || plan.Size != item.Size ||
 			plan.LeaseEpoch == 0 || plan.LeaseFence == 0 || plan.Version != core.ExternalVersion(result.Entry) ||
 			plan.Index != 0 || plan.Ref.ref() != (chunk.Ref{}) || len(plan.Leaves) != 0 ||
@@ -494,25 +542,45 @@ func parseCreateBatchReplyChecked(c *Client, generation, parent uint64, items []
 }
 
 func validateCreateBatchItems(items []CreateBatchItem) error {
+	return validateCreateBatchItemsForParents(items, false)
+}
+
+func validateCreateBatchItemsForParents(items []CreateBatchItem, multiParent bool) error {
 	if len(items) < 1 || len(items) > maxCreateBatchItems {
 		return syscall.EINVAL
 	}
-	for index, item := range items {
+	namesByParent := make(map[uint64]map[string]struct{})
+	for _, item := range items {
 		if item.Name == "" || item.Size < 0 {
 			return syscall.EINVAL
 		}
-		for previous := 0; previous < index; previous++ {
-			if items[previous].Name == item.Name {
-				return syscall.EEXIST
+		parent := uint64(0)
+		if multiParent {
+			if item.Parent == 0 {
+				return syscall.EINVAL
 			}
+			parent = item.Parent
 		}
+		names := namesByParent[parent]
+		if names == nil {
+			names = make(map[string]struct{})
+			namesByParent[parent] = names
+		}
+		if _, duplicate := names[item.Name]; duplicate {
+			return syscall.EEXIST
+		}
+		names[item.Name] = struct{}{}
 	}
 	return nil
 }
 
 func (c *Client) createDataWithLeaseBatchFallback(ctx context.Context, parent uint64, items []CreateBatchItem) ([]core.DataFile, error) {
 	return runCreateBatchFallback(items, func(index int, item CreateBatchItem) (core.DataFile, error) {
-		return c.CreateDataWithLease(ctx, parent, item.Name, item.Size)
+		itemParent := parent
+		if item.Parent != 0 {
+			itemParent = item.Parent
+		}
+		return c.CreateDataWithLease(ctx, itemParent, item.Name, item.Size)
 	})
 }
 

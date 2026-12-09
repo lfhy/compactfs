@@ -76,7 +76,7 @@ func TestWholeFileCoalescerGroupsConcurrentScalarCalls(t *testing.T) {
 		publishCommitReadback(t, f.files, results[index].File.Inode(), bodies[index])
 	}
 	want := map[string]int{
-		"create_data_with_lease_batch":                1,
+		"create_data_with_lease_multi_parent_batch":   1,
 		"direct.begin_prepare_batch":                  1,
 		publishCloseBatchMethod:                       1,
 		"direct.create_data_with_lease_begin_prepare": 0,
@@ -143,6 +143,11 @@ func TestWholeFileCoalescerDispatchesDistinctParentsConcurrently(t *testing.T) {
 		}
 		return next()
 	})
+	// Preserve the pre-multi-parent lane so two parents form two independently
+	// dispatched groups. The multi-parent merge has its own test below.
+	client.connectionMu.Lock()
+	client.info.CreateWithLeaseMultiParentBatch = false
+	client.connectionMu.Unlock()
 	enableWholeFileCoalescer(t, client, 2)
 
 	const writers = 4

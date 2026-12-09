@@ -518,7 +518,7 @@ func mutation(method string) bool {
 		return true
 	}
 	switch method {
-	case "setxattr", "removexattr", "mknod", "symlink", "create", "create_data", "create_data_with_lease", "create_data_with_lease_batch", "direct.create_data_with_lease_begin_prepare", "setattr", "remove", "rename", "link", "unlink", "rename_entry", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
+	case "setxattr", "removexattr", "mknod", "symlink", "create", "create_data", "create_data_with_lease", "create_data_with_lease_batch", "create_data_with_lease_multi_parent_batch", "direct.create_data_with_lease_begin_prepare", "setattr", "remove", "rename", "link", "unlink", "rename_entry", "file.setattr", "file.truncate", "file.discard", "write.plan", "block.geometry":
 		return true
 	}
 	return false
@@ -681,7 +681,7 @@ func (s *Server) handleStateRead(ctx context.Context, p cluster.Principal, q req
 		}
 		_, entryVersioning := versionedAccess(fs)
 		_, entryPathVersioning := versionedPathAccess(fs)
-		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, PublishCommit: s.publishCommitEnabled(), PublishBatch: s.publishBatchEnabled(), BeginPrepare: s.beginPrepareEnabled(), BeginPrepareBatch: s.beginPrepareBatchEnabled(), CreateWithLease: s.createWithLeaseEnabled(), CreateWithLeaseBatch: s.createWithLeaseBatchEnabled(), CreatePrepare: s.createPrepareEnabled(), WholeFileClose: s.wholeFileCloseEnabled(), WholeFileCloseBatch: s.wholeFileCloseBatchEnabled(), AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
+		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, PublishCommit: s.publishCommitEnabled(), PublishBatch: s.publishBatchEnabled(), BeginPrepare: s.beginPrepareEnabled(), BeginPrepareBatch: s.beginPrepareBatchEnabled(), CreateWithLease: s.createWithLeaseEnabled(), CreateWithLeaseBatch: s.createWithLeaseBatchEnabled(), CreateWithLeaseMultiParentBatch: s.createWithLeaseMultiParentBatchEnabled(), CreatePrepare: s.createPrepareEnabled(), WholeFileClose: s.wholeFileCloseEnabled(), WholeFileCloseBatch: s.wholeFileCloseBatchEnabled(), AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
 	case "heartbeat":
 		return reply{}, nil
 	case "lookup":
@@ -791,7 +791,7 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 		return failure(syscall.E2BIG), nil
 	}
 	q, err := decodeRequest(raw)
-	if method == "create_data_with_lease_batch" {
+	if method == "create_data_with_lease_batch" || method == "create_data_with_lease_multi_parent_batch" {
 		q, err = decodeBatchRequest(raw)
 	}
 	if method == "direct.publish_commit_close_batch" {
@@ -897,6 +897,9 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	if method == "create_data_with_lease_batch" {
 		return s.handleCreateDataWithLeaseBatch(ctx, p, q)
 	}
+	if method == "create_data_with_lease_multi_parent_batch" {
+		return s.handleCreateDataWithLeaseMultiParentBatch(ctx, p, q)
+	}
 	if method == "direct.create_data_with_lease_begin_prepare" {
 		return s.handleCreateDataPrepare(ctx, p, q)
 	}
@@ -931,6 +934,8 @@ func (s *Server) entryGateFolded(method string) bool {
 		return s.cfg.EntryGateFold.CreateLeaseAdmission != nil && s.createWithLeaseEnabled()
 	case "create_data_with_lease_batch":
 		return s.cfg.EntryGateFold.CreateLeaseAdmission != nil && s.createWithLeaseBatchEnabled()
+	case "create_data_with_lease_multi_parent_batch":
+		return s.cfg.EntryGateFold.CreateLeaseAdmission != nil && s.createWithLeaseMultiParentBatchEnabled()
 	case "direct.publish_commit_close":
 		return s.cfg.EntryGateFold.PublishCommitClose && s.cfg.DirectCommitAdmission != nil && s.wholeFileCloseEnabled()
 	default:

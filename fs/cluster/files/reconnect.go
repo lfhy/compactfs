@@ -113,6 +113,14 @@ func (c *Client) callGeneration(ctx context.Context, method string, q request) (
 // unknown fields and trailing JSON fail closed. It never reconnects or retries:
 // a transport failure after send cannot prove whether the ordered range ran.
 func (c *Client) createWithLeaseBatchCall(ctx context.Context, parent uint64, items []CreateBatchItem) (reply, uint64, error) {
+	return c.createWithLeaseBatchCallMode(ctx, parent, items, false)
+}
+
+func (c *Client) createWithLeaseMultiParentBatchCall(ctx context.Context, items []CreateBatchItem) (reply, uint64, error) {
+	return c.createWithLeaseBatchCallMode(ctx, 0, items, true)
+}
+
+func (c *Client) createWithLeaseBatchCallMode(ctx context.Context, parent uint64, items []CreateBatchItem, multiParent bool) (reply, uint64, error) {
 	done := c.metadataCache.beginMutation()
 	defer done()
 	c.connectionMu.RLock()
@@ -124,13 +132,17 @@ func (c *Client) createWithLeaseBatchCall(ctx context.Context, parent uint64, it
 		Items:       items,
 		GrantFormat: directGrantFormat,
 	}
+	method := "create_data_with_lease_batch"
+	if multiParent {
+		method = "create_data_with_lease_multi_parent_batch"
+	}
 	var raw json.RawMessage
-	err := callResult(ctx, rpc, "create_data_with_lease_batch", wire, &raw)
+	err := callResult(ctx, rpc, method, wire, &raw)
 	if err == nil {
 		var r reply
 		r, err = decodeCreateWithLeaseBatchReply(raw)
 		if err != nil {
-			err = fmt.Errorf("create_data_with_lease_batch: %w", err)
+			err = fmt.Errorf("%s: %w", method, err)
 		} else {
 			err = r.err()
 			c.metadataCache.controlError(err)
@@ -214,6 +226,10 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 		_ = rpc.Close()
 		return errors.Join(syscall.ESTALE, errors.New("whole-file close batch capability changed across reconnect"))
 	}
+	if r.Volume.CreateWithLeaseMultiParentBatch != baseline.CreateWithLeaseMultiParentBatch {
+		_ = rpc.Close()
+		return errors.Join(syscall.ESTALE, errors.New("create-with-lease multi-parent batch capability changed across reconnect"))
+	}
 	if err := validateHomeWriter(r.Volume, c.config.Consistency); err != nil {
 		_ = rpc.Close()
 		return err
@@ -227,6 +243,7 @@ func (c *Client) reconnect(ctx context.Context, previous *cluster.RPCClient) err
 	c.info.BeginPrepareBatch = r.Volume.BeginPrepareBatch
 	c.info.CreateWithLease = r.Volume.CreateWithLease
 	c.info.CreateWithLeaseBatch = r.Volume.CreateWithLeaseBatch
+	c.info.CreateWithLeaseMultiParentBatch = r.Volume.CreateWithLeaseMultiParentBatch
 	c.info.WholeFileClose = r.Volume.WholeFileClose
 	c.info.WholeFileCloseBatch = r.Volume.WholeFileCloseBatch
 	c.info.AtomicAppend = r.Volume.AtomicAppend

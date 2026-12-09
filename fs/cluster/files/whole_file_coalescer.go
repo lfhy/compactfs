@@ -12,9 +12,9 @@ import (
 )
 
 // wholeFileCoalesceKey is the only grouping identity the coalescer may merge.
-// Files from different parents or different connection generations are never
-// combined: the K-request batch method takes one parent and one session
-// generation for all items.
+// A connection generation is always part of the key. With the multi-parent
+// create capability a generation may span directories; otherwise the parent
+// remains part of the key because the older batch method takes one parent.
 type wholeFileCoalesceKey struct {
 	parent     uint64
 	generation uint64
@@ -65,15 +65,16 @@ type wholeFileKeyGate struct {
 // holding one response. The server batch methods remain the sole execution
 // path once a group is formed.
 type wholeFileCoalescer struct {
-	client   *Client
-	window   time.Duration
-	maxItems int
-	ctx      context.Context
-	cancel   context.CancelFunc
-	queue    chan *wholeFileCoalesceCall
-	done     chan struct{}
-	once     sync.Once
-	wg       sync.WaitGroup
+	client      *Client
+	window      time.Duration
+	maxItems    int
+	multiParent bool
+	ctx         context.Context
+	cancel      context.CancelFunc
+	queue       chan *wholeFileCoalesceCall
+	done        chan struct{}
+	once        sync.Once
+	wg          sync.WaitGroup
 
 	// dispatchSem bounds how many independent groups prepare/upload/publish
 	// at once. The server already admits each item independently; running
@@ -113,13 +114,14 @@ func (c *Client) EnableWholeFileCoalescing(window time.Duration, maxItems int) e
 	}
 	c.connectionMu.RLock()
 	supported := c.hasWholeFileCloseBatchLocked(c.info)
+	multiParent := c.hasWholeFileCloseMultiParentBatchLocked(c.info)
 	c.connectionMu.RUnlock()
 	if !supported {
 		return syscall.ENOTSUP
 	}
 	ctx, cancel := context.WithCancel(c.ctx)
 	co := &wholeFileCoalescer{
-		client: c, window: window, maxItems: maxItems, ctx: ctx, cancel: cancel,
+		client: c, window: window, maxItems: maxItems, multiParent: multiParent, ctx: ctx, cancel: cancel,
 		queue: make(chan *wholeFileCoalesceCall, maxItems*4), done: make(chan struct{}),
 		dispatchSem: make(chan struct{}, maxItems), keyGates: make(map[wholeFileCoalesceKey]*wholeFileKeyGate),
 	}
@@ -254,7 +256,7 @@ func (co *wholeFileCoalescer) run() {
 		}
 		groups := make(map[wholeFileCoalesceKey][]*wholeFileCoalesceCall)
 		add := func(call *wholeFileCoalesceCall) {
-			key := wholeFileCoalesceKey{parent: call.parent, generation: call.generation}
+			key := co.key(call)
 			group := append(groups[key], call)
 			if len(group) >= co.maxItems {
 				delete(groups, key)
@@ -294,6 +296,13 @@ func (co *wholeFileCoalescer) run() {
 	}
 }
 
+func (co *wholeFileCoalescer) key(call *wholeFileCoalesceCall) wholeFileCoalesceKey {
+	if co.multiParent {
+		return wholeFileCoalesceKey{generation: call.generation}
+	}
+	return wholeFileCoalesceKey{parent: call.parent, generation: call.generation}
+}
+
 // submit starts one already-formed group and returns while it runs. Groups
 // for distinct keys may prepare/upload/publish concurrently; groups for the
 // same key wait on a small gate so their writers cannot return early and
@@ -304,7 +313,7 @@ func (co *wholeFileCoalescer) submit(group []*wholeFileCoalesceCall) {
 	if len(group) == 0 {
 		return
 	}
-	key := wholeFileCoalesceKey{parent: group[0].parent, generation: group[0].generation}
+	key := co.key(group[0])
 	gate := co.acquireKeyGate(key)
 	co.dispatchWG.Add(1)
 	go func() {
@@ -393,9 +402,15 @@ func (co *wholeFileCoalescer) dispatch(group []*wholeFileCoalesceCall) {
 	}
 	items := make([]WholeFileWriteItem, len(live))
 	for index, call := range live {
-		items[index] = WholeFileWriteItem{Name: call.name, Body: call.body}
+		items[index] = WholeFileWriteItem{Parent: call.parent, Name: call.name, Body: call.body}
 	}
-	results, err := co.client.CreateDataWriteCloseBatch(co.ctx, live[0].parent, items)
+	var results []WholeFileCloseResult
+	var err error
+	if co.multiParent {
+		results, err = co.client.CreateDataWriteCloseBatchMultiParent(co.ctx, items)
+	} else {
+		results, err = co.client.CreateDataWriteCloseBatch(co.ctx, live[0].parent, items)
+	}
 	if wholeFileBatchDefinitelyRefused(results, err) {
 		// No create ran. Re-run each call on the scalar lane so one duplicate
 		// name cannot fail an unrelated name and cannot fake a success.

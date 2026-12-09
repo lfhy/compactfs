@@ -10,14 +10,16 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/chunk"
+	"github.com/lfhy/compactfs/fs/core"
 )
 
 // WholeFileWriteItem is one new fixed/raw file in a bounded whole-file batch.
 // Names must be unique within the request and every body must fit one fixed
 // window (MaxIO and the volume chunk size).
 type WholeFileWriteItem struct {
-	Name string
-	Body []byte
+	Parent uint64
+	Name   string
+	Body   []byte
 }
 
 const maxWholeFileWriteBatch = 8
@@ -31,6 +33,17 @@ func (c *Client) HasWholeFileCloseBatch() bool {
 	c.connectionMu.RLock()
 	defer c.connectionMu.RUnlock()
 	return c.hasWholeFileCloseBatchLocked(c.info)
+}
+
+// HasWholeFileCloseMultiParentBatch reports whether the current session can
+// send one K-file final batch whose creates span multiple directories.
+func (c *Client) HasWholeFileCloseMultiParentBatch() bool {
+	if c == nil {
+		return false
+	}
+	c.connectionMu.RLock()
+	defer c.connectionMu.RUnlock()
+	return c.hasWholeFileCloseMultiParentBatchLocked(c.info)
 }
 
 // HasWholeFileBeginPrepareBatch reports the immutable optional control-fusion
@@ -49,6 +62,10 @@ func (c *Client) hasWholeFileCloseBatchLocked(info VolumeInfo) bool {
 	return info.WholeFileCloseBatch && c.hasWholeFileCloseLocked(info)
 }
 
+func (c *Client) hasWholeFileCloseMultiParentBatchLocked(info VolumeInfo) bool {
+	return info.CreateWithLeaseMultiParentBatch && c.hasWholeFileCloseBatchLocked(info)
+}
+
 func (c *Client) hasWholeFileBeginPrepareBatchLocked(info VolumeInfo) bool {
 	return info.BeginPrepareBatch && c.hasWholeFileCloseBatchLocked(info)
 }
@@ -63,6 +80,16 @@ func (c *Client) hasWholeFileBeginPrepareBatchLocked(info VolumeInfo) bool {
 // A transport or malformed response for the final range is never replayed. The
 // returned files remain caller-owned unless Closed is true.
 func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, items []WholeFileWriteItem) ([]WholeFileCloseResult, error) {
+	return c.createDataWriteCloseBatch(ctx, parent, items, false)
+}
+
+// CreateDataWriteCloseBatchMultiParent is the multi-directory form of
+// CreateDataWriteCloseBatch. Each item must carry a non-zero Parent.
+func (c *Client) CreateDataWriteCloseBatchMultiParent(ctx context.Context, items []WholeFileWriteItem) ([]WholeFileCloseResult, error) {
+	return c.createDataWriteCloseBatch(ctx, 0, items, true)
+}
+
+func (c *Client) createDataWriteCloseBatch(ctx context.Context, parent uint64, items []WholeFileWriteItem, multiParent bool) ([]WholeFileCloseResult, error) {
 	results := make([]WholeFileCloseResult, len(items))
 	if c == nil {
 		return results, syscall.EINVAL
@@ -73,14 +100,33 @@ func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, i
 	c.connectionMu.RLock()
 	info := c.info
 	capable := c.hasWholeFileCloseBatchLocked(info)
+	if multiParent {
+		capable = c.hasWholeFileCloseMultiParentBatchLocked(info)
+	}
 	prepareBatchCapable := c.hasWholeFileBeginPrepareBatchLocked(info)
 	c.connectionMu.RUnlock()
 	limit := min(int(info.Format.ChunkSize), info.MaxIO)
-	names := make(map[string]struct{}, len(items))
+	namesByParent := make(map[uint64]map[string]struct{})
 	for index, item := range items {
 		results[index].Outcome = WholeFileCloseUnknown
+		itemParent := parent
+		if multiParent {
+			if item.Parent == 0 {
+				return results, syscall.EINVAL
+			}
+			itemParent = item.Parent
+		} else if item.Parent != 0 && item.Parent != parent {
+			return results, syscall.EINVAL
+		}
+		item.Parent = itemParent
+		items[index] = item
 		if item.Name == "" || len(item.Body) < 1 || len(item.Body) > limit {
 			return results, syscall.EINVAL
+		}
+		names := namesByParent[itemParent]
+		if names == nil {
+			names = make(map[string]struct{})
+			namesByParent[itemParent] = names
 		}
 		if _, duplicate := names[item.Name]; duplicate {
 			return results, syscall.EEXIST
@@ -90,7 +136,7 @@ func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, i
 	if !capable {
 		var errs []error
 		for index, item := range items {
-			result, err := c.CreateDataWriteClose(ctx, parent, item.Name, item.Body)
+			result, err := c.CreateDataWriteClose(ctx, item.Parent, item.Name, item.Body)
 			results[index] = result
 			if err != nil {
 				errs = append(errs, fmt.Errorf("whole-file item %d %q: %w", index, item.Name, err))
@@ -104,9 +150,15 @@ func (c *Client) CreateDataWriteCloseBatch(ctx context.Context, parent uint64, i
 
 	createItems := make([]CreateBatchItem, len(items))
 	for index, item := range items {
-		createItems[index] = CreateBatchItem{Name: item.Name, Size: int64(len(item.Body))}
+		createItems[index] = CreateBatchItem{Parent: item.Parent, Name: item.Name, Size: int64(len(item.Body))}
 	}
-	created, err := c.CreateDataWithLeaseBatch(ctx, parent, createItems)
+	var created []core.DataFile
+	var err error
+	if multiParent {
+		created, err = c.CreateDataWithLeaseBatchMultiParent(ctx, createItems)
+	} else {
+		created, err = c.CreateDataWithLeaseBatch(ctx, parent, createItems)
+	}
 	if err != nil {
 		return results, err
 	}

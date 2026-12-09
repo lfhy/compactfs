@@ -40,8 +40,9 @@ type MetadataState struct {
 // create-with-lease batch. Every item shares the request parent and receives
 // its own handle, namespace entry and first-window direct plan.
 type CreateBatchItem struct {
-	Name string `json:"name"`
-	Size int64  `json:"size"`
+	Parent uint64 `json:"parent,omitempty"`
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
 }
 
 const maxCreateBatchItems = meta.MaxPreparedCreateBatch
@@ -86,6 +87,9 @@ type VolumeInfo struct {
 	// batch followed by one durable writerlease command per member. It is only
 	// advertised when the server can also use the existing first-window paths.
 	CreateWithLeaseBatch bool `json:"create_with_lease_batch,omitempty"`
+	// CreateWithLeaseMultiParentBatch advertises the same one-command batch
+	// with an explicit parent on every item. It requires CreateWithLeaseBatch.
+	CreateWithLeaseMultiParentBatch bool `json:"create_with_lease_multi_parent_batch,omitempty"`
 	// WholeFileClose combines the final prepared-object publication with the
 	// original server-side file Sync/Close lifecycle. It is only advertised for
 	// the exact new-file first window returned by CreateWithLease.

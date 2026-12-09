@@ -19,6 +19,10 @@ type preparedCreateBatchAccess interface {
 	PrepareCreateFileBatch(context.Context, uint64, []core.CreateFileBatchItem) (*core.PreparedCreateFileBatch, error)
 }
 
+type preparedCreateMultiParentBatchAccess interface {
+	PrepareCreateFileBatchMultiParent(context.Context, []core.CreateFileBatchItem) (*core.PreparedCreateFileBatch, error)
+}
+
 type preparedWriterLeaseBatch interface {
 	PrepareAcquireBatch(context.Context, []writerlease.Request) ([]*writerlease.PreparedAcquire, error)
 }
@@ -39,6 +43,14 @@ func (s *Server) createWithLeaseBatchEnabled() bool {
 		return false
 	}
 	_, ok = s.cfg.Leases.(preparedWriterLeaseBatch)
+	return ok
+}
+
+func (s *Server) createWithLeaseMultiParentBatchEnabled() bool {
+	if !s.createWithLeaseBatchEnabled() {
+		return false
+	}
+	_, ok := s.cfg.FileSystem.(preparedCreateMultiParentBatchAccess)
 	return ok
 }
 
@@ -105,7 +117,18 @@ func (s *Server) releasePendingBatchFiles(count int) {
 // K creates followed by K writerlease acquisitions at consecutive Authority
 // sequences. It is optional and enabled only with the existing fixed/raw,
 // no-history, durable-lease and first-window prerequisites.
-func (s *Server) handleCreateDataWithLeaseBatch(ctx context.Context, p cluster.Principal, q request) (result any, resultErr error) {
+func (s *Server) handleCreateDataWithLeaseBatch(ctx context.Context, p cluster.Principal, q request) (any, error) {
+	return s.handleCreateDataWithLeaseBatchMode(ctx, p, q, false)
+}
+
+// handleCreateDataWithLeaseMultiParentBatch is the multi-directory form. The
+// namespace command, inode range and durability boundary are identical to the
+// same-parent batch; only each item's parent differs.
+func (s *Server) handleCreateDataWithLeaseMultiParentBatch(ctx context.Context, p cluster.Principal, q request) (any, error) {
+	return s.handleCreateDataWithLeaseBatchMode(ctx, p, q, true)
+}
+
+func (s *Server) handleCreateDataWithLeaseBatchMode(ctx context.Context, p cluster.Principal, q request, multiParent bool) (result any, resultErr error) {
 	proposalPossible := false
 	failClosed := false
 	// Reserve the terminal panic policy before Gate admission or core
@@ -121,13 +144,17 @@ func (s *Server) handleCreateDataWithLeaseBatch(ctx context.Context, p cluster.P
 			resultErr = errors.Join(clustermeta.ErrIndeterminate, fmt.Errorf("create-with-lease batch panic: %v", recovered))
 		}
 	}()
-	if !s.createWithLeaseBatchEnabled() {
+	if multiParent {
+		if !s.createWithLeaseMultiParentBatchEnabled() {
+			return failure(syscall.ENOSYS), nil
+		}
+	} else if !s.createWithLeaseBatchEnabled() {
 		return failure(syscall.ENOSYS), nil
 	}
 	if q.GrantFormat != directGrantFormat {
 		return failure(syscall.EPROTONOSUPPORT), nil
 	}
-	if err := validateCreateBatchItems(q.Items); err != nil {
+	if err := validateCreateBatchItemsForParents(q.Items, multiParent); err != nil {
 		return failure(err), nil
 	}
 	cs := int64(s.cfg.FileSystem.ChunkSize())
@@ -137,9 +164,20 @@ func (s *Server) handleCreateDataWithLeaseBatch(ctx context.Context, p cluster.P
 		}
 	}
 
-	prepare, ok := s.cfg.FileSystem.(preparedCreateBatchAccess)
-	if !ok {
-		return reply{CreateBatchStatus: createLeaseFallback}, nil
+	var prepare preparedCreateBatchAccess
+	var prepareMulti preparedCreateMultiParentBatchAccess
+	if multiParent {
+		var ok bool
+		prepareMulti, ok = s.cfg.FileSystem.(preparedCreateMultiParentBatchAccess)
+		if !ok {
+			return reply{CreateBatchStatus: createLeaseFallback}, nil
+		}
+	} else {
+		var ok bool
+		prepare, ok = s.cfg.FileSystem.(preparedCreateBatchAccess)
+		if !ok {
+			return reply{CreateBatchStatus: createLeaseFallback}, nil
+		}
 	}
 	leases, ok := s.cfg.Leases.(preparedWriterLeaseBatch)
 	if !ok {
@@ -273,7 +311,13 @@ func (s *Server) handleCreateDataWithLeaseBatch(ctx context.Context, p cluster.P
 			return failure(err), nil
 		}
 	}
-	prepared, err := prepare.PrepareCreateFileBatch(ctx, q.Parent, createFileBatchItems(q.Items))
+	var err error
+	var prepared *core.PreparedCreateFileBatch
+	if multiParent {
+		prepared, err = prepareMulti.PrepareCreateFileBatchMultiParent(ctx, createFileBatchItemsWithParents(q.Items))
+	} else {
+		prepared, err = prepare.PrepareCreateFileBatch(ctx, q.Parent, createFileBatchItems(q.Items))
+	}
 	if err != nil {
 		return failure(err), nil
 	}
@@ -288,7 +332,11 @@ func (s *Server) handleCreateDataWithLeaseBatch(ctx context.Context, p cluster.P
 		return failure(syscall.EIO), nil
 	}
 	for index, entry := range entries {
-		if entry.Inode == 0 || entry.Parent != q.Parent || entry.Name != q.Items[index].Name ||
+		expectedParent := q.Parent
+		if multiParent {
+			expectedParent = q.Items[index].Parent
+		}
+		if entry.Inode == 0 || entry.Parent != expectedParent || entry.Name != q.Items[index].Name ||
 			entry.Size != q.Items[index].Size || entry.Kind != meta.KindFile || len(entry.Chunks) != 0 {
 			return failure(syscall.EIO), nil
 		}
@@ -580,6 +628,14 @@ func createFileBatchItems(items []CreateBatchItem) []core.CreateFileBatchItem {
 	result := make([]core.CreateFileBatchItem, len(items))
 	for index, item := range items {
 		result[index] = core.CreateFileBatchItem{Name: item.Name, Size: item.Size}
+	}
+	return result
+}
+
+func createFileBatchItemsWithParents(items []CreateBatchItem) []core.CreateFileBatchItem {
+	result := make([]core.CreateFileBatchItem, len(items))
+	for index, item := range items {
+		result[index] = core.CreateFileBatchItem{Parent: item.Parent, Name: item.Name, Size: item.Size}
 	}
 	return result
 }
