@@ -22,11 +22,19 @@ func WithRemote(remote RemoteConfig) Option {
 		cache := *remote.MetadataCache
 		remote.MetadataCache = &cache
 	}
+	if remote.WholeFileCoalesce != nil {
+		coalesce := *remote.WholeFileCoalesce
+		remote.WholeFileCoalesce = &coalesce
+	}
 	return func(config *Config) {
 		value := remote
 		if remote.MetadataCache != nil {
 			cache := *remote.MetadataCache
 			value.MetadataCache = &cache
+		}
+		if remote.WholeFileCoalesce != nil {
+			coalesce := *remote.WholeFileCoalesce
+			value.WholeFileCoalesce = &coalesce
 		}
 		config.Remote = &value
 	}

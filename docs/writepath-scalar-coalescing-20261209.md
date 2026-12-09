@@ -116,3 +116,32 @@ client.DisableWholeFileCoalescing()
 - 固定成本（proposals/entries 中仍有每批 3 proposal + 5 entry）与 group commit 的
   same-domain 冲突仍未解决；任何进一步合批都必须先证明 committed/Pending 崩溃前缀与重放。
 - 跨物理机、物理掉电、24h retention、正式性能仍 OPEN。
+
+## 6. 产品配置接线（2026-12-09，HEAD `b430916f` + 本步）
+
+coalescing 现在通过共享存储配置到达 FUSE/Afero/NBD 使用的同一条远端 Open
+路径，但**默认仍然关闭**，也没有在任何产品多进程负载上取得正式性能资格。
+
+- `fs/option`：`RemoteConfig.WholeFileCoalesce *WholeFileCoalesceConfig`，
+  字段 `Window`、`MaxItems`；`WithRemote` 在应用选项和每次安装时都深拷贝策略，
+  caller 与其他 runtime 都不能别名改写。
+- `cmd/storage`：`--client-whole-file-coalesce-window` /
+  `--client-whole-file-coalesce-max`，TOML 为
+  `whole_file_coalesce_window` / `whole_file_coalesce_max`（mount 用
+  `storage.remote`，blk 用 `block.storage.remote`）。默认 window=0（关闭）、
+  max=8；window 正数时要求 0<window≤25ms 且 max∈2..8。window=0 时即使 max
+  保持默认也不启用，手工构造 Profile 不会因 max 在校验后被丢弃而失败。
+- 只在远程 mount/blk 接受；本地 profile 显式给出正窗口会报错，避免“配置了但静默
+  无效”。
+- `fs/cluster/files.Open` 在 `Dial` 成功后应用策略；服务端未通告 whole-file
+  batch capability 时返回 `ENOTSUP` 并先关闭 client，绝不静默退回 scalar 却假装
+  已启用。
+- 接线测试 `open_coalesce_test.go` 走生产 `Open`：正例断言 `*Client` 的
+  coalescer 已安装；负例用不通告 capability 的 peer 断言 `Open` 返回
+  `ENOTSUP` 且不返回 storage handle。
+- 配置测试覆盖 mount/blk TOML、非法窗口/容量、默认关闭与本地拒绝。
+
+本步不新增服务端方法、wire、卷格式、capability、Sync/RF3/Lease/CAS 或
+`durable_closed` 语义。仍未闭合：真实 1k/10k/100k 多进程 old/new 对比、
+跨 Client/跨进程聚合、默认化决定、32+ writer 尾延迟、跨机、物理掉电、24h 与
+正式性能资格。

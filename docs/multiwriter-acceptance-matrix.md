@@ -691,6 +691,8 @@ durable state、operator drain/fence、跨物理机或掉电；完整 HashiCorp 
 
 # CompactFS 分布式 Multi-Writer 验收矩阵
 
+2026-12-09 WRITE-PATH COALESCING PRODUCT WIRING row (same-host scoped config): `fs/option.RemoteConfig.WholeFileCoalesce` is deep-copied by `WithRemote`; `cmd/storage` exposes `--client-whole-file-coalesce-window` (default 0=off, 0..25ms) and `--client-whole-file-coalesce-max` (default 8, 2..8) plus TOML `whole_file_coalesce_window|max` in `storage.remote`/`block.storage.remote` for remote mount/blk only; `OpenExport` passes the policy to `clusterfs.Open`, which applies it after `Dial` and returns ENOTSUP with the client closed when the peer lacks the whole-file batch capability. `open_coalesce_test.go` proves both outcomes through the production Open path; option/storage tests cover ownership, TOML, bounds, default-off and local rejection. No server method, wire, volume format, capability, Sync/RF3/Lease or `durable_closed` change; default remains off. OPEN: real 1k/10k/100k multi-process old/new comparison, cross-Client aggregation, 32+ tail latency, default enablement decision, cross-host, power loss, 24h and formal performance.
+
 2026-11-26 新增 Auth HashiCorp product netns/veth gate：三个真实 `AuthServer` 子进程覆盖 follower 隔离、多数派继续提交、双 follower 丢多数派拒写、替代选主、旧 state 重启及 `Last/Committed/Applied/HeadHash` 追赶；普通/race 均 PASS。该结果只绑定同宿主 Linux 内核网络，不覆盖跨物理机、掉电、native/WAL target-state 或生产 HashiCorp rollout，详见 [Auth netns 记录](auth-hashicorp-netns-20261126.md)。
 
 2026-11-26 rollout proof 现在必须绑定 operator 写出的 Meta/Auth/native 三份 bounded evidence 文件并由协调器重算

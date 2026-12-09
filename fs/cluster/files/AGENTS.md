@@ -122,6 +122,8 @@
 
 # files：共享文件操作的网络入口
 
+2026-12-09 产品接线（opt-in，默认关闭）：`clusterfs.Open` 在 `Dial` 成功后应用 `RemoteConfig.WholeFileCoalesce`；服务端未通告 whole-file batch capability 时返回 `ENOTSUP` 并先关闭 client，不静默退回 scalar 却假装已启用。`open_coalesce_test.go` 走生产 Open 覆盖正例（coalescer 已安装）与负例（ENOTSUP、不返回 handle）。产品 flags/TOML 在 `cmd/storage`；wire/卷格式/Sync/RF3/Lease/`durable_closed` 未变。真实 1k/10k/100k 多进程对比、跨 Client 聚合与默认化仍 OPEN。
+
 2026-11-26 `VolumeInfo.PublishCommit`（JSON `publish_commit`）是协议13/14的可选 capability，重连必须保持同一值。
 仅固定分块、CPU raw、非 append 的最终单窗口写在所有 RF3 PUT join 并按既有阈值续租后，
 用一次不可重放的 `direct.publish_commit` 替代独立 publish/commit 两个控制请求；prepare 命中

@@ -1169,6 +1169,8 @@ fence/quiesce 仍由部署者负责。测试是同机隔离临时目录和辅助
 
 2026-12-02 CORE BATCH IMPLEMENTED, FILES WIRING OPEN: `PrepareCreateFileBatch` holds one topology/quota reservation for 1..8 same-parent files, delegates reverse rollback/conservative quota outcomes to Meta admissions, exposes no Handle before one exact namespace command publishes, and releases terminal gates exactly once. OPEN: Files batch endpoint, RF3/lease batching, per-file final mapping/Close accounting, real multi-process workload, exact-ELF A/B, cross-host and power loss. See `docs/core-create-batch-20261202.md`.
 
+2026-12-09 CLOSED scoped product wiring: the opt-in coalescer now has `fs/option.RemoteConfig.WholeFileCoalesce` (deep-copied), `cmd/storage` flags/TOML (`whole_file_coalesce_window` default 0 off, max 25ms; `whole_file_coalesce_max` default 8, 2..8; remote mount/blk only), and `clusterfs.Open` application after `Dial` with ENOTSUP plus client close when the peer lacks the capability. `open_coalesce_test.go` covers the production Open path (installed coalescer; refused capability with no handle); option/storage tests cover ownership, TOML, bounds, default-off and local rejection. Default remains off. OPEN: real 1k/10k/100k multi-process old/new comparison, cross-Client aggregation, default enablement, 32+ tail latency, cross-host, power loss, 24h retention and formal performance.
+
 # # 未完成验收
 
 - 2026-11-25 Authority 迁移已提供公开 `PlanAuthorityMigrationTo` 规划入口；它只生成 canonical manifest，不执行生产切换、旧 writer fence 或 native domain 复制，统一 operator-owned rollout 仍未闭合。

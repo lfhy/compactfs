@@ -41,7 +41,7 @@ func Flags(command string, blockMode bool) (*Profile, *lfhflag.FlagSet, error) {
 		defaultBackend, defaultMetadata, defaultCache = filepath.Join(root, "backend"), filepath.Join(root, "metadata.db"), filepath.Join(root, "cache")
 		storageGroup, chunkGroup, quotaGroup = "block.storage", "block", "block"
 	}
-	opts := &Profile{allowRemote: command == "compactfs mount" || command == "compactfs blk", cacheBytesText: "100GiB", chunkSizeText: "4MiB", codecName: "gzip", zstdLevel: 1, gzipLevel: 1, retryBackoff: 50 * time.Millisecond}
+	opts := &Profile{allowRemote: command == "compactfs mount" || command == "compactfs blk", cacheBytesText: "100GiB", chunkSizeText: "4MiB", codecName: "gzip", zstdLevel: 1, gzipLevel: 1, retryBackoff: 50 * time.Millisecond, remoteWholeFileMax: 8}
 	if blockMode {
 		opts.chunkSizeText = "64KiB"
 	}
@@ -57,6 +57,8 @@ func Flags(command string, blockMode bool) (*Profile, *lfhflag.FlagSet, error) {
 	flags.DurationConfigVar(&opts.remoteMetadataTTL, "client-metadata-cache-ttl", storageGroup+".remote", "metadata_cache_ttl", 0, "客户端元数据缓存期限；0 严格远端读取，正值启用异步失效且允许短暂旧值，最大 1m")
 	flags.IntConfigVar(&opts.remoteMetadataEntries, "client-metadata-cache-entries", storageGroup+".remote", "metadata_cache_entries", 4096, "客户端元数据缓存总条目上限，最大 65536")
 	flags.StringConfigVar(&opts.remoteMetadataBytes, "client-metadata-cache-bytes", storageGroup+".remote", "metadata_cache_bytes", "8MiB", "客户端元数据缓存字节预算，最大 256MiB")
+	flags.DurationConfigVar(&opts.remoteWholeFileWindow, "client-whole-file-coalesce-window", storageGroup+".remote", "whole_file_coalesce_window", 0, "远端 scalar whole-file close 并发聚合窗口；0 关闭，最大 25ms")
+	flags.IntConfigVar(&opts.remoteWholeFileMax, "client-whole-file-coalesce-max", storageGroup+".remote", "whole_file_coalesce_max", 8, "每个聚合组的文件数上限 2..8；仅窗口>0 时生效")
 	flags.StringConfigVar(&opts.metadataPath, "metadata", storageGroup, "metadata", defaultMetadata, "元数据路径：bbolt 文件或 Pebble/native 目录")
 	opts.MetadataSelection.Flags(flags, storageGroup)
 	flags.IntConfigVar(&opts.directoryPageSize, "directory-page-size", storageGroup, "directory_page_size", meta.DefaultDirectoryPageSize, "目录读取分页上限，1..4096，FUSE/Afero 共用")
@@ -126,6 +128,10 @@ func (opts *Profile) Validate() error {
 	if _, err := opts.MetadataClientCache(); err != nil {
 		return err
 	}
+	coalesce, err := opts.RemoteWholeFileCoalesce()
+	if err != nil {
+		return err
+	}
 	opts.statFSMode = strings.ToLower(strings.TrimSpace(opts.statFSMode))
 	if opts.statFSMode == "" {
 		opts.statFSMode = "logical"
@@ -154,6 +160,7 @@ func (opts *Profile) Validate() error {
 			return errors.New("远程 mount 不允许 --new-volume")
 		}
 		_ = consistency
+		_ = coalesce
 		return nil
 	}
 	if consistency.Mode != option.ConsistencyStrict || consistency.HomeEpoch != "" || consistency.MinSeq != 0 {
@@ -161,6 +168,9 @@ func (opts *Profile) Validate() error {
 	}
 	if opts.remoteMetadataTTL != 0 {
 		return errors.New("client-metadata-cache-ttl 仅用于远程 mount/blk")
+	}
+	if coalesce != nil {
+		return errors.New("client-whole-file-coalesce-window 仅用于远程 mount/blk")
 	}
 
 	if _, err := opts.HistoryConfig(); err != nil {

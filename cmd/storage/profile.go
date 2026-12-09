@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"path/filepath"
 	"time"
@@ -109,10 +110,28 @@ func (p *Profile) LocalCodec(name string) (codec.Codec, func() error, error) {
 type RemoteConfig struct {
 	Server, Credentials, DataRoute string
 	Consistency                    option.ConsistencyConfig
+	WholeFileCoalesce              *option.WholeFileCoalesceConfig
 }
 
 func (p *Profile) Remote() RemoteConfig {
-	return RemoteConfig{Server: p.remoteServer, Credentials: p.remoteCredentials, DataRoute: p.remoteDataRoute, Consistency: option.ConsistencyConfig{Mode: option.ConsistencyMode(p.remoteConsistency), HomeEpoch: p.remoteHomeEpoch, MinSeq: p.remoteMinSeq}}
+	coalesce, _ := p.RemoteWholeFileCoalesce()
+	return RemoteConfig{Server: p.remoteServer, Credentials: p.remoteCredentials, DataRoute: p.remoteDataRoute, Consistency: option.ConsistencyConfig{Mode: option.ConsistencyMode(p.remoteConsistency), HomeEpoch: p.remoteHomeEpoch, MinSeq: p.remoteMinSeq}, WholeFileCoalesce: coalesce}
+}
+
+// RemoteWholeFileCoalesce validates the opt-in scalar whole-file aggregation
+// lane. A zero window keeps the scalar lane and returns nil even if the max
+// retains its default; a positive window requires 2..8 items and at most 25ms.
+func (p *Profile) RemoteWholeFileCoalesce() (*option.WholeFileCoalesceConfig, error) {
+	if p.remoteWholeFileWindow < 0 || p.remoteWholeFileWindow > 25*time.Millisecond {
+		return nil, errors.New("client-whole-file-coalesce-window 必须在 0..25ms")
+	}
+	if p.remoteWholeFileWindow == 0 {
+		return nil, nil
+	}
+	if p.remoteWholeFileMax < 2 || p.remoteWholeFileMax > 8 {
+		return nil, errors.New("client-whole-file-coalesce-max 必须在 2..8")
+	}
+	return &option.WholeFileCoalesceConfig{Window: p.remoteWholeFileWindow, MaxItems: p.remoteWholeFileMax}, nil
 }
 
 // RemoteConsistency validates the authority policy before a remote open.
@@ -152,6 +171,8 @@ type Profile struct {
 	remoteMetadataTTL     time.Duration
 	remoteMetadataEntries int
 	remoteMetadataBytes   string
+	remoteWholeFileWindow time.Duration
+	remoteWholeFileMax    int
 	injectBackend         backend.Backend
 	chunkAdmission        func(context.Context) (func(), error)
 	injectMetadata        meta.Engine

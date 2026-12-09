@@ -21,7 +21,7 @@ import (
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
-func newWholeFileClient(t testing.TB, f *directFixture, oldPeer bool, hook publishCommitHook) (*Client, *publishCommitCalls) {
+func newWholeFileServer(t testing.TB, f *directFixture, oldPeer bool, hook publishCommitHook) (*httptest.Server, *cluster.RPCServer, *publishCommitCalls) {
 	t.Helper()
 	counts := &publishCommitCalls{methods: make(map[string]int)}
 	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{
@@ -51,6 +51,12 @@ func newWholeFileClient(t testing.TB, f *directFixture, oldPeer bool, hook publi
 		t.Fatal(err)
 	}
 	h := httptest.NewServer(rpc)
+	return h, rpc, counts
+}
+
+func newWholeFileClient(t testing.TB, f *directFixture, oldPeer bool, hook publishCommitHook) (*Client, *publishCommitCalls) {
+	t.Helper()
+	h, rpc, counts := newWholeFileServer(t, f, oldPeer, hook)
 	c, err := Dial(t.Context(), ClientConfig{Server: h.URL, ClusterID: "direct", NodeID: "meta", AccessKeyID: "writer", SecretAccessKey: integrationSecret})
 	if err != nil {
 		h.Close()

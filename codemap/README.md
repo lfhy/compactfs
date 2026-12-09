@@ -861,6 +861,8 @@ command hash，proposal 成功路径省掉重复 `Status()`/bbolt read；quorum�
 
 # compactfs 项目地图
 
+2026-12-09 Product wiring of the opt-in whole-file coalescer: `fs/option.RemoteConfig.WholeFileCoalesce` (deep-copied by `WithRemote`), `cmd/storage` flags `--client-whole-file-coalesce-window` (0=off, max 25ms) / `--client-whole-file-coalesce-max` (2..8) with TOML `whole_file_coalesce_{window,max}` in `storage.remote` and `block.storage.remote`, and `fs/cluster/files.Open` applying the policy after `Dial` (ENOTSUP + client close when the peer lacks the batch capability). Default stays off; `open_coalesce_test.go` proves application through the production Open path. No server/wire/volume/Sync change. Real 1k/10k/100k multi-process comparison, cross-Client aggregation and default enablement stay OPEN.
+
 2026-11-25 current `87de481` 在 rollout target-state 接线后复跑 Authority-only/product netns/veth gate（1.45s/10.03s，
 纯 Go、disk4 隔离根、owned 清理完成）；这只绑定同机 Linux 网络故障证据，不升级跨物理机、掉电或生产切换资格。
 

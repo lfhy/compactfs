@@ -58,5 +58,15 @@ func Open(ctx context.Context, config option.Config, options ...option.Option) (
 			remote.SecretAccessKey = cfg.SecretAccessKey
 		}
 	}
-	return Dial(ctx, ClientConfig{NamespaceID: remote.NamespaceID, Server: remote.Server, ClusterID: remote.ClusterID, NodeID: remote.NodeID, AccessKeyID: remote.AccessKeyID, SecretAccessKey: remote.SecretAccessKey, HTTPClient: remote.HTTPClient, DataRoute: remote.DataRoute, Consistency: remote.Consistency, MetadataCache: remote.MetadataCache})
+	client, err := Dial(ctx, ClientConfig{NamespaceID: remote.NamespaceID, Server: remote.Server, ClusterID: remote.ClusterID, NodeID: remote.NodeID, AccessKeyID: remote.AccessKeyID, SecretAccessKey: remote.SecretAccessKey, HTTPClient: remote.HTTPClient, DataRoute: remote.DataRoute, Consistency: remote.Consistency, MetadataCache: remote.MetadataCache})
+	if err != nil {
+		return nil, err
+	}
+	if remote.WholeFileCoalesce != nil {
+		if err := client.EnableWholeFileCoalescing(remote.WholeFileCoalesce.Window, remote.WholeFileCoalesce.MaxItems); err != nil {
+			_ = client.Close()
+			return nil, err
+		}
+	}
+	return client, nil
 }

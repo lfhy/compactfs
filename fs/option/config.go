@@ -30,6 +30,20 @@ type RemoteConfig struct {
 	// MetadataCache is an explicit bounded-staleness client cache. Nil keeps
 	// each metadata read on the authoritative server's normal admission path.
 	MetadataCache *MetadataCacheConfig
+	// WholeFileCoalesce opts a remote client into bounded aggregation of
+	// concurrent scalar whole-file close calls onto the server's already
+	// proven K-file batch protocol. Nil keeps the scalar lane. It never
+	// changes the wire, volume format or durable_closed boundary.
+	WholeFileCoalesce *WholeFileCoalesceConfig
+}
+
+// WholeFileCoalesceConfig bounds the opt-in per-Client aggregation lane.
+// Window is how long the first waiting call may collect peers (1ns..25ms);
+// MaxItems is the K-file group cap (2..8). The server must advertise the
+// whole-file batch capability or Open fails instead of silently disabling it.
+type WholeFileCoalesceConfig struct {
+	Window   time.Duration
+	MaxItems int
 }
 
 // ReadConfig controls decoded caching and raw SSD refill. Nil in Config

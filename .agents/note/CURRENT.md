@@ -1297,6 +1297,8 @@ operator-owned 文件复制阶段，不是统一 rollout。
 
 2026-12-02 IMPLEMENTED, FILES WIRING PENDING: core `PrepareCreateFileBatch` joins the committed bounded Meta create command with one topology/quota reservation for 1..8 same-parent sparse files. Each prospective inode receives a real quota reservation via a Meta admission object; definite preparation failure rolls them back in reverse, mismatch/unknown outcome conserves them, and exact Publish commits quota plus opens all Handles. `FailClosed` is terminal. Core normal/race and repository gates must pass for the commit. No Files endpoint or throughput claim yet. See `docs/core-create-batch-20261202.md`.
 
+2026-12-09 WRITE-PATH 产品接线（opt-in，HEAD `b430916f`+本步）：coalescing 现有共享配置与产品 Open 路径，但默认关闭。`fs/option.RemoteConfig.WholeFileCoalesce` 由 `WithRemote` 深拷贝；`cmd/storage` 新增 `--client-whole-file-coalesce-window`（默认 0 关闭，0..25ms）与 `--client-whole-file-coalesce-max`（默认 8，2..8），TOML `whole_file_coalesce_window|max`（mount `storage.remote`、blk `block.storage.remote`）；`RemoteWholeFileCoalesce` 先校验窗口、window=0 直接返回 nil 再校验容量；本地 profile 显式正窗口报错。`OpenExport` → `clusterfs.Open` 在 `Dial` 后应用策略，peer 不通告 whole-file batch capability 时返回 ENOTSUP 并先关闭 client。`open_coalesce_test.go` 走生产 Open：正例断言 coalescer 已安装，负例断言 ENOTSUP 且无 handle；option/storage 测试覆盖所有权、TOML、边界、默认关闭与本地拒绝。无服务端方法/wire/卷格式/capability/Sync/RF3/Lease/`durable_closed` 变化。真实 1k/10k/100k 多进程 old/new、跨 Client 聚合、默认化、32+ 尾延迟、跨机/掉电/24h/正式性能仍 OPEN。
+
 # 当前阶段
 
 - 2026-11-25 Authority migration cut hash compatibility：运行时 `Entry.Hash` 是 32 位小写 xxh3-128，旧 manifest 校验错误地只接受 64 位，导致非空稳定 cut 无法规划。现接受 32/64 位，source digest 与 migration id 仍绑定完整值；空 cut/非法长度继续拒绝。见 `docs/authority-migration-head-hash-20261125.md`。

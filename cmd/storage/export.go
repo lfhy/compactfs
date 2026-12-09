@@ -77,7 +77,11 @@ func OpenExport(opts *Profile) (*Export, error) {
 		if e != nil {
 			return nil, e
 		}
-		remote, e := clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: opts.remoteServer, CredentialsFile: conf.ExpandUser(opts.remoteCredentials), DataRoute: opts.remoteDataRoute, Consistency: consistency, MetadataCache: metadataCache}))
+		coalesce, e := opts.RemoteWholeFileCoalesce()
+		if e != nil {
+			return nil, e
+		}
+		remote, e := clusterfs.Open(ctx, option.Config{}, option.WithRemote(option.RemoteConfig{Server: opts.remoteServer, CredentialsFile: conf.ExpandUser(opts.remoteCredentials), DataRoute: opts.remoteDataRoute, Consistency: consistency, MetadataCache: metadataCache, WholeFileCoalesce: coalesce}))
 		if e != nil {
 			return nil, e
 		}

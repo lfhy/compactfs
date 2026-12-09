@@ -1,5 +1,7 @@
 # cmd/storage：共享存储配置与实际组装
 
+2026-12-09 产品接线 opt-in whole-file coalescing：`--client-whole-file-coalesce-window`（默认 0 关闭，最大 25ms）与 `--client-whole-file-coalesce-max`（默认 8，2..8），TOML 为 `whole_file_coalesce_window` / `whole_file_coalesce_max`（mount 在 `storage.remote`，blk 在 `block.storage.remote`）。`RemoteWholeFileCoalesce` 先校验窗口并让 window=0 直接返回 nil，再校验容量；`OpenExport` 把策略交给 `clusterfs.Open`，服务端不通告 capability 时 Open 返回 ENOTSUP 并关闭 client。仅远程 mount/blk 接受，本地 profile 显式设置正窗口报错；默认关闭，未改变持久化边界。见[写路径记录](../../docs/writepath-scalar-coalescing-20261209.md)。
+
 `--client-metadata-cache-{ttl,entries,bytes}` 对应 storage.remote / block.storage.remote 的 metadata_cache_*，默认 TTL=0 严格查询。`--consistency strict|eventual` 以及可选的 `--home-epoch`、`--min-seq` 绑定同一远端 policy；默认 strict，Home writer fence 在 volume 握手/重连时校验。MetadataClientCache 统一校验并在 OpenExport 传入 RemoteConfig.MetadataCache；不与 Pebble 的 --metadata-cache-bytes 混用。不在 FUSE/blk 各复制配置，见[缓存说明](../../docs/metadata-client-cache.md)。
 
 继承[命令约定](../AGENTS.md)。本包没有命令注册、Init/Run 或按名称分派；只连接 CLI 配置与公开存储组件，不承载存储算法。

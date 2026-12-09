@@ -1159,6 +1159,8 @@ executor 仍是两个 operator-owned 阶段，尚无统一停机/fence/target-be
 
 2026-12-02 After core batch create is gated: implement Files `CreateDataWriteCloseBatch` (hard K<=8) that prepares all namespace creates and quotas under one control request, uses existing batch writerlease acquisition in one ordered Authority range, uploads per-file RF3 waves, and keeps per-file final mapping/Close results. Do not share one tail proof across K; final publication remains per file or later gains its own bulk command. Unknown ACKs must retain every created handle/lease and never replay scalar. Cross-host, SIGKILL/reopen and power loss remain OPEN.
 
+2026-12-09 Next: coalescing 的产品配置接线已完成（默认关闭，config/flags/TOML + 生产 Open 应用与 ENOTSUP 测试）。下一步按用户关心的五条线：先在真实多进程 FUSE 负载上做 1k/10k（以及可用时的 100k，受 1,000,000 文件/操作上限约束）old/new 对比，再决定是否默认开启窗口；不要只凭 4K 同进程 fixture。随后 HashiCorp follower serving-drain barrier + leader forwarding，之后生产 operator/systemd/K8s supervisor、审批审计，再用该 supervisor 组合 started-rollback；RAID/EC 做有界 100k 长稳态重建矩阵；direct/session 24h 与动态成员组合。跨机、物理掉电、正式性能仍是外部阻塞。注意 started-rollback 的产品边界：migration hold 已 retire activation，普通 drain begin 会 fail closed，组合需要新协议而不是旁路 Active。
+
 # # 恢复与下一步
 
 - 2026-11-24 weighted 写事务已移除重复本地读屏障并完成 disk4 current-only 1k 对照；下一步仍需正式 old/current 声明矩阵、真实端口隔离与 HashiCorp/Meta rollout，不能用单轮 +8–10% 诊断替代资格。
