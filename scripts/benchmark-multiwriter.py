@@ -2801,6 +2801,7 @@ class Benchmark:
         failures = sum(int(item.get("failures", 0)) for item in results)
         bytes_done = sum(int(item.get("bytes", 0)) for item in results)
         verified = sum(int(item.get("verified", 0)) for item in results)
+        close_eintr = sum(int(item.get("close_eintr", 0)) for item in results)
         measurement = max((float(item.get("measurement_seconds", 0)) for item in results), default=0.0)
         checks = {}
         for item in results:
@@ -2827,6 +2828,7 @@ class Benchmark:
             "bytes": bytes_done,
             "timed_bytes": bytes_done,
             "verified_operations": verified,
+            "close_eintr": close_eintr,
             "wall_seconds": round(wall, 6),
             "measurement_seconds_max": round(measurement, 6),
             "stage_ops_per_second": round(operations / wall, 3) if wall > 0 else None,

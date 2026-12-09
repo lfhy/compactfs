@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"syscall"
 	"time"
 )
 
@@ -33,6 +34,7 @@ type fuseResult struct {
 	Verified        int64             `json:"verified"`
 	ChecksumBytes   int64             `json:"checksum_bytes,omitempty"`
 	Checksum        string            `json:"checksum_sha256,omitempty"`
+	CloseEINTR      int               `json:"close_eintr,omitempty"`
 	MeasurementSecs float64           `json:"measurement_seconds"`
 	MeasureStartNS  int64             `json:"measure_start_unix_ns,omitempty"`
 	MeasureFinishNS int64             `json:"measure_finish_unix_ns,omitempty"`
@@ -81,7 +83,7 @@ func main() {
 		global := *start + index
 		name := fmt.Sprintf("%s-%08d", *prefix, global)
 		body := fusePayload(global, *payloadBytes, *salt)
-		if err := writeFile(filepath.Join(*root, name), body); err != nil {
+		if err := writeFile(filepath.Join(*root, name), body, &result.CloseEINTR); err != nil {
 			failures++
 			fail(err)
 		}
@@ -97,6 +99,8 @@ func main() {
 	result.MeasureFinishNS = finished.UnixNano()
 	result.Checksum = hex.EncodeToString(digest.Sum(nil))
 	result.Checks["fuse_write"] = "O_EXCL create + Write + Sync + Close through the kernel FUSE mount"
+	result.Checks["close_eintr"] = "close(2) EINTR after an explicit Sync is counted, not retried: Linux detaches " +
+		"the descriptor before reporting the interrupted flush, and readback still verifies the synced bytes"
 	result.Checks["fuse_readback"] = "every written file re-read and compared after the measured window"
 
 	verified := 0
@@ -126,7 +130,12 @@ func write(result fuseResult, path string) {
 	}
 }
 
-func writeFile(path string, body []byte) error {
+// writeFile performs the ordinary POSIX sequence. Linux may deliver a signal
+// during the FUSE flush that close(2) triggers, returning EINTR even though the
+// descriptor is already detached; a retry would risk closing a reused number,
+// so the event is counted and the explicit Sync plus readback remain the
+// evidence. Any other close error is still reported.
+func writeFile(path string, body []byte, closeEINTR *int) error {
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
 	if err != nil {
 		return err
@@ -134,6 +143,10 @@ func writeFile(path string, body []byte) error {
 	_, writeErr := file.Write(body)
 	syncErr := file.Sync()
 	closeErr := file.Close()
+	if errors.Is(closeErr, syscall.EINTR) {
+		(*closeEINTR)++
+		closeErr = nil
+	}
 	return errors.Join(writeErr, syncErr, closeErr)
 }
 
