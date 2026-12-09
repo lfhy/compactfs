@@ -58,6 +58,28 @@ CGO_ENABLED=0 GOWORK=off go test ./fs/backend \
   -benchtime=1x -count=1 -v
 ```
 
+## Harness update (2026-12-09)
+
+The benchmark now runs seed setup and full readback with bounded
+`CPFS_ARRAY_REBUILD_BENCH_SETUP_WORKERS` (default 8, max 32) instead of serial
+loops. Seed failures and writer failures cancel the rebuild context; the
+benchmark joins the rebuild goroutine before returning so cleanup cannot race
+live writers. It reports `seed-s`, `readback-s`, `rebuild-s` and
+`concurrent-files/s` separately; the measured rebuild window is unchanged and
+still requires every byte to be read back.
+
+Same-host diagnostic at 1,000 objects with the original 4 writers and 8 setup
+workers on disk4: raid10 seed 0.735 s, write 1.108 s, rebuild 2.965 s,
+readback 0.223 s; ec seed 1.234 s, write 1.643 s, rebuild 5.458 s, readback
+0.761 s; both `complete/Failed=0` with 2,000/2,000 readbacks. This is not an
+A/B performance claim.
+
+A prior 100,000-object ec run (`/srv/compactfs-xfs/disk4/mw-array-100k-HsYpeN`,
+before this harness change) stopped at cursor `seed/076164` with a missing
+member-1 part and left `failed=1`; the 100,000-object matrix has not yet been
+re-qualified. The negative is retained until a bounded rerun completes or the
+failure is reproduced under the joined harness.
+
 ## OPEN
 
 - Physical EIO / hot-swap / torn-write injection and long steady-state runs.

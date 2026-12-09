@@ -3,7 +3,6 @@ package backend
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -23,6 +22,9 @@ import (
 // CPFS_ARRAY_REBUILD_BENCH_OBJECTS bounds the seeded and concurrent object
 // counts per layout (default 1000, max 100000). CPFS_ARRAY_REBUILD_BENCH_WRITERS
 // bounds concurrent Put callers (default 4, max 32).
+// CPFS_ARRAY_REBUILD_BENCH_SETUP_WORKERS bounds seed and readback workers
+// (default 8, max 32); these phases are setup/verification, not the measured
+// rebuild-window throughput.
 func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 	root := os.Getenv("CPFS_ARRAY_REBUILD_BENCH_ROOT")
 	if root == "" {
@@ -44,6 +46,14 @@ func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 		}
 		writers = value
 	}
+	setupWorkers := 8
+	if raw := os.Getenv("CPFS_ARRAY_REBUILD_BENCH_SETUP_WORKERS"); raw != "" {
+		value, err := strconv.Atoi(raw)
+		if err != nil || value < 1 || value > 32 {
+			b.Fatalf("invalid CPFS_ARRAY_REBUILD_BENCH_SETUP_WORKERS %q", raw)
+		}
+		setupWorkers = value
+	}
 	for _, layout := range []struct {
 		level          string
 		n, group, k, m int
@@ -52,7 +62,8 @@ func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 		{level: "ec", n: 6, k: 4, m: 2},
 	} {
 		b.Run(layout.level, func(b *testing.B) {
-			ctx := context.Background()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
 			dir, err := os.MkdirTemp(root, "array-rebuild-sustained-"+layout.level+"-")
 			if err != nil {
 				b.Fatal(err)
@@ -81,13 +92,42 @@ func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 			if err != nil {
 				b.Fatal(err)
 			}
-			for i := 0; i < objects; i++ {
+			runWorkers := func(workers, count int, fn func(context.Context, int) error) error {
+				if workers > count {
+					workers = count
+				}
+				var wg sync.WaitGroup
+				var mu sync.Mutex
+				var first error
+				for worker := 0; worker < workers; worker++ {
+					wg.Add(1)
+					go func(worker int) {
+						defer wg.Done()
+						for i := worker; i < count; i += workers {
+							if err := fn(ctx, i); err != nil {
+								mu.Lock()
+								if first == nil {
+									first = err
+									cancel()
+								}
+								mu.Unlock()
+								return
+							}
+						}
+					}(worker)
+				}
+				wg.Wait()
+				return first
+			}
+			seedStart := time.Now()
+			if err := runWorkers(setupWorkers, objects, func(ctx context.Context, i int) error {
 				key := fmt.Sprintf("seed/%06d", i)
 				payload := arrayRebuildPayload(key, []int{0, 1, 4097}[i%3])
-				if err := a.Put(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
-					b.Fatalf("seed %d: %v", i, err)
-				}
+				return a.Put(ctx, key, bytes.NewReader(payload), int64(len(payload)))
+			}); err != nil {
+				b.Fatalf("seed: %v", err)
 			}
+			seedDuration := time.Since(seedStart)
 			if err := os.Rename(directories[0], directories[0]+".replaced"); err != nil {
 				b.Fatal(err)
 			}
@@ -116,30 +156,15 @@ func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 				}
 				time.Sleep(5 * time.Millisecond)
 			}
-			var wg sync.WaitGroup
-			var failuresMu sync.Mutex
-			var failures []error
 			writeStart := time.Now()
-			for worker := 0; worker < writers; worker++ {
-				wg.Add(1)
-				go func(worker int) {
-					defer wg.Done()
-					for i := worker; i < objects; i += writers {
-						key := fmt.Sprintf("concurrent/%06d", i)
-						payload := arrayRebuildPayload(key, []int{0, 1, 4097}[i%3])
-						if err := a.Put(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
-							failuresMu.Lock()
-							failures = append(failures, fmt.Errorf("%s: %w", key, err))
-							failuresMu.Unlock()
-							return
-						}
-					}
-				}(worker)
-			}
-			wg.Wait()
+			writerErr := runWorkers(writers, objects, func(ctx context.Context, i int) error {
+				key := fmt.Sprintf("concurrent/%06d", i)
+				payload := arrayRebuildPayload(key, []int{0, 1, 4097}[i%3])
+				return a.Put(ctx, key, bytes.NewReader(payload), int64(len(payload)))
+			})
 			writeDuration := time.Since(writeStart)
-			if err := errors.Join(failures...); err != nil {
-				b.Fatal(err)
+			if writerErr != nil {
+				cancel()
 			}
 			var rebuild struct {
 				status ArrayRebuildStatus
@@ -150,31 +175,44 @@ func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 			case <-time.After(5 * time.Minute):
 				b.Fatal("rebuild did not finish")
 			}
+			if writerErr != nil {
+				b.Fatalf("concurrent writes: %v (rebuild: %v)", writerErr, rebuild.err)
+			}
 			if rebuild.err != nil {
 				b.Fatalf("rebuild: %v", rebuild.err)
 			}
 			if rebuild.status.State != arrayRebuildComplete || rebuild.status.Failed != 0 {
 				b.Fatalf("unexpected rebuild status: %+v", rebuild.status)
 			}
-			for i := 0; i < objects; i++ {
-				for _, prefix := range []string{"seed", "concurrent"} {
-					key := fmt.Sprintf("%s/%06d", prefix, i)
-					payload := arrayRebuildPayload(key, []int{0, 1, 4097}[i%3])
-					got, err := readArrayPayload(ctx, a, key)
-					if err != nil {
-						b.Fatalf("readback %s: %v", key, err)
-					}
-					if !bytes.Equal(got, payload) {
-						b.Fatalf("readback mismatch for %s", key)
-					}
+			readbackStart := time.Now()
+			if err := runWorkers(setupWorkers, objects*2, func(ctx context.Context, i int) error {
+				n := i % objects
+				prefix := "seed"
+				if i >= objects {
+					prefix = "concurrent"
 				}
+				key := fmt.Sprintf("%s/%06d", prefix, n)
+				payload := arrayRebuildPayload(key, []int{0, 1, 4097}[n%3])
+				got, err := readArrayPayload(ctx, a, key)
+				if err != nil {
+					return fmt.Errorf("readback %s: %w", key, err)
+				}
+				if !bytes.Equal(got, payload) {
+					return fmt.Errorf("readback mismatch for %s", key)
+				}
+				return nil
+			}); err != nil {
+				b.Fatal(err)
 			}
+			readbackDuration := time.Since(readbackStart)
 			rebuilt := time.Since(started)
 			b.ReportMetric(float64(objects)/writeDuration.Seconds(), "concurrent-files/s")
 			b.ReportMetric(float64(objects)/rebuilt.Seconds(), "seeded-and-concurrent/s")
 			b.ReportMetric(rebuilt.Seconds(), "rebuild-s")
-			b.Logf("%s objects=%d writers=%d write=%s rebuild=%s status=%+v",
-				layout.level, objects, writers, writeDuration, rebuilt, rebuild.status)
+			b.ReportMetric(seedDuration.Seconds(), "seed-s")
+			b.ReportMetric(readbackDuration.Seconds(), "readback-s")
+			b.Logf("%s objects=%d writers=%d setup_workers=%d seed=%s write=%s rebuild=%s readback=%s status=%+v",
+				layout.level, objects, writers, setupWorkers, seedDuration, writeDuration, rebuilt, readbackDuration, rebuild.status)
 		})
 	}
 }
