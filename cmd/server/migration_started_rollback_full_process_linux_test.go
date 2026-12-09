@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"syscall"
@@ -104,6 +105,16 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	operation, err := loadStartedRollbackOperation(operationPath)
 	if err != nil {
 		t.Fatalf("full lifecycle operation: %v", err)
+	}
+	// The started-rollback control flow never serves the original weighted
+	// source again. Keep its fenced Authority bytes immutable across the whole
+	// lifecycle so a later operator decision cannot be mistaken for an implicit
+	// resume, and so post-cut target writes cannot be silently dropped.
+	sourceAuthority := rollout.cfg.AuthoritySourceDirectory
+	sourceDigestBefore := digestControlTree(t, sourceAuthority)
+	sourceFenceBefore, err := cm.ReadMigrationFence(sourceAuthority, operation.MigrationID)
+	if err != nil {
+		t.Fatalf("weighted source fence baseline: %v", err)
 	}
 	checkpoint, err := clusterruntime.LoadMigrationStartedRollbackCheckpoint(checkpointPath)
 	if err != nil || checkpoint.Stage != "owner_drained" {
@@ -498,19 +509,34 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	postClosed := runMetaStartedRollbackPostClosedServing(t, root, rollout.productBinary,
 		specs, dataSpecs, ids, controlRoots, controlSpecs, controlProcesses, controlLeader,
 		controlStatuses[ids[controlLeader]].Term, identity, operation, adminPath, adminRPC, httpClient, preCutReads)
+	if got := digestControlTree(t, sourceAuthority); got != sourceDigestBefore {
+		t.Fatalf("started-rollback changed the fenced weighted source authority: %s != %s", got, sourceDigestBefore)
+	}
+	sourceFence, err := cm.ReadMigrationFence(sourceAuthority, operation.MigrationID)
+	if err != nil {
+		t.Fatalf("weighted source lost its durable migration fence: %v", err)
+	}
+	if !reflect.DeepEqual(sourceFence.Source, sourceFenceBefore.Source) {
+		t.Fatalf("weighted source fence drifted after started-rollback: before=%+v after=%+v", sourceFenceBefore.Source, sourceFence.Source)
+	}
+	t.Logf("weighted source authority stayed byte-identical and fenced at cut=%d (operation token retained=%t); serving resume remains an explicit operator decision", sourceFence.Source.Applied, sourceFence.OperationToken != "")
 	record := map[string]any{
-		"scope":                  fmt.Sprintf("same-host real product ELF target-stop RPC -> target-proof -> whole-root control copies -> %d control-only -> quarantine -> End -> closed", len(ids)),
-		"product_binary":         rollout.productBinary,
-		"operation":              operation,
-		"target_identity":        targetIdentity,
-		"pre_stop_frontier":      frontier,
-		"target_proof_inventory": targetProof.Target.PostStopInventorySHA256,
-		"control_manifest":       controlManifestPath,
-		"control_leader":         ids[controlLeader],
-		"control_term":           controlStatuses[ids[controlLeader]].Term,
-		"checkpoint_stage":       final.Stage,
-		"quarantine_digests":     originalDigests,
-		"post_closed_serving":    postClosed,
+		"scope":                   fmt.Sprintf("same-host real product ELF target-stop RPC -> target-proof -> whole-root control copies -> %d control-only -> quarantine -> End -> closed", len(ids)),
+		"product_binary":          rollout.productBinary,
+		"operation":               operation,
+		"target_identity":         targetIdentity,
+		"pre_stop_frontier":       frontier,
+		"target_proof_inventory":  targetProof.Target.PostStopInventorySHA256,
+		"control_manifest":        controlManifestPath,
+		"control_leader":          ids[controlLeader],
+		"control_term":            controlStatuses[ids[controlLeader]].Term,
+		"checkpoint_stage":        final.Stage,
+		"quarantine_digests":      originalDigests,
+		"post_closed_serving":     postClosed,
+		"source_authority_digest": sourceDigestBefore,
+		"source_fence_retained":   true,
+		"source_fence_cut":        sourceFence.Source.Applied,
+		"source_operation_token":  sourceFence.OperationToken != "",
 	}
 	raw, err := json.Marshal(record)
 	if err != nil {

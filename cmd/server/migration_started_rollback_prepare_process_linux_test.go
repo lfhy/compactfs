@@ -75,13 +75,36 @@ func runMetaStartedRollbackPrepareOwnerProduct(t *testing.T, httpClient *http.Cl
 	}
 	run := func(label string, args []string) {
 		t.Helper()
-		callContext, cancel := context.WithTimeout(t.Context(), 90*time.Second)
-		defer cancel()
-		command := exec.CommandContext(callContext, rollout.productBinary, args...)
-		command.Env = append(os.Environ(), "HOME="+filepath.Join(root, "home"), "GOMAXPROCS=2")
-		raw, err := command.Output()
-		if err != nil {
+		deadline := time.Now().Add(15 * time.Second)
+		var raw []byte
+		for {
+			callContext, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+			command := exec.CommandContext(callContext, rollout.productBinary, args...)
+			command.Env = append(os.Environ(), "HOME="+filepath.Join(root, "home"), "GOMAXPROCS=2")
+			var err error
+			raw, err = command.Output()
+			cancel()
+			if err == nil {
+				break
+			}
 			var exitErr *exec.ExitError
+			// The Authority deliberately refuses, rather than waits for, a
+			// migration owner barrier while another gate holder is active. An
+			// operator retries that bounded not-ready response, but only while
+			// the failed attempt published no operation or checkpoint artifact.
+			transient := errors.As(err, &exitErr) && strings.Contains(string(exitErr.Stderr), "Authority gate is busy during migration quiesce")
+			if transient {
+				if _, statErr := os.Lstat(filepath.Join(root, "started-rollback-operation.json")); statErr == nil {
+					transient = false
+				}
+				if _, statErr := os.Lstat(filepath.Join(root, "started-rollback-checkpoint.json")); statErr == nil {
+					transient = false
+				}
+			}
+			if transient && time.Now().Before(deadline) {
+				time.Sleep(50 * time.Millisecond)
+				continue
+			}
 			if errors.As(err, &exitErr) {
 				t.Fatalf("%s product CLI failed: %v; stderr=%s", label, err, exitErr.Stderr)
 			}
