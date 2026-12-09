@@ -176,7 +176,9 @@ class BatchComparisonEvidenceTest(unittest.TestCase):
 
     def test_default_population_and_bounded_override(self):
         self.assertEqual(self.plan()["matrix"]["files_per_stage"], 4000)
-        for files in (0, 7, 9, 1001, 4008):
+        accepted = BENCHMARK.parse_args(["--profile", "batchcmp", "--batchcmp-files", "10000"])
+        self.assertEqual(accepted.batchcmp_files, 10000)
+        for files in (0, 7, 9, 1001, 10008):
             with self.subTest(files=files), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 BENCHMARK.parse_args(["--profile", "batchcmp", "--batchcmp-files", str(files)])
 

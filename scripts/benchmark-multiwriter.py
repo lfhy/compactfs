@@ -129,7 +129,7 @@ def batchcmp_execution_evidence(stages, plan):
     matrix = plan.get("matrix") if isinstance(plan, dict) else None
     files = matrix.get("files_per_stage") if isinstance(matrix, dict) else None
     errors = []
-    if type(files) is not int or not 8 <= files <= 4000 or files % 8:
+    if type(files) is not int or not 8 <= files <= 10000 or files % 8:
         errors.append("invalid batchcmp file population")
         files = 4000
     expected_plan = {"files_per_stage": files, "batch_k": 8, "payload_bytes": 65536, "concurrency": [1]}
@@ -1130,8 +1130,9 @@ class Benchmark:
             logical += max(0, self.args.append_payload_bytes - DEFAULT_APPEND_PAYLOAD_BYTES) * append_ops
             metadata = 6 << 30
         elif self.args.profile == "batchcmp":
-            # Diagnostic same-host A/B: four 4,000-file generations at 64 KiB
-            # plus full readback. New work root only; no /data1 use.
+            # Diagnostic same-host A/B: two 4 KiB classes plus full readback.
+            # The bounded matrix scales to 10,000 files per branch; a new work
+            # root is allocated for every invocation and /data1 is never used.
             logical = 2 << 30
             metadata = 2 << 30
         elif self.args.profile == "coalesce":
@@ -3811,7 +3812,7 @@ def parse_args(argv=None):
                         help="allow explicit replacement of existing report/summary/manifest destinations")
     parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "oldcmp", "full", "batchcmp", "coalesce", "fuse"), default="full")
     parser.add_argument("--batchcmp-files", type=int, default=4000,
-                        help="files per batchcmp measured branch (8..4000, divisible by 8)")
+                        help="files per batchcmp measured branch (8..10000, divisible by 8)")
     parser.add_argument("--batchcmp-order", choices=("scalar-first", "batch-first"),
                         default="scalar-first", help="order of the two measured batchcmp branches")
     parser.add_argument("--data-payload-bytes", type=int, default=argparse.SUPPRESS,
@@ -3842,8 +3843,8 @@ def parse_args(argv=None):
     parser.add_argument("--network-interface", default="lo",
                         help="host interface sampled from /sys/class/net for per-stage network counters")
     args = parser.parse_args(argv)
-    if not 8 <= args.batchcmp_files <= 4000 or args.batchcmp_files % 8:
-        parser.error("--batchcmp-files must be 8..4000 and divisible by 8")
+    if not 8 <= args.batchcmp_files <= 10000 or args.batchcmp_files % 8:
+        parser.error("--batchcmp-files must be 8..10000 and divisible by 8")
     payload_options_given = hasattr(args, "data_payload_bytes") or hasattr(args, "append_payload_bytes")
     if args.profile not in ("evidence", "full") and payload_options_given:
         parser.error("--data-payload-bytes and --append-payload-bytes are only for evidence/full profiles")
