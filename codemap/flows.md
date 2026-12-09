@@ -811,3 +811,5 @@ and versioned evidence. Proof requests after detach/end fail closed.
 The materializer verifies that tuple, retains canonical evidence no-replace,
 and emits the owner envelope with its evidence digest; target stop, quarantine
 and End remain separate stages.
+
+2026-12-10 HashiCorp→weighted reverse genesis flow: stopped target `authority.db` export → inspect stable HashiCorp cut and journal/hash/domain maxima → reject pending/serving/foreign engine/active deletion fence or serving drain → copy journal into a new directory, rewrite identity/epoch to weighted and retire target control buckets → weighted engine marker → `InitializeWeightedRaftFromAuthority` → publish v1 reverse manifest → caller opens empty native DBs and lets weighted replay rebuild the same cut. No serving, Data copy, fence owner migration or production default switch.
