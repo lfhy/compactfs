@@ -32,6 +32,8 @@
 
 # scripts：构建、基准与恢复验证
 
+2026-12-09 `benchmark-multiwriter.py` 新增 `--profile coalesce`：在真实产品 ELF（三 Meta voter + 三 RF3 Data + Gateway/Auth）上，对 1,000 个新文件、4 KiB body、c=1/2/4/8 的 `write` lane 做同宿主 A/B；`--whole-file-coalesce-window-us`（0..25000）与 `--whole-file-coalesce-max`（2..8）只在该 profile 生效，argv 只对 `write` 注入，plan 记录 window/max 且 not_run 明确排除正式矩阵、跨机与掉电。客户端 `benchmark-multiwriter-client.go` 对应开关并在结果 checks 中记录生效值。窗口 0 为 scalar 基线；不同窗口是独立调用、独立 work root，不得合并。测试覆盖计划字段、并发矩阵与非法参数。
+
 2026-11-26 `verify-old-singlewriter-formal_test.py` 新增回归：fixture 先声明 2×2 矩阵，再恢复 verifier 默认 3×3 全局后调用 `verify()`，确认验证器读取 report.configuration 而不是依赖预置模块状态；静态测试 61 项通过。
 
 - `benchmark-multiwriter.py` 的 correctness-ranges 和 snapshot 也是 measured stage，必须显式 `setup_only=false`；report 对历史缺省值按 measured 投影，不能因单个特殊 stage 缺字段而让 success、error 和 finally fallback 均无法生成 report/summary/manifest。真实 stage 构造器的三条报告落盘回归在 `scripts/benchmark-multiwriter_test.py`；测试使用受控替身，不证明真实集群。旧 `5098761` run 因此缺陷中断且三件套缺失，不能改写为 PASS，见[记录](../docs/multiwriter-evidence-5098761-interrupted-20261123.md)。

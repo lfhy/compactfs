@@ -254,6 +254,8 @@ func run() (resultData result, runErr error) {
 	resultPath := flag.String("result", "", "result JSON path")
 	inodeList := flag.String("inode-list", "", "binary sorted list of observed inodes for global list validation")
 	timeout := flag.Duration("timeout", 6*time.Hour, "whole worker deadline")
+	coalesceWindowUS := flag.Int("whole-file-coalesce-window-us", 0, "opt-in scalar whole-file coalescing window in microseconds (0 disables)")
+	coalesceMax := flag.Int("whole-file-coalesce-max", 8, "whole-file coalescing group cap (2..8)")
 	flag.Parse()
 	resultOutput = *resultPath
 	resultData = result{
@@ -270,7 +272,8 @@ func run() (resultData result, runErr error) {
 	if *server == "" || *credentials == "" || *action == "" || *barrier == "" || *resultPath == "" ||
 		*workerCount < 1 || *workerIndex < 0 || *workerIndex >= *workerCount || *count < 0 || *payloadBytes < 0 ||
 		*payloadBytes > 8<<20 || *sampleEvery < 0 || *population < 0 || *count > 1_000_000 || *population > 1_000_000 ||
-		*batchK < 1 || *batchK > 8 {
+		*batchK < 1 || *batchK > 8 || *coalesceWindowUS < 0 || *coalesceWindowUS > 25_000 ||
+		*coalesceMax < 2 || *coalesceMax > 8 {
 		return fail(errors.New("invalid or missing worker argument"))
 	}
 	if *action != "list" && *action != "prepare_shared" && *action != "verify_shared" && *action != "range_write" &&
@@ -316,6 +319,12 @@ func run() (resultData result, runErr error) {
 		barrier: *barrier, ctx: ctx, requested: *count,
 		inodeList: *inodeList,
 		hist:      newLatencyHistogram(), checks: make(map[string]string), dirCache: make(map[string]uint64)}
+	if *coalesceWindowUS > 0 {
+		if err := client.EnableWholeFileCoalescing(time.Duration(*coalesceWindowUS)*time.Microsecond, *coalesceMax); err != nil {
+			return fail(fmt.Errorf("enable whole-file coalescing: %w", err))
+		}
+		w.checks["whole_file_coalescing"] = fmt.Sprintf("window_us=%d max=%d", *coalesceWindowUS, *coalesceMax)
+	}
 	if client.HasCreateWithLease() && *action == "write" {
 		w.checks["create_data_path"] = "create_data_with_lease"
 	} else {

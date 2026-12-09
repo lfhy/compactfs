@@ -404,6 +404,12 @@ SMOKE_MATRIX = {
     "large_data_scale": 0,
     "chunk_scale": 1_048_576,
 }
+COALESCE_MATRIX = {
+    "files_per_cell": 1_000,
+    "concurrency": [1, 2, 4, 8],
+    "payload_bytes": 4_096,
+    "full_readback": True,
+}
 EVIDENCE_MATRIX = {
     "all_concurrency": [1, 2, 4, 8, 16, 32],
     "metadata_scales_all_concurrency": [1_000, 10_000],
@@ -1114,6 +1120,11 @@ class Benchmark:
             # plus full readback. New work root only; no /data1 use.
             logical = 2 << 30
             metadata = 2 << 30
+        elif self.args.profile == "coalesce":
+            # Four 1,000-file generations of 4 KiB bodies plus readback on one
+            # fresh RF3 cluster; the 100 GiB floor still bounds the work root.
+            logical = 64 << 20
+            metadata = 256 << 20
         else:
             # The broader full matrix retains larger mutable/96k chunk data and
             # adds 1M create/delete workloads; reserve for >4x RF3/object overhead.
@@ -1226,7 +1237,7 @@ class Benchmark:
             raise RuntimeError("executing harness differs from the clean tracked source tree")
 
     def build(self):
-        if self.args.profile in ("evidence", "full", "cap1m", "oldcmp") and not self.args.build_binary:
+        if self.args.profile in ("evidence", "full", "cap1m", "oldcmp", "coalesce") and not self.args.build_binary:
             raise RuntimeError("evidence/full/cap1m/oldcmp runs require --build-binary from the clean source tree")
         self.binary_built_by_runner = bool(self.args.build_binary)
         if self.args.build_binary:
@@ -1629,6 +1640,9 @@ class Benchmark:
                 argv += ["-full-readback"]
             if batch_k is not None:
                 argv += ["-batch-k", str(batch_k)]
+            if action == "write" and self.args.whole_file_coalesce_window_us > 0:
+                argv += ["-whole-file-coalesce-window-us", str(self.args.whole_file_coalesce_window_us),
+                         "-whole-file-coalesce-max", str(self.args.whole_file_coalesce_max)]
             writer_argv.append(self.recorded(argv))
             process = OwnedProcess(
                 f"{key}-writer-{worker}", argv, stage_dir, self.env,
@@ -2366,6 +2380,28 @@ class Benchmark:
             "purpose": "real cluster lifecycle, SDK sessions, data checksums, API and resource plumbing; not a performance conclusion",
         }
 
+    def plan_coalesce(self):
+        return {
+            "name": "coalesce",
+            "matrix": COALESCE_MATRIX,
+            "whole_file_coalescing": {
+                "window_us": int(self.args.whole_file_coalesce_window_us),
+                "max_items": int(self.args.whole_file_coalesce_max),
+            },
+            "purpose": (
+                "Same-host loopback A/B of the product SDK scalar CreateDataWriteClose lane with "
+                "per-client whole-file aggregation off (window_us=0) versus on, using the same product "
+                "ELF, three Meta voters, three RF3 Data processes and 1,000 new files at c=1,2,4,8 "
+                "with 4 KiB bodies and full post-write readback."
+            ),
+            "scope": (
+                "Diagnostic product-wiring and throughput evidence only: one host, loopback TCP, no crash "
+                "or power loss, no RAID/EC layout, and not the formal old/current matrix or a cross-host "
+                "qualification. Runs with different window_us values are separate invocations and must not "
+                "be pooled; each invocation owns a fresh cluster and work root."
+            ),
+        }
+
     def plan_batchcmp(self):
         return {
             "name": "batchcmp",
@@ -2419,6 +2455,8 @@ class Benchmark:
             return self.run_compare_c1()
         if self.args.profile == "smoke":
             return self.run_smoke()
+        if self.args.profile == "coalesce":
+            return self.run_coalesce()
         if self.args.profile == "batchcmp":
             return self.run_batchcmp()
         if self.args.profile == "evidence":
@@ -2593,6 +2631,18 @@ class Benchmark:
         self.run_cas_race()
         self.snapshot("smoke-snapshot")
         self.usage("smoke-final")
+
+    def run_coalesce(self):
+        files = COALESCE_MATRIX["files_per_cell"]
+        payload_bytes = COALESCE_MATRIX["payload_bytes"]
+        for concurrency in COALESCE_MATRIX["concurrency"]:
+            self.current_scale = files
+            self.run_workers(
+                f"coalesce-write-c{concurrency}", "write", files, concurrency,
+                prefix=f"coal-w{concurrency}", payload_bytes=payload_bytes,
+                salt=0x7770 + concurrency, sample_every=0, full_readback=True,
+            )
+        self.usage("coalesce-final")
 
     def run_batchcmp(self):
         files = self.args.batchcmp_files
@@ -3248,6 +3298,18 @@ class Benchmark:
                     "reason": "lookup and stat are the representative cap-scale read cells at c=32; 1M open is not claimed",
                 },
             ]
+        if self.args.profile == "coalesce":
+            return [
+                {
+                    "actions": ["formal performance matrix", "old/current comparison", "cross-host", "power loss"],
+                    "scales": [1_000, 10_000, 100_000, 1_000_000],
+                    "reason": (
+                        "coalesce is a one-scale, same-host product-wiring A/B of the scalar whole-file "
+                        "write lane; it is not the formal performance matrix, an old/current comparison, "
+                        "a cross-host or a power-loss qualification"
+                    ),
+                },
+            ]
         if self.args.profile == "full":
             return [
                 {
@@ -3402,6 +3464,8 @@ class Benchmark:
                 self.plan = self.plan_compare_c1()
             elif self.args.profile == "smoke":
                 self.plan = self.plan_smoke()
+            elif self.args.profile == "coalesce":
+                self.plan = self.plan_coalesce()
             elif self.args.profile == "evidence":
                 self.plan = self.plan_evidence()
             elif self.args.profile == "cap1m":
@@ -3460,7 +3524,7 @@ def parse_args(argv=None):
     parser.add_argument("--summary-report", help="compact JSON; default is <report>-summary.json")
     parser.add_argument("--overwrite-artifacts", action="store_true",
                         help="allow explicit replacement of existing report/summary/manifest destinations")
-    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "oldcmp", "full", "batchcmp"), default="full")
+    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "oldcmp", "full", "batchcmp", "coalesce"), default="full")
     parser.add_argument("--batchcmp-files", type=int, default=4000,
                         help="files per batchcmp measured branch (8..4000, divisible by 8)")
     parser.add_argument("--batchcmp-order", choices=("scalar-first", "batch-first"),
@@ -3479,6 +3543,10 @@ def parse_args(argv=None):
                         help="perform setup-only server/client warmup for --profile oldcmp")
     parser.add_argument("--pprof", action="store_true",
                         help="open loopback-only Go pprof listeners on all Meta/Data processes; diagnostic runs, not performance qualification")
+    parser.add_argument("--whole-file-coalesce-window-us", type=int, default=0,
+                        help="coalesce profile: opt-in per-client scalar whole-file aggregation window in microseconds (0 keeps the scalar lane)")
+    parser.add_argument("--whole-file-coalesce-max", type=int, default=8,
+                        help="coalesce profile: whole-file aggregation group cap (2..8)")
     parser.add_argument("--stage-timeout", type=int, default=6 * 60 * 60, help="seconds per writer stage / snapshot command")
     parser.add_argument("--max-total-hours", type=float, default=12.0,
                         help="stop before a new stage after this wall-time budget")
@@ -3500,6 +3568,12 @@ def parse_args(argv=None):
         parser.error("--append-payload-bytes must be between 1 and 8388608 bytes")
     if not args.network_interface or "/" in args.network_interface or args.network_interface in (".", ".."):
         parser.error("--network-interface must be a simple local interface name")
+    if not 0 <= args.whole_file_coalesce_window_us <= 25_000:
+        parser.error("--whole-file-coalesce-window-us must be 0..25000")
+    if not 2 <= args.whole_file_coalesce_max <= 8:
+        parser.error("--whole-file-coalesce-max must be 2..8")
+    if args.profile != "coalesce" and (args.whole_file_coalesce_window_us or args.whole_file_coalesce_max != 8):
+        parser.error("whole-file coalescing options are only for the coalesce profile")
     if args.profile == "oldcmp":
         if args.compare_scale is None:
             parser.error("--profile oldcmp requires one explicit --compare-scale")

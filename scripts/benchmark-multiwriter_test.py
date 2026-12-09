@@ -706,6 +706,39 @@ class PayloadConfigurationTest(unittest.TestCase):
         getattr(runner, "run_" + profile)()
         return runner, seeds, workers
 
+    def test_coalesce_profile_records_window_and_writes_only(self):
+        runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        runner.args = BENCHMARK.parse_args([
+            "--profile", "coalesce", "--whole-file-coalesce-window-us", "200",
+            "--whole-file-coalesce-max", "4",
+        ])
+        workers = []
+        runner.run_workers = lambda key, action, count, concurrency, **kwargs: workers.append(
+            (key, action, count, concurrency, kwargs)
+        )
+        runner.usage = lambda *args, **kwargs: None
+        runner.run_coalesce()
+        self.assertEqual([row[1] for row in workers], ["write"] * 4)
+        self.assertEqual([row[2] for row in workers], [1_000] * 4)
+        self.assertEqual([row[3] for row in workers], [1, 2, 4, 8])
+        for row in workers:
+            self.assertEqual(row[4]["payload_bytes"], 4_096)
+            self.assertTrue(row[4]["full_readback"])
+        plan = runner.plan_coalesce()
+        self.assertEqual(plan["whole_file_coalescing"], {"window_us": 200, "max_items": 4})
+        self.assertIn("Same-host", plan["purpose"])
+        self.assertIn("not the formal", plan["scope"])
+        unrun = runner.not_run()
+        self.assertTrue(any("formal performance matrix" in row["actions"] for row in unrun))
+        for argv in (
+            ["--profile", "smoke", "--whole-file-coalesce-window-us", "200"],
+            ["--profile", "coalesce", "--whole-file-coalesce-window-us", "25001"],
+            ["--profile", "coalesce", "--whole-file-coalesce-max", "9"],
+        ):
+            with self.subTest(argv=argv):
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    BENCHMARK.parse_args(argv)
+
     def test_4k_payload_wires_all_data_actions_without_changing_matrix(self):
         for profile in ("evidence", "full"):
             with self.subTest(profile=profile):
