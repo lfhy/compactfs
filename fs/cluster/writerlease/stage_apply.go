@@ -86,11 +86,19 @@ func (m *Manager) stageEvent(sequence uint64, payload []byte, replay bool) (auth
 // and batch virtual-state validation use the same ownership/fence boundaries.
 func (m *Manager) stageLeaseDelta(s state, e event) (leaseDelta, error) {
 	if e.Version == relocatableReleaseVersion {
-		if e.Fence != s.fence || e.Record.Fence != e.Fence {
+		if e.Fence > s.fence || e.Record.Fence != e.Fence {
 			return leaseDelta{}, ErrStale
 		}
 		old, ok := s.leases[e.Record.ID]
-		if !ok || !sameOwner(old, e.Record) || old.Epoch != e.Record.Epoch || old.Fence != e.Record.Fence {
+		if !ok {
+			// A missing record means the desired end state already holds: the
+			// lease was released earlier or a fence advance cleared it. This is
+			// what makes an exact release safe to carry inside a later ordered
+			// publish range whose apply may observe a newer fence. A record that
+			// still exists under a different owner/epoch/fence is never touched.
+			return leaseDelta{}, nil
+		}
+		if e.Fence != s.fence || !sameOwner(old, e.Record) || old.Epoch != e.Record.Epoch || old.Fence != e.Record.Fence {
 			return leaseDelta{}, ErrStale
 		}
 		return leaseDelta{remove: map[string]struct{}{e.Record.ID: {}}}, nil

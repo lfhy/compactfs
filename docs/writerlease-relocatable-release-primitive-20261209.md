@@ -33,14 +33,24 @@ payload, err := writerlease.RelocatableReleasePayload(record)
 
 事件为 `Version: 3, Operation: "release", Epoch: 0`，携带完整 `Record`。apply 规则：
 
-- `e.Fence == state.fence` 且 `record.Fence == e.Fence`；
-- 该 ID 必须仍存在，`sameOwner`、`record.Epoch` 与现存记录完全一致；
+- `e.Fence <= state.fence` 且 `record.Fence == e.Fence`；
+- 该 ID 仍存在时，`e.Fence == state.fence`、`sameOwner`、`record.Epoch`、record fence
+  与现存记录必须完全一致；
+- 该 ID 不存在时视为**已满足**：它已被更早的 release 删除，或 fence 前进时整体清空；
+  仍然只推进 `applied`，不改变任何 lease；
+- 该 ID 仍存在但 owner/epoch/fence 不同（包括 fence 前进后复用同一随机 ID）→
+  `ErrStale`，绝不删除新 lease；
 - 只删除该 ID；`state.applied = authority sequence`；
 - **不修改** `state.fence` / `state.epoch`，因此后续普通事件仍用原来的 `epoch+1`；
 - 已应用 sequence 的重放是幂等 no-op（沿用 `stageEvent` 的 replay 路径）。
 
+“不存在即已满足”是 fusion 安全性的关键：publish range 在 propose 前编码，apply 时
+可能已经历 leader change/fence 前进；此时旧 token 指向的 lease 已被 fence 清空，
+release 必须成功而不是让整条 publish range 变成 Pending 毒条目。
+
 脏数据 fail closed：record id/epoch/fence 缺失、event epoch 非零、操作不是
-`release`、owner 或 fence 不符、记录已不存在，全部拒绝且不改变状态。
+`release`、event fence 超前于当前 fence、现存记录 owner/epoch/fence 不符，全部拒绝
+且不改变状态。
 
 这是一条新的 journal 事件版本，不是卷格式变更；snapshot 仍只保存 leases + fence +
 epoch + applied。旧二进制不认识 v3，会在 apply 时拒绝，所以当前**没有任何调用方**，
@@ -53,9 +63,12 @@ epoch + applied。旧二进制不认识 v3，会在 apply 时拒绝，所以当�
 - `TestRelocatableReleaseKeepsDomainEpoch`：在 sequence 11 释放记录 `a`，断言
   `fence=2/epoch=4/applied=11`，只删除 `a`；随后普通 acquire 仍用 `epoch=5` 成功；
   再次应用同一 sequence 是幂等 no-op。
-- `TestRelocatableReleaseRejectsNonExactRecord`：record epoch/fence/owner 不符、
-  记录不存在 → `ErrStale`；event epoch 非零、操作错误、零 fence → 解码拒绝；
-  所有失败后状态逐字段不变。
+- `TestRelocatableReleaseRejectsNonExactRecord`：record epoch/fence/owner 不符 →
+  `ErrStale`；event epoch 非零、操作错误、零 fence → 解码拒绝；所有失败后状态
+  逐字段不变。
+- `TestRelocatableReleaseTreatsAbsentOrFencedRecordAsSatisfied`：不存在的 ID 成功
+  且只推进 applied；fence 事件清空全部 lease 后旧 token 成功 no-op；fence 后复用
+  同一 ID 的新 lease 不被旧 token 删除（`ErrStale` 且状态不变）；超前 fence 拒绝。
 - `TestRelocatableReleaseEncoderRequiresExactToken`：encoder 拒绝缺 id/epoch/fence，
   编码结果保留 record 与 expiry。
 
