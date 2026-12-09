@@ -1,5 +1,14 @@
 # 整文件写路径的 placement / Authority / Raft 事务归因（2026-12-09）
 
+> **2026-12-09 更正**：本文 K=8 的 `placement-tx/file≈1.004` 来自基准 fixture
+> 没有注册生产一直注册的 `RegisterNativeBatch("placement", ...)`，不是产品
+> 稳态成本。修正 fixture 后同一 1-slot 几何的 K=8 为
+> `authority-tx/file≈1.06`、`placement-tx/file≈0.16`、`raft-tx/file≈0.81`。
+> 生产 64-slot 几何下真正的 per-file placement 事务是冷启动 volume
+> allocation；修复与配对 A/B 见
+> [writepath-placement-prepare-prime-20261209.md](writepath-placement-prepare-prime-20261209.md)。
+> 下文保留原始错误归因与测量过程，不应再作为 K=8 产品 placement 成本的依据。
+
 本文闭合一个只读诊断缺口：现有整文件 A/B 只报告 leader native/meta
 `BoltEngine.CommitCount` 和 Sync，无法回答剩余持久事务来自 placement、Authority
 还是 Raft。现在在同一个三 voter、真实 bbolt、三棵真实 `backend.Local` Data 树的
