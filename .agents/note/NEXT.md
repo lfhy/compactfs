@@ -1,3 +1,5 @@
+2026-12-09 Next（五条线，HEAD `2ba91fa7`）：先跑当前 HEAD 的10k产品写路径 c=1/c=8（0失败、全量读回、RF3关联、p50/p99、proposals/entries/meta-syncs），再跑 group-commit off/on 同 ELF 配对；默认保持关闭，除非多轮证明净收益。之后才评估 create+lease+begin+prepare 融合的 crash-prefix 设计。HashiCorp 生产默认切换、K8s/operator、HSM/KMS、远程审计、started-rollback >4成员/统一drain、物理 RAID/EC、跨机、掉电、24h、正式性能仍 OPEN。见 docs/multiwriter-five-track-review-2ba91fa7-20261209.md。
+
 2026-12-09 Next（五条线，基于 `d28dcf15`）：direct/session 客户端级 ESTALE 恢复已闭合 scoped（旧 writer 重连、旧 handle/plan 拒绝、孤儿不覆盖已提交映射、fresh 写读回）。下一项按优先级推进 RAID/EC 100k 有界长稳态与重建期持续写，随后 hash/approval/audit/cert/started-rollback 的生产组合；仍不得把同宿主、SIGKILL、netns 或缩短 TTL 当跨机/掉电/24h/正式性能。
 
 2026-12-09 Next（五条线，基于 `524a6f18`）：10k 产品写路径矩阵已完成并记录（K=8 1.658x、c8 1.695x，0失败/全读回）；下一步补 direct/session 客户端级 ESTALE 恢复产品断言（旧 writer 重连、旧 mapping 不复活、孤儿不覆盖已提交映射），随后 RAID/EC 100k 有界长稳态与重建期持续写独立轮次。不得把同宿主矩阵当100k/1M、32writer尾、跨机或正式性能。
