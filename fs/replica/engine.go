@@ -144,7 +144,10 @@ func (e *Engine) Sync(ctx context.Context) error {
 }
 
 // ConfirmPostCommitRange recognizes only the exact Authority batch proof whose
-// namespace tail already completed this engine's native Apply and Sync. It does
+// range includes this engine's namespace sequence and already completed its
+// native Apply and Sync. A later WAL-only suffix (fused lease release) may own
+// the physical range tail, so membership is exact sequence identity rather than
+// tail equality. It does
 // not substitute for a scalar PostCommitProof or infer eligibility from the
 // engine's static durability capability. The Authority consumes the proof once
 // and revalidates its runtime/term/activation/cut under the common gate and
@@ -158,8 +161,8 @@ func (e *Engine) ConfirmPostCommitRange(ctx context.Context, candidate meta.Post
 	if !ok || proof == nil {
 		return false, nil
 	}
-	domain, sequence, ok := proof.RangeTail()
-	if !ok || domain != e.domain || sequence != exactSequence {
+	sequence, ok := proof.RangeDomainSequence(e.domain)
+	if !ok || sequence != exactSequence {
 		return false, nil
 	}
 	return e.authority.TryViewAfterCommit(ctx, proof, func(clustermeta.Status) error { return nil })

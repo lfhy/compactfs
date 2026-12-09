@@ -22,6 +22,12 @@ func TestTransactBatchWithPostCommitProofBindsExactAppliedRange(t *testing.T) {
 	if domain, sequence, ok := proof.RangeTail(); !ok || domain != "beta" || sequence != results[1].Sequence {
 		t.Fatalf("range tail=%q/%d/%t results=%+v", domain, sequence, ok, results)
 	}
+	if sequence, ok := proof.RangeDomainSequence("alpha"); !ok || sequence != results[0].Sequence {
+		t.Fatalf("range alpha sequence=%d/%t results=%+v", sequence, ok, results)
+	}
+	if _, ok := proof.RangeDomainSequence("absent"); ok {
+		t.Fatal("proof reported a domain outside its exact range")
+	}
 	cut := proof.state.rangeCut
 	if cut == nil || cut.FirstSequence != results[0].Sequence || cut.LastSequence != results[1].Sequence ||
 		cut.FirstRaftIndex == 0 || cut.FirstRaftIndex > cut.LastRaftIndex || cut.TailHash != proof.state.status.HeadHash {

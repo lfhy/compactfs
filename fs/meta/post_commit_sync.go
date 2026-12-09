@@ -27,9 +27,10 @@ type PostCommitRangeProof interface {
 }
 
 // PostCommitRangeSyncer optionally confirms that a ready post-publication
-// native Sync already covered one exact Authority application sequence.
-// ConfirmPostCommitRange returns true only when that exact range tail remains
-// the stable applied cut under Authority's gate and Apply lock. The proof is
+// native Sync already covered one exact Authority application sequence inside
+// the proven range. A later WAL-only suffix may own the range tail; membership
+// is identity, not tail equality. ConfirmPostCommitRange returns true only when
+// that exact domain sequence remains the stable applied cut under Authority's gate and Apply lock. The proof is
 // consumed at most once. False,nil means the caller must execute its original
 // fresh barrier and native Sync; errors are closed failures and must not fall
 // back. This capability never applies to scalar proofs, HashiCorp/paired

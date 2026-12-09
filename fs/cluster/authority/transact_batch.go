@@ -292,7 +292,7 @@ func (a *Authority) transactBatchMany(ctx context.Context, callers []batchCaller
 	if callers[tail.caller].mint && validPostCommitBatchRange(out[tail.caller].results, indices) {
 		results := out[tail.caller].results
 		out[tail.caller].proof = a.newBatchPostCommitProof(ctx, r, results[0].Sequence, results[len(results)-1].Sequence,
-			indices[len(indices)-len(results)], indices[len(indices)-1], entries[len(entries)-1])
+			indices[len(indices)-len(results)], indices[len(indices)-1], entries[len(entries)-len(results):])
 	}
 	return out
 }

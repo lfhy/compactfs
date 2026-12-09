@@ -82,6 +82,24 @@ product Meta assembly wires the v4 callback only through this gate.
   single v4 event carries all eight exact targets, one common fence and
   `epoch=0`. `-count=3` measured the same 26-command/18-transaction shape each
   time (7.03s / 6.59s / 6.77s).
+- `fs/cluster/files`: `TestCreateDataWriteCloseBatchNativeSIGKILLReopens` now
+  runs the fused v4 lane at all four crash boundaries. All 12 subtests pass in
+  14.94s; the fused witness range is `11..15` (`placement` 13, `namespace` 14,
+  `writerlease` 15), and the `after-proof-confirm` / `after-durable-closed`
+  children cold-recover with `Last/Applied=15`, namespace `14`, scalar replay,
+  zero remaining leases and a successful post-recovery write. This is a
+  same-host SIGKILL of a process that owns all three Local Data members, not
+  cross-host or physical power-loss evidence.
+
+The fused crash matrix also exposed a proof-identity assumption: the final
+ordered range now ends in a `writerlease` command, while the replica engine's
+native domain is still `namespace`. `PostCommitProof.RangeDomainSequence`
+records the last exact sequence of every domain in the proven range, and the
+replica confirms its own namespace sequence by membership instead of requiring
+that it own the physical tail. `postCommitRangeMatches` requires every recorded
+domain watermark to equal its sequence, so this is not a weaker tail check; a
+stale, foreign, revoked or partially applied range still returns `false,nil`
+and the caller keeps the original full barrier plus native Sync fallback.
 
 Commands run at this change:
 
@@ -94,10 +112,7 @@ Result: all four packages pass (writerlease 13.797s, files 128.157s, authority
 
 ## Remaining open
 
-- No matched 8/32-writer A/B for v4 yet; the crash-prefix matrix still needs to
-  be run before any throughput claim.
-- A v4 event observed after a committed prefix must be exercised through the
-  native crash harness, including restart and exact lease removal.
+- No matched 8/32-writer A/B for v4 yet; no throughput claim is made.
 - Mixed-version rollback requires every voter to retain v3 until v4 is fully
   drained; no quorum-only shortcut is permitted.
 - Cross-host, power loss, 24h retention and formal performance remain OPEN.

@@ -41,6 +41,12 @@ type postCommitRangeCut struct {
 	LastRaftIndex  uint64
 	TailDomain     string
 	TailHash       string
+	// DomainSequences records the last exact application sequence of each
+	// domain in this ordered range. The range tail hash still binds the whole
+	// command sequence; this map only lets a native engine confirm that its
+	// own domain was part of that exact range when a later WAL-only suffix
+	// (for example a fused writerlease release) owns the tail.
+	DomainSequences map[string]uint64
 }
 
 // RangeTail reports the exact application-domain tail of a batch proof. Scalar
@@ -51,6 +57,18 @@ func (p *PostCommitProof) RangeTail() (domain string, sequence uint64, ok bool) 
 	}
 	cut := p.state.rangeCut
 	return cut.TailDomain, cut.LastSequence, true
+}
+
+// RangeDomainSequence reports the last exact sequence of domain in the batch
+// proof's ordered range. It returns false for scalar proofs, an empty domain,
+// or a domain absent from the range. The returned sequence is only an identity;
+// ConfirmPostCommitRange still consumes and validates the whole proof.
+func (p *PostCommitProof) RangeDomainSequence(domain string) (uint64, bool) {
+	if p == nil || p.state == nil || p.state.rangeCut == nil || domain == "" {
+		return 0, false
+	}
+	sequence, ok := p.state.rangeCut.DomainSequences[domain]
+	return sequence, ok
 }
 
 // Revoke prevents a proof that has not yet passed validation under the
@@ -158,11 +176,20 @@ func postCommitRangeMatches(s Status, v raft.Status, cut *postCommitRangeCut) bo
 	if cut == nil {
 		return true
 	}
-	return cut.FirstSequence != 0 && cut.FirstSequence <= cut.LastSequence &&
-		cut.FirstRaftIndex != 0 && cut.FirstRaftIndex <= cut.LastRaftIndex &&
-		cut.TailDomain != "" && cut.TailHash != "" &&
-		s.Last == cut.LastSequence && s.HeadHash == cut.TailHash &&
-		s.DomainApplied[cut.TailDomain] == cut.LastSequence && v.Last == cut.LastRaftIndex
+	if cut.FirstSequence == 0 || cut.FirstSequence > cut.LastSequence ||
+		cut.FirstRaftIndex == 0 || cut.FirstRaftIndex > cut.LastRaftIndex ||
+		cut.TailDomain == "" || cut.TailHash == "" || len(cut.DomainSequences) == 0 ||
+		s.Last != cut.LastSequence || s.HeadHash != cut.TailHash ||
+		s.DomainApplied[cut.TailDomain] != cut.LastSequence || v.Last != cut.LastRaftIndex {
+		return false
+	}
+	for domain, sequence := range cut.DomainSequences {
+		if domain == "" || sequence < cut.FirstSequence || sequence > cut.LastSequence ||
+			s.DomainApplied[domain] != sequence {
+			return false
+		}
+	}
+	return true
 }
 
 // The caller still owns the transaction's Authority gate. A proposal proof
@@ -191,10 +218,22 @@ func (a *Authority) newPostCommitProof(ctx context.Context, r *authorityRaft, en
 // captures the exact application and Raft range tails; no fresh read quorum or
 // additional native Sync is implied. Any later command/replay/activation makes
 // TryViewAfterCommit reject it.
-func (a *Authority) newBatchPostCommitProof(ctx context.Context, r *authorityRaft, firstSequence, lastSequence, firstIndex, lastIndex uint64, tail Entry) *PostCommitProof {
+func (a *Authority) newBatchPostCommitProof(ctx context.Context, r *authorityRaft, firstSequence, lastSequence, firstIndex, lastIndex uint64, entries []Entry) *PostCommitProof {
 	a.raftApplyMu.Lock()
 	defer a.raftApplyMu.Unlock()
-	if ctx.Err() != nil || a.migrationFenced() {
+	if ctx.Err() != nil || a.migrationFenced() || len(entries) == 0 ||
+		uint64(len(entries)) != lastSequence-firstSequence+1 {
+		return nil
+	}
+	domainSequences := make(map[string]uint64, len(entries))
+	for index, entry := range entries {
+		if entry.Sequence != firstSequence+uint64(index) || entry.Domain == "" {
+			return nil
+		}
+		domainSequences[entry.Domain] = entry.Sequence
+	}
+	tail := entries[len(entries)-1]
+	if tail.Sequence != lastSequence {
 		return nil
 	}
 	s, _ := a.snapshotState()
@@ -210,7 +249,7 @@ func (a *Authority) newBatchPostCommitProof(ctx context.Context, r *authorityRaf
 		rangeCut: &postCommitRangeCut{
 			FirstSequence: firstSequence, LastSequence: lastSequence,
 			FirstRaftIndex: firstIndex, LastRaftIndex: lastIndex,
-			TailDomain: tail.Domain, TailHash: tail.Hash,
+			TailDomain: tail.Domain, TailHash: tail.Hash, DomainSequences: domainSequences,
 		},
 	}}
 }
