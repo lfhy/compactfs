@@ -157,6 +157,25 @@ Focused gates:
 - full repository: `CGO_ENABLED=0 GOWORK=off go test ./... -count=1 -timeout 60m`
   passed; `go vet ./...` and `CGO_ENABLED=0 GOWORK=off go build ./...` passed.
 
+## Mainline replay (2026-12-09)
+
+After cherry-picking the five commits onto `main` above the runtime certificate
+rotation work, the same product test was rerun from the mainline tree with
+binary SHA-256 `b16166ee5c2b54c26518e8d2013634ffea29ef78f708b1ee55e4a2e34a8d4b72`:
+
+- `TestMetaMigratedHashiCorpStartedRollbackProcesses` PASS 10.58s;
+- leader `meta-2` term 4, four effective members `[meta-1 meta-2 meta-3 meta-4]`,
+  plan `5af5f1a0...`, target `f0ecb49e...`;
+- fence cut 47, checkpoint `owner_drained`, operator snapshot generation 2
+  index 326; four control-only processes at term 5; post-closed serving from
+  control roots at term 6 cut 51; pre-cut reads and new write succeeded;
+  ended token absent;
+- evidence root
+  `/srv/compactfs-xfs/disk4/mw-startedrb-main-20261209/run/meta-first-start-serving-1032219291/`.
+
+This replay is still same-host loopback process evidence, not cross-host or
+physical power loss.
+
 ## Boundaries
 
 This is same-host loopback real-product process evidence. The two SIGKILL
