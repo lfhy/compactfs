@@ -154,33 +154,37 @@ type request struct {
 	// the caller-owned batch admission. The per-item capacity check subtracts
 	// exactly this count so a batch that is itself filling the budget cannot
 	// block its own later items. Never decoded from the wire.
-	batchReservedSlots int                  `json:"-"`
-	Session            string               `json:"session"`
-	Handle             string               `json:"handle,omitempty"`
-	Inode              uint64               `json:"inode,omitempty"`
-	Parent             uint64               `json:"parent,omitempty"`
-	Name               string               `json:"name,omitempty"`
-	NewParent          uint64               `json:"new_parent,omitempty"`
-	NewName            string               `json:"new_name,omitempty"`
-	RenameFlags        meta.RenameFlags     `json:"rename_flags,omitempty"`
-	UnlinkKind         meta.UnlinkKind      `json:"unlink_kind,omitempty"`
-	Target             []byte               `json:"target,omitempty"`
-	Kind               meta.Kind            `json:"kind,omitempty"`
-	Mode               uint32               `json:"mode,omitempty"`
-	UID                uint32               `json:"uid,omitempty"`
-	GID                uint32               `json:"gid,omitempty"`
-	Cursor             string               `json:"cursor,omitempty"`
-	Limit              int                  `json:"limit,omitempty"`
-	Attr               core.AttrUpdate      `json:"attr,omitzero"`
-	Offset             int64                `json:"offset,omitempty"`
-	Size               int64                `json:"size,omitempty"`
-	Hash               string               `json:"hash,omitempty"`
-	Backend            bool                 `json:"backend,omitempty"`
-	ReadOnly           bool                 `json:"read_only,omitempty"`
-	Expected           *meta.EntryVersion   `json:"expected,omitempty"`
-	SourceExpected     *meta.EntryVersion   `json:"source_expected,omitempty"`
-	PathGuarded        bool                 `json:"path_guarded,omitempty"`
-	Ancestry           []meta.DentryVersion `json:"ancestry,omitempty"`
+	batchReservedSlots int `json:"-"`
+	// batchDeferredGrants is set only by the server-side prepare-batch loop. It
+	// collects unsigned replica grants so the whole batch shares one fresh
+	// generation-bound Authority view instead of taking one view per file.
+	batchDeferredGrants *directDeferredGrants `json:"-"`
+	Session             string                `json:"session"`
+	Handle              string                `json:"handle,omitempty"`
+	Inode               uint64                `json:"inode,omitempty"`
+	Parent              uint64                `json:"parent,omitempty"`
+	Name                string                `json:"name,omitempty"`
+	NewParent           uint64                `json:"new_parent,omitempty"`
+	NewName             string                `json:"new_name,omitempty"`
+	RenameFlags         meta.RenameFlags      `json:"rename_flags,omitempty"`
+	UnlinkKind          meta.UnlinkKind       `json:"unlink_kind,omitempty"`
+	Target              []byte                `json:"target,omitempty"`
+	Kind                meta.Kind             `json:"kind,omitempty"`
+	Mode                uint32                `json:"mode,omitempty"`
+	UID                 uint32                `json:"uid,omitempty"`
+	GID                 uint32                `json:"gid,omitempty"`
+	Cursor              string                `json:"cursor,omitempty"`
+	Limit               int                   `json:"limit,omitempty"`
+	Attr                core.AttrUpdate       `json:"attr,omitzero"`
+	Offset              int64                 `json:"offset,omitempty"`
+	Size                int64                 `json:"size,omitempty"`
+	Hash                string                `json:"hash,omitempty"`
+	Backend             bool                  `json:"backend,omitempty"`
+	ReadOnly            bool                  `json:"read_only,omitempty"`
+	Expected            *meta.EntryVersion    `json:"expected,omitempty"`
+	SourceExpected      *meta.EntryVersion    `json:"source_expected,omitempty"`
+	PathGuarded         bool                  `json:"path_guarded,omitempty"`
+	Ancestry            []meta.DentryVersion  `json:"ancestry,omitempty"`
 }
 
 type plan struct {

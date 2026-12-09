@@ -72,16 +72,25 @@ func (s *Server) handleDirectBeginPrepareBatch(ctx context.Context, p cluster.Pr
 
 	answer := directBeginPrepareBatchReply{Items: make([]directBeginPrepareBatchItemReply, len(items))}
 	preparedIDs := make([]string, 0, len(items))
+	// A generation-bound issuer proves its fresh view once for this bounded
+	// batch. Individual items still prepare and install independently; only
+	// credential signing is deferred until every item has reached its exact
+	// prepared state.
+	var deferred *directDeferredGrants
+	if s.cfg.IssueBatchAtGeneration != nil {
+		deferred = &directDeferredGrants{}
+	}
 	for index, item := range items {
 		result, err := s.handleDirectBeginPrepare(ctx, p, request{
-			Session:            q.Session,
-			Handle:             item.Handle,
-			Offset:             0,
-			Size:               item.Size,
-			GrantFormat:        item.GrantFormat,
-			Descriptor:         item.Descriptor,
-			Reference:          item.Reference,
-			batchReservedSlots: remaining,
+			Session:             q.Session,
+			Handle:              item.Handle,
+			Offset:              0,
+			Size:                item.Size,
+			GrantFormat:         item.GrantFormat,
+			Descriptor:          item.Descriptor,
+			Reference:           item.Reference,
+			batchReservedSlots:  remaining,
+			batchDeferredGrants: deferred,
 		})
 		remaining--
 		s.releaseDirectBeginPrepareBatchSlots(1)
@@ -135,6 +144,12 @@ func (s *Server) handleDirectBeginPrepareBatch(ctx context.Context, p cluster.Pr
 			// deterministic per-item statuses.
 			s.dropDirectBeginPrepareBatchPlans(preparedIDs)
 			preparedIDs = nil
+		}
+	}
+	if deferred != nil && len(preparedIDs) == len(items) {
+		if err := s.issueDeferredGrants(ctx, p, deferred); err != nil {
+			s.dropDirectBeginPrepareBatchPlans(preparedIDs)
+			return nil, err
 		}
 	}
 	return answer, nil

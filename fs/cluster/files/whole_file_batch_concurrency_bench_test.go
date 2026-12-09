@@ -3,14 +3,18 @@ package files
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/lfhy/compactfs/fs/cluster"
+	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterstore "github.com/lfhy/compactfs/fs/cluster/placement"
 	"github.com/lfhy/compactfs/fs/cluster/writerlease"
 	"github.com/lfhy/compactfs/fs/meta"
@@ -127,6 +131,7 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 					}
 				}
 				var fixture *cdcConsensusFixture
+				var generationIssuerCalls, generationIssuerGrants atomic.Int64
 				fixture = newConsensusFixtureAtRootWithNativeRange(b, dir, true, false, true, true, true, productRange, hooks, func(cfg *ServerConfig) {
 					if cdcConsensusMaxPlans > 0 {
 						cfg.MaxPlans = cdcConsensusMaxPlans
@@ -154,6 +159,35 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 							}
 							return payload, true
 						}
+					}
+					if os.Getenv("CPFS_WHOLEFILE_BENCH_GENERATION_ISSUER") == "1" {
+						cfg.IssueBatchAtGeneration = func(ctx context.Context, principal string, grants []cluster.Grant) ([]cluster.Credentials, error) {
+							generationIssuerCalls.Add(1)
+							generationIssuerGrants.Add(int64(len(grants)))
+							var leader *cdcConsensusNode
+							for _, node := range fixture.nodes {
+								if node.a.Status().Role == "leader" {
+									leader = node
+									break
+								}
+							}
+							if leader == nil {
+								return nil, errors.New("generation issuer has no leader")
+							}
+							if err := leader.a.ViewBarrier(ctx, func(cm.Status) error { return nil }); err != nil {
+								return nil, err
+							}
+							credentials := make([]cluster.Credentials, len(grants))
+							for index, grant := range grants {
+								var err error
+								credentials[index], err = cfg.Authority.Issue(principal, grant)
+								if err != nil {
+									return nil, err
+								}
+							}
+							return credentials, nil
+						}
+						b.Logf("generation-bound issuer enabled (one ViewBarrier per issuer call)")
 					}
 				})
 				f := fixture
@@ -336,6 +370,10 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 				proposalCalls, proposalEntries := leader.a.ProposalCount()
 				b.ReportMetric(float64(proposalCalls-proposalsBefore)/float64(files), "proposals/file")
 				b.ReportMetric(float64(proposalEntries-entriesBefore)/float64(files), "entries/file")
+				if generationIssuerCalls.Load() != 0 {
+					b.ReportMetric(float64(generationIssuerCalls.Load())/float64(writers*ops), "issuer-calls/op")
+					b.ReportMetric(float64(generationIssuerGrants.Load())/float64(writers*ops), "issuer-grants/op")
+				}
 				if commits == 0 {
 					b.Fatal("leader native engine reported no commits")
 				}

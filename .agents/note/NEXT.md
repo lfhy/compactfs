@@ -1,3 +1,5 @@
+2026-12-09 Next（write path）：K=8 begin/prepare deferred generation grants 已通过同宿主三 voter/三 RF3 Local A/B（8 writer 中位 +6.05%，issuer-calls/op 8→1）。下一步做产品多进程 CLI/ELF 的 K=8 对照，并继续拆每文件 write lease/placement/namespace 固定成本；32 writer 的 Data 容量边界单独验证。不得把本轮 fixture 数字当正式性能。
+
 2026-12-09 Next（production rollout）：证书运行时轮换的同宿主产品链已闭合，下一步是将启动文件替换、双人审批/审计、CA/HSM 轮换、systemd/K8s supervisor 和跨机网络纳入生产演练；不得把同宿主 loopback SIGKILL 当跨机或掉电证据。
 
 2026-12-09 Next（certificate rotation operations）：v2 plan 的离线 authoring 已由 `server membership-plan --peer-certificate-sets` 覆盖；下一步实现 admin-only 运行时换证 RPC/CLI（显式 cert/key 文件、要求 live v2 double-pin plan），再用真实三进程产品 ELF 做 double-pin plan→逐进程换证→写读→leader SIGKILL→new-only plan 拒绝旧证书。不得把 plan 文件生成当运行时轮换证据。见 docs/hashicorp-certificate-rotation-20261209.md。

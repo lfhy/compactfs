@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 )
 
@@ -184,6 +185,49 @@ func TestAuthorityBatchIssuerCallsRemoteBatchInsideFreshView(t *testing.T) {
 			if got[j].AccessKeyID != grants[j].TargetNodeID {
 				t.Fatalf("credential order changed: %+v", got)
 			}
+		}
+	}
+}
+
+func TestAuthorityBatchIssuerChunksRemoteSigningInsideOneFreshView(t *testing.T) {
+	grants := make([]cluster.Grant, clusterauth.MaxIssueBatchGrants+8)
+	for index := range grants {
+		grants[index] = cluster.Grant{TargetNodeID: fmt.Sprintf("data-%d", index)}
+	}
+	views := 0
+	inside := false
+	view := func(ctx context.Context, fn func(cm.Status) error) error {
+		views++
+		inside = true
+		defer func() { inside = false }()
+		return fn(cm.Status{Active: true})
+	}
+	scalar := func(context.Context, string, cluster.Grant) (cluster.Credentials, error) {
+		t.Fatal("oversized generation batch fell back to scalar signing")
+		return cluster.Credentials{}, nil
+	}
+	var chunkSizes []int
+	remote := func(ctx context.Context, origin string, chunk []cluster.Grant) ([]cluster.Credentials, error) {
+		if !inside || origin != "origin-ak" {
+			t.Fatalf("remote chunk escaped fresh view: inside=%t origin=%q", inside, origin)
+		}
+		chunkSizes = append(chunkSizes, len(chunk))
+		credentials := make([]cluster.Credentials, len(chunk))
+		for index := range chunk {
+			credentials[index].AccessKeyID = chunk[index].TargetNodeID
+		}
+		return credentials, nil
+	}
+	credentials, err := authorityBatchIssuer(view, nil, scalar, remote)(t.Context(), "origin-ak", grants)
+	if err != nil || views != 1 || len(credentials) != len(grants) {
+		t.Fatalf("views=%d credentials=%d err=%v", views, len(credentials), err)
+	}
+	if len(chunkSizes) != 2 || chunkSizes[0] != clusterauth.MaxIssueBatchGrants || chunkSizes[1] != 8 {
+		t.Fatalf("remote chunk sizes=%v", chunkSizes)
+	}
+	for index := range grants {
+		if credentials[index].AccessKeyID != grants[index].TargetNodeID {
+			t.Fatalf("credential %d changed order: %+v", index, credentials[index])
 		}
 	}
 }

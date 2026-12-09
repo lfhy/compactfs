@@ -81,6 +81,8 @@ func (s *Server) handleDirectPrepare(ctx context.Context, p cluster.Principal, q
 
 	pending, installed := true, false
 	var prepared *clusterstore.Prepared
+	var deferredTargets []dataGrant
+	var deferredGrants []cluster.Grant
 	defer func() {
 		// A dropped lease cannot see an unpublished reservation. This caller
 		// alone releases it, outside s.mu, before letting Quiesce drain.
@@ -110,9 +112,16 @@ func (s *Server) handleDirectPrepare(ctx context.Context, p cluster.Principal, q
 		if pr.Expires.Before(grantExpires) {
 			grantExpires = pr.Expires
 		}
-		out.Grants, err = s.grants(ctx, p, pr.Record, clusterdata.Write, planID, pr.UploadID, pr.AttemptID, grantExpires)
-		if err != nil {
-			return failure(err), nil
+		if q.batchDeferredGrants != nil && s.cfg.IssueBatchAtGeneration != nil {
+			deferredTargets, deferredGrants, err = s.buildGrants(pr.Record, clusterdata.Write, planID, pr.UploadID, pr.AttemptID, grantExpires)
+			if err != nil {
+				return failure(err), nil
+			}
+		} else {
+			out.Grants, err = s.grants(ctx, p, pr.Record, clusterdata.Write, planID, pr.UploadID, pr.AttemptID, grantExpires)
+			if err != nil {
+				return failure(err), nil
+			}
 		}
 	}
 	if err := lockContext(ctx, &s.mu); err != nil {
@@ -156,5 +165,10 @@ func (s *Server) handleDirectPrepare(ctx context.Context, p cluster.Principal, q
 	l.objects[id] = &preparedObject{prepared: pr, ref: ref, published: pr.Existing}
 	l.pendingObjects--
 	pending, installed = false, true
+	if len(deferredGrants) != 0 {
+		if err := q.batchDeferredGrants.add(&out, deferredTargets, deferredGrants); err != nil {
+			return failure(err), nil
+		}
+	}
 	return reply{Object: &out}, nil
 }

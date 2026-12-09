@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
+	clusterauth "github.com/lfhy/compactfs/fs/cluster/auth"
 	cm "github.com/lfhy/compactfs/fs/cluster/authority"
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
@@ -139,18 +140,25 @@ func authorityBatchIssuerChecked(view func(context.Context, func(cm.Status) erro
 				}
 			}
 			if rawBatch != nil {
-				issued, err := rawBatch(ctx, principal, grants)
-				if err != nil {
-					return err
+				// A bounded prepare batch can legitimately need more grants than
+				// one external Auth issue call accepts. Stay inside the same
+				// generation view and split only the signing RPC at its documented
+				// bound; every returned credential keeps its exact grant order.
+				for start := 0; start < len(grants); start += clusterauth.MaxIssueBatchGrants {
+					end := min(start+clusterauth.MaxIssueBatchGrants, len(grants))
+					issued, err := rawBatch(ctx, principal, grants[start:end])
+					if err != nil {
+						return err
+					}
+					if err := ctx.Err(); err != nil {
+						return err
+					}
+					if len(issued) != end-start {
+						return errors.New("Auth batch issuer returned an incomplete credential set")
+					}
+					credentials = append(credentials, issued...)
 				}
-				if err := ctx.Err(); err != nil {
-					return err
-				}
-				if len(issued) != len(grants) {
-					return errors.New("Auth batch issuer returned an incomplete credential set")
-				}
-				credentials = issued
-				return nil
+				return ctx.Err()
 			}
 			for _, grant := range grants {
 				if err := ctx.Err(); err != nil {

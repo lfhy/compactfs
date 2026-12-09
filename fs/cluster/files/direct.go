@@ -260,7 +260,12 @@ func (s *Server) releaseDurableLeaseMode(record writerlease.Record, reserved, co
 		_ = leases.Release(ctx, record.ID, record.Epoch)
 	}()
 }
-func (s *Server) grants(ctx context.Context, p cluster.Principal, rec clusterstore.Record, op clusterdata.Operation, planID, upload, attempt string, expiry time.Time) ([]dataGrant, error) {
+
+// buildGrants derives the exact replica targets and unsigned grant scopes for
+// one prepared object. It performs no Authority admission. The scalar caller
+// signs the result immediately; a bounded begin/prepare batch may collect all
+// objects first and sign them in one generation view.
+func (s *Server) buildGrants(rec clusterstore.Record, op clusterdata.Operation, planID, upload, attempt string, expiry time.Time) ([]dataGrant, []cluster.Grant, error) {
 	result := make([]dataGrant, 0, len(rec.Replicas))
 	grants := make([]cluster.Grant, 0, len(rec.Replicas))
 	// Keep one registry snapshot for this call. Each replica still needs its
@@ -282,7 +287,15 @@ func (s *Server) grants(ctx context.Context, p cluster.Principal, rec clustersto
 		result = append(result, dataGrant{Node: node, Transfer: t})
 	}
 	if len(result) == 0 || op == clusterdata.Write && len(result) != clusterstore.Replicas {
-		return nil, errors.New("required replicas unavailable")
+		return nil, nil, errors.New("required replicas unavailable")
+	}
+	return result, grants, nil
+}
+
+func (s *Server) grants(ctx context.Context, p cluster.Principal, rec clusterstore.Record, op clusterdata.Operation, planID, upload, attempt string, expiry time.Time) ([]dataGrant, error) {
+	result, grants, err := s.buildGrants(rec, op, planID, upload, attempt, expiry)
+	if err != nil {
+		return nil, err
 	}
 	credentials, err := s.issueBatch(ctx, p.AccessKeyID, grants)
 	if err != nil {
