@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/lfhy/compactfs/utils/raft"
 	bolt "go.etcd.io/bbolt"
@@ -59,17 +60,17 @@ func (a *Authority) RegisterNativeRangeWALSuffix(nativeDomains []string, walDoma
 		return errors.New("native range/WAL suffix requires a registered WAL-only batch suffix domain")
 	}
 	first := nativeDomains[0]
-	if _, exists := a.nativeRanges[first]; exists {
-		return errors.New("native range/WAL suffix first domain already registered")
+	if native, exists := a.nativeRanges[first]; exists && !slices.Equal(native, nativeDomains) {
+		return errors.New("native range/WAL suffix conflicts with a registered native range")
 	}
 	if _, exists := a.nativeWALSuffixes[first]; exists {
 		return errors.New("native range/WAL suffix first domain already registered")
 	}
-	if a.nativeRangeWALSuffixes == nil {
-		a.nativeRangeWALSuffixes = make(map[string]nativeRangeWALSuffix)
-	}
 	if _, exists := a.nativeRangeWALSuffixes[first]; exists {
 		return errors.New("native range/WAL suffix first domain already registered")
+	}
+	if a.nativeRangeWALSuffixes == nil {
+		a.nativeRangeWALSuffixes = make(map[string]nativeRangeWALSuffix)
 	}
 	a.nativeRangeWALSuffixes[first] = nativeRangeWALSuffix{
 		native: append([]string(nil), nativeDomains...),
@@ -157,7 +158,13 @@ func (a *Authority) applyNativeRangeWALSuffix(ctx context.Context, entries []Ent
 	a.mu.RLock()
 	registered := a.nativeRangeWALSuffixes[entries[0].Domain]
 	a.mu.RUnlock()
-	split := len(registered.native)
+	if len(registered.native) == 0 || len(entries) == 0 {
+		return 0, ErrSequence
+	}
+	split := len(entries)
+	for split > 0 && entries[split-1].Domain == registered.wal {
+		split--
+	}
 	if split == 0 || split >= len(entries) {
 		return 0, ErrSequence
 	}

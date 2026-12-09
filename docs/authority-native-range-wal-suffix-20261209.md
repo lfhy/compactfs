@@ -95,3 +95,27 @@ apply 顺序：
 - 需要全员 capability/manifest 门禁（旧二进制不认识 v3 事件）。
 - 完成后才能重跑 8/32 writer A/B；跨机、掉电、正式性能仍是外部阻塞。
 
+## 5. 2026-12-09 追加：与 native range 共享前缀
+
+生产同时需要两种形状：带 writerlease v3 尾的
+`placement→namespace→writerlease`，以及没有 release 的普通
+`placement→namespace`。`RegisterNativeRangeWALSuffix` 现在允许与一个逐项相等的
+`RegisterNativeRange` 前缀共存，注册顺序任意；首域相同但前缀不等仍然拒绝。
+`applyWeightedBatch` 先尝试 mixed matcher，因此：
+
+- 带 WAL 尾的 range 进入一次 Authority completion 的 mixed 路径；
+- native-only range 不匹配 mixed（`sawWAL=false`），继续走原 native range 路径，
+  不会因为 release 门禁未通过而退化成两条 proposal。
+
+新增 `TestNativeRangeWALSuffixSharesRegisteredNativePrefix` 覆盖 native-first /
+mixed-first 两种注册顺序，并断言两种 range 形状各自只匹配自己的 matcher。
+
+同时修复 mixed apply 的分割缺陷：原实现用 native domain 个数作为 `split`，只对
+“每个 native 域恰好一条命令”成立。batch close 的 K 个 placement 命令会把第三条
+placement 误归入 writerlease suffix，staging 会以 `unsupported writerlease event`
+失败并留下 committed/Pending range。现在 `split` 从尾部连续 WAL 域反推，native
+prefix 可包含任意条数的同一 native run；新增
+`TestNativeRangeWALSuffixSplitsMultiCommandNativeRuns`（3×primary + suffix +
+2×WAL）验证 native batch count、WAL publish 一次与 tail sequence。
+仍无产品调用方；wire、卷、Sync、Raft 命令未变。
+

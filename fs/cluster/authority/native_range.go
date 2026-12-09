@@ -3,6 +3,7 @@ package authority
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/lfhy/compactfs/utils/raft"
 )
@@ -52,6 +53,9 @@ func (a *Authority) RegisterNativeRange(domains ...string) error {
 	}
 	if _, exists := a.nativeRanges[domains[0]]; exists {
 		return errors.New("native range first domain already registered")
+	}
+	if mixed, exists := a.nativeRangeWALSuffixes[domains[0]]; exists && !slices.Equal(mixed.native, domains) {
+		return errors.New("native range conflicts with a registered range/WAL suffix")
 	}
 	if a.nativeRanges == nil {
 		a.nativeRanges = make(map[string][]string)

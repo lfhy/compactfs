@@ -116,6 +116,65 @@ func TestNativeRangeWALSuffixRegistrationIsExplicitOwnedAndBounded(t *testing.T)
 	}
 }
 
+func TestNativeRangeWALSuffixSharesRegisteredNativePrefix(t *testing.T) {
+	for _, nativeFirst := range []bool{false, true} {
+		t.Run(fmt.Sprintf("native-first-%t", nativeFirst), func(t *testing.T) {
+			a, _, _, _ := nativeRangeWALSFix(t, false)
+			registerNative := func() {
+				if err := a.RegisterNativeRange("primary", "suffix"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			registerMixed := func() {
+				if err := a.RegisterNativeRangeWALSuffix([]string{"primary", "suffix"}, "wal-memory"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if nativeFirst {
+				registerNative()
+				registerMixed()
+			} else {
+				registerMixed()
+				registerNative()
+			}
+			_, commands := nativeRangeCommands(t, a, "primary", "suffix")
+			if _, _, ok := a.nativeRangeWALSuffixEntries(commands); ok {
+				t.Fatal("native-only range matched the WAL suffix pattern")
+			}
+			if _, _, ok := a.nativeRangeEntries(commands); !ok {
+				t.Fatal("native-only range did not match the shared native prefix")
+			}
+			_, commands = nativeRangeCommands(t, a, "primary", "suffix", "wal-memory")
+			if _, _, ok := a.nativeRangeWALSuffixEntries(commands); !ok {
+				t.Fatal("mixed range did not match the range/WAL suffix pattern")
+			}
+			if _, _, ok := a.nativeRangeEntries(commands); ok {
+				t.Fatal("mixed range incorrectly matched the native-only pattern")
+			}
+		})
+	}
+}
+
+func TestNativeRangeWALSuffixSplitsMultiCommandNativeRuns(t *testing.T) {
+	a, primary, suffix, wal := nativeRangeWALSFix(t, true)
+	entries, commands := nativeRangeCommands(t, a, "primary", "primary", "primary", "suffix", "wal-memory", "wal-memory")
+	if n, err := a.applyWeightedBatch(context.Background(), commands); err != nil || n != len(commands) {
+		t.Fatalf("apply count=%d err=%v want=%d", n, err, len(commands))
+	}
+	if got, err := primary.state(); err != nil || got.Count != 3 {
+		t.Fatalf("primary native state=%+v err=%v want count 3", got, err)
+	}
+	if got, err := suffix.state(); err != nil || got.Count != 1 {
+		t.Fatalf("suffix native state=%+v err=%v want count 1", got, err)
+	}
+	if got := wal.state(); got.Sequence != entries[len(entries)-1].Sequence || got.Value != "wal-memory-value" {
+		t.Fatalf("WAL suffix state=%+v want tail sequence/value", got)
+	}
+	if wal.publishes.Load() != 1 || wal.discards.Load() != 0 || wal.applyCalls.Load() != 0 {
+		t.Fatalf("WAL suffix publish/discard/scalar=%d/%d/%d", wal.publishes.Load(), wal.discards.Load(), wal.applyCalls.Load())
+	}
+}
+
 func TestNativeRangeWALSuffixSharesCompletionAndPreservesOriginalCommands(t *testing.T) {
 	for _, count := range []int{1, 8, 62} {
 		for _, opt := range []bool{false, true} {
