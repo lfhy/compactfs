@@ -410,6 +410,11 @@ COALESCE_MATRIX = {
     "payload_bytes": 4_096,
     "full_readback": True,
 }
+FUSE_MATRIX = {
+    "files_per_cell": 1_000,
+    "processes": [1, 2, 4, 8],
+    "payload_bytes": 4_096,
+}
 EVIDENCE_MATRIX = {
     "all_concurrency": [1, 2, 4, 8, 16, 32],
     "metadata_scales_all_concurrency": [1_000, 10_000],
@@ -1015,6 +1020,7 @@ class Benchmark:
         self.credentials = self.work / "credentials"
         self.empty = self.work / "empty.toml"
         self.client = self.work / "compactfs-multiwriter-client"
+        self.fuse_writer = self.work / "compactfs-fuse-writer"
         self.env = os.environ.copy()
         self.env.update({"HOME": str(self.home), "GOWORK": "off", "CGO_ENABLED": "0"})
         # HOME/GOCACHE isolation must not force every run to repopulate the
@@ -1125,6 +1131,11 @@ class Benchmark:
             # fresh RF3 cluster; the 100 GiB floor still bounds the work root.
             logical = 64 << 20
             metadata = 256 << 20
+        elif self.args.profile == "fuse":
+            # Four 1,000-file generations of 4 KiB bodies written by independent
+            # POSIX processes through one kernel FUSE mount, plus readback.
+            logical = 64 << 20
+            metadata = 256 << 20
         else:
             # The broader full matrix retains larger mutable/96k chunk data and
             # adds 1M create/delete workloads; reserve for >4x RF3/object overhead.
@@ -1224,7 +1235,7 @@ class Benchmark:
         ).stdout.strip()
         tracked = subprocess.run(
             ["git", "ls-files", "--error-unmatch", "scripts/benchmark-multiwriter.py",
-             "scripts/benchmark-multiwriter-client.go"], cwd=self.repo, capture_output=True, text=True
+             "scripts/benchmark-multiwriter-client.go", "scripts/fuse-writer.go"], cwd=self.repo, capture_output=True, text=True
         )
         self.harness_tracked = tracked.returncode == 0
         if not self.args.allow_dirty_source and not self.harness_tracked:
@@ -1237,8 +1248,8 @@ class Benchmark:
             raise RuntimeError("executing harness differs from the clean tracked source tree")
 
     def build(self):
-        if self.args.profile in ("evidence", "full", "cap1m", "oldcmp", "coalesce") and not self.args.build_binary:
-            raise RuntimeError("evidence/full/cap1m/oldcmp runs require --build-binary from the clean source tree")
+        if self.args.profile in ("evidence", "full", "cap1m", "oldcmp", "coalesce", "fuse") and not self.args.build_binary:
+            raise RuntimeError("evidence/full/cap1m/oldcmp/coalesce/fuse runs require --build-binary from the clean source tree")
         self.binary_built_by_runner = bool(self.args.build_binary)
         if self.args.build_binary:
             self.binary.parent.mkdir(parents=True, exist_ok=True)
@@ -1247,6 +1258,7 @@ class Benchmark:
             raise RuntimeError(f"binary does not exist: {self.binary}")
         source = self.repo / "scripts" / "benchmark-multiwriter-client.go"
         self.run_go(["build", "-trimpath", "-o", str(self.client), str(source)], timeout=180)
+        self.run_go(["build", "-trimpath", "-o", str(self.fuse_writer), str(self.repo / "scripts" / "fuse-writer.go")], timeout=180)
 
     def initialise_files(self):
         self.home.mkdir(parents=True, exist_ok=True)
@@ -1283,6 +1295,9 @@ class Benchmark:
             "client": str(self.client),
             "client_sha256": sha256_file(self.client),
             "client_source_sha256": sha256_file(self.repo / "scripts" / "benchmark-multiwriter-client.go"),
+            "fuse_writer": str(self.fuse_writer),
+            "fuse_writer_sha256": sha256_file(self.fuse_writer),
+            "fuse_writer_source_sha256": sha256_file(self.repo / "scripts" / "fuse-writer.go"),
             "binary_module": self.run_go(["version", "-m", str(self.binary)], timeout=30).stdout,
             "build": "CGO_ENABLED=0 GOWORK=off go build -trimpath",
             "load_average_start": load_average,
@@ -2334,6 +2349,27 @@ class Benchmark:
             "omitted_reason": "1M data mutations are outside this profile; RF3 payloads and retained immutable history need separate space/time validation even at smaller sizes; RAID/EC are separate layouts not configured on this RF3 cluster",
         }
 
+    def plan_fuse(self):
+        return {
+            "name": "fuse",
+            "matrix": FUSE_MATRIX,
+            "mount_processes": 1,
+            "whole_file_coalescing": "not applicable to separated FUSE Create->Write->Sync->Close",
+            "purpose": (
+                "Same-host kernel-FUSE mount baseline: one product mount process owns one remote "
+                "Client, and c=1,2,4,8 independent POSIX writer processes create 1,000 new 4 KiB "
+                "files through that mount with O_EXCL + Write + Sync + Close, then read them back."
+            ),
+            "scope": (
+                "Diagnostic mount-shape evidence only: one host, loopback TCP, no crash or power loss, "
+                "no RAID/EC layout, not the formal old/current matrix or a cross-host qualification. "
+                "Coalescing stays off because separated FUSE writes use the core chunked WriteAt path, "
+                "not the SDK scalar CreateDataWriteClose lane; no on/off claim is made. Readback runs "
+                "after the measured window; ordinary POSIX close/sync semantics are the confirmation "
+                "boundary."
+            ),
+        }
+
     def plan_evidence(self):
         return {
             "name": "evidence",
@@ -2463,6 +2499,8 @@ class Benchmark:
             return self.run_compare_c1()
         if self.args.profile == "smoke":
             return self.run_smoke()
+        if self.args.profile == "fuse":
+            return self.run_fuse()
         if self.args.profile == "coalesce":
             return self.run_coalesce()
         if self.args.profile == "batchcmp":
@@ -2639,6 +2677,183 @@ class Benchmark:
         self.run_cas_race()
         self.snapshot("smoke-snapshot")
         self.usage("smoke-final")
+
+    def start_fuse_mount(self, mountpoint):
+        config = self.work / "fuse-empty.toml"
+        config.write_text("")
+        argv = [str(self.binary), "mount", "--foreground", "--config", str(config),
+                "--server", self.gateway,
+                "--cluster-credentials", str(self.credentials / "client.json")]
+        argv.append(str(mountpoint))
+        process = OwnedProcess("fuse-mount", argv, self.work, self.env, role="mount")
+        self.owned.append(process)
+        deadline = time.monotonic() + min(120, max(1, self.remaining_budget()))
+        while not os.path.ismount(str(mountpoint)):
+            if process.poll() is not None:
+                raise RuntimeError(
+                    f"fuse mount exited rc={process.poll()}; see {process.log_path}"
+                )
+            if time.monotonic() > deadline:
+                raise RuntimeError("fuse mount readiness timeout")
+            time.sleep(0.05)
+        return process
+
+    @staticmethod
+    def stop_fuse_mount(mountpoint, process):
+        if process is None:
+            return None
+        if os.path.ismount(str(mountpoint)):
+            subprocess.run(["fusermount3", "-u", str(mountpoint)], timeout=60, check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            process.process.wait(timeout=60)
+        except subprocess.TimeoutExpired:
+            process.terminate()
+        if os.path.ismount(str(mountpoint)):
+            subprocess.run(["fusermount3", "-uz", str(mountpoint)], timeout=60, check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if os.path.ismount(str(mountpoint)):
+            return f"fuse mountpoint is still mounted: {mountpoint}"
+        if process.poll() not in (0, None):
+            return f"fuse mount exited rc={process.poll()} after unmount; see {process.log_path}"
+        return None
+
+    def run_fuse(self):
+        if self.args.whole_file_coalesce_window_us or self.args.whole_file_coalesce_max != 8:
+            raise RuntimeError("fuse profile does not exercise whole-file coalescing; keep the window at 0")
+        mountpoint = self.work / "fuse-mount"
+        mountpoint.mkdir(parents=True, exist_ok=True)
+        process = None
+        stop_error = None
+        try:
+            process = self.start_fuse_mount(mountpoint)
+            for processes in FUSE_MATRIX["processes"]:
+                self.run_fuse_cell(
+                    f"fuse-write-c{processes}", mountpoint, FUSE_MATRIX["files_per_cell"],
+                    processes, prefix=f"fusew{processes}",
+                )
+            self.usage("fuse-final")
+        finally:
+            stop_error = self.stop_fuse_mount(mountpoint, process)
+        if stop_error:
+            raise RuntimeError(stop_error)
+
+    def run_fuse_cell(self, key, mountpoint, count, workers, prefix):
+        if time.monotonic() >= self.deadline:
+            raise RuntimeError(f"{key}: max total wall-time budget exhausted before new stage")
+        if count < 1 or count > MAX_OBJECTS or count < workers:
+            raise RuntimeError(f"{key}: invalid fuse write matrix")
+        self.account_objects("write", count)
+        stage_dir = self.work / "results" / key
+        stage_dir.mkdir(parents=True)
+        barrier = stage_dir / "barrier"
+        barrier.mkdir()
+        pieces = self.split(count, workers)
+        runs = []
+        for worker, (start, worker_count) in enumerate(pieces):
+            argv = [
+                str(self.fuse_writer), "-root", str(mountpoint), "-prefix", prefix,
+                "-worker", str(worker), "-workers", str(workers), "-start", str(start),
+                "-count", str(worker_count), "-payload-bytes", str(FUSE_MATRIX["payload_bytes"]),
+                "-salt", "153", "-barrier", str(barrier),
+                "-result", str(stage_dir / f"worker-{worker}.json"),
+                "-timeout", f"{self.args_stage_timeout}s",
+            ]
+            process = OwnedProcess(f"{key}-app-{worker}", argv, stage_dir, self.env, role="writer")
+            self.owned.append(process)
+            runs.append((process, stage_dir / f"worker-{worker}.json"))
+        try:
+            wait_until(
+                f"{key}: all application writers ready",
+                lambda: all((barrier / f"ready-{i}").exists() for i in range(workers)),
+                [process for process, _ in runs], min(120, max(1, self.remaining_budget())),
+            )
+        except Exception:
+            for process, _ in runs:
+                process.terminate()
+            raise
+        started = time.monotonic()
+        (barrier / "start").write_text("")
+        for process, _ in runs:
+            remaining = min(max(1.0, self.remaining_budget()), self.args_stage_timeout)
+            try:
+                process.process.wait(timeout=remaining)
+            except subprocess.TimeoutExpired:
+                process.terminate()
+                raise RuntimeError(f"{key}: application writer timeout")
+        wall = time.monotonic() - started
+        results, errors = [], []
+        for process, result_path in runs:
+            if result_path.exists():
+                try:
+                    item = json.loads(result_path.read_text())
+                except ValueError as exc:
+                    errors.append(f"{process.name}: invalid result: {exc}")
+                    continue
+                results.append(item)
+                if item.get("error"):
+                    errors.append(f"{process.name}: {item['error']}")
+            else:
+                errors.append(f"{process.name}: no result (rc={process.poll()})")
+            if process.poll() not in (None, 0):
+                errors.append(f"{process.name}: rc={process.poll()}")
+        operations = sum(int(item.get("operations", 0)) for item in results)
+        failures = sum(int(item.get("failures", 0)) for item in results)
+        bytes_done = sum(int(item.get("bytes", 0)) for item in results)
+        verified = sum(int(item.get("verified", 0)) for item in results)
+        measurement = max((float(item.get("measurement_seconds", 0)) for item in results), default=0.0)
+        checks = {}
+        for item in results:
+            for name, value in (item.get("checks") or {}).items():
+                checks[name] = value
+        success = (not errors and len(results) == workers and operations == count and
+                   failures == 0 and verified == count)
+        if not success and not errors:
+            errors.append(f"{key}: incomplete fuse write or readback")
+        self.stages.append({
+            "key": key,
+            "action": "fuse_write",
+            "scale": count,
+            "scale_kind": "namespace-population",
+            "seeded_dataset_population": 0,
+            "concurrency": workers,
+            "client_payload_bytes_argument": int(FUSE_MATRIX["payload_bytes"]),
+            "operations": operations,
+            "requested": count,
+            "setup_only": False,
+            "successes": operations,
+            "failures": failures,
+            "errors": errors,
+            "bytes": bytes_done,
+            "timed_bytes": bytes_done,
+            "verified_operations": verified,
+            "wall_seconds": round(wall, 6),
+            "measurement_seconds_max": round(measurement, 6),
+            "stage_ops_per_second": round(operations / wall, 3) if wall > 0 else None,
+            "ops_per_second": round(operations / measurement, 3) if measurement > 0 else None,
+            "MiB_per_second": round(bytes_done / (1 << 20) / measurement, 6) if measurement > 0 else None,
+            "operation_record_domain": (
+                "successful files created by ordinary POSIX O_EXCL/Write/Sync/Close through "
+                "one product FUSE mount process; one record is one file"
+            ),
+            "checks": checks,
+            "success": success,
+            "observed_mount": {
+                "mount_processes": 1,
+                "kernel_fuse": True,
+                "whole_file_coalescing": "disabled; separated FUSE writes use core chunked WriteAt",
+            },
+        })
+        self.max_measured_operations_per_stage = max(self.max_measured_operations_per_stage, operations)
+        self.max_requested_operations_per_stage = max(self.max_requested_operations_per_stage, count)
+        self.total_measured_operations += operations
+        self.logical_written_bytes += bytes_done
+        self.data_payload_bytes_written += bytes_done
+        eprint(f"{key}: ops={operations} c={workers} wall={wall:.3f}s measured={measurement:.3f}s")
+        if errors:
+            raise RuntimeError(f"{key}: fuse writer failures: {errors[:8]}")
+        if not success:
+            raise RuntimeError(f"{key}: expected {count}, got {operations}")
 
     def run_coalesce(self):
         files = COALESCE_MATRIX["files_per_cell"]
@@ -3319,6 +3534,27 @@ class Benchmark:
                     ),
                 },
             ]
+        if self.args.profile == "fuse":
+            return [
+                {
+                    "actions": ["formal performance matrix", "old/current comparison", "cross-host", "power loss"],
+                    "scales": [1_000, 10_000, 100_000, 1_000_000],
+                    "reason": (
+                        "fuse is a one-scale, same-host kernel-mount baseline of separated POSIX "
+                        "create/write/sync/close; it does not exercise the SDK scalar whole-file lane, "
+                        "and is not the formal performance matrix, an old/current comparison, a "
+                        "cross-host or a power-loss qualification"
+                    ),
+                },
+                {
+                    "actions": ["RAID/EC layout"],
+                    "scales": [],
+                    "reason": (
+                        "the profile mounts one RF3 cluster; it does not exercise RAID/EC layouts and "
+                        "adds no cross-host or device-failure evidence"
+                    ),
+                },
+            ]
         if self.args.profile == "full":
             return [
                 {
@@ -3473,6 +3709,8 @@ class Benchmark:
                 self.plan = self.plan_compare_c1()
             elif self.args.profile == "smoke":
                 self.plan = self.plan_smoke()
+            elif self.args.profile == "fuse":
+                self.plan = self.plan_fuse()
             elif self.args.profile == "coalesce":
                 self.plan = self.plan_coalesce()
             elif self.args.profile == "evidence":
@@ -3533,7 +3771,7 @@ def parse_args(argv=None):
     parser.add_argument("--summary-report", help="compact JSON; default is <report>-summary.json")
     parser.add_argument("--overwrite-artifacts", action="store_true",
                         help="allow explicit replacement of existing report/summary/manifest destinations")
-    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "oldcmp", "full", "batchcmp", "coalesce"), default="full")
+    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "oldcmp", "full", "batchcmp", "coalesce", "fuse"), default="full")
     parser.add_argument("--batchcmp-files", type=int, default=4000,
                         help="files per batchcmp measured branch (8..4000, divisible by 8)")
     parser.add_argument("--batchcmp-order", choices=("scalar-first", "batch-first"),

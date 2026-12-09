@@ -742,6 +742,51 @@ class PayloadConfigurationTest(unittest.TestCase):
                 with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                     BENCHMARK.parse_args(argv)
 
+    def test_fuse_profile_owns_one_mount_and_independent_posix_writers(self):
+        runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        runner.args = BENCHMARK.parse_args(["--profile", "fuse"])
+        cells, usage = [], []
+        mount_process = object()
+        with tempfile.TemporaryDirectory() as temporary:
+            runner.work = Path(temporary)
+            runner.usage = lambda label: usage.append(label)
+            runner.start_fuse_mount = lambda mountpoint: mount_process
+            runner.stop_fuse_mount = lambda mountpoint, process: (
+                self.assertIs(process, mount_process) or None
+            )
+            runner.run_fuse_cell = lambda key, mountpoint, count, workers, prefix: cells.append(
+                (key, str(mountpoint), count, workers, prefix)
+            )
+            runner.run_fuse()
+        self.assertEqual([row[2] for row in cells], [1_000] * 4)
+        self.assertEqual([row[3] for row in cells], [1, 2, 4, 8])
+        self.assertEqual([row[0] for row in cells], ["fuse-write-c1", "fuse-write-c2",
+                                                     "fuse-write-c4", "fuse-write-c8"])
+        self.assertTrue(all(row[1].endswith("fuse-mount") for row in cells))
+        self.assertEqual(usage, ["fuse-final"])
+        plan = runner.plan_fuse()
+        self.assertEqual(plan["matrix"], BENCHMARK.FUSE_MATRIX)
+        self.assertEqual(plan["mount_processes"], 1)
+        self.assertIn("not applicable", plan["whole_file_coalescing"])
+        self.assertIn("Same-host", plan["purpose"])
+        self.assertIn("not the formal", plan["scope"])
+        unrun = runner.not_run()
+        actions = [action for row in unrun for action in row["actions"]]
+        self.assertIn("formal performance matrix", actions)
+        self.assertIn("cross-host", actions)
+        self.assertIn("power loss", actions)
+        self.assertIn("RAID/EC layout", actions)
+        for argv in (
+            ["--profile", "smoke", "--whole-file-coalesce-window-us", "200"],
+            ["--profile", "fuse", "--whole-file-coalesce-window-us", "25001"],
+            ["--profile", "fuse", "--whole-file-coalesce-max", "9"],
+            ["--profile", "fuse", "--whole-file-coalesce-window-us", "0", "--whole-file-coalesce-max", "1"],
+            ["--profile", "fuse", "--whole-file-coalesce-window-us", "200"],
+        ):
+            with self.subTest(argv=argv):
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    BENCHMARK.parse_args(argv)
+
     def test_4k_payload_wires_all_data_actions_without_changing_matrix(self):
         for profile in ("evidence", "full"):
             with self.subTest(profile=profile):

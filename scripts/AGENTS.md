@@ -1,3 +1,5 @@
+2026-12-09 `benchmark-multiwriter.py --profile fuse` 新增同宿主 kernel-FUSE 形态基线：一个产品 mount 进程持有远端 Client，c=1/2/4/8 个独立 POSIX 进程各自 `O_EXCL` 新建 1,000 个 4 KiB 文件，`Write`、`Sync`、`Close` 后全量读回；`scripts/fuse-writer.go` 只做普通文件操作。该 profile 明确不接受 whole-file coalescing 参数：FUSE 的 Create→Write→Sync→Close 走 core 分块 `WriteAt`，不经过 SDK `CreateDataWriteClose` 聚合计。单 mount 生命周期、`fusermount3 -u`/`-uz` 清理和 mount 退出码都会校验；任何写或读回不一致立即失败。它是同宿主形态证据，不是正式矩阵、跨机或掉电资格。
+
 2026-12-05 当前 HEAD `e84d0a79` 按每独立矩阵≤1M口径实跑2×(1k,10k) old/current；保守floor 687,398，producer/verifier PASS。默认3×(1k,10k,100k)与历史账本保持不变；本轮仅同宿主c=1，不是跨机/掉电/完整性能资格。见[记录](../docs/old-singlewriter-e84d0a79-2x2-qualification-20261205.md)。
 
 2026-12-04 `compare-old-singlewriter.py` execute 现在在 floor、mkdtemp、legacy build 和 workload 前复用 child 的 resolved disk2/disk4 work-root 规则；`--allow-any-work-root` 只能用于 dry-run provenance，不能放宽真实执行。55项脚本回归通过，未启动 workload。见[记录](../docs/old-singlewriter-root-guard-20261204.md)。
