@@ -21,21 +21,29 @@ import (
 
 // TestArrayRebuildTwoDeviceEIOFailsClosedAndResumes exercises two real
 // loop+dm+ext4 members. Member 0 is the empty replacement; member 1 is a
-// healthy original mirror/EC member. The rebuild is allowed to repair a few
-// objects, writes are committed while it is paused, then member 0's table is
-// switched from linear to error. Once the rebuild has persisted that failure,
-// member 1's table is also switched to error.
+// healthy original mirror/RAID/EC member. The rebuild is allowed to repair a
+// few objects, writes are committed while it is paused, then member 0's table
+// is switched from linear to error. Once the rebuild has persisted that
+// failure, member 1's table is also switched to error.
+//
+// The four layouts cover the three distinct group semantics:
+//   - RAID10 fails reads only for the fully failed mirror pair [0,1];
+//   - RAID50 group [0,1,2] loses two of three members, so that group's reads
+//     return ErrArrayUnavailable while group [3,4,5] keeps serving;
+//   - RAID60 group [0,1,2,3] loses two of four members and its two-parity
+//     rebuild still reads every object; only writes fail closed;
+//   - EC(k=4,m=2) reads continue at its two-loss tolerance boundary, while
+//     every EC write fails closed because publication requires all selected
+//     members.
 //
 // The assertions keep the second failure fail closed:
 //   - the durable sidecar remains failed with the exact cursor/processed cut
 //     of the first failure, never advancing over the failed key;
-//   - RAID10 reads that need the fully failed mirror pair return
-//     ErrArrayUnavailable, while reads from an intact pair still work;
-//   - EC(k=4,m=2) reads continue at its two-loss tolerance boundary, while
-//     every EC write fails closed because publication requires all selected
-//     members;
-//   - writes to an intact RAID10 pair still commit and read back, and failed
-//     writes leave no record on any member;
+//   - reads follow the layout's real tolerance boundary and never return
+//     corrupt bytes;
+//   - writes that need a fully failed group fail closed with ErrArrayUnavailable
+//     and a real device error, while writes to an intact group still commit;
+//   - failed writes leave no record on any member;
 //   - after both tables are restored, fsck and remount, the same state
 //     directory resumes to complete/Failed=0 and every seed plus concurrent
 //     write reads back byte-for-byte with identical commit records on every
@@ -72,11 +80,16 @@ func TestArrayRebuildTwoDeviceEIOFailsClosedAndResumes(t *testing.T) {
 	}
 
 	cases := []struct {
-		level          string
-		n, group, k, m int
+		level                  string
+		n, group, k, m         int
+		failureMembers         []int
+		independentMembers     []int
+		unavailableReadForLoss bool
 	}{
-		{"raid10", 6, 0, 0, 0},
-		{"ec", 6, 0, 4, 2},
+		{"raid10", 6, 0, 0, 0, []int{0, 1}, []int{4, 5}, true},
+		{"raid50", 6, 3, 0, 0, []int{0, 1, 2}, []int{3, 4, 5}, true},
+		{"raid60", 8, 4, 0, 0, []int{0, 1, 2, 3}, []int{4, 5, 6, 7}, false},
+		{"ec", 6, 0, 4, 2, []int{0, 1, 2, 3, 4, 5}, nil, false},
 	}
 	for _, c := range cases {
 		t.Run(c.level, func(t *testing.T) {
@@ -112,10 +125,10 @@ func TestArrayRebuildTwoDeviceEIOFailsClosedAndResumes(t *testing.T) {
 				t.Fatal(err)
 			}
 
-			seededKeys, seeded := seedDMTwoFaultObjects(t, a, c.level)
-			group0Keys, group2Keys := dmTwoFaultGroups(t, a, seededKeys)
-			if c.level == "raid10" && (len(group0Keys) < 3 || len(group2Keys) < 3) {
-				t.Fatalf("fixture did not cover raid10 groups: group0=%v group2=%v", group0Keys, group2Keys)
+			seededKeys, seeded := seedDMTwoFaultObjects(t, a, c.failureMembers, c.independentMembers)
+			failureSeedKeys, independentSeedKeys := dmTwoFaultGroups(t, a, seededKeys, c.failureMembers, c.independentMembers)
+			if len(failureSeedKeys) < 3 || (c.independentMembers != nil && len(independentSeedKeys) < 3) {
+				t.Fatalf("fixture did not cover layout groups: failure=%v independent=%v", failureSeedKeys, independentSeedKeys)
 			}
 			if err := os.Rename(directories[0], directories[0]+".replaced"); err != nil {
 				t.Fatal(err)
@@ -209,14 +222,16 @@ func TestArrayRebuildTwoDeviceEIOFailsClosedAndResumes(t *testing.T) {
 			evictDMIOMemberCache(t, faulty0)
 			evictDMIOMemberCache(t, faulty1)
 
-			// Two real devices are now unreadable. RAID10 with both members of
-			// one mirror pair down cannot return that pair's objects; EC(k=4,m=2)
-			// must still reconstruct every object from the remaining four.
+			// Two real devices are now unreadable. RAID10 with both members
+			// of one mirror pair down, and RAID50 with two of its three
+			// group members down, cannot return that group's objects.
+			// RAID60 still reconstructs from its two parity shards and
+			// EC(k=4,m=2) from the remaining four members.
 			for _, key := range seededKeys {
 				got, err := readArrayPayload(ctx, a, key)
-				if c.level == "raid10" && containsAllMembers(a.members(key), 0, 1) {
+				if c.unavailableReadForLoss && containsAllMembers(a.members(key), c.failureMembers...) {
 					if !errors.Is(err, ErrArrayUnavailable) {
-						t.Fatalf("RAID10 key %s on the fully failed mirror pair err=%v, want ErrArrayUnavailable", key, err)
+						t.Fatalf("%s key %s on the fully failed group err=%v, want ErrArrayUnavailable", c.level, key, err)
 					}
 					continue
 				}
@@ -228,16 +243,13 @@ func TestArrayRebuildTwoDeviceEIOFailsClosedAndResumes(t *testing.T) {
 				}
 			}
 
-			// A RAID10 write whose pair is fully down must fail without a
-			// record; an intact pair must still commit concurrently. EC selects
-			// every member for every key, so every write must fail closed.
-			failedKeys := make([]string, 0, 4)
-			independentKeys := make([]string, 0, 4)
-			if c.level == "raid10" {
-				failedKeys = keysWithMembers(t, a, "chunks/dm2-fail-", 4, 0, 1)
-				independentKeys = keysWithMembers(t, a, "chunks/dm2-independent-", 4, 4, 5)
-			} else {
-				failedKeys = keysWithMembers(t, a, "chunks/dm2-fail-", 4, 0, 1, 2, 3, 4, 5)
+			// A write whose selected group contains the two failed members
+			// must fail without a record; an intact group must still commit
+			// concurrently. EC selects every member, so every write fails.
+			failedKeys := keysWithMembers(t, a, "chunks/dm2-fail-", 4, c.failureMembers...)
+			independentWriteKeys := make([]string, 0, 4)
+			if c.independentMembers != nil {
+				independentWriteKeys = keysWithMembers(t, a, "chunks/dm2-independent-", 4, c.independentMembers...)
 			}
 			for _, key := range failedKeys {
 				payload := arrayRebuildPayload(key, 2048)
@@ -252,7 +264,7 @@ func TestArrayRebuildTwoDeviceEIOFailsClosedAndResumes(t *testing.T) {
 			}
 			var wg sync.WaitGroup
 			independentPayloads := make(map[string][]byte)
-			for _, key := range independentKeys {
+			for _, key := range independentWriteKeys {
 				payload := arrayRebuildPayload(key, 3072)
 				independentPayloads[key] = payload
 				wg.Add(1)
@@ -264,7 +276,7 @@ func TestArrayRebuildTwoDeviceEIOFailsClosedAndResumes(t *testing.T) {
 				}(key, payload)
 			}
 			wg.Wait()
-			for _, key := range independentKeys {
+			for _, key := range independentWriteKeys {
 				got, err := readArrayPayload(ctx, a, key)
 				if err != nil {
 					t.Fatalf("independent write %s did not read back during two-device fault: %v", key, err)
@@ -338,9 +350,8 @@ func TestArrayRebuildTwoDeviceEIOFailsClosedAndResumes(t *testing.T) {
 					t.Fatalf("failed write %s became readable after convergence: %v", key, err)
 				}
 			}
-			if c.level == "raid10" && (len(group0Keys) == 0 || len(group2Keys) == 0) {
-				t.Fatalf("fixture lost its raid10 group coverage")
-			}
+			// The fixture's failure and independent groups were verified before
+			// the fault window; no layout group may silently disappear.
 
 			reopenedOptions := ArrayOptions{ID: options.ID, Level: c.level, GroupSize: c.group, DataShards: c.k, ParityShards: c.m, TempDir: filepath.Join(root, "tmp-reopen"), Parallel: c.n}
 			if err := os.MkdirAll(reopenedOptions.TempDir, 0o700); err != nil {
@@ -367,13 +378,13 @@ func TestArrayRebuildTwoDeviceEIOFailsClosedAndResumes(t *testing.T) {
 	}
 }
 
-func seedDMTwoFaultObjects(t *testing.T, a *Array, level string) ([]string, map[string][]byte) {
+func seedDMTwoFaultObjects(t *testing.T, a *Array, failureMembers, independentMembers []int) ([]string, map[string][]byte) {
 	t.Helper()
 	ctx := context.Background()
 	seed := make(map[string][]byte)
 	keys := make([]string, 0, 18)
-	group0, group2 := 0, 0
-	for i := 0; len(keys) < 18 || (level == "raid10" && (group0 < 3 || group2 < 3)); i++ {
+	failureCount, independentCount := 0, 0
+	for i := 0; len(keys) < 18 || failureCount < 3 || (independentMembers != nil && independentCount < 3); i++ {
 		key := fmt.Sprintf("chunks/dm2-seed-%03d", i)
 		payload := arrayRebuildPayload(key, []int{0, 1, 4097, 64<<10 + 5}[i%4])
 		if err := a.Put(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
@@ -381,31 +392,29 @@ func seedDMTwoFaultObjects(t *testing.T, a *Array, level string) ([]string, map[
 		}
 		seed[key] = payload
 		keys = append(keys, key)
-		if level == "raid10" {
-			indices := a.members(key)
-			if containsAllMembers(indices, 0, 1) {
-				group0++
-			}
-			if containsAllMembers(indices, 4, 5) {
-				group2++
-			}
+		indices := a.members(key)
+		if containsAllMembers(indices, failureMembers...) {
+			failureCount++
+		}
+		if independentMembers != nil && containsAllMembers(indices, independentMembers...) {
+			independentCount++
 		}
 	}
 	return keys, seed
 }
 
-func dmTwoFaultGroups(t *testing.T, a *Array, keys []string) (group0, group2 []string) {
+func dmTwoFaultGroups(t *testing.T, a *Array, keys []string, failureMembers, independentMembers []int) (failure, independent []string) {
 	t.Helper()
 	for _, key := range keys {
 		indices := a.members(key)
-		if containsAllMembers(indices, 0, 1) {
-			group0 = append(group0, key)
+		if containsAllMembers(indices, failureMembers...) {
+			failure = append(failure, key)
 		}
-		if containsAllMembers(indices, 4, 5) {
-			group2 = append(group2, key)
+		if independentMembers != nil && containsAllMembers(indices, independentMembers...) {
+			independent = append(independent, key)
 		}
 	}
-	return group0, group2
+	return failure, independent
 }
 
 func containsAllMembers(indices []int, want ...int) bool {
