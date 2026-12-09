@@ -725,6 +725,7 @@ class PayloadConfigurationTest(unittest.TestCase):
         for row in workers:
             self.assertEqual(row[4]["payload_bytes"], 4_096)
             self.assertTrue(row[4]["full_readback"])
+            self.assertTrue(row[4]["flat"])
         plan = runner.plan_coalesce()
         self.assertEqual(plan["whole_file_coalescing"], {"window_us": 200, "max_items": 4})
         self.assertEqual(plan["client_processes"], 1)

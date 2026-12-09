@@ -2399,7 +2399,8 @@ class Benchmark:
                 "per-client whole-file aggregation off (window_us=0) versus on, using the same product "
                 "ELF, three Meta voters, three RF3 Data processes and 1,000 new files at c=1,2,4,8. "
                 "Each cell is one SDK process whose concurrent goroutines share one Client, which is the "
-                "shape a FUSE/Afero mount presents; bodies are 4 KiB and every file is read back."
+                "shape a FUSE/Afero mount presents; files are created under one shared parent because the "
+                "server batch method takes a single parent, bodies are 4 KiB and every file is read back."
             ),
             "scope": (
                 "Diagnostic product-wiring and throughput evidence only: one host, loopback TCP, no crash "
@@ -2646,7 +2647,7 @@ class Benchmark:
             self.current_scale = files
             self.run_workers(
                 f"coalesce-write-c{concurrency}", "write", files, 1,
-                threads=concurrency,
+                threads=concurrency, flat=True,
                 prefix=f"coal-w{concurrency}", payload_bytes=payload_bytes,
                 salt=0x7770 + concurrency, sample_every=0, full_readback=True,
             )
