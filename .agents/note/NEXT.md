@@ -1161,6 +1161,8 @@ executor 仍是两个 operator-owned 阶段，尚无统一停机/fence/target-be
 
 2026-12-09 Next: coalescing 的产品配置接线已完成（默认关闭，config/flags/TOML + 生产 Open 应用与 ENOTSUP 测试）。下一步按用户关心的五条线：先在真实多进程 FUSE 负载上做 1k/10k（以及可用时的 100k，受 1,000,000 文件/操作上限约束）old/new 对比，再决定是否默认开启窗口；不要只凭 4K 同进程 fixture。随后 HashiCorp follower serving-drain barrier + leader forwarding，之后生产 operator/systemd/K8s supervisor、审批审计，再用该 supervisor 组合 started-rollback；RAID/EC 做有界 100k 长稳态重建矩阵；direct/session 24h 与动态成员组合。跨机、物理掉电、正式性能仍是外部阻塞。注意 started-rollback 的产品边界：migration hold 已 retire activation，普通 drain begin 会 fail closed，组合需要新协议而不是旁路 Active。
 
+2026-12-09 Next: 产品路径 A/B 完成（1.36x @8 线程同一 parent、低并发与目录分散退化、独立进程无收益）；默认保持关闭。下一步写路径只在**真实 FUSE/Afero 挂载**上做 off/on（多应用进程经同一 mount 进程的单 Client），并明确热点父目录假设；若要做跨 parent 聚合，必须新服务端语义 + 崩溃前缀证明，不能扩窗口。之后按用户优先级回到 HashiCorp follower serving-drain barrier + leader forwarding（需设计内转协议，不是旁路 Active）、生产 operator supervisor/审批、started-rollback 组合；RAID/EC 有界 100k 长稳态；direct/session 24h 与动态成员。跨机、物理掉电、正式性能仍 OPEN。产品配置开关：`--client-whole-file-coalesce-window/max`（默认 0 关闭）。
+
 # # 恢复与下一步
 
 - 2026-11-24 weighted 写事务已移除重复本地读屏障并完成 disk4 current-only 1k 对照；下一步仍需正式 old/current 声明矩阵、真实端口隔离与 HashiCorp/Meta rollout，不能用单轮 +8–10% 诊断替代资格。

@@ -1171,6 +1171,8 @@ fence/quiesce 仍由部署者负责。测试是同机隔离临时目录和辅助
 
 2026-12-09 CLOSED scoped product wiring: the opt-in coalescer now has `fs/option.RemoteConfig.WholeFileCoalesce` (deep-copied), `cmd/storage` flags/TOML (`whole_file_coalesce_window` default 0 off, max 25ms; `whole_file_coalesce_max` default 8, 2..8; remote mount/blk only), and `clusterfs.Open` application after `Dial` with ENOTSUP plus client close when the peer lacks the capability. `open_coalesce_test.go` covers the production Open path (installed coalescer; refused capability with no handle); option/storage tests cover ownership, TOML, bounds, default-off and local rejection. Default remains off. OPEN: real 1k/10k/100k multi-process old/new comparison, cross-Client aggregation, default enablement, 32+ tail latency, cross-host, power loss, 24h retention and formal performance.
 
+2026-12-09 CLOSED scoped product A/B (with negative cells): the opt-in coalescer reaches the product SDK and real three-voter/three-RF3 cluster. One Client, 8 goroutines, shared parent: 160.73→218.47 files/s (1.36x, p99 118.6→59.3 ms); c=4 158.86→168.75; c=1 110.54→96.83 and c=2 149.83→127.06 regress, and 32 spread parents at c=8 regress 157.56→111.20 because the batch method takes one parent. Independent writer processes are flat (152.72→153.98). Every stage had 0 failures and `durable_closed` with full readback. Default stays off. OPEN: real FUSE/Afero mount A/B, 10k/100k, cross-Client/process aggregation, 32+ writer tail/queue policy, cross-host, physical power loss, 24h retention and formal performance.
+
 # # 未完成验收
 
 - 2026-11-25 Authority 迁移已提供公开 `PlanAuthorityMigrationTo` 规划入口；它只生成 canonical manifest，不执行生产切换、旧 writer fence 或 native domain 复制，统一 operator-owned rollout 仍未闭合。

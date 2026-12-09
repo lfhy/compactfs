@@ -145,3 +145,12 @@ coalescing 现在通过共享存储配置到达 FUSE/Afero/NBD 使用的同一�
 `durable_closed` 语义。仍未闭合：真实 1k/10k/100k 多进程 old/new 对比、
 跨 Client/跨进程聚合、默认化决定、32+ writer 尾延迟、跨机、物理掉电、24h 与
 正式性能资格。
+
+## 7. 产品路径 A/B（2026-12-09，HEAD `2817e866`）
+
+真实产品 SDK + 三 voter/三 RF3 + Gateway proxy，一个进程 N 线程共享一个 Client，
+1,000×4 KiB 同父目录：c1 110.54→96.83、c2 149.83→127.06、c4 158.86→168.75、
+c8 **160.73→218.47 files/s（1.36x）**，p99 118.6→59.3ms。32 个分散父目录时
+c8 反降 157.56→111.20（batch 只接受单一 parent，窗口内难成组）；独立 writer
+进程（每进程一 Client）c8 152.72→153.98，无收益。默认仍关闭；详见
+[writepath-coalescing-product-ab-20261209.md](writepath-coalescing-product-ab-20261209.md)。

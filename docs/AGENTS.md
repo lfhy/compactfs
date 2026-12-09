@@ -927,6 +927,8 @@ migration.
 
 # docs：使用说明与实测证据
 
+2026-12-09 Added [writepath-coalescing-product-ab-20261209.md](writepath-coalescing-product-ab-20261209.md): the opt-in coalescer is now reachable from product config and measured on the real product path. Through one SDK process with N goroutines sharing one Client (the FUSE/Afero shape) against three Meta voters and three RF3 Data, 1,000 new 4 KiB files sharing one parent: c=1 76.9→70.7, c=2 110.2→97.3, c=4 122.3→126.9, c=8 129.4→162.0 files/s (1.25x). With 32 spread parents the lane never groups and c=8 regresses 126.9→111.2, because the server batch takes a single parent. Multi-process writers also do not benefit (one in-flight call per Client). Default stays off; real FUSE mount A/B, 10k, cross-host, power loss and formal performance remain OPEN.
+
 2026-11-26 新增 [Meta RF3 grant batch](meta-rf3-grant-batch-20261126.md)：可选 BatchIssuer/Files callback 在一次 Meta fresh Authority ViewBarrier 内签发三份独立 replica token；scope/expiry/receipt/metadata admission 不变。本文记录接口、失败/取消与测试边界，未把 quorum 次数减少直接宣称为端到端性能收益；external Auth 仍逐条签发。
 
 2026-11-26 [Migration rollout evidence fd binding](migration-rollout-evidence-fd-20261126.md)：Linux proof reader 使用 `O_NOFOLLOW` 和稳定 fd，拒绝 symlink/非 regular/超界文件并复核读取期间尺寸；这只修复本机文件竞态，不生成 quiesce、fence、跨机或掉电证据。
