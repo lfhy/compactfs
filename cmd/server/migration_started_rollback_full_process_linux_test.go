@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"os"
@@ -29,6 +30,23 @@ import (
 )
 
 const metaStartedRollbackFullEnv = "COMPACTFS_META_STARTED_ROLLBACK_FULL"
+
+// metaPostClosedRead names a file created before the rollback cut and the
+// exact bytes that must survive the target stop, control-copy, End and
+// post-closed full-Meta restart.
+type metaPostClosedRead struct {
+	Name    string
+	Payload []byte
+}
+
+// metaFirstStartPostClosedReads are the baseline files the standard migrated
+// target fixture writes before the cut and expects to read after recovery.
+func metaFirstStartPostClosedReads() []metaPostClosedRead {
+	return []metaPostClosedRead{
+		{Name: "authorized-first-start.bin", Payload: metaRestartPayload("Meta actual first-start baseline", 8192)},
+		{Name: "source-native-marker", Payload: metaRestartPayload("first-start reuses source lease range", 4096)},
+	}
+}
 
 func metaStartedRollbackFullEnabled() bool {
 	return os.Getenv(metaStartedRollbackFullEnv) == "1"
@@ -57,7 +75,7 @@ func metaStartedRollbackFullEnabled() bool {
 func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *metaInitializationTransitionRollout,
 	nodes, dataNodes []*metaFirstStartServingProcess, specs, dataSpecs []metaFirstStartServingSpec, ids []string,
 	roots, states map[string]string, target cm.HashiCorpTargetManifest, identity cluster.Config,
-	leaderID, leaderEndpoint string, httpClient *http.Client) {
+	leaderID, leaderEndpoint string, httpClient *http.Client, preCutReads []metaPostClosedRead, controlAudit bool) {
 	t.Helper()
 	if rollout == nil || rollout.productBinary == "" {
 		t.Fatal("full started-rollback lifecycle requires the product ELF lane")
@@ -402,6 +420,9 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 			"--listen", controlHTTP, "--advertise", controlAdvertise,
 			"--authority-directory", controlRoots[id], "--authority-control-only", "--external-auth=false",
 		}
+		if controlAudit {
+			args = append(args, "--audit-log", filepath.Join(root, id+".audit.jsonl"))
+		}
 		controlSpecs[i] = specs[i]
 		controlSpecs[i].Ports = []string{controlHTTP, specs[i].Ports[1]}
 		controlSpecs[i].Advertise = controlAdvertise
@@ -476,7 +497,7 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	}
 	postClosed := runMetaStartedRollbackPostClosedServing(t, root, rollout.productBinary,
 		specs, dataSpecs, ids, controlRoots, controlSpecs, controlProcesses, controlLeader,
-		controlStatuses[ids[controlLeader]].Term, identity, operation, adminPath, adminRPC, httpClient)
+		controlStatuses[ids[controlLeader]].Term, identity, operation, adminPath, adminRPC, httpClient, preCutReads)
 	record := map[string]any{
 		"scope":                  fmt.Sprintf("same-host real product ELF target-stop RPC -> target-proof -> whole-root control copies -> %d control-only -> quarantine -> End -> closed", len(ids)),
 		"product_binary":         rollout.productBinary,
@@ -510,11 +531,14 @@ func runMetaStartedRollbackPostClosedServing(t *testing.T, root, binary string,
 	specs, dataSpecs []metaFirstStartServingSpec, ids []string, controlRoots map[string]string,
 	controlSpecs []metaFirstStartServingSpec, controlProcesses []*metaRestartProcess,
 	controlLeader int, controlTerm uint64, identity cluster.Config, operation cm.MigrationOperation,
-	adminPath string, adminRPC cluster.RPCClientConfig, httpClient *http.Client) map[string]any {
+	adminPath string, adminRPC cluster.RPCClientConfig, httpClient *http.Client, preCutReads []metaPostClosedRead) map[string]any {
 	t.Helper()
 	if len(specs) != len(ids) || len(controlSpecs) != len(ids) || len(controlProcesses) != len(ids) || len(dataSpecs) == 0 {
 		t.Fatalf("post-closed recovery fixture mismatch: specs=%d controlSpecs=%d controlProcesses=%d ids=%d data=%d",
 			len(specs), len(controlSpecs), len(controlProcesses), len(ids), len(dataSpecs))
+	}
+	if len(preCutReads) == 0 {
+		t.Fatal("post-closed recovery requires at least one pre-cut read")
 	}
 	for _, process := range controlProcesses {
 		process.terminate(t)
@@ -542,9 +566,6 @@ func runMetaStartedRollbackPostClosedServing(t *testing.T, root, binary string,
 		postNodes[i] = startMetaFirstStartServingRuntimeProcess(t, root, post)
 	}
 	heldLeader, heldStatus := waitMetaFirstStartServingLeader(t, httpClient, postNodes, 0, false, controlTerm)
-	for _, dataSpec := range dataSpecs {
-		_ = startMetaFirstStartServingRuntimeProcess(t, root, dataSpec)
-	}
 	clear := runMetaRestartCLI(t, t.Context(), root, temp, "started-rollback-post-closed-fence-clear", binary,
 		"server", "migration-fence", "clear", "-c", emptyConfig,
 		"--cluster-config", adminPath, "--server", postSpecs[heldLeader].Advertise,
@@ -552,6 +573,14 @@ func runMetaStartedRollbackPostClosedServing(t *testing.T, root, binary string,
 	var cleared cm.MigrationAdminResult
 	if err := json.Unmarshal(clear.stdout, &cleared); err != nil || cleared.Fence != nil {
 		t.Fatalf("post-closed fence clear output drift: %+v err=%v raw=%s", cleared, err, clear.stdout)
+	}
+	// Start Data only after the full Meta has cleared the exact ended fence.
+	// Starting them before that makes their first registration attempt fail
+	// against an inactive Authority and delays the next attempt by the
+	// node-failover backoff. They must be running before the serving health
+	// wait, because Meta activation opens Files only after Data registration.
+	for _, dataSpec := range dataSpecs {
+		_ = startMetaFirstStartServingRuntimeProcess(t, root, dataSpec)
 	}
 	leader, status := waitMetaFirstStartServingHealth(t, httpClient, postNodes, heldStatus.Last, controlTerm)
 	for _, dataSpec := range dataSpecs {
@@ -575,14 +604,20 @@ func runMetaStartedRollbackPostClosedServing(t *testing.T, root, binary string,
 		t.Fatalf("dial post-closed serving cluster: %v", err)
 	}
 	defer client.Close()
-	baseline := metaRestartPayload("Meta actual first-start baseline", 8192)
-	sourceMarker := metaRestartPayload("first-start reuses source lease range", 4096)
-	readMetaRestartFile(t, t.Context(), client, "authorized-first-start.bin", baseline)
-	readMetaRestartFile(t, t.Context(), client, "source-native-marker", sourceMarker)
+	for _, read := range preCutReads {
+		if read.Name == "" || len(read.Payload) == 0 {
+			t.Fatalf("invalid post-closed pre-cut read %+v", read)
+		}
+		readMetaRestartFileEventually(t, t.Context(), client, read.Name, read.Payload, 30*time.Second)
+	}
 	postRollback := metaRestartPayload("post-closed started rollback serving", 16384)
 	writeMetaRestartFile(t, t.Context(), client, "post-closed-rollback.bin", postRollback)
 	readMetaRestartFile(t, t.Context(), client, "post-closed-rollback.bin", postRollback)
 	token := sha256.Sum256([]byte(operation.Token))
+	preCutNames := make([]string, len(preCutReads))
+	for i := range preCutReads {
+		preCutNames[i] = preCutReads[i].Name
+	}
 	t.Logf("post-closed recovery served from control roots: leader=%s term=%d cut=%d; pre-cut reads and new write succeeded; ended token=%s absent",
 		ids[leader], status.Term, status.Last, hex.EncodeToString(token[:]))
 	return map[string]any{
@@ -590,11 +625,43 @@ func runMetaStartedRollbackPostClosedServing(t *testing.T, root, binary string,
 		"leader":                       ids[leader],
 		"term":                         status.Term,
 		"applied":                      status.Last,
-		"pre_cut_reads":                []string{"authorized-first-start.bin", "source-native-marker"},
+		"pre_cut_reads":                preCutNames,
 		"new_write":                    "post-closed-rollback.bin",
 		"ended_operation_token_sha256": hex.EncodeToString(token[:]),
 		"fence_cleared":                true,
 		"operation_absent":             true,
+	}
+}
+
+// readMetaRestartFileEventually waits for Data registration and placement
+// routing after a full-Meta restart. It retries the complete lookup/open/read
+// path; a genuine data or metadata error is still fatal at the deadline.
+func readMetaRestartFileEventually(t *testing.T, ctx context.Context, client *clusterfs.Client, name string, want []byte, timeout time.Duration) {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	var last string
+	for {
+		entry, lookupErr := client.Lookup(ctx, 1, name)
+		if lookupErr != nil {
+			last = "lookup: " + lookupErr.Error()
+		} else {
+			file, openErr := client.OpenData(ctx, entry.Inode)
+			if openErr != nil {
+				last = "open: " + openErr.Error()
+			} else {
+				got := make([]byte, len(want)+1)
+				n, readErr := file.ReadAt(ctx, got, 0)
+				closeErr := file.Close(ctx)
+				if readErr == io.EOF && n == len(want) && bytes.Equal(got[:n], want) && closeErr == nil {
+					return
+				}
+				last = fmt.Sprintf("read: n=%d want=%d err=%v equal=%t close=%v", n, len(want), readErr, bytes.Equal(got[:n], want), closeErr)
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("read %s did not become available within %s: %s", name, timeout, last)
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
 }
 

@@ -173,6 +173,14 @@ func (c *Command) runMetaAuthorityControl(ctx context.Context, cfg cluster.Confi
 		}
 		return nil, cluster.Error(cluster.CodeUnavailable, "Meta Authority control-only mode does not serve "+method)
 	}
+	if c.auditLog != "" {
+		auditLogger, err := openMetaAuditLogger(c.auditLog, cfg.MetaNodeID)
+		if err != nil {
+			return fmt.Errorf("open Meta Authority control-only admin audit log: %w", err)
+		}
+		defer func() { result = errors.Join(result, auditLogger.Close()) }()
+		other = newMetaAuditHandler(auditLogger, other)
+	}
 	serverNodeID := cfg.MetaNodeID
 	if serverNodeID == "" {
 		serverNodeID = cfg.NodeID

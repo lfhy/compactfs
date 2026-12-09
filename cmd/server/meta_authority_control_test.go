@@ -64,7 +64,8 @@ func TestMetaAuthorityControlOnlyServesExactFencedEnd(t *testing.T) {
 	operation, _ := startFenced()
 
 	httpAddress := backupFreeAddress(t)
-	command := &Command{action: "meta", listen: httpAddress, authorityDirectory: authorityDirectory}
+	auditPath := filepath.Join(root, "control-only-audit.jsonl")
+	command := &Command{action: "meta", listen: httpAddress, authorityDirectory: authorityDirectory, auditLog: auditPath}
 	runCtx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
 	go func() {
@@ -160,6 +161,17 @@ func TestMetaAuthorityControlOnlyServesExactFencedEnd(t *testing.T) {
 		stop()
 		<-done
 		t.Fatalf("control-only End did not release the hold: %+v", end)
+	}
+	audited := false
+	for _, event := range readMetaAuditEvents(t, auditPath) {
+		if event.Method == cm.MethodMigrationOperationEnd && event.Phase == "end" && event.Outcome == "ok" {
+			audited = true
+		}
+	}
+	if !audited {
+		stop()
+		<-done
+		t.Fatal("control-only mode did not durably audit the successful migration operation End")
 	}
 	stop()
 	select {

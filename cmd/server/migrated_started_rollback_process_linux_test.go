@@ -285,7 +285,7 @@ func runMetaMigratedStartedRollbackFourMember(t *testing.T, root string, rollout
 	}
 	runMetaStartedRollbackPrepareOwnerProduct(t, httpClient, root, rollout, ids[leader], specs[leader].Advertise, identity, value.Target, endpoints)
 	runMetaStartedRollbackFullLifecycle(t, root, rollout, nodes, dataNodes, specs, dataSpecs, ids,
-		destinations, states, value.Target, identity, ids[leader], specs[leader].Advertise, httpClient)
+		destinations, states, value.Target, identity, ids[leader], specs[leader].Advertise, httpClient, metaFirstStartPostClosedReads(), false)
 
 	fullLifecyclePath := filepath.Join(root, "started-rollback-full-lifecycle.json")
 	fullLifecycleRaw, err := os.ReadFile(fullLifecyclePath)

@@ -213,7 +213,8 @@ func metaSourceCaptureRPC(t *testing.T, ctx context.Context, endpoint string, cf
 // the production adapter, without fake owner evidence or direct Authority open.
 func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 	root, binary := metaSourceCaptureRoot(t)
-	ctx, cancel := context.WithTimeout(t.Context(), 130*time.Second)
+	startedRollback := os.Getenv("COMPACTFS_META_SOURCE_CAPTURE_STARTED_ROLLBACK") == "1"
+	ctx, cancel := context.WithTimeout(t.Context(), 240*time.Second)
 	defer cancel()
 	ids := []string{"meta-1", "meta-2", "meta-3"}
 	listeners := make([]net.Listener, 6)
@@ -639,7 +640,11 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 			"--metadata", filepath.Join(nativeRoot, "namespace.db"), "--metadata-engine", "bbolt", "--cluster-index", filepath.Join(nativeRoot, "placement.db"),
 			"--authority-directory", targetRoots[id], "--cache", "", "--writeback=false", "--metadata-backup=false", "--codec", "raw", "--worker-mode", "local",
 			"--chunk-size", "64KiB", "--sync-mode", "backend", "--maintenance-interval", "0", "--external-auth=false", "--gw", gatewayURL}
-		spec := metaFirstStartServingSpec{Config: metaCfg, Args: args, Label: id, Advertise: targetMetaURLs[i], Ports: []string{targetHTTP[i], targetMembers[i].Address}}
+		if startedRollback {
+			args = append(args, "--audit-log", filepath.Join(root, id+".audit.jsonl"))
+		}
+		spec := metaFirstStartServingSpec{Config: metaCfg, Args: args, Label: id, Advertise: targetMetaURLs[i], Ports: []string{targetHTTP[i], targetMembers[i].Address},
+			TargetStop: startedRollback, AuthorityDirectory: targetRoots[id]}
 		targetSpecs = append(targetSpecs, spec)
 		targetNodes = append(targetNodes, startMetaFirstStartServingProcess(t, root, spec))
 	}
@@ -651,6 +656,7 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 	}
 	assertMetaFirstStartServingHeld(t, targetClient, targetNodes, targetLeader, targetIdentity)
 	targetDataNodes := make([]*metaFirstStartServingProcess, len(targetDataIDs))
+	targetDataSpecs := make([]metaFirstStartServingSpec, len(targetDataIDs))
 	for i, id := range targetDataIDs {
 		keys := targetIdentity.NodeKeys[id]
 		dataCfg := cluster.Config{Version: cluster.ProtocolVersion, Role: "data", ClusterID: targetIdentity.ClusterID, Incarnation: targetIdentity.Incarnation, AuthEpoch: targetIdentity.AuthEpoch,
@@ -668,6 +674,7 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 		args := []string{"data", "-c", targetTOML, "--cluster-config", configPath, "--listen", address, "--advertise", "http://" + address,
 			"--directory", filepath.Join(root, id), "--heartbeat", "40ms", "--request-timeout", "10s", "--gw", gatewayURL}
 		spec := metaFirstStartServingSpec{Config: dataCfg, Args: args, Label: id, Advertise: "http://" + address, Ports: []string{address}}
+		targetDataSpecs[i] = spec
 		targetDataNodes[i] = startMetaFirstStartServingProcess(t, root, spec)
 	}
 	holdSHA, err := cm.HashiCorpFirstStartActivationHoldSHA256(hold)
@@ -840,4 +847,58 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 	report["native_preview_manifest_sha256"] = fenced.NativePreview.ManifestSHA256
 	report["native_plan_reproduced_fence_identity"] = true
 	report["native_plan_path"] = nativeManifestPath
+	if startedRollback {
+		productBinary := os.Getenv("CPFS_META_ROLLOUT_PRODUCT_BINARY")
+		if productBinary == "" {
+			t.Fatal("COMPACTFS_META_SOURCE_CAPTURE_STARTED_ROLLBACK=1 requires CPFS_META_ROLLOUT_PRODUCT_BINARY")
+		}
+		rollout := newMetaMigratedStartedRollbackRollout(t, root, sourceDirectory, nativeManifestPath,
+			conversionSpec.ImageDirectory, membershipPath, conversionSpec.Receipt, fresh.Authority, target, targetRoots, targetStates, targetIdentity)
+		writeMetaMigratedStartedRollbackState(t, rollout, target, *fenced.Fence)
+		endpoints := make(map[string]string, len(targetIDs))
+		for i, id := range targetIDs {
+			endpoints[id] = targetMetaURLs[i]
+		}
+		runMetaStartedRollbackPrepareOwnerProduct(t, targetClient, root, rollout,
+			targetIDs[recoveredLeader], targetMetaURLs[recoveredLeader], targetIdentity, target, endpoints)
+		report["started_rollback_prepare"] = true
+		if metaStartedRollbackFullEnabled() {
+			runMetaStartedRollbackFullLifecycle(t, root, rollout, targetNodes, targetDataNodes, targetSpecs, targetDataSpecs,
+				targetIDs, targetRoots, targetStates, target, targetIdentity, targetIDs[recoveredLeader], targetMetaURLs[recoveredLeader], targetClient,
+				[]metaPostClosedRead{
+					{Name: "after-cut-target.bin", Payload: metaRestartPayload("post-cut target write", 4096)},
+					{Name: "before-kill-target.bin", Payload: metaRestartPayload("netns-replacement-committed", 4096)},
+				}, true)
+			report["started_rollback_full"] = true
+			report["started_rollback_audit_events"] = assertMetaSourceCaptureStartedRollbackAudit(t, root, targetIDs)
+		}
+	}
+}
+
+// assertMetaSourceCaptureStartedRollbackAudit proves the same product
+// processes that executed the migrated target also durably audited the target
+// stop and exact operation End. It does not turn the local append-only files
+// into remote/non-repudiable audit evidence.
+func assertMetaSourceCaptureStartedRollbackAudit(t *testing.T, root string, ids []string) int {
+	t.Helper()
+	total, stops, ends := 0, 0, 0
+	for _, id := range ids {
+		path := filepath.Join(root, id+".audit.jsonl")
+		for _, event := range readMetaAuditEvents(t, path) {
+			total++
+			if event.Phase != "end" || event.Outcome != "ok" {
+				continue
+			}
+			switch event.Method {
+			case cm.MethodHashiCorpTargetStop:
+				stops++
+			case cm.MethodMigrationOperationEnd:
+				ends++
+			}
+		}
+	}
+	if stops == 0 || ends == 0 {
+		t.Fatalf("started-rollback audit missing successful stop/end: events=%d stops=%d ends=%d", total, stops, ends)
+	}
+	return total
 }

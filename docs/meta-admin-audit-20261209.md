@@ -10,7 +10,9 @@ qualification.
 `compactfs server meta --audit-log <path>` (TOML `meta.audit.log`) opens one
 append-only regular file with mode 0600. On Linux the open uses `O_NOFOLLOW` and
 the opened file must be regular; a symlink, FIFO, directory or missing parent
-directory fails Meta startup before serving.
+directory fails Meta startup before serving. The same sink is installed by
+`--authority-control-only`: recovery-only migration administration must not
+silently ignore the audit flag just because the serving plane is absent.
 
 Each audited RPC writes two JSONL records, each followed by `fsync`:
 
@@ -45,6 +47,9 @@ Raft WAL compaction, `authority.maintenance`, `backup.create`,
   closed audit sink prevents the handler from running.
 - `TestMetaAuditHandlerReportsUnprovenResultAppendFailure` proves a failed end
   record is reported as an unproven outcome while the begin record remains.
+- `TestMetaAuthorityControlOnlyServesExactFencedEnd` additionally starts the
+  control-only runner with `--audit-log` and requires the successful exact
+  migration-operation End to produce a durable `end/ok` audit record.
 - `TestMetaAuditHandlerSkipsNonAuditedMethodsAndRecordsDeniedAttempts` proves
   read-only/non-audited methods bypass the sink and non-admin audited attempts
   produce an error record with `permission_denied`.
