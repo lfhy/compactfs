@@ -6,11 +6,13 @@ import (
 	"fmt"
 	"os"
 	"sort"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster/writerlease"
+	"github.com/lfhy/compactfs/fs/meta"
 )
 
 // BenchmarkDirectWholeFileConcurrentWriteLanes extends the matched
@@ -121,7 +123,31 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 				if leader == nil || leader.nativeNamespace == nil {
 					b.Fatal("consensus fixture has no active native leader")
 				}
+				parentCount := 1
+				if raw := os.Getenv("CPFS_WHOLEFILE_BENCH_PARENT_COUNT"); raw != "" {
+					parsed, err := strconv.Atoi(raw)
+					if err != nil || parsed < 1 || parsed > 64 {
+						b.Fatalf("invalid CPFS_WHOLEFILE_BENCH_PARENT_COUNT %q", raw)
+					}
+					parentCount = parsed
+				}
+				parents := make([]uint64, parentCount)
+				parents[0] = 1
+				for index := 1; index < parentCount; index++ {
+					entry, err := f.namespace.Create(f.ctx, 1, fmt.Sprintf("bench-parent-%02d", index), meta.KindDirectory, 0o755, 0, 0)
+					if err != nil {
+						b.Fatalf("create bench parent %d: %v", index, err)
+					}
+					parents[index] = entry.Inode
+				}
+				b.Logf("benchmark parents=%d", parentCount)
 				client, _ := newWholeFileClient(b, f.files, false, nil)
+				if os.Getenv("CPFS_WHOLEFILE_BENCH_DISABLE_MULTI_PARENT") == "1" {
+					client.connectionMu.Lock()
+					client.info.CreateWithLeaseMultiParentBatch = false
+					client.connectionMu.Unlock()
+					b.Logf("multi-parent capability disabled for A/B")
+				}
 				ctx := f.ctx
 				if k == 1 {
 					if raw := os.Getenv("CPFS_WHOLEFILE_BENCH_COALESCE"); raw != "" && raw != "0" {
@@ -189,7 +215,7 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 							if k == 1 {
 								body := bytes.Repeat([]byte("x"), 4096)
 								copy(body, fmt.Sprintf("w-%02d-scalar-%07d", w, i))
-								result, err := client.CreateDataWriteClose(ctx, 1, fmt.Sprintf("w-%02d-scalar-%07d.bin", w, i), body)
+								result, err := client.CreateDataWriteClose(ctx, parents[w%len(parents)], fmt.Sprintf("w-%02d-scalar-%07d.bin", w, i), body)
 								if err != nil {
 									record(fmt.Errorf("writer %d scalar %d: %w", w, i, err))
 									return
