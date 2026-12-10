@@ -61,7 +61,7 @@ def _git_common_root():
 MAIN_REPO = _git_common_root()
 LOOPBACK_HOSTS = ("127.0.0.1", "::1")
 PROFILE_NAMES = ("cpu", "heap", "allocs", "goroutine", "mutex", "block")
-DATA_STAGE_ACTIONS = {"seed_data", "write", "random_write", "append", "chunk_write", "sync"}
+DATA_STAGE_ACTIONS = {"seed_data", "write", "write_batch", "random_write", "append", "chunk_write", "sync", "mixed_write"}
 KNOWN_EVIDENCE_NAMES = (
     "benchmark.stdout.log",
     "benchmark.stderr.log",
@@ -896,7 +896,7 @@ def _read_benchmark_report(path):
 
 def cpu_trigger_deferred(trigger):
     """Return whether CPU capture waits for a stage marker instead of readiness."""
-    return trigger in ("first-data-write", "first-write-stage")
+    return trigger in ("first-data-write", "first-write-stage", "first-mixed-write")
 
 
 def stage_matches_cpu_trigger(trigger, event):
@@ -905,6 +905,8 @@ def stage_matches_cpu_trigger(trigger, event):
         return bool(event.get("data_io"))
     if trigger == "first-write-stage":
         return event.get("action") == "write"
+    if trigger == "first-mixed-write":
+        return event.get("action") == "mixed_write"
     return False
 
 
@@ -913,7 +915,12 @@ def cpu_schedule_record(args, items, first_data_stage, trigger_stage,
     cpu_items = [item for item in items if item.get("name") == "cpu"]
     started = [item for item in cpu_items if item.get("started_utc")]
     deferred = cpu_trigger_deferred(args.cpu_trigger)
-    suffix = "write_stage" if args.cpu_trigger == "first-write-stage" else "data_write"
+    if args.cpu_trigger == "first-write-stage":
+        suffix = "write_stage"
+    elif args.cpu_trigger == "first-mixed-write":
+        suffix = "mixed_write_stage"
+    else:
+        suffix = "data_write"
     if collector is None:
         state = "collector_not_started"
     elif not deferred:
@@ -1065,7 +1072,7 @@ def parse_args(argv=None):
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("--benchmark", default=str(DEFAULT_BENCHMARK), help="existing benchmark-multiwriter.py")
-    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "full"), default="smoke")
+    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "full", "mixed"), default="smoke")
     parser.add_argument("--work-root", default=DEFAULT_BENCH_ROOT, help="benchmark work parent; forwarded unchanged")
     parser.add_argument("--source-root", help="clean benchmark source root; forwarded if supplied")
     parser.add_argument("--binary", help="existing product binary; forwarded if supplied")
@@ -1078,11 +1085,12 @@ def parse_args(argv=None):
                         help="leader Meta + first Data, first Meta + first Data, or all Meta + all Data")
     parser.add_argument("--cpu-seconds", type=int, default=20, help="finite CPU profile duration")
     parser.add_argument(
-        "--cpu-trigger", choices=("ready", "first-data-write", "first-write-stage"), default="ready",
+        "--cpu-trigger", choices=("ready", "first-data-write", "first-write-stage", "first-mixed-write"), default="ready",
         help=(
             "start CPU at cluster readiness (default, legacy behavior), at the "
             "benchmark's structured first Data-write stage marker, or at the "
-            "first stage whose action is the small-file `write` workload; "
+            "first stage whose action is the small-file `write` workload, or "
+            "the first `mixed_write` stage; "
             "heap/allocs/goroutine/mutex/block still start at readiness"
         ),
     )

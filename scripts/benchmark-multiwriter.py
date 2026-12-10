@@ -47,7 +47,7 @@ MAX_DATA_PAYLOAD_BYTES = 8 << 20
 DIRECTORY_CREATING_ACTIONS = {"seed_meta", "seed_data", "create", "write", "write_batch", "chunk_write", "sync"}
 GROWING_ACTIONS = DIRECTORY_CREATING_ACTIONS
 SHRINKING_ACTIONS = {"delete", "cleanup"}
-DATA_STAGE_ACTIONS = {"seed_data", "write", "write_batch", "random_write", "append", "chunk_write", "sync"}
+DATA_STAGE_ACTIONS = {"seed_data", "write", "write_batch", "random_write", "append", "chunk_write", "sync", "mixed_write"}
 STAGE_START_PREFIX = "stage started: "
 NANOSECONDS_PER_SECOND = 1_000_000_000
 

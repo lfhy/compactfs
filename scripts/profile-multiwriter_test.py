@@ -183,6 +183,11 @@ class ParseTest(unittest.TestCase):
             "data_io": False, "started_utc": "2026-11-23T01:02:03Z",
         })
         self.assertFalse(PROFILE.parse_stage_start_line(lookup)["data_io"])
+        mixed = PROFILE.STAGE_START_PREFIX + json.dumps({
+            "event": "stage-start", "key": "mixed-c32", "action": "mixed_write",
+            "data_io": True, "started_utc": "2026-11-23T01:02:03Z",
+        })
+        self.assertTrue(PROFILE.parse_stage_start_line(mixed)["data_io"])
         self.assertEqual(PROFILE.DATA_STAGE_ACTIONS, BENCHMARK.DATA_STAGE_ACTIONS)
         self.assertEqual(PROFILE.STAGE_START_PREFIX, BENCHMARK.STAGE_START_PREFIX)
 
@@ -297,6 +302,13 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(PROFILE.parse_args(
             ["--evidence-dir", "/tmp/unused-profile-evidence"]
         ).cpu_trigger, "ready")
+        mixed = PROFILE.parse_args([
+            "--profile", "mixed", "--cpu-trigger", "first-mixed-write",
+            "--evidence-dir", "/tmp/unused-profile-evidence",
+        ])
+        mixed_command = PROFILE.benchmark_command(mixed, Path("/tmp/unused-profile-evidence"))
+        self.assertEqual(mixed_command[mixed_command.index("--profile") + 1], "mixed")
+        self.assertEqual(mixed.cpu_trigger, "first-mixed-write")
 
 
 class CollectorTest(unittest.TestCase):
@@ -426,7 +438,7 @@ for action in filter(None, os.environ.get("FAKE_STAGE_EVENTS", "").split(",")):
         "event": "stage-start",
         "key": "fake-" + action,
         "action": action,
-        "data_io": action in {"seed_data", "write", "random_write", "append", "chunk_write", "sync"},
+        "data_io": action in {"seed_data", "write", "write_batch", "random_write", "append", "chunk_write", "sync", "mixed_write"},
         "started_utc": "2026-11-23T01:02:03Z",
     }
     print("stage started: " + json.dumps(event, sort_keys=True, separators=(",", ":")),
@@ -605,6 +617,40 @@ class WrapperProcessTest(unittest.TestCase):
                 self.assertEqual(schedule["first_data_stage"]["key"], "fake-seed_data")
                 self.assertEqual(schedule["trigger_stage"]["key"], "fake-write")
                 self.assertEqual(schedule["trigger_event"]["action"], "write")
+                self.assertEqual(schedule["cpu_targets_started"], 2)
+                self.assertTrue(all(item["complete"] for item in manifest["pprof"]["captures"]))
+        finally:
+            for server in servers:
+                server.__exit__(None, None, None)
+
+    def test_first_mixed_write_releases_cpu_only_on_mixed_action(self):
+        servers = [ProfileServer() for _ in range(6)]
+        try:
+            for server in servers:
+                server.__enter__()
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                fake = self.fake_benchmark(root)
+                result, evidence = self.run_wrapper(
+                    root, fake,
+                    {
+                        "FAKE_META_PORTS": ",".join(str(server.port) for server in servers[:3]),
+                        "FAKE_DATA_PORTS": ",".join(str(server.port) for server in servers[3:]),
+                        "FAKE_STAGE_EVENTS": "lookup,write,mixed_write",
+                        "FAKE_SLEEP": "0.5",
+                    },
+                    extra_args=("--cpu-trigger", "first-mixed-write"),
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                manifest = json.loads((evidence / "manifest.json").read_text())
+                schedule = manifest["pprof"]["cpu_schedule"]
+                self.assertTrue(manifest["complete"])
+                self.assertEqual(schedule["mode"], "first-mixed-write")
+                self.assertEqual(schedule["state"], "released_after_first_mixed_write_stage")
+                self.assertEqual(schedule["stage_markers_observed"], 3)
+                self.assertEqual(schedule["first_data_stage"]["key"], "fake-write")
+                self.assertEqual(schedule["trigger_stage"]["key"], "fake-mixed_write")
+                self.assertEqual(schedule["trigger_event"]["action"], "mixed_write")
                 self.assertEqual(schedule["cpu_targets_started"], 2)
                 self.assertTrue(all(item["complete"] for item in manifest["pprof"]["captures"]))
         finally:

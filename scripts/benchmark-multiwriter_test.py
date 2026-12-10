@@ -416,6 +416,7 @@ class StageEventTest(unittest.TestCase):
         self.assertFalse(lookup["data_io"])
         self.assertIn("seed_data", BENCHMARK.DATA_STAGE_ACTIONS)
         self.assertIn("random_write", BENCHMARK.DATA_STAGE_ACTIONS)
+        self.assertIn("mixed_write", BENCHMARK.DATA_STAGE_ACTIONS)
         self.assertNotIn("lookup", BENCHMARK.DATA_STAGE_ACTIONS)
 
 
