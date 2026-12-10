@@ -60,7 +60,7 @@ func BenchmarkDirectWholeFileConcurrentWriteLanes(b *testing.B) {
 	if root == "" {
 		b.Skip("CPFS_WHOLEFILE_BENCH_ROOT must name an isolated disk root")
 	}
-	for _, writers := range []int{1, 8, 32} {
+	for _, writers := range []int{1, 2, 8, 32} {
 		for _, k := range []int{1, 8} {
 			b.Run(fmt.Sprintf("writers=%d-files=%d", writers, k), func(b *testing.B) {
 				productionPlans := os.Getenv("CPFS_WHOLEFILE_BENCH_PRODUCTION_PLANS") == "1"

@@ -103,6 +103,15 @@ type wholeFileCoalescer struct {
 	// windows produced no multi-call group, so a fresh or concurrently-loaded
 	// client always gets the full collection window first.
 	loneStreak atomic.Int32
+	// pairStreak records consecutive two-call groups. A stable two-writer
+	// client is faster on its independent scalar lane than on pair batches, so
+	// after two pair windows the second concurrent caller may bypass collection.
+	// Any wider group resets the evidence. inFlight covers coalesced and scalar
+	// callers, letting reservation require an exact two-caller population rather
+	// than guessing from queue depth.
+	pairStreak   atomic.Int32
+	inFlight     atomic.Int64
+	pairBypasses atomic.Uint64
 }
 
 // EnableWholeFileCoalescing opts this Client into bounded aggregation of
@@ -157,12 +166,22 @@ func (c *Client) DisableWholeFileCoalescing() {
 	}
 }
 
-func (c *Client) coalescedWholeFileWrite(ctx context.Context, parent uint64, name string, body []byte) (WholeFileCloseResult, error, bool) {
-	co := c.coalescer.Load()
-	if co == nil {
-		return WholeFileCloseResult{}, nil, false
+// reserveCall counts this whole-file call until its coalesced or scalar path
+// returns. A stable pair population deliberately uses the scalar lane: two
+// independent callers already overlap there, while a pair batch adds a fixed
+// latency that is only amortized at wider groups.
+func (co *wholeFileCoalescer) reserveCall() (func(), bool) {
+	inFlight := co.inFlight.Add(1)
+	release := func() { co.inFlight.Add(-1) }
+	if inFlight > 2 {
+		co.pairStreak.Store(0)
+		return release, false
 	}
-	return co.request(ctx, parent, name, body)
+	if inFlight == 2 && co.pairStreak.Load() >= 2 {
+		co.pairBypasses.Add(1)
+		return release, true
+	}
+	return release, false
 }
 
 func (co *wholeFileCoalescer) request(ctx context.Context, parent uint64, name string, body []byte) (WholeFileCloseResult, error, bool) {
@@ -446,6 +465,9 @@ func (co *wholeFileCoalescer) dispatch(group []*wholeFileCoalesceCall) {
 		co.deliver(live[0], wholeFileCoalesceResult{result: result, err: err})
 		return
 	}
+	if len(live) != 2 {
+		co.pairStreak.Store(0)
+	}
 	items := make([]WholeFileWriteItem, len(live))
 	for index, call := range live {
 		items[index] = WholeFileWriteItem{Parent: call.parent, Name: call.name, Body: call.body}
@@ -458,6 +480,9 @@ func (co *wholeFileCoalescer) dispatch(group []*wholeFileCoalesceCall) {
 		results, err = co.client.CreateDataWriteCloseBatch(co.ctx, live[0].parent, items)
 	}
 	if wholeFileBatchDefinitelyRefused(results, err) {
+		if len(live) == 2 {
+			co.pairStreak.Store(0)
+		}
 		// No create ran. Re-run each call on the scalar lane so one duplicate
 		// name cannot fail an unrelated name and cannot fake a success.
 		for _, call := range live {
@@ -466,6 +491,13 @@ func (co *wholeFileCoalescer) dispatch(group []*wholeFileCoalesceCall) {
 			co.deliver(call, wholeFileCoalesceResult{result: result, err: scalarErr})
 		}
 		return
+	}
+	if len(live) == 2 {
+		if err == nil {
+			co.pairStreak.Add(1)
+		} else {
+			co.pairStreak.Store(0)
+		}
 	}
 	for index, call := range live {
 		itemErr := err

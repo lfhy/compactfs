@@ -226,10 +226,167 @@ func TestWholeFileCoalescerSequentialCallsEnterFastPath(t *testing.T) {
 	}
 }
 
+// Two concurrent callers are already pipelined on the scalar lane. Pair
+// batches save transactions in the in-process fixture but were slower on the
+// real HTTP/Meta path, where each writer only issues its next call after the
+// current one returns. After two observed pair windows the second caller
+// therefore bypasses collection; when a third caller arrives, it clears the
+// pair evidence so the wider population remains batch-capable.
+func TestWholeFileCoalescerStablePairUsesScalarLane(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, nil)
+	client, _ := newWholeFileClient(t, f.files, false, nil)
+	enableWholeFileCoalescer(t, client, 8)
+	co := client.coalescer.Load()
+
+	const writers, perWriter = 2, 8
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make([]error, writers)
+	inodes := make([][]uint64, writers)
+	bodies := make([][][]byte, writers)
+	paths := make([][]WholeFileClosePath, writers)
+	for writer := 0; writer < writers; writer++ {
+		inodes[writer] = make([]uint64, perWriter)
+		bodies[writer] = make([][]byte, perWriter)
+		paths[writer] = make([]WholeFileClosePath, perWriter)
+	}
+	for writer := 0; writer < writers; writer++ {
+		wg.Add(1)
+		go func(writer int) {
+			defer wg.Done()
+			<-start
+			for index := 0; index < perWriter; index++ {
+				name := fmt.Sprintf("stable-pair-%d-%d", writer, index)
+				body := []byte(fmt.Sprintf("stable-pair-body-%d-%d", writer, index))
+				result, err := client.CreateDataWriteClose(f.ctx, 1, name, body)
+				if err != nil {
+					errs[writer] = err
+					return
+				}
+				if !result.Closed || result.Outcome != WholeFileCloseDurableClosed || result.File == nil {
+					errs[writer] = fmt.Errorf("%s not durably closed: %+v", name, result)
+					return
+				}
+				inodes[writer][index] = result.File.Inode()
+				bodies[writer][index] = body
+				paths[writer][index] = result.Path
+			}
+		}(writer)
+	}
+	close(start)
+	wg.Wait()
+	for writer, err := range errs {
+		if err != nil {
+			t.Fatalf("writer %d: %v", writer, err)
+		}
+	}
+	bulkPaths := 0
+	for writer := range writers {
+		for index := range perWriter {
+			if paths[writer][index] == WholeFileClosePathCombined {
+				bulkPaths++
+			}
+			publishCommitReadback(t, f.files, inodes[writer][index], bodies[writer][index])
+		}
+	}
+	if bulkPaths == 0 {
+		t.Fatal("stable pair lane never used the combined durable path")
+	}
+	if got := co.pairBypasses.Load(); got == 0 {
+		t.Fatal("stable two-writer client never bypassed pair collection")
+	}
+	if got := co.pairStreak.Load(); got < 2 {
+		t.Fatalf("pair streak=%d, want at least the two observed pair windows", got)
+	}
+	if got := co.inFlight.Load(); got != 0 {
+		t.Fatalf("in-flight reservations=%d after all writers returned, want 0", got)
+	}
+}
+
+func TestWholeFileCoalescerPairStreakAdvancesOncePerPairBatch(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, nil)
+	client, _ := newWholeFileClient(t, f.files, false, nil)
+	enableWholeFileCoalescer(t, client, 8)
+	co := client.coalescer.Load()
+
+	for round := 0; round < 2; round++ {
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		results := make([]WholeFileCloseResult, 2)
+		bodies := make([][]byte, 2)
+		errs := make([]error, 2)
+		for writer := range 2 {
+			wg.Add(1)
+			go func(writer int) {
+				defer wg.Done()
+				<-start
+				bodies[writer] = []byte(fmt.Sprintf("pair-streak-%d-%d", round, writer))
+				results[writer], errs[writer] = client.CreateDataWriteClose(
+					f.ctx, 1, fmt.Sprintf("coalesced-pair-streak-%d-%d", round, writer), bodies[writer],
+				)
+			}(writer)
+		}
+		close(start)
+		wg.Wait()
+		for writer, err := range errs {
+			if err != nil {
+				t.Fatalf("round %d writer %d: %v", round, writer, err)
+			}
+			if !results[writer].Closed || results[writer].Outcome != WholeFileCloseDurableClosed || results[writer].File == nil {
+				t.Fatalf("round %d writer %d not durably closed: %+v", round, writer, results[writer])
+			}
+			publishCommitReadback(t, f.files, results[writer].File.Inode(), bodies[writer])
+		}
+		if got := co.pairStreak.Load(); got != int32(round+1) {
+			t.Fatalf("round %d pair streak=%d, want exactly one increment per pair batch", round, got)
+		}
+		if got := co.pairBypasses.Load(); got != 0 {
+			t.Fatalf("round %d unexpectedly bypassed before two pair batches: %d", round, got)
+		}
+	}
+}
+
+func TestWholeFileCoalescerPairBypassRequiresExactPopulation(t *testing.T) {
+	co := &wholeFileCoalescer{}
+	co.pairStreak.Store(2)
+
+	releaseFirst, bypass := co.reserveCall()
+	if bypass {
+		t.Fatal("first caller bypassed without a second in-flight caller")
+	}
+	releaseSecond, bypass := co.reserveCall()
+	if !bypass {
+		t.Fatal("second caller did not take the stable-pair scalar lane")
+	}
+	releaseThird, bypass := co.reserveCall()
+	if bypass {
+		t.Fatal("third caller bypassed; a wider population must retain batching")
+	}
+	if got := co.pairStreak.Load(); got != 0 {
+		t.Fatalf("pair streak=%d after a third caller, want 0", got)
+	}
+	releaseFourth, bypass := co.reserveCall()
+	if bypass {
+		t.Fatal("fourth caller bypassed after the pair evidence was cleared")
+	}
+
+	releaseFourth()
+	releaseThird()
+	releaseSecond()
+	releaseFirst()
+	if got := co.inFlight.Load(); got != 0 {
+		t.Fatalf("in-flight reservations=%d after releases, want 0", got)
+	}
+	if got := co.pairBypasses.Load(); got != 1 {
+		t.Fatalf("pair bypasses=%d, want exactly one", got)
+	}
+}
+
 func TestWholeFileCoalescerIsolatesDuplicateName(t *testing.T) {
 	f := newConsensusFixture(t, false, true, true, nil)
 	client, calls := newWholeFileClient(t, f.files, false, nil)
 	enableWholeFileCoalescer(t, client, 4)
+	co := client.coalescer.Load()
 	calls.reset()
 	body := []byte("same name payload")
 	results := make([]WholeFileCloseResult, 2)
@@ -270,6 +427,9 @@ func TestWholeFileCoalescerIsolatesDuplicateName(t *testing.T) {
 	}
 	if got := calls.count("direct.publish_commit_close"); got != 1 {
 		t.Fatalf("scalar fallback final calls=%d want=1", got)
+	}
+	if got := co.pairStreak.Load(); got != 0 {
+		t.Fatalf("pair streak=%d after a refused pair batch, want 0", got)
 	}
 }
 

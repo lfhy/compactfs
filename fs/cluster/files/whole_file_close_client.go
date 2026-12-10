@@ -107,8 +107,16 @@ func (c *Client) CreateDataWriteClose(ctx context.Context, parent uint64, name s
 		return c.createDataWriteCloseFallback(ctx, parent, name, body)
 	}
 	if batchCapable {
-		if result, err, handled := c.coalescedWholeFileWrite(ctx, parent, name, body); handled {
-			return result, err
+		if co := c.coalescer.Load(); co != nil {
+			release, bypass := co.reserveCall()
+			defer release()
+			if bypass {
+				return c.createDataWriteCloseDirect(ctx, parent, name, body, info)
+			}
+			result, err, handled := co.request(ctx, parent, name, body)
+			if handled {
+				return result, err
+			}
 		}
 	}
 	return c.createDataWriteCloseDirect(ctx, parent, name, body, info)
