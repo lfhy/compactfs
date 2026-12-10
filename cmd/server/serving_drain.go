@@ -33,10 +33,16 @@ import (
 // the operator's intended member and refuses that silent retarget: the named
 // member must itself be the active leader and answer on one endpoint. Follower
 // serving drain is not implemented, so such a request fails before mutation.
+// Preflight is a separate read-only action: it probes every seed and emits a
+// go/no-go decision over leader uniqueness/stability, cluster identity,
+// expected engine and member set, and declared active drains.
 type servingDrainCommand struct {
 	action, config, server string
 	nodeID, id             string
 	expectNode             string
+	expectMembers          string
+	allowDrained           string
+	expectEngine           string
 	migrationID, token     string
 	epoch                  uint64
 	timeout                time.Duration
@@ -44,11 +50,11 @@ type servingDrainCommand struct {
 
 func (c *servingDrainCommand) Init(args ...string) error {
 	if len(args) == 0 {
-		return errors.New("server drain requires begin, status or end")
+		return errors.New("server drain requires begin, status, end or preflight")
 	}
 	c.action, args = args[0], args[1:]
-	if c.action != "begin" && c.action != "status" && c.action != "end" {
-		return errors.New("server drain action must be begin, status or end")
+	if c.action != "begin" && c.action != "status" && c.action != "end" && c.action != "preflight" {
+		return errors.New("server drain action must be begin, status, end or preflight")
 	}
 	configPath, err := conf.DefaultPath()
 	if err != nil {
@@ -59,6 +65,11 @@ func (c *servingDrainCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.config, "cluster-config", "serving_drain", "credentials", "", "admin.json identity")
 	f.StringConfigVar(&c.server, "server", "serving_drain", "server", "", "exact Meta control URL; defaults to the identity meta_server")
 	f.DurationConfigVar(&c.timeout, "timeout", "serving_drain", "timeout", 2*time.Minute, "whole RPC deadline")
+	if c.action == "preflight" {
+		f.StringConfigVar(&c.expectMembers, "expect-members", "serving_drain", "expect_members", "", "comma-separated exact Authority NodeID set that must answer")
+		f.StringConfigVar(&c.allowDrained, "allow-drained", "serving_drain", "allow_drained", "", "comma-separated NodeIDs whose active drain is permitted")
+		f.StringConfigVar(&c.expectEngine, "expect-engine", "serving_drain", "expect_engine", "", "weighted-raft or hashicorp-raft")
+	}
 	if c.action == "begin" {
 		f.StringConfigVar(&c.expectNode, "expect-node", "serving_drain", "expect_node", "", "exact serving member NodeID; refuses to retarget a different member")
 		f.StringConfigVar(&c.migrationID, "migration-id", "serving_drain", "migration_id", "", "exact applied migration hold that retired this member's serving generation")
@@ -94,6 +105,20 @@ func (c *servingDrainCommand) Init(args ...string) error {
 	}
 	if c.action != "begin" && c.expectNode != "" {
 		return errors.New("server drain --expect-node is only valid with begin")
+	}
+	if c.action != "preflight" && (c.expectMembers != "" || c.allowDrained != "" || c.expectEngine != "") {
+		return errors.New("server drain --expect-members/--allow-drained/--expect-engine are only valid with preflight")
+	}
+	if c.action == "preflight" && c.expectEngine != "" && c.expectEngine != "weighted-raft" && c.expectEngine != "hashicorp-raft" {
+		return errors.New("server drain preflight --expect-engine must be weighted-raft or hashicorp-raft")
+	}
+	if c.action == "preflight" {
+		if _, err := parseServingDrainNodeSet(c.expectMembers); err != nil {
+			return fmt.Errorf("server drain preflight --expect-members: %w", err)
+		}
+		if _, err := parseServingDrainNodeSet(c.allowDrained); err != nil {
+			return fmt.Errorf("server drain preflight --allow-drained: %w", err)
+		}
 	}
 	return nil
 }
@@ -150,6 +175,9 @@ func (c *servingDrainCommand) run(ctx context.Context, output io.Writer) error {
 	endpoints, err := c.endpoints(cfg)
 	if err != nil {
 		return err
+	}
+	if c.action == "preflight" {
+		return c.runPreflight(ctx, cfg, endpoints, output)
 	}
 	endpoint := endpoints[0]
 	var method string
