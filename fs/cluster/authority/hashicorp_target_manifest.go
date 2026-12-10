@@ -302,6 +302,17 @@ func validateHashiCorpTargetManifestForRuntime(target HashiCorpTargetManifest, c
 	return nil
 }
 
+// ValidateHashiCorpTargetManifestForRuntime is the read-only operator form of
+// the runtime identity check. Unlike an unconditional Open path, a preflight
+// must reject a missing or weighted runtime rather than treating it as "not
+// applicable": the caller explicitly selected this target as HashiCorp.
+func ValidateHashiCorpTargetManifestForRuntime(target HashiCorpTargetManifest, cfg Config) error {
+	if cfg.Engine != EngineHashiCorpRaft || cfg.Hashicorp == nil {
+		return fmt.Errorf("%w: HashiCorp target requires a HashiCorp runtime config", ErrMigrationMismatch)
+	}
+	return validateHashiCorpTargetManifestForRuntime(target, cfg)
+}
+
 func hashicorpTargetDigest(manifest HashiCorpTargetManifest) (string, error) {
 	if manifest.FormatVersion == hashicorpRollbackTargetManifestVersion {
 		type identityV2 struct {

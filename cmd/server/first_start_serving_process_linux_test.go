@@ -936,6 +936,7 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 	var addVoterPlanPath string
 	var addedVoterSpecs []metaFirstStartServingSpec
 	var addedVoterNodes []*metaFirstStartServingProcess
+	runtimeConfigPaths := make(map[string]string, len(allMetaIDs))
 	if addVoter {
 		// Author the same revision-1 plan every process receives. The plan's
 		// bootstrap set is the original three voters; its target set adds every
@@ -961,6 +962,7 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 		cfg.ReplicaSecretAccessKey = cfg.Identities[cfg.ReplicaAccessKeyID].SecretAccessKey
 		cfg.Consensus = &cluster.ConsensusConfig{Version: 1, GroupID: target.GroupID, Generation: target.Generation, Engine: "hashicorp-raft", Members: consensusMembers, Hashicorp: &cluster.HashicorpConsensusConfig{GroupID: target.GroupID, Generation: target.Generation, Bind: raftMembers[i].Address, Advertise: raftMembers[i].Address, Members: bootstrapRaftMembers, MembershipPlanFile: addVoterPlanPath, CAFile: tlsFixture.caFile, CertificateFile: tlsFixture.certFiles[i], PrivateKeyFile: tlsFixture.keyFiles[i], ServerName: "127.0.0.1", PeerCertificates: tlsFixture.pins}}
 		configPath := writeConfig(id, cfg)
+		runtimeConfigPaths[id] = configPath
 		args := []string{"meta", "-c", toml, "--cluster-config", configPath, "--listen", httpAddresses[i], "--advertise", metaURLs[i], "--metadata", filepath.Join(nativeRoot, "namespace.db"), "--metadata-engine", meta.EngineBolt, "--cluster-index", filepath.Join(nativeRoot, "placement.db"), "--authority-directory", roots[id], "--cache", "", "--writeback=false", "--metadata-backup=false", "--codec", "raw", "--worker-mode", "local", "--chunk-size", "64KiB", "--sync-mode", "backend", "--maintenance-interval", "0", "--external-auth=false", "--gw", gatewayURL}
 		if addVoter {
 			args = append(args, "--consensus-engine", "hashicorp-raft", "--hashicorp-bind", raftMembers[i].Address, "--hashicorp-advertise", raftMembers[i].Address,
@@ -992,6 +994,7 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 				PrivateKeyFile: tlsFixture.keyFiles[index], ServerName: "127.0.0.1", PeerCertificates: tlsFixture.pins}
 			cfg.Consensus = &cluster.ConsensusConfig{Version: 1, GroupID: target.GroupID, Generation: target.Generation, Engine: "hashicorp-raft", Members: consensusMembers, Hashicorp: hashicorp}
 			configPath := writeConfig(id, cfg)
+			runtimeConfigPaths[id] = configPath
 			args := []string{"meta", "-c", toml, "--cluster-config", configPath, "--listen", httpAddresses[index], "--advertise", metaURLs[index], "--metadata", filepath.Join(memberNative, "namespace.db"), "--metadata-engine", meta.EngineBolt, "--cluster-index", filepath.Join(memberNative, "placement.db"), "--authority-directory", filepath.Join(memberRoot, "authority"), "--cache", "", "--writeback=false", "--metadata-backup=false", "--codec", "raw", "--worker-mode", "local", "--chunk-size", "64KiB", "--sync-mode", "backend", "--maintenance-interval", "0", "--external-auth=false", "--gw", gatewayURL,
 				"--consensus-engine", "hashicorp-raft", "--hashicorp-bind", raftMembers[index].Address, "--hashicorp-advertise", raftMembers[index].Address,
 				"--hashicorp-ca-file", tlsFixture.caFile, "--hashicorp-certificate-file", tlsFixture.certFiles[index], "--hashicorp-private-key-file", tlsFixture.keyFiles[index],
@@ -1043,7 +1046,7 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 		// started-rollback CLI stages consume. It deliberately does not run
 		// the legacy Step/Start lifecycle: all four real Meta processes are
 		// already owned by this fixture.
-		rollout = newMetaMigratedStartedRollbackRollout(t, root, sourceAuthorityDirectory, nativePath, imageDirectory, membershipPath, receiptPath, manifest, target, roots, states, identity)
+		rollout = newMetaMigratedStartedRollbackRollout(t, root, sourceAuthorityDirectory, nativePath, imageDirectory, membershipPath, receiptPath, manifest, target, roots, states, runtimeConfigPaths, identity)
 	}
 	httpClient := &http.Client{Transport: metaRestartTransport(), Timeout: 500 * time.Millisecond}
 	t.Cleanup(httpClient.CloseIdleConnections)

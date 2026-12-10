@@ -266,6 +266,12 @@ func startedRollbackProductBaseArgs(t *testing.T, root string, rollout *metaInit
 			"--hashicorp-started-rollback-plan="+rollout.cfg.HashiCorpStartedRollbackPlanPath,
 			"--hashicorp-membership-plan="+rollout.cfg.HashiCorpMembershipPlanPath)
 	}
+	if len(rollout.cfg.HashiCorpTargetRuntimeConfigPaths) != 0 {
+		args = append(args, "--hashicorp-target-runtime-configs="+mustStartedRollbackMap(t, root, "started-rollback-target-runtime-configs.json", rollout.cfg.HashiCorpTargetRuntimeConfigPaths))
+	}
+	if rollout.cfg.HashiCorpTargetRuntimeConfigsRequired {
+		args = append(args, "--hashicorp-target-runtime-configs-required=true")
+	}
 	return args
 }
 

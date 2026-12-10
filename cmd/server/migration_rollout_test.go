@@ -219,6 +219,20 @@ func TestMigrationRolloutCLIRejectsShellCommand(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutCLIParsesRequiredTargetRuntimeConfigs(t *testing.T) {
+	root := t.TempDir()
+	mapPath := filepath.Join(root, "runtime-configs.json")
+	args := migrationRolloutCLIArgs(t, `["/bin/true"]`)
+	args = append(args, "--hashicorp-target-runtime-configs", mapPath, "--hashicorp-target-runtime-configs-required")
+	var c Command
+	if err := c.Init(args...); err != nil {
+		t.Fatal(err)
+	}
+	if c.migrationRollout == nil || c.migrationRollout.hashicorpTargetRuntimeConfigs != mapPath || !c.migrationRollout.hashicorpTargetRuntimeConfigsRequired {
+		t.Fatalf("target runtime config flags were not parsed: %+v", c.migrationRollout)
+	}
+}
+
 func TestMigrationRolloutCLIReadsTOML(t *testing.T) {
 	root := t.TempDir()
 	command, err := json.Marshal([]string{os.Args[0], "-test.run=^TestMigrationRolloutCommandHelper$"})
@@ -237,6 +251,8 @@ func TestMigrationRolloutCLIReadsTOML(t *testing.T) {
 		"hashicorp_target_state_dirs = %s\n"+
 		"hashicorp_target_quarantine = %s\n"+
 		"hashicorp_source_capture = %s\n"+
+		"hashicorp_target_runtime_configs = %s\n"+
+		"hashicorp_target_runtime_configs_required = true\n"+
 		"authority_quarantine = %s\n"+
 		"meta_quiesce_evidence = %s\n"+
 		"auth_quiesce_evidence = %s\n"+
@@ -254,7 +270,8 @@ func TestMigrationRolloutCLIReadsTOML(t *testing.T) {
 		quote(filepath.Join(root, "authority-destination")), quote(filepath.Join(root, "native-migration.json")),
 		quote(filepath.Join(root, "native-destination")),
 		quote(filepath.Join(root, "hashicorp-target.json")), quote(filepath.Join(root, "hashicorp-inventory.json")),
-		quote(filepath.Join(root, "hashicorp-state-dirs.json")), quote(filepath.Join(root, "hashicorp-target-quarantine")), quote(filepath.Join(root, "source-capture.json")), quote(filepath.Join(root, "authority-quarantine")),
+		quote(filepath.Join(root, "hashicorp-state-dirs.json")), quote(filepath.Join(root, "hashicorp-target-quarantine")), quote(filepath.Join(root, "source-capture.json")),
+		quote(filepath.Join(root, "target-runtime-configs.json")), quote(filepath.Join(root, "authority-quarantine")),
 		quote(filepath.Join(root, "meta-quiesce-evidence")), quote(filepath.Join(root, "auth-quiesce-evidence")), quote(filepath.Join(root, "native-drain-evidence")),
 		quote(filepath.Join(root, "native-quarantine")), quote("hashicorp-raft"),
 		quote(string(command)), quote(string(command)), quote(string(command)), quote(string(command)), quote(string(command)), quote("2s"))
@@ -266,7 +283,7 @@ func TestMigrationRolloutCLIReadsTOML(t *testing.T) {
 	if err := c.Init("migration-rollout", "step", "--config", configPath); err != nil {
 		t.Fatal(err)
 	}
-	if c.migrationRollout == nil || c.migrationRollout.timeout != 2*time.Second || c.migrationRollout.destinationEngine != "hashicorp-raft" || c.migrationRollout.hashicorpSourceCapture != filepath.Join(root, "source-capture.json") {
+	if c.migrationRollout == nil || c.migrationRollout.timeout != 2*time.Second || c.migrationRollout.destinationEngine != "hashicorp-raft" || c.migrationRollout.hashicorpSourceCapture != filepath.Join(root, "source-capture.json") || c.migrationRollout.hashicorpTargetRuntimeConfigs != filepath.Join(root, "target-runtime-configs.json") || !c.migrationRollout.hashicorpTargetRuntimeConfigsRequired {
 		t.Fatalf("TOML values were not applied: %+v", c.migrationRollout)
 	}
 }

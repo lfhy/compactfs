@@ -853,7 +853,7 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 			t.Fatal("COMPACTFS_META_SOURCE_CAPTURE_STARTED_ROLLBACK=1 requires CPFS_META_ROLLOUT_PRODUCT_BINARY")
 		}
 		rollout := newMetaMigratedStartedRollbackRollout(t, root, sourceDirectory, nativeManifestPath,
-			conversionSpec.ImageDirectory, membershipPath, conversionSpec.Receipt, fresh.Authority, target, targetRoots, targetStates, targetIdentity)
+			conversionSpec.ImageDirectory, membershipPath, conversionSpec.Receipt, fresh.Authority, target, targetRoots, targetStates, nil, targetIdentity)
 		writeMetaMigratedStartedRollbackState(t, rollout, target, *fenced.Fence)
 		endpoints := make(map[string]string, len(targetIDs))
 		for i, id := range targetIDs {

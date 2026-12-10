@@ -111,6 +111,13 @@ func (r *MigrationRollout) PrepareStartedRollbackArtifactsFromAuthorityOptions(c
 	if target.MigrationID != state.HashiCorpTargetID || !cm.HashiCorpTargetMatchesDurableIdentity(target, state.HashiCorpTargetID, state.HashiCorpTargetDigest) {
 		return zero, fmt.Errorf("%w: HashiCorp target manifest differs from rollout state", ErrMigrationRolloutState)
 	}
+	// The owner-drain prepare installs the migration fence and begins the
+	// exact operation. Validate the product runtime identities of every
+	// effective target member before that side effect, including plan-added
+	// voters that are absent from the immutable migration-time manifest.
+	if err := r.validateHashiCorpTargetRuntimePreflightWithDestinations(target, binding.Destinations); err != nil {
+		return zero, err
+	}
 	inventory, inventoryPath, err := r.startedRollbackBaselineInventoryForBinding(binding)
 	if err != nil {
 		return zero, fmt.Errorf("%w: load HashiCorp rollback inventory for started rollback preparation: %v", ErrMigrationRolloutState, err)

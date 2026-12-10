@@ -72,6 +72,9 @@ func (r *MigrationRollout) Preflight(ctx context.Context) (MigrationRolloutPrefl
 		if _, _, err := r.validateHashiCorpSourceCapture(bundle.Authority, bundle.Native.MigrationID); err != nil {
 			return result, err
 		}
+		if err := r.validateHashiCorpTargetRuntimePreflightForAuthority(bundle.Authority); err != nil {
+			return result, err
+		}
 		if r.cfg.HashiCorpInitializationTransition != nil {
 			if _, _, _, _, err := loadMigrationInitializationTransitionSource(ctx, r.cfg); err != nil {
 				return result, err
@@ -99,6 +102,9 @@ func (r *MigrationRollout) Preflight(ctx context.Context) (MigrationRolloutPrefl
 	case migrationRolloutPhaseStart, migrationRolloutPhaseTarget:
 		bundle, err := r.validateBundleForState(state)
 		if err != nil {
+			return result, err
+		}
+		if err := r.validateHashiCorpTargetRuntimePreflightForAuthority(bundle.Authority); err != nil {
 			return result, err
 		}
 		if err := r.validateHashiCorpSourceMembership(bundle.Authority); err != nil {
@@ -181,6 +187,8 @@ func migrationRolloutStatusFromState(state migrationRolloutState) MigrationRollo
 		HashiCorpFirstStartServingHistory:        state.HashiCorpFirstStartServingHistory,
 		HashiCorpAuthorityDestinationSHA256:      state.HashiCorpAuthorityDestinationSHA256,
 		HashiCorpAuthorityQuarantineSHA256:       state.HashiCorpAuthorityQuarantineSHA256,
+		HashiCorpTargetRuntimeConfigSHA256:       state.HashiCorpTargetRuntimeConfigSHA256,
+		HashiCorpTargetRuntimeConfigsRequired:    state.HashiCorpTargetRuntimeConfigsRequired,
 		StartAttempted:                           state.StartAttempted,
 		RollbackOriginPhase:                      state.RollbackOriginPhase,
 		StartedRollbackIntent:                    cloneStartedRollbackIntent(state.StartedRollbackIntent),

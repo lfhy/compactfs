@@ -32,7 +32,7 @@ import (
 // RF3 process set. This is not cross-host, power-loss, operator/Kubernetes or
 // formal performance evidence.
 func newMetaMigratedStartedRollbackRollout(t *testing.T, root, sourceAuthorityDirectory, nativePath, imageDirectory, membershipPath, receiptPath string,
-	manifest cm.AuthorityMigrationManifest, target cm.HashiCorpTargetManifest, roots, states map[string]string,
+	manifest cm.AuthorityMigrationManifest, target cm.HashiCorpTargetManifest, roots, states, runtimeConfigPaths map[string]string,
 	identity cluster.Config) *metaInitializationTransitionRollout {
 	t.Helper()
 	targetPath := filepath.Join(root, "rollout-target-manifest.json")
@@ -69,6 +69,8 @@ func newMetaMigratedStartedRollbackRollout(t *testing.T, root, sourceAuthorityDi
 		HashiCorpTargetStateDirectories:          states,
 		HashiCorpAuthorityDestinationDirectories: roots,
 		HashiCorpAuthorityQuarantineDirectories:  quarantines,
+		HashiCorpTargetRuntimeConfigPaths:        runtimeConfigPaths,
+		HashiCorpTargetRuntimeConfigsRequired:    len(runtimeConfigPaths) != 0,
 		HashiCorpSourceMembershipEvidencePath:    membershipPath,
 		HashiCorpTargetQuarantineDirectory:       filepath.Join(root, "rollout-target-quarantine"),
 		Destination:                              manifest.Destination,
@@ -111,6 +113,8 @@ type startedRollbackStateFixture struct {
 	HashiCorpFirstStartServingHistory        bool                                                            `json:"hashicorp_first_start_serving_history,omitempty"`
 	HashiCorpAuthorityDestinationSHA256      string                                                          `json:"hashicorp_authority_destination_sha256,omitempty"`
 	HashiCorpAuthorityQuarantineSHA256       string                                                          `json:"hashicorp_authority_quarantine_sha256,omitempty"`
+	HashiCorpTargetRuntimeConfigSHA256       string                                                          `json:"hashicorp_target_runtime_config_sha256,omitempty"`
+	HashiCorpTargetRuntimeConfigsRequired    bool                                                            `json:"hashicorp_target_runtime_configs_required,omitempty"`
 	StartAttempted                           bool                                                            `json:"start_attempted,omitempty"`
 	RollbackOriginPhase                      string                                                          `json:"rollback_origin_phase,omitempty"`
 	StartedRollbackIntent                    *clusterruntime.MigrationStartedRollbackIntent                  `json:"started_rollback_intent,omitempty"`
@@ -156,8 +160,19 @@ func writeMetaMigratedStartedRollbackState(t *testing.T, rollout *metaInitializa
 	if err != nil {
 		t.Fatal(err)
 	}
+	runtimeConfigSHA := ""
+	if len(rollout.cfg.HashiCorpTargetRuntimeConfigPaths) != 0 {
+		runtimeConfigSHA, err = metaMigratedStartedRollbackMapSHA256(rollout.cfg.HashiCorpTargetRuntimeConfigPaths)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	formatVersion := uint32(7)
+	if runtimeConfigSHA != "" {
+		formatVersion = 12
+	}
 	state := startedRollbackStateFixture{
-		AuthorityService: "meta", Format: "compactfs-migration-rollout", FormatVersion: 7,
+		AuthorityService: "meta", Format: "compactfs-migration-rollout", FormatVersion: formatVersion,
 		MigrationID: fence.MigrationID, Phase: "target_confirming",
 		AuthorityMigrationID: fence.AuthorityMigrationID, NativeMigrationID: fence.NativeMigrationID,
 		HashiCorpTargetID: source.MigrationID, HashiCorpTargetDigest: source.TargetDigest,
@@ -165,6 +180,7 @@ func writeMetaMigratedStartedRollbackState(t *testing.T, rollout *metaInitializa
 		HashiCorpFirstStartBundleSHA256: hex.EncodeToString(bundleSum[:]), HashiCorpFirstStartSeedSHA256: seedSHA,
 		HashiCorpFirstStartServingHold: true, HashiCorpFirstStartServingHistory: true,
 		HashiCorpAuthorityDestinationSHA256: destinationSHA, HashiCorpAuthorityQuarantineSHA256: quarantineSHA,
+		HashiCorpTargetRuntimeConfigSHA256: runtimeConfigSHA, HashiCorpTargetRuntimeConfigsRequired: rollout.cfg.HashiCorpTargetRuntimeConfigsRequired,
 		StartAttempted: true, Destination: rollout.cfg.Destination, UpdatedAt: time.Now().UTC().Format(time.RFC3339),
 	}
 	raw, err := json.Marshal(state)

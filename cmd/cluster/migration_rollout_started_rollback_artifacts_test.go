@@ -196,6 +196,32 @@ func TestPrepareStartedRollbackArtifactsFromAuthorityBindsRollbackInventoryDiges
 	}
 }
 
+func TestStartedRollbackRejectsTargetRuntimeConfigsBeforeAuthorityStatus(t *testing.T) {
+	f, _, _ := syntheticOpenedWholeRootRollbackFixture(t)
+	paths := make(map[string]string, len(f.target.Members))
+	for _, member := range f.target.Members {
+		paths[member.NodeID] = filepath.Join(filepath.Dir(f.cfg.StatePath), "missing-runtime-"+member.NodeID+".json")
+	}
+	f.cfg.HashiCorpTargetRuntimeConfigPaths = paths
+	f.cfg.HashiCorpTargetRuntimeConfigsRequired = true
+	rollout := cfgRolloutForTest(f.cfg)
+	operationPath := filepath.Join(filepath.Dir(f.cfg.StatePath), "started-rollback-operation.json")
+	authority := MigrationAuthorityOperationRPC{
+		Endpoint: "http://127.0.0.1:1",
+		RPC:      cluster.RPCClientConfig{ClusterID: f.target.ClusterID, NodeID: "meta", AccessKeyID: "admin", SecretAccessKey: strings.Repeat("s", 32)},
+	}
+	_, err := rollout.PrepareStartedRollbackArtifactsFromAuthority(t.Context(), operationPath, authority)
+	if err == nil || !strings.Contains(err.Error(), "validate target runtime configs") {
+		t.Fatalf("missing runtime configs were not rejected before Authority status: %v", err)
+	}
+	if strings.Contains(err.Error(), "connection refused") {
+		t.Fatalf("runtime config validation reached the Authority endpoint: %v", err)
+	}
+	if _, err := os.Lstat(operationPath); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("runtime config failure published an operation artifact: %v", err)
+	}
+}
+
 func TestStartedRollbackBaselineInventoryFallsBackToCompletedTargetInventory(t *testing.T) {
 	f, rollout, inventory := syntheticOpenedWholeRootRollbackFixture(t)
 	if _, err := os.Lstat(f.cfg.HashiCorpTargetRollbackInventoryPath); !errors.Is(err, os.ErrNotExist) {
