@@ -601,7 +601,7 @@ func TestSnapshotStartupControlRuntimeRejectsContradictoryDurableEvidence(t *tes
 					t.Fatal(err)
 				}
 				if name == "missing-install-log" {
-					err = store.DeleteRange(index, index+1)
+					err = store.DeleteRange(index, index)
 					if err == nil {
 						var removed raft.Log
 						if readErr := store.GetLog(index, &removed); !errors.Is(readErr, raft.ErrLogNotFound) {

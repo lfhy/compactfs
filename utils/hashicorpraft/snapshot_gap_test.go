@@ -146,7 +146,7 @@ func makeGapFixture(t *testing.T) gapFixture {
 		_ = store.Close()
 		t.Fatalf("cut=%d last=%d", meta.Index, last)
 	}
-	if err := store.DeleteRange(2, meta.Index+1); err != nil {
+	if err := store.DeleteRange(2, meta.Index); err != nil {
 		_ = store.Close()
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func TestStartRejectsUncoveredOrUntrustedSnapshotLogGap(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = store.Close() }()
-			if err := store.DeleteRange(1, f.meta.Index+2); err != nil {
+			if err := store.DeleteRange(1, f.meta.Index+1); err != nil {
 				t.Fatal(err)
 			}
 			if err := store.StoreLog(&raft.Log{Index: f.meta.Index + 2, Term: f.meta.Term, Type: raft.LogCommand, Data: []byte("uncovered-prefix")}); err != nil {
@@ -393,7 +393,7 @@ func TestStartValidatesHugeSnapshotGapByPersistedRecords(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.DeleteRange(2, f.meta.Index+2); err != nil {
+	if err := store.DeleteRange(2, f.meta.Index+1); err != nil {
 		_ = store.Close()
 		t.Fatal(err)
 	}
@@ -469,7 +469,7 @@ func TestStartSnapshotCutFollowsUpstreamRestorePriority(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := store.DeleteRange(2, f.meta.Index+2); err != nil {
+	if err := store.DeleteRange(2, f.meta.Index+1); err != nil {
 		_ = store.Close()
 		t.Fatal(err)
 	}

@@ -78,8 +78,11 @@ func runAuthNativeTailNegatives(t *testing.T, root string, sources []authNativeS
 						t.Fatal(err)
 					}
 					last, err := wal.LastIndex()
-					if err == nil && last > kept[i] {
-						err = wal.DeleteRange(kept[i]+1, last)
+					if err == nil && last > kept[i]+1 {
+						// DeleteRange uses the upstream inclusive [min,max]
+						// contract. Keep the final record so startup must
+						// detect the interior durable-log gap.
+						err = wal.DeleteRange(kept[i]+1, last-1)
 					}
 					closeErr := wal.Close()
 					if err != nil || closeErr != nil {

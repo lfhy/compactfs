@@ -93,28 +93,33 @@ func TestDeleteRange(t *testing.T) {
 	if err := store.DeleteRange(2, 5); err != nil {
 		t.Fatal(err)
 	}
-	for _, index := range []uint64{2, 3, 4} {
+	for _, index := range []uint64{2, 3, 4, 5} {
 		if err := store.GetLog(index, &raft.Log{}); !errors.Is(err, raft.ErrLogNotFound) {
 			t.Fatalf("log %d still present: %v", index, err)
 		}
 	}
-	for _, index := range []uint64{1, 5, 6} {
+	for _, index := range []uint64{1, 6} {
 		if err := store.GetLog(index, &raft.Log{}); err != nil {
 			t.Fatalf("log %d missing: %v", index, err)
 		}
 	}
-	if err := store.DeleteRange(5, 5); err != nil {
-		t.Fatalf("empty range: %v", err)
+	if err := store.DeleteRange(6, 6); err != nil {
+		t.Fatalf("single-entry range: %v", err)
 	}
-	if last, _ := store.LastIndex(); last != 6 {
+	if last, _ := store.LastIndex(); last != 1 {
 		t.Fatalf("last=%d", last)
 	}
 	// Deleting the whole prefix keeps the tail intact, which is what Raft
 	// relies on after a snapshot.
-	if err := store.DeleteRange(1, 6); err != nil {
+	for index := uint64(7); index <= 8; index++ {
+		if err := store.StoreLog(logEntry(index, 1, "x")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := store.DeleteRange(1, 7); err != nil {
 		t.Fatal(err)
 	}
-	if first, _ := store.FirstIndex(); first != 6 {
+	if first, _ := store.FirstIndex(); first != 8 {
 		t.Fatalf("first after prefix delete=%d", first)
 	}
 }

@@ -30,8 +30,10 @@ const (
 	metaMigratedAddVoterIDsEnv         = "COMPACTFS_META_MIGRATED_ADD_VOTERS"
 	metaMigratedStartedRollbackEnv     = "COMPACTFS_META_MIGRATED_STARTED_ROLLBACK"
 	metaMigratedFiveStartedRollbackEnv = "COMPACTFS_META_MIGRATED_FIVE_MEMBER_STARTED_ROLLBACK"
+	metaMigratedSixStartedRollbackEnv  = "COMPACTFS_META_MIGRATED_SIX_MEMBER_STARTED_ROLLBACK"
 	metaMigratedAddVoterID             = "meta-4"
 	metaMigratedAddVoterFiveID         = "meta-5"
+	metaMigratedAddVoterSixID          = "meta-6"
 )
 
 // TestMetaMigratedHashiCorpAddVoterColdRestartProcesses is intentionally an
@@ -80,6 +82,22 @@ func TestMetaMigratedHashiCorpFiveMemberStartedRollbackProcesses(t *testing.T) {
 	}
 	t.Setenv(metaMigratedAddVoterEnv, "1")
 	t.Setenv(metaMigratedAddVoterIDsEnv, metaMigratedAddVoterID+","+metaMigratedAddVoterFiveID)
+	t.Setenv(metaMigratedStartedRollbackEnv, "1")
+	runMetaFirstStartServingWeightedToHashiCorpProcesses(t, false)
+}
+
+// TestMetaMigratedHashiCorpSixMemberStartedRollbackProcesses extends the
+// ordered plan-added voter lane to three authenticated AddVoter calls. The
+// immutable migrated target and receipt remain three members; the derived
+// rollback plan, live Raft configuration, control copies, target proof and
+// post-closed serving all carry six effective voters. It is same-host
+// loopback evidence, not cross-host, power-loss or unbounded-membership proof.
+func TestMetaMigratedHashiCorpSixMemberStartedRollbackProcesses(t *testing.T) {
+	if os.Getenv(metaMigratedSixStartedRollbackEnv) != "1" {
+		t.Skip("set COMPACTFS_META_MIGRATED_SIX_MEMBER_STARTED_ROLLBACK=1, COMPACTFS_META_FIRST_START_SERVING_ROOT to an owned disk2/disk4 root and CPFS_META_ROLLOUT_PRODUCT_BINARY to a product ELF")
+	}
+	t.Setenv(metaMigratedAddVoterEnv, "1")
+	t.Setenv(metaMigratedAddVoterIDsEnv, metaMigratedAddVoterID+","+metaMigratedAddVoterFiveID+","+metaMigratedAddVoterSixID)
 	t.Setenv(metaMigratedStartedRollbackEnv, "1")
 	runMetaFirstStartServingWeightedToHashiCorpProcesses(t, false)
 }

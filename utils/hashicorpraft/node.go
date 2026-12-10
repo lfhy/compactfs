@@ -492,7 +492,7 @@ func (n *Node) Start(ctx context.Context, hooks Hooks) error {
 		// application base image. Removing the duplicate bootstrap log makes
 		// a fresh voter's first synchronization use InstallSnapshot instead of
 		// replaying index >= 2 against an empty FSM.
-		if err := store.DeleteRange(FreshSnapshotIndex, FreshSnapshotIndex+1); err != nil {
+		if err := store.DeleteRange(FreshSnapshotIndex, FreshSnapshotIndex); err != nil {
 			return failTransport(fmt.Errorf("hashicorpraft: prune imported bootstrap log: %w", err))
 		}
 		if first, err := store.FirstIndex(); err != nil || (first != 0 && first != FreshSnapshotIndex+1) {

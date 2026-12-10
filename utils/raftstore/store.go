@@ -255,14 +255,21 @@ func putLog(tx *bolt.Tx, log *raft.Log) error {
 	return tx.Bucket(logsBucket).Put(logKey(log.Index), value)
 }
 
-// DeleteRange implements raft.LogStore, removing [min, max).
+// DeleteRange implements raft.LogStore. The upstream contract is inclusive at
+// both ends: DeleteRange(min, max) removes min through max. Using a half-open
+// range here can retain the end of a conflicting suffix during follower
+// catch-up and create an uncovered durable-log gap.
 func (s *Store) DeleteRange(min, max uint64) error {
-	if min >= max {
+	if min > max {
 		return nil
 	}
 	return s.tx(false, func(tx *bolt.Tx) error {
 		cursor := tx.Bucket(logsBucket).Cursor()
-		for key, _ := cursor.Seek(logKey(min)); key != nil && binary.BigEndian.Uint64(key) < max; key, _ = cursor.Next() {
+		for key, _ := cursor.Seek(logKey(min)); key != nil; key, _ = cursor.Next() {
+			index := binary.BigEndian.Uint64(key)
+			if index > max {
+				break
+			}
 			if err := cursor.Delete(); err != nil {
 				return err
 			}

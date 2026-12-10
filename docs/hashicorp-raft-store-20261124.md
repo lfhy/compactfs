@@ -24,7 +24,7 @@
 - 一个 `Store` 拥有一个 bbolt 数据库和三个可选 bucket：日志、普通 stable 字节、stable uint64。
 - 每个公开写调用使用一个 bbolt 写事务；`StoreLogs` 对整批原子。bbolt 默认在 commit 时 fsync。
 - 新建数据库文件后同步父目录；数据库路径拒绝 symlink 和非普通文件，父目录必须已经存在。
-- `DeleteRange` 严格删除 `[min,max)`，以 cursor 处理稀疏索引。
+- `DeleteRange` 严格删除 `[min,max)`，以 cursor 处理稀疏索引。**2026-12-10 更正：**上游 `raft.LogStore` v1.8.0 的契约是闭区间 `[min,max]`；此处半开实现是真实缺陷，已修复并以单条、尾项和前缀压缩回归覆盖。见 [闭区间修复](raftstore-inclusive-delete-range-20261210.md)。
 - 读 getter 复制 stable 字节，避免调用者引用事务生命周期内的 mmap 内存。
 - 成功返回只表示当前内核/文件系统接口完成了 bbolt 写入与 fsync；不证明物理市电掉电、设备缓存重排或 torn write。
 

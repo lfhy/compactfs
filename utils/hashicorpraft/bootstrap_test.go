@@ -208,7 +208,7 @@ func TestStartAcceptsCompletedMarkerWithSnapshotOnlyState(t *testing.T) {
 		_ = store.Close()
 		t.Fatalf("precondition term=%d last=%d", term, last)
 	}
-	if err := store.DeleteRange(1, last+1); err != nil {
+	if err := store.DeleteRange(1, last); err != nil {
 		_ = store.Close()
 		t.Fatal(err)
 	}
