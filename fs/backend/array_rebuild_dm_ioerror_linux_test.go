@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -20,11 +21,13 @@ import (
 // TestArrayRebuildDMIOErrorDuringWrite uses a real device-mapper member for the
 // replacement directory. After the background rebuild has initialized the
 // replacement superblock, the member's table is switched from linear to error
-// while the array keeps taking writes. The rebuild must stop with a persisted
-// failed state, writes selecting the failed member must return
-// ErrArrayUnavailable+EIO without publishing records, committed data must stay
-// readable, and the same state directory must resume after the operator
-// unmounts, restores linear, runs e2fsck and remounts.
+// and independent writer goroutines start selected and independent new writes
+// before the rebuild is released from its step hook. Thus writes overlap the
+// still-running rebuild. The rebuild must stop with a persisted failed state,
+// selected writes must return ErrArrayUnavailable plus the real kernel denial
+// without publishing records, independent writes must commit and read back,
+// and committed data must stay readable. The same state directory resumes after
+// the operator unmounts, restores linear, runs e2fsck and remounts.
 //
 // This is same-host real block-device IO-error evidence during rebuild. It is
 // not a physical hot swap, torn write, cross-host or power-loss result.
@@ -111,13 +114,65 @@ func TestArrayRebuildDMIOErrorDuringWrite(t *testing.T) {
 				t.Fatal(err)
 			}
 			stateDirectory := filepath.Join(root, "rebuild-state")
+			selected, independent := rebuildWriteKeys(a)
+			if len(selected) == 0 {
+				t.Fatal("fixture found no key selecting the dm-backed replacement member")
+			}
+			type writeJob struct {
+				key      string
+				payload  []byte
+				selected bool
+			}
+			jobs := make([]writeJob, 0, len(selected)+len(independent))
+			for _, key := range selected {
+				jobs = append(jobs, writeJob{key: key, selected: true, payload: append([]byte("rebuild dm EIO selected write: "+key+"\n"), bytes.Repeat([]byte(key), 137)...)})
+			}
+			for _, key := range independent {
+				jobs = append(jobs, writeJob{key: key, payload: append([]byte("rebuild dm EIO independent write: "+key+"\n"), bytes.Repeat([]byte(key), 137)...)})
+			}
+			type writeOutcome struct {
+				job writeJob
+				err error
+			}
+			writersStarted := make(chan struct{})
+			writersDone := make(chan []writeOutcome, 1)
+			var writersStartedOnce sync.Once
+			startWriters := func() {
+				var wg sync.WaitGroup
+				var mu sync.Mutex
+				outcomes := make([]writeOutcome, 0, len(jobs))
+				for worker := 0; worker < 4; worker++ {
+					wg.Add(1)
+					go func(worker int) {
+						defer wg.Done()
+						for i := worker; i < len(jobs); i += 4 {
+							job := jobs[i]
+							writersStartedOnce.Do(func() { close(writersStarted) })
+							err := a.Put(ctx, job.key, bytes.NewReader(job.payload), int64(len(job.payload)))
+							mu.Lock()
+							outcomes = append(outcomes, writeOutcome{job: job, err: err})
+							mu.Unlock()
+						}
+					}(worker)
+				}
+				go func() {
+					wg.Wait()
+					writersDone <- outcomes
+				}()
+			}
 			entered := make(chan struct{})
 			var enteredOnce atomic.Bool
 			arrayRebuildStepHook = func(string) error {
 				if _, err := locals[0].Stat(ctx, arrayPrefix+"superblock"); err == nil {
 					if enteredOnce.CompareAndSwap(false, true) {
 						faulty.injectError(t)
+						startWriters()
 						close(entered)
+						select {
+						case <-writersStarted:
+						case <-time.After(10 * time.Second):
+							return fmt.Errorf("overlapping writers did not start before the rebuild resumed")
+						}
 					}
 				}
 				return nil
@@ -147,7 +202,7 @@ func TestArrayRebuildDMIOErrorDuringWrite(t *testing.T) {
 			if down.err == nil {
 				t.Fatalf("rebuild reported success while the dm member returned EIO: %+v", down.status)
 			}
-			if !errors.Is(down.err, syscall.EIO) && !strings.Contains(strings.ToLower(down.err.Error()), "input/output error") {
+			if !errors.Is(down.err, syscall.EIO) && !strings.Contains(strings.ToLower(down.err.Error()), "input/output error") && !strings.Contains(strings.ToLower(down.err.Error()), "read-only file system") {
 				t.Fatalf("rebuild error %v does not carry the device IO error", down.err)
 			}
 			if down.status.State != arrayRebuildFailed || down.status.Failed == 0 {
@@ -158,32 +213,51 @@ func TestArrayRebuildDMIOErrorDuringWrite(t *testing.T) {
 					t.Fatalf("seeded %s readback differs while the dm member is EIO", key)
 				}
 			}
-			selected, independent := rebuildWriteKeys(a)
-			if len(selected) == 0 {
-				t.Fatal("fixture found no key selecting the dm-backed replacement member")
+			var outcomes []writeOutcome
+			select {
+			case outcomes = <-writersDone:
+			case <-time.After(30 * time.Second):
+				t.Fatal("overlapping writers did not finish after the dm IO error")
 			}
-			for _, key := range append(append([]string{}, selected...), independent...) {
-				payload := append([]byte("rebuild dm EIO overlapping write: "+key+"\n"), bytes.Repeat([]byte(key), 137)...)
-				err := a.Put(ctx, key, bytes.NewReader(payload), int64(len(payload)))
-				if err == nil {
-					if got := readArray(t, a, key); !bytes.Equal(got, payload) {
-						t.Fatalf("successful overlapping write %s did not read back", key)
+			if len(outcomes) != len(jobs) {
+				t.Fatalf("overlapping writer outcomes=%d want=%d", len(outcomes), len(jobs))
+			}
+			successful := make(map[string][]byte)
+			failed := make([]string, 0, len(selected))
+			realFailures := 0
+			for _, outcome := range outcomes {
+				key, payload := outcome.job.key, outcome.job.payload
+				if outcome.err == nil {
+					if outcome.job.selected {
+						t.Fatalf("selected write %s succeeded despite the hard dm EIO table", key)
 					}
+					successful[key] = payload
 					continue
 				}
-				if !errors.Is(err, ErrArrayUnavailable) {
-					t.Fatalf("overlapping write %s error=%v, want ErrArrayUnavailable", key, err)
+				if !errors.Is(outcome.err, ErrArrayUnavailable) {
+					t.Fatalf("overlapping write %s error=%v, want ErrArrayUnavailable", key, outcome.err)
 				}
-				text := strings.ToLower(err.Error())
-				if !errors.Is(err, syscall.EIO) && !strings.Contains(text, "input/output error") && !strings.Contains(text, "read-only file system") {
-					t.Fatalf("overlapping write %s did not surface the real device error: %v", key, err)
+				text := strings.ToLower(outcome.err.Error())
+				if !errors.Is(outcome.err, syscall.EIO) && !strings.Contains(text, "input/output error") && !strings.Contains(text, "read-only file system") {
+					t.Fatalf("overlapping write %s did not surface the real device error: %v", key, outcome.err)
 				}
+				realFailures++
+				failed = append(failed, key)
 				for i := range locals {
 					if _, statErr := locals[i].Stat(ctx, arrayRecordKey(key)); !errors.Is(statErr, ErrNotFound) {
 						t.Fatalf("member %d published a rejected record %s: %v", i, key, statErr)
 					}
 				}
 			}
+			if realFailures == 0 {
+				t.Fatal("no overlapping write failed with the real dm error while the rebuild was active")
+			}
+			for _, key := range independent {
+				if _, ok := successful[key]; !ok {
+					t.Fatalf("independent write %s did not survive alongside the dm member fault", key)
+				}
+			}
+			t.Logf("concurrent rebuild/dm EIO overlap: selected=%d independent=%d failed_closed=%d successful=%d", len(selected), len(independent), realFailures, len(successful))
 
 			faulty.recover(t)
 			resumed, err := a.RunRebuild(ctx, ArrayRebuildOptions{StateDirectory: stateDirectory})
@@ -195,6 +269,16 @@ func TestArrayRebuildDMIOErrorDuringWrite(t *testing.T) {
 			}
 			if resumed.Failed != 0 || len(resumed.PendingRepairs) != 0 {
 				t.Fatalf("resumed rebuild did not converge: %+v", resumed)
+			}
+			for key, payload := range successful {
+				if got := readArray(t, a, key); !bytes.Equal(got, payload) {
+					t.Fatalf("successful overlapping write %s readback differs after recovery", key)
+				}
+			}
+			for _, key := range failed {
+				if _, err := a.Get(ctx, key); !errors.Is(err, ErrNotFound) {
+					t.Fatalf("rejected overlapping write %s became readable after recovery: %v", key, err)
+				}
 			}
 			finalKey := "chunks/rebuild-dmio-final"
 			finalBody := []byte("write after the dm member recovered and rebuild converged")
