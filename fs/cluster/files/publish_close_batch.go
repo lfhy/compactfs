@@ -98,6 +98,15 @@ func (s *Server) handlePublishCommitCloseInputs(ctx context.Context, inputs []pu
 		seenHandle[item.Handle] = struct{}{}
 		seenLease[item.Lease] = struct{}{}
 	}
+	// Bound how many whole-file final ranges may wait for Server.mu. This keeps
+	// unrelated metadata/FUSE requests from queuing behind every concurrent
+	// direct writer while preserving the same per-item validation, publication,
+	// close and recovery decisions below.
+	releaseFinal, err := s.acquireDirectFinal(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseFinal()
 
 	files := make([]*sharedFile, len(inputs))
 	leases := make([]*writeLease, len(inputs))

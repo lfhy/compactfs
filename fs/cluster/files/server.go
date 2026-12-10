@@ -165,6 +165,14 @@ type ServerConfig struct {
 	// PublishCloseCoalesceWindow and PublishCloseCoalesceAuto are mutually
 	// exclusive.
 	PublishCloseCoalesceAuto bool
+	// DirectFinalConcurrency bounds how many whole-file final requests may wait
+	// for the Files state lock at once. Zero preserves the historical mutex
+	// queue. A positive value admits at most N direct finals before they join
+	// the state lock, so an unrelated metadata or FUSE request does not queue
+	// behind every concurrent direct writer. It changes scheduling only: each
+	// item still validates and mutates identity, lease/fence/CAS, RF3, Sync and
+	// durable-closed state under the same locks.
+	DirectFinalConcurrency int
 	// publishCloseArrival is a package-private test seam for deterministic
 	// maximum-group scheduling. It runs at the coalescer entry before queue
 	// admission; nil leaves production scheduling untouched and it never
@@ -316,6 +324,7 @@ type Server struct {
 	// publishClose is created only by an explicit nonzero scheduling window.
 	// Its result remains item-local; it is never a distributed ownership proof.
 	publishClose     *scalarPublishCloseCoalescer
+	directFinalSlots chan struct{}
 	files            map[uint64]*sharedFile
 	handles          map[string]remoteHandle
 	closedHandles    map[string]closedHandleTombstone
@@ -459,6 +468,9 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	if cfg.PublishCloseCoalesceAuto && cfg.PublishCloseCoalesceWindow != 0 {
 		return nil, errors.New("publish-close coalesce window and auto mode are mutually exclusive")
 	}
+	if cfg.DirectFinalConcurrency < 0 || cfg.DirectFinalConcurrency > 64 {
+		return nil, errors.New("direct final concurrency must be 0..64")
+	}
 	if cfg.PublishCloseCoalesceWindow > 0 || cfg.PublishCloseCoalesceAuto {
 		probe := &Server{cfg: cfg}
 		if !probe.wholeFileCloseBatchEnabled() {
@@ -472,6 +484,9 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{cfg: cfg, files: map[uint64]*sharedFile{}, handles: map[string]remoteHandle{}, closedHandles: make(map[string]closedHandleTombstone), sessions: map[string]session{}, plans: map[string]*transferPlan{}, leases: map[string]*writeLease{}, ctx: ctx, cancel: cancel, metadataInstance: instance, metadataWatchers: make(map[string]struct{})}
+	if cfg.DirectFinalConcurrency > 0 {
+		s.directFinalSlots = make(chan struct{}, cfg.DirectFinalConcurrency)
+	}
 	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: cfg.Keys, Authenticate: cfg.Authenticate, Handler: s.handle, MaxMessageBytes: controlMessageBytes, MaxInflight: 64})
 	if err != nil {
 		cancel()
@@ -1037,7 +1052,30 @@ type directBeginWait struct {
 	file  *sharedFile
 }
 
+// acquireDirectFinal bounds only the number of final requests waiting for the
+// Files state lock. It never bypasses session, lease, fence, receipt or close
+// checks, and the returned release must be called after the final result is
+// fully settled.
+func (s *Server) acquireDirectFinal(ctx context.Context) (func(), error) {
+	if s.directFinalSlots == nil {
+		return func() {}, nil
+	}
+	select {
+	case s.directFinalSlots <- struct{}{}:
+		return func() { <-s.directFinalSlots }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 func (s *Server) tryLegacyDirect(ctx context.Context, p cluster.Principal, q request, method string, epoch *sessionEpoch, file *sharedFile) (any, error, *directBeginWait) {
+	if method == "direct.publish_commit_close" && s.directFinalSlots != nil {
+		release, err := s.acquireDirectFinal(ctx)
+		if err != nil {
+			return nil, err, nil
+		}
+		defer release()
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if err := ctx.Err(); err != nil {

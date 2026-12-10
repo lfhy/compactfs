@@ -232,6 +232,21 @@ class MixedProfileTest(unittest.TestCase):
         )
         self.assertEqual((args.mixed_direct_writers, args.mixed_fuse_writers), (40, 20))
 
+    def test_direct_final_slots_are_mixed_enabled_and_planned(self):
+        runner = self.runner("--meta-direct-final-slots", "1")
+        self.assertEqual(runner.plan_mixed()["meta_direct_final_slots"], 1)
+        args = BENCHMARK.parse_args(
+            ["--profile", "mixed", "--meta-direct-final-slots", "1"]
+        )
+        self.assertEqual(args.meta_direct_final_slots, 1)
+        for argv in (
+            ["--profile", "mixed", "--meta-direct-final-slots", "-1"],
+            ["--profile", "mixed", "--meta-direct-final-slots", "65"],
+            ["--profile", "fuse", "--meta-direct-final-slots", "1"],
+        ):
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                BENCHMARK.parse_args(argv)
+
 
 class BatchComparisonEvidenceTest(unittest.TestCase):
     def plan(self, files=4000, order="scalar-first"):
