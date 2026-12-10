@@ -31,10 +31,44 @@ or processed by the unchanged scalar lane before ownership transfers.
 - The complete `fs/cluster/files` package passes in 141.836 s.
 - `go test ./...`, `go vet ./...` and the pure Go trimpath build pass.
 
+## Clean-HEAD A/B
+
+Two alternating 5 ms/off pairs used the same clean source and runner-built
+product binary:
+
+- source HEAD `83724ac003baa9b96ed0c66042cd1aea13b05653`;
+- binary SHA-256
+  `c79d267b7934d93c5142f5c22de3d8dfa41ddf835d35ac21c597d17dafc9003e`;
+- three weighted Meta processes, three RF3 Local Data processes, independent
+  writer processes, raw codec, 10,000 x 4 KiB files per cell;
+- strict metadata reads and backend sync enabled; fresh work root for each run;
+- every run completed with `success=true`, zero stage failures, full readback,
+  no cleanup errors, and the runner's 40,000-object RF3 content spot check.
+
+| Window | c=1 wall | c=1 p50 / p99 | c=8 wall | c=8 p50 / p99 |
+|---|---:|---:|---:|---:|
+| 0 | 128.608 s | 8.861 / 12.408 ms | 77.353 s | 47.698 / 91.686 ms |
+| 5 ms | 128.413 s | 8.861 / 12.165 ms | 63.041 s | 35.440 / 75.214 ms |
+| 5 ms repeat | 127.407 s | 8.861 / 12.165 ms | 62.081 s | 34.745 / 73.739 ms |
+| 0 repeat | 130.567 s | 9.039 / 12.909 ms | 79.464 s | 49.625 / 93.519 ms |
+
+Using paired medians, c=1 moved 129.587 s -> 127.910 s (about 1.3% faster,
+within run noise), while c=8 moved 78.408 s -> 62.561 s (about 20.2% less
+wall). The previous 5 ms c=1 penalty is gone because the quiet path no longer
+creates the collection timer.
+
 ## Qualification status
 
-This commit establishes the scheduling behavior and local regression only. A
-clean-HEAD, same-ELF c=1/c=8 A/B and a crash-prefix test are still required
-before making a performance claim or recommending a non-zero default. The
-default remains `0`.
+This is a same-host loopback diagnostic on one alternating two-pair matrix.
+It is not a formal performance qualification, cross-host evidence, physical
+power-loss evidence, 24-hour retention, or proof of every successful write's
+RF3 receipt. A coalesced-scalar-final crash-prefix test is still required
+before recommending a non-zero default. The default remains `0`.
+
+Evidence roots under `/srv/compactfs-xfs/disk4`:
+
+- `cpfs-multiwriter-benchmark-pj41fmc8` - off;
+- `cpfs-multiwriter-benchmark-hh9r9f8r` - 5 ms;
+- `cpfs-multiwriter-benchmark-4g6pb86s` - 5 ms repeat;
+- `cpfs-multiwriter-benchmark-7xsxxjof` - off repeat.
 
