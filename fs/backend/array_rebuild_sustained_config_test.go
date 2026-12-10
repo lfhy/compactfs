@@ -16,8 +16,15 @@ func TestArrayRebuildSustainedConfigBoundsDurationAndOperations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if defaults.writeMode != sustainedWriteCreate || defaults.objects != 1000 || defaults.writeDuration != 0 {
+	if defaults.writeMode != sustainedWriteCreate || defaults.objects != 1000 || defaults.writeDuration != 0 || defaults.layout != "both" {
 		t.Fatalf("defaults=%+v", defaults)
+	}
+
+	for _, layout := range []string{"raid10", "ec"} {
+		selected, err := loadSustainedBenchConfig(mapEnv(map[string]string{"CPFS_ARRAY_REBUILD_BENCH_LAYOUT": layout}))
+		if err != nil || selected.layout != layout {
+			t.Fatalf("layout %q config=%+v err=%v", layout, selected, err)
+		}
 	}
 
 	duration, err := loadSustainedBenchConfig(mapEnv(map[string]string{
@@ -46,6 +53,7 @@ func TestArrayRebuildSustainedConfigBoundsDurationAndOperations(t *testing.T) {
 		"unknown write mode":   {"CPFS_ARRAY_REBUILD_BENCH_WRITE_MODE": "replace"},
 		"negative interval":    {"CPFS_ARRAY_REBUILD_BENCH_WRITE_INTERVAL": "-1ms"},
 		"too many objects":     {"CPFS_ARRAY_REBUILD_BENCH_OBJECTS": "100001"},
+		"unknown layout":       {"CPFS_ARRAY_REBUILD_BENCH_LAYOUT": "raid50"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, err := loadSustainedBenchConfig(mapEnv(values)); err == nil {

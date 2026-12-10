@@ -19,6 +19,8 @@ Fencing、CAS 或确认边界。
   `overwrite`；显式配成 `create` 会被拒绝。
 - `CPFS_ARRAY_REBUILD_BENCH_WRITE_INTERVAL=0..1s`。可选地给每个 writer 的每次
   overwrite 加节流，让长时间窗口仍能落在操作上限内。
+- `CPFS_ARRAY_REBUILD_BENCH_LAYOUT=both|raid10|ec`。默认 `both`；长矩阵可拆成
+  单布局独立留证运行。
 
 `overwrite` 复用 seed 的固定 key 集，每个 key 只归属一个 writer；因此
 `seed` 记录数 + overwrite 尝试次数就是矩阵操作数，不会因为多轮覆盖扩大文件集合。
@@ -66,6 +68,8 @@ CGO_ENABLED=0 GOWORK=off go test ./fs/backend
   `/srv/compactfs-xfs/disk2/array-expected-smoke.87kPzo` 上复跑：raid10 45 matrix ops、
   ec 54 matrix ops，两者 `record_operations_rebuild_covered=true`、`complete/Failed=0`、
   20/20 逐字节读回。
+- 单布局选择器已在 disk2 的 12-object/3s ec run 验证：仅执行 `ec`，40 matrix ops、
+  `complete/Failed=0`、12/12 读回（`/srv/compactfs-xfs/disk2/array-layout-smoke.LSJBcF`）。
 
 真实 disk4 smoke：
 

@@ -35,10 +35,11 @@ type sustainedBenchConfig struct {
 	writeMode      sustainedWriteMode
 	writeDuration  time.Duration
 	writeInterval  time.Duration
+	layout         string
 }
 
 func loadSustainedBenchConfig(getenv func(string) string) (sustainedBenchConfig, error) {
-	config := sustainedBenchConfig{objects: 1000, writers: 4, setupWorkers: 8, rebuildTimeout: 30 * time.Minute, rebuildWorkers: 1}
+	config := sustainedBenchConfig{objects: 1000, writers: 4, setupWorkers: 8, rebuildTimeout: 30 * time.Minute, rebuildWorkers: 1, layout: "both"}
 	parseInt := func(name string, target *int, minimum, maximum int) error {
 		raw := getenv(name)
 		if raw == "" {
@@ -105,6 +106,14 @@ func loadSustainedBenchConfig(getenv func(string) string) (sustainedBenchConfig,
 		return sustainedBenchConfig{}, fmt.Errorf("create mode would exceed the %d-operation matrix ceiling", sustainedMatrixOperationCeiling)
 	}
 	config.keep = getenv("CPFS_ARRAY_REBUILD_BENCH_KEEP") == "1"
+	if raw := getenv("CPFS_ARRAY_REBUILD_BENCH_LAYOUT"); raw != "" {
+		switch raw {
+		case "both", "raid10", "ec":
+			config.layout = raw
+		default:
+			return sustainedBenchConfig{}, fmt.Errorf("invalid CPFS_ARRAY_REBUILD_BENCH_LAYOUT %q", raw)
+		}
+	}
 	return config, nil
 }
 
@@ -259,6 +268,8 @@ func runSustainedOverwriteWindow(ctx context.Context, a *Array, objects, writers
 // attempted overwrite against the hard 1,000,000-operation ceiling. A run that
 // hits the ceiling or ends its requested duration before rebuild completion
 // fails rather than claiming the full rebuild window was covered.
+// CPFS_ARRAY_REBUILD_BENCH_LAYOUT selects both (default), raid10 or ec so a
+// long matrix can be split into independently retained single-layout runs.
 func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 	root := os.Getenv("CPFS_ARRAY_REBUILD_BENCH_ROOT")
 	if root == "" {
@@ -277,6 +288,9 @@ func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 		{level: "raid10", n: 6},
 		{level: "ec", n: 6, k: 4, m: 2},
 	} {
+		if config.layout != "both" && config.layout != layout.level {
+			continue
+		}
 		b.Run(layout.level, func(b *testing.B) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
