@@ -609,6 +609,7 @@ class ProfileCollector:
         self.defer_runtime = bool(defer_runtime)
         self.create_profiles_dir = bool(create_profiles_dir)
         self.cancel_event = threading.Event()
+        self.benchmark_exit_event = threading.Event()
         self.cpu_release_event = threading.Event()
         self.runtime_release_event = threading.Event()
         if not self.defer_cpu:
@@ -708,6 +709,10 @@ class ProfileCollector:
         self.runtime_release_event.set()
         return True
 
+    def benchmark_exited(self):
+        """Stop waiting for unobserved triggers without aborting active requests."""
+        self.benchmark_exit_event.set()
+
     def cancel(self):
         self.cancel_event.set()
         self.cpu_release_event.set()
@@ -751,6 +756,8 @@ class ProfileCollector:
                 while not self.cpu_release_event.wait(0.1):
                     if self.cancel_event.is_set():
                         break
+                    if self.benchmark_exit_event.is_set():
+                        raise CaptureCancelled("benchmark exited before first Data write stage")
                 if self.cancel_event.is_set():
                     raise CaptureCancelled("canceled before first Data write stage")
                 if not self.cpu_release_event.is_set():
@@ -760,6 +767,8 @@ class ProfileCollector:
                 while not self.runtime_release_event.wait(0.1):
                     if self.cancel_event.is_set():
                         break
+                    if self.benchmark_exit_event.is_set():
+                        raise CaptureCancelled("benchmark exited before mixed write stage finish")
                 if self.cancel_event.is_set():
                     raise CaptureCancelled("canceled before mixed write stage finish")
                 if not self.runtime_release_event.is_set():
@@ -979,7 +988,7 @@ def _go_version(env):
 
 def _profile_tool_record(env):
     return {
-        "wrapper": "profile-multiwriter.py/5",
+        "wrapper": "profile-multiwriter.py/6",
         "profile_format": "Go net/http/pprof gzip protobuf",
         "python": sys.version.split()[0],
         "go": _go_version(env),
@@ -1601,11 +1610,26 @@ def main(argv=None):
                 # The loop above requested benchmark cleanup; keep draining until exit.
                 time.sleep(0.01)
         active_collectors = [item for item in (collector, mount_collector) if item is not None]
-        for active in active_collectors:
-            active.cancel()
         items = []
-        for active in active_collectors:
-            items.extend(active.join(timeout=15.0))
+        if interrupted:
+            for active in active_collectors:
+                active.cancel()
+            for active in active_collectors:
+                items.extend(active.join(timeout=15.0))
+        else:
+            # A stage-finish marker starts profile HTTP requests immediately before
+            # benchmark teardown. Let those requests finish; only wake threads that
+            # are still waiting for a trigger that can no longer arrive. Aborting
+            # every socket here truncates otherwise valid workload-aligned evidence.
+            for active in active_collectors:
+                active.benchmark_exited()
+            capture_timeout = max(args.http_timeout, args.cpu_seconds + 15.0) + 5.0
+            for active in active_collectors:
+                items.extend(active.join(timeout=capture_timeout))
+            for active in active_collectors:
+                if any(thread.is_alive() for thread in active.threads):
+                    active.cancel()
+                    active.join(timeout=15.0)
         if args.mount_pprof_listen and mount_listener is None:
             errors.append("requested mount pprof listener was not observed")
         elif args.mount_pprof_listen and mount_collector is None:

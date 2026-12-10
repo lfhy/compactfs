@@ -554,6 +554,23 @@ class CollectorTest(unittest.TestCase):
             self.assertTrue(all(item["started_utc"] is None for item in items))
 
 
+    def test_deferred_runtime_stops_waiting_after_benchmark_exit(self):
+        with tempfile.TemporaryDirectory() as temporary, ProfileServer() as server:
+            evidence = Path(temporary)
+            targets = [{"role": "mount", "index": 0, "name": "mount-1",
+                        "host": "127.0.0.1", "port": server.port}]
+            collector = PROFILE.ProfileCollector(
+                evidence, targets, cpu_seconds=1, http_timeout=2,
+                names=("mutex", "block"), defer_runtime=True,
+            ).start()
+            collector.benchmark_exited()
+            items = collector.join(timeout=2)
+            self.assertEqual(server.paths, [])
+            self.assertTrue(all(item["canceled"] for item in items))
+            self.assertTrue(all(item["started_utc"] is None for item in items))
+            self.assertTrue(all("benchmark exited" in item["error"] for item in items))
+
+
 FAKE_BENCHMARK = r'''#!/usr/bin/env python3
 import argparse
 import json
@@ -651,7 +668,7 @@ class WrapperProcessTest(unittest.TestCase):
                 manifest = json.loads((evidence / "manifest.json").read_text())
                 self.assertTrue(manifest["complete"])
                 self.assertEqual(manifest["version"], 4)
-                self.assertEqual(manifest["profile_tool"]["wrapper"], "profile-multiwriter.py/5")
+                self.assertEqual(manifest["profile_tool"]["wrapper"], "profile-multiwriter.py/6")
                 self.assertTrue(manifest["benchmark"]["success"])
                 self.assertEqual(manifest["pprof"]["leader"], "meta-2")
                 self.assertEqual(len(manifest["pprof"]["captures"]), 12)
