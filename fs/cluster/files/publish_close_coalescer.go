@@ -57,6 +57,8 @@ type scalarPublishCloseCoalescer struct {
 	publish       func(context.Context, []publishCloseBatchInput) (any, error)
 	publishScalar func(context.Context, publishCloseBatchInput) (any, error)
 	arrival       func()
+	admitted      func()
+	workerStart   func()
 
 	batches        atomic.Uint64
 	maxGroup       atomic.Int64
@@ -103,6 +105,8 @@ func newScalarPublishCloseCoalescer(s *Server) *scalarPublishCloseCoalescer {
 		publish:       s.handlePublishCommitCloseInputs,
 		publishScalar: nil,
 		arrival:       s.cfg.publishCloseArrival,
+		admitted:      s.cfg.publishCloseAdmitted,
+		workerStart:   s.cfg.publishCloseWorkerStart,
 	}
 	co.peerWait.Store(initialPeerWait)
 	co.publishScalar = func(ctx context.Context, input publishCloseBatchInput) (any, error) {
@@ -158,6 +162,9 @@ func (co *scalarPublishCloseCoalescer) request(ctx context.Context, p cluster.Pr
 	select {
 	case co.queue <- call:
 		co.admissionMu.Unlock()
+		if co.admitted != nil {
+			co.admitted()
+		}
 	default:
 		co.admissionMu.Unlock()
 		// Queue saturation is the only post-entry condition that returns to
@@ -190,6 +197,9 @@ func (co *scalarPublishCloseCoalescer) request(ctx context.Context, p cluster.Pr
 
 func (co *scalarPublishCloseCoalescer) run() {
 	defer close(co.done)
+	if co.workerStart != nil {
+		co.workerStart()
+	}
 	for {
 		var first *scalarPublishCloseCall
 		select {

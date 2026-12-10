@@ -1,3 +1,5 @@
+2026-12-11 Next（auto K=8 crash-prefix 已闭 scoped）：不要重跑本矩阵。下一步用至少 direct+FUSE 混合 client 复验 c32/长尾，并继续推进 HashiCorp 生产切换、四成员 started-rollback 真实生命周期、RAID/EC 在线收敛与 direct/session 生产 supervisor 组合。默认 auto/window 均保持关闭，直到跨 Client/FUSE、跨机、物理掉电、24h 与正式性能边界明确；同宿主 SIGKILL 不得冒充这些外部资格。见 docs/writepath-publish-close-auto-k8-crash-prefix-20261211.md。
+
 2026-12-11 Next（publish-close auto A/B closed scoped）：不要再重跑本四轮 off/auto/auto/off 矩阵。下一步只补 auto 模式的 K=8 crash-prefix，并分别在非 fused/fused native tail 的四条 crash cut 上冷重开；之后用至少 direct+FUSE 混合 client 复验 c32/长尾。默认保持 false，直到这些与跨机/掉电/24h/正式性能边界处理清楚。随后优先 HashiCorp 生产切换、四成员 started-rollback 真实生命周期、RAID/EC 在线收敛、direct/session 生产 supervisor 组合。
 2026-12-11 Next（writepath report metadata 已修）：新生成的 writepath report 会按 validated plan 写出实际 population 和 writer 列表；历史四份 `b2e5b1f6` A/B report 的旧 `not_run` 文案仍硬编码 c1/c8，引用时必须按 `.stages` 的真实 c=1/8/32 指标，不能把旧文案当矩阵声明。下一步用这些原始指标写 A/B 证据，再复查 K=8 auto crash-prefix；之后回到 HashiCorp 生产切换。
 

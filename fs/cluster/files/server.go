@@ -166,10 +166,16 @@ type ServerConfig struct {
 	// exclusive.
 	PublishCloseCoalesceAuto bool
 	// publishCloseArrival is a package-private test seam for deterministic
-	// maximum-group scheduling. It runs after admission but before the call is
-	// queued; nil leaves production scheduling untouched and it never
+	// maximum-group scheduling. It runs at the coalescer entry before queue
+	// admission; nil leaves production scheduling untouched and it never
 	// participates in ownership or consistency decisions.
 	publishCloseArrival func()
+	// publishCloseAdmitted and publishCloseWorkerStart are package-private test
+	// seams for deterministic adaptive scheduling. admitted runs after ownership
+	// transfer into the queue; workerStart delays only the local coalescer
+	// worker. Both are nil in production.
+	publishCloseAdmitted    func()
+	publishCloseWorkerStart func()
 	// Other handles node registration and discovery without exposing storage KV.
 	Other   cluster.RPCHandler
 	Compute cluster.RPCHandler

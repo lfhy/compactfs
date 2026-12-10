@@ -55,6 +55,7 @@ type wholeFileCrashWitness struct {
 	NativeRange          bool                    `json:"native_range"`
 	FusedRelease         bool                    `json:"fused_release"`
 	ScalarCoalesce       bool                    `json:"scalar_coalesce"`
+	CoalesceAuto         bool                    `json:"coalesce_auto"`
 	CoalesceBatches      uint64                  `json:"coalesce_batches"`
 	CoalesceMaxGroup     int64                   `json:"coalesce_max_group"`
 	First                uint64                  `json:"first"`
@@ -142,7 +143,7 @@ func TestCreateDataWriteCloseBatchNativeSIGKILLReopens(t *testing.T) {
 		for _, fused := range fusedValues {
 			for _, stage := range []string{"before-native", "after-native-sync", "after-proof-confirm", "after-durable-closed"} {
 				t.Run(fmt.Sprintf("range-%t/fused-%t/%s", nativeRange, fused, stage), func(t *testing.T) {
-					runWholeFileNativeCrashCase(t, nativeRange, fused, false, stage)
+					runWholeFileNativeCrashCase(t, nativeRange, fused, "", stage)
 				})
 			}
 		}
@@ -153,14 +154,33 @@ func TestScalarPublishCloseCoalescedNativeSIGKILLReopens(t *testing.T) {
 	for _, fused := range []bool{false, true} {
 		for _, stage := range []string{"before-native", "after-native-sync", "after-proof-confirm", "after-durable-closed"} {
 			t.Run(fmt.Sprintf("fused-%t/%s", fused, stage), func(t *testing.T) {
-				runWholeFileNativeCrashCase(t, true, fused, true, stage)
+				runWholeFileNativeCrashCase(t, true, fused, "explicit", stage)
 			})
 		}
 	}
 }
 
-func runWholeFileNativeCrashCase(t *testing.T, nativeRange, fused, scalarCoalesce bool, stage string) {
+// TestScalarPublishCloseAutoNativeSIGKILLReopens covers the adaptive
+// coalescing mode on the same eight-caller crash cuts. Auto mode must form one
+// K=8 range only after overlapping admitted callers appear, then preserve the
+// identical lease/fence/CAS, RF3 receipt, native Sync and durable-closed
+// boundary at every SIGKILL point.
+func TestScalarPublishCloseAutoNativeSIGKILLReopens(t *testing.T) {
+	for _, fused := range []bool{false, true} {
+		for _, stage := range []string{"before-native", "after-native-sync", "after-proof-confirm", "after-durable-closed"} {
+			t.Run(fmt.Sprintf("fused-%t/%s", fused, stage), func(t *testing.T) {
+				runWholeFileNativeCrashCase(t, true, fused, "auto", stage)
+			})
+		}
+	}
+}
+
+func runWholeFileNativeCrashCase(t *testing.T, nativeRange, fused bool, coalesceMode, stage string) {
 	t.Helper()
+	scalarCoalesce, coalesceAuto := coalesceMode != "", coalesceMode == "auto"
+	if coalesceMode != "" && coalesceMode != "explicit" && coalesceMode != "auto" {
+		t.Fatalf("unknown coalesce mode %q", coalesceMode)
+	}
 	root := t.TempDir()
 	executable, err := os.Executable()
 	if err != nil {
@@ -171,7 +191,7 @@ func runWholeFileNativeCrashCase(t *testing.T, nativeRange, fused, scalarCoalesc
 		t.Fatal(err)
 	}
 	command := exec.Command(executable, "-test.run=^TestWholeFileNativeCrashHelper$", "-test.count=1", "-test.timeout=30s")
-	command.Env = append(os.Environ(), wholeFileCrashRootEnv+"="+root, wholeFileCrashStageEnv+"="+stage, fmt.Sprintf("%s=%t", wholeFileCrashRangeEnv, nativeRange), fmt.Sprintf("%s=%t", wholeFileCrashFusedEnv, fused), fmt.Sprintf("%s=%t", wholeFileCrashCoalesceEnv, scalarCoalesce), "TMPDIR="+childTMP, "GORACE=halt_on_error=1")
+	command.Env = append(os.Environ(), wholeFileCrashRootEnv+"="+root, wholeFileCrashStageEnv+"="+stage, fmt.Sprintf("%s=%t", wholeFileCrashRangeEnv, nativeRange), fmt.Sprintf("%s=%t", wholeFileCrashFusedEnv, fused), wholeFileCrashCoalesceEnv+"="+coalesceMode, "TMPDIR="+childTMP, "GORACE=halt_on_error=1")
 	var output bytes.Buffer
 	command.Stdout, command.Stderr = &output, &output
 	if err := command.Start(); err != nil {
@@ -212,7 +232,7 @@ func runWholeFileNativeCrashCase(t *testing.T, nativeRange, fused, scalarCoalesc
 		case <-tick.C:
 		}
 	}
-	if witness.PID != command.Process.Pid || witness.Stage != stage || witness.NativeRange != nativeRange || witness.FusedRelease != fused || witness.ScalarCoalesce != scalarCoalesce {
+	if witness.PID != command.Process.Pid || witness.Stage != stage || witness.NativeRange != nativeRange || witness.FusedRelease != fused || witness.ScalarCoalesce != scalarCoalesce || witness.CoalesceAuto != coalesceAuto {
 		t.Fatalf("wrong owned child boundary: %+v", witness)
 	}
 	if err := command.Process.Kill(); err != nil {
@@ -235,7 +255,7 @@ func runWholeFileNativeCrashCase(t *testing.T, nativeRange, fused, scalarCoalesc
 	}
 	checkWholeFileCrashWitness(t, witness)
 	cold := readWholeFileCrashColdCut(t, root, witness)
-	t.Logf("SIGKILL nativeRange=%t fused=%t coalesce=%t stage=%s PID=%d range=%d..%d group=%d batches=%d cold Last/Applied=%d/%d placement/namespace=%d/%d", nativeRange, fused, scalarCoalesce, stage, witness.PID, witness.First, witness.Last, witness.CoalesceMaxGroup, witness.CoalesceBatches, cold.status.Last, cold.status.Applied, cold.placement, cold.namespace)
+	t.Logf("SIGKILL nativeRange=%t fused=%t coalesce=%s stage=%s PID=%d range=%d..%d group=%d batches=%d cold Last/Applied=%d/%d placement/namespace=%d/%d", nativeRange, fused, coalesceMode, stage, witness.PID, witness.First, witness.Last, witness.CoalesceMaxGroup, witness.CoalesceBatches, cold.status.Last, cold.status.Applied, cold.placement, cold.namespace)
 
 	// No Close runs in the child. This constructor reopens those exact files,
 	// with fresh RAM, HTTP endpoints and client sessions; it may FenceAll after
@@ -304,15 +324,16 @@ func TestWholeFileNativeCrashHelper(t *testing.T) {
 		t.Fatal("fused batch release requires the native range lane")
 	}
 	coalesceValue := os.Getenv(wholeFileCrashCoalesceEnv)
-	if coalesceValue != "" && coalesceValue != "false" && coalesceValue != "true" {
+	if coalesceValue != "" && coalesceValue != "false" && coalesceValue != "true" && coalesceValue != "explicit" && coalesceValue != "auto" {
 		t.Fatalf("invalid scalar coalesce selection %q", coalesceValue)
 	}
-	scalarCoalesce := coalesceValue == "true"
+	scalarCoalesce := coalesceValue != "" && coalesceValue != "false"
+	coalesceAuto := coalesceValue == "auto"
 	if scalarCoalesce && !nativeRange {
 		t.Fatal("scalar publish-close coalescing requires the native range lane")
 	}
 	var mu sync.Mutex
-	witness := wholeFileCrashWitness{PID: os.Getpid(), Stage: stage, NativeRange: nativeRange, FusedRelease: fused, ScalarCoalesce: scalarCoalesce}
+	witness := wholeFileCrashWitness{PID: os.Getpid(), Stage: stage, NativeRange: nativeRange, FusedRelease: fused, ScalarCoalesce: scalarCoalesce, CoalesceAuto: coalesceAuto}
 	var f *cdcConsensusFixture
 	stop := func(n *cdcConsensusNode) {
 		mu.Lock()
@@ -389,21 +410,42 @@ func TestWholeFileNativeCrashHelper(t *testing.T) {
 	}
 	f = newConsensusFixtureAtRootWithNativeRange(t, root, true, false, true, true, true, nativeRange, hooks, func(cfg *ServerConfig) {
 		if scalarCoalesce {
-			cfg.PublishCloseCoalesceWindow = 5 * time.Millisecond
-			// The -race re-exec child schedules eight HTTP handlers more
-			// slowly than the production five-millisecond window. Hold every
-			// admitted caller at the coalescer boundary until the whole
-			// maximum group has arrived, then let the real queue/window
-			// scheduler form the group. This seam is nil in production.
-			var arrivals atomic.Int32
-			allArrived := make(chan struct{})
-			cfg.publishCloseArrival = func() {
-				if arrivals.Add(1) == wholeFileCrashCount {
-					close(allArrived)
+			if coalesceAuto {
+				cfg.PublishCloseCoalesceAuto = true
+				// Auto mode intentionally dispatches a lone caller without
+				// waiting. Hold the local worker until all eight admitted
+				// callers own queue slots so the test exercises the real
+				// overlap path rather than eight sequential scalar lanes.
+				var admitted atomic.Int32
+				allAdmitted := make(chan struct{})
+				cfg.publishCloseAdmitted = func() {
+					if admitted.Add(1) == wholeFileCrashCount {
+						close(allAdmitted)
+					}
 				}
-				select {
-				case <-allArrived:
-				case <-time.After(10 * time.Second):
+				cfg.publishCloseWorkerStart = func() {
+					select {
+					case <-allAdmitted:
+					case <-time.After(10 * time.Second):
+					}
+				}
+			} else {
+				cfg.PublishCloseCoalesceWindow = 5 * time.Millisecond
+				// The -race re-exec child schedules eight HTTP handlers more
+				// slowly than the production five-millisecond window. Hold every
+				// admitted caller at the coalescer boundary until the whole
+				// maximum group has arrived, then let the real queue/window
+				// scheduler form the group. This seam is nil in production.
+				var arrivals atomic.Int32
+				allArrived := make(chan struct{})
+				cfg.publishCloseArrival = func() {
+					if arrivals.Add(1) == wholeFileCrashCount {
+						close(allArrived)
+					}
+					select {
+					case <-allArrived:
+					case <-time.After(10 * time.Second):
+					}
 				}
 			}
 		}
