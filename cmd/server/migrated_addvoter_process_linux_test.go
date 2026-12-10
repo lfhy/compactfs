@@ -26,9 +26,12 @@ import (
 )
 
 const (
-	metaMigratedAddVoterEnv        = "COMPACTFS_META_MIGRATED_ADD_VOTER"
-	metaMigratedStartedRollbackEnv = "COMPACTFS_META_MIGRATED_STARTED_ROLLBACK"
-	metaMigratedAddVoterID         = "meta-4"
+	metaMigratedAddVoterEnv            = "COMPACTFS_META_MIGRATED_ADD_VOTER"
+	metaMigratedAddVoterIDsEnv         = "COMPACTFS_META_MIGRATED_ADD_VOTERS"
+	metaMigratedStartedRollbackEnv     = "COMPACTFS_META_MIGRATED_STARTED_ROLLBACK"
+	metaMigratedFiveStartedRollbackEnv = "COMPACTFS_META_MIGRATED_FIVE_MEMBER_STARTED_ROLLBACK"
+	metaMigratedAddVoterID             = "meta-4"
+	metaMigratedAddVoterFiveID         = "meta-5"
 )
 
 // TestMetaMigratedHashiCorpAddVoterColdRestartProcesses is intentionally an
@@ -64,10 +67,53 @@ func TestMetaMigratedHashiCorpStartedRollbackProcesses(t *testing.T) {
 	runMetaFirstStartServingWeightedToHashiCorpProcesses(t, false)
 }
 
+// TestMetaMigratedHashiCorpFiveMemberStartedRollbackProcesses is the opt-in
+// same-host process regression for a rollback target wider than four voters.
+// It performs two real authenticated AddVoter calls (meta-4 then meta-5),
+// cold-restarts all five processes, and then runs the same started-rollback
+// lifecycle over the derived five-member effective target. The immutable
+// migrated target and conversion receipt remain the original three members.
+// This is not cross-host, power-loss or formal performance evidence.
+func TestMetaMigratedHashiCorpFiveMemberStartedRollbackProcesses(t *testing.T) {
+	if os.Getenv(metaMigratedFiveStartedRollbackEnv) != "1" {
+		t.Skip("set COMPACTFS_META_MIGRATED_FIVE_MEMBER_STARTED_ROLLBACK=1, COMPACTFS_META_FIRST_START_SERVING_ROOT to an owned disk2/disk4 root and CPFS_META_ROLLOUT_PRODUCT_BINARY to a product ELF")
+	}
+	t.Setenv(metaMigratedAddVoterEnv, "1")
+	t.Setenv(metaMigratedAddVoterIDsEnv, metaMigratedAddVoterID+","+metaMigratedAddVoterFiveID)
+	t.Setenv(metaMigratedStartedRollbackEnv, "1")
+	runMetaFirstStartServingWeightedToHashiCorpProcesses(t, false)
+}
+
+func metaMigratedAddVoterIDs(t *testing.T) []string {
+	t.Helper()
+	raw := strings.TrimSpace(os.Getenv(metaMigratedAddVoterIDsEnv))
+	if raw == "" {
+		raw = metaMigratedAddVoterID
+	}
+	parts := strings.Split(raw, ",")
+	ids := make([]string, 0, len(parts))
+	seen := make(map[string]struct{}, len(parts))
+	for _, part := range parts {
+		id := strings.TrimSpace(part)
+		if id == "" {
+			t.Fatalf("%s contains an empty member id", metaMigratedAddVoterIDsEnv)
+		}
+		if id == "meta-1" || id == "meta-2" || id == "meta-3" {
+			t.Fatalf("%s must name plan-added voters, not immutable target member %s", metaMigratedAddVoterIDsEnv, id)
+		}
+		if _, ok := seen[id]; ok {
+			t.Fatalf("%s contains duplicate member %s", metaMigratedAddVoterIDsEnv, id)
+		}
+		seen[id] = struct{}{}
+		ids = append(ids, id)
+	}
+	return ids
+}
+
 func publishMetaMigratedAddVoterPlan(t *testing.T, configPath, planPath string, target cm.HashiCorpTargetManifest, identity cluster.Config, bootstrap, planned []cluster.HashicorpConsensusMember, pins map[string]string) hashicorpraft.MembershipPlan {
 	t.Helper()
-	if len(target.Members) != 3 || len(bootstrap) != 3 || len(planned) != 4 {
-		t.Fatalf("add-voter fixture requires target/bootstrap=3 and planned=4: target=%d bootstrap=%d planned=%d", len(target.Members), len(bootstrap), len(planned))
+	if len(target.Members) != 3 || len(bootstrap) != 3 || len(planned) <= 3 || len(pins) != len(planned) {
+		t.Fatalf("add-voter fixture requires target/bootstrap=3, planned>3 and one pin per planned member: target=%d bootstrap=%d planned=%d pins=%d", len(target.Members), len(bootstrap), len(planned), len(pins))
 	}
 	if err := os.MkdirAll(filepath.Dir(planPath), 0o700); err != nil {
 		t.Fatal(err)
@@ -84,8 +130,8 @@ func publishMetaMigratedAddVoterPlan(t *testing.T, configPath, planPath string, 
 			plannedMember.Incarnation = original.Incarnation
 			plannedMember.Epoch = original.Epoch
 		} else {
-			// meta-4 is absent from the immutable target manifest. Its
-			// producer identity must be explicit and distinct from its Raft
+			// Plan-added voters are absent from the immutable target manifest. Their
+			// producer identity must be explicit and distinct from their Raft
 			// server ID; the runtime config carries the same incarnation/epoch.
 			plannedMember.PeerNodeID = "raft:" + member.ID
 			plannedMember.Incarnation = identity.Incarnation
@@ -127,8 +173,8 @@ func publishMetaMigratedAddVoterPlan(t *testing.T, configPath, planPath string, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan == nil || plan.Revision != 1 || len(plan.Members) != 4 || len(plan.PreviousMembers) != 0 || len(plan.PeerCertificates) != 4 {
-		t.Fatalf("published add-voter plan is not revision 1 with four pinned members: %+v", plan)
+	if plan == nil || plan.Revision != 1 || len(plan.Members) != len(planned) || len(plan.PreviousMembers) != 0 || len(plan.PeerCertificates) != len(planned) {
+		t.Fatalf("published add-voter plan is not revision 1 with one pin per planned member: %+v", plan)
 	}
 	for _, member := range plan.Members {
 		if member.PeerNodeID == "" || member.Incarnation == "" || member.Epoch == 0 {
@@ -246,17 +292,17 @@ func memberPlanIDs(members []hashicorpraft.MembershipMember) []string {
 	return ids
 }
 
-// runMetaMigratedAddVoterColdRestart owns only the two actions this lane adds:
-// the authenticated online AddVoter and a clean four-process restart. All
-// original migration activation, serving grants and RF3 Payload I/O remain the
-// caller's real product work.
+// runMetaMigratedAddVoterColdRestart owns only the actions this lane adds: one
+// authenticated online AddVoter per plan-added process followed by a clean
+// restart of the complete set. All original migration activation, serving
+// grants and RF3 Payload I/O remain the caller's real product work.
 func runMetaMigratedAddVoterColdRestart(
 	t *testing.T,
 	root string,
 	nodes []*metaFirstStartServingProcess,
 	specs []metaFirstStartServingSpec,
-	meta4 *metaFirstStartServingProcess,
-	meta4Spec metaFirstStartServingSpec,
+	addedNodes []*metaFirstStartServingProcess,
+	addedSpecs []metaFirstStartServingSpec,
 	ids []string,
 	target cm.HashiCorpTargetManifest,
 	fence cm.MigrationFence,
@@ -271,15 +317,22 @@ func runMetaMigratedAddVoterColdRestart(
 	dataSpecs []metaFirstStartServingSpec,
 ) {
 	t.Helper()
-	if len(nodes) != 3 || len(specs) != 3 || len(ids) != 3 || meta4 == nil {
-		t.Fatalf("migrated add-voter lane requires the original three processes plus meta-4")
+	if len(nodes) != 3 || len(specs) != 3 || len(ids) != 3 || len(addedNodes) == 0 || len(addedNodes) != len(addedSpecs) {
+		t.Fatalf("migrated add-voter lane requires the original three processes plus at least one plan-added process: nodes=%d specs=%d ids=%d addedNodes=%d addedSpecs=%d", len(nodes), len(specs), len(ids), len(addedNodes), len(addedSpecs))
 	}
 	plan, err := hashicorpraft.LoadMembershipPlanFile(planPath)
 	if err != nil || plan == nil {
 		t.Fatalf("load staged add-voter plan: %v", err)
 	}
-	allIDs := append(append([]string(nil), ids...), metaMigratedAddVoterID)
-	allNodes := append(append([]*metaFirstStartServingProcess(nil), nodes...), meta4)
+	allIDs := append([]string(nil), ids...)
+	allNodes := append([]*metaFirstStartServingProcess(nil), nodes...)
+	for i, spec := range addedSpecs {
+		if spec.Label == "" || addedNodes[i] == nil {
+			t.Fatalf("plan-added process %d has incomplete spec/node", i)
+		}
+		allIDs = append(allIDs, spec.Label)
+		allNodes = append(allNodes, addedNodes[i])
+	}
 	allURLs := make([]string, 0, len(allNodes))
 	for _, node := range allNodes {
 		allURLs = append(allURLs, node.spec.Advertise)
@@ -289,27 +342,36 @@ func runMetaMigratedAddVoterColdRestart(
 	if got := memberIDs(before.Members); strings.Join(got, ",") != strings.Join(ids, ",") {
 		t.Fatalf("initial committed membership = %v, want bootstrap %v", got, ids)
 	}
-	added := metaMigratedAddVoter(t, specs[leader].Advertise, identity, metaMigratedAddVoterID, meta4Spec.Config.Consensus.Hashicorp.Advertise)
-	if got := memberIDs(added.Members); strings.Join(got, ",") != strings.Join(allIDs, ",") {
-		t.Fatalf("membership after AddVoter = %v, want %v", got, allIDs)
-	}
-	leaderStatus, err := metaFirstStartServingStatus(httpClient, specs[leader].Advertise)
-	if err != nil {
-		t.Fatal(err)
-	}
-	meta4Status := waitMetaMigratedAddVoterMember(t, httpClient, meta4, leaderStatus.Last)
-	// The empty-root voter cannot replace its running native engines in
-	// place. Its FSM must persist the exact InstallSnapshot cut, return the
-	// typed restart signal and let the product supervisor reopen the process;
-	// only that startup path installs the native domains. Keep the product
-	// log as direct evidence instead of inferring this from applied state.
-	meta4Log, err := os.ReadFile(meta4.logPath)
-	if err != nil {
-		t.Fatalf("read meta-4 product log: %v", err)
-	}
-	meta4SnapshotRestart := strings.Contains(string(meta4Log), "compactfs Meta runtime snapshot restart attempt=")
-	if !meta4SnapshotRestart {
-		t.Fatalf("meta-4 never reported the typed runtime InstallSnapshot restart; log=%s", meta4.logPath)
+	addedStatuses := make(map[string]cm.Status, len(addedSpecs))
+	addedSnapshotRestarts := make(map[string]bool, len(addedSpecs))
+	var added metaAuthorityMembershipResult
+	for index, spec := range addedSpecs {
+		added = metaMigratedAddVoter(t, specs[leader].Advertise, identity, spec.Label, spec.Config.Consensus.Hashicorp.Advertise)
+		want := append([]string(nil), allIDs[:len(ids)+index+1]...)
+		sort.Strings(want)
+		if got := memberIDs(added.Members); strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Fatalf("membership after AddVoter %s = %v, want %v", spec.Label, got, want)
+		}
+		leaderStatus, err := metaFirstStartServingStatus(httpClient, specs[leader].Advertise)
+		if err != nil {
+			t.Fatal(err)
+		}
+		addedStatuses[spec.Label] = waitMetaMigratedAddVoterMember(t, httpClient, addedNodes[index], leaderStatus.Last)
+		// An empty-root voter cannot replace its running native engines in
+		// place. Its FSM must persist the exact InstallSnapshot cut, return the
+		// typed restart signal and let the product supervisor reopen the
+		// process; only that startup path installs the native domains. Keep the
+		// product log as direct evidence instead of inferring this from applied
+		// state.
+		productLog, err := os.ReadFile(addedNodes[index].logPath)
+		if err != nil {
+			t.Fatalf("read %s product log: %v", spec.Label, err)
+		}
+		restarted := strings.Contains(string(productLog), "compactfs Meta runtime snapshot restart attempt=")
+		if !restarted {
+			t.Fatalf("%s never reported the typed runtime InstallSnapshot restart; log=%s", spec.Label, addedNodes[index].logPath)
+		}
+		addedSnapshotRestarts[spec.Label] = restarted
 	}
 	warmPayload := metaRestartPayload("migrated HashiCorp add-voter warm payload", 32<<10)
 	writeMetaRestartFile(t, t.Context(), client, "migrated-add-voter.bin", warmPayload)
@@ -341,25 +403,27 @@ func runMetaMigratedAddVoterColdRestart(
 	}
 	restartAt := time.Now()
 	coldSpecs := append([]metaFirstStartServingSpec(nil), specs...)
-	coldMeta4 := meta4Spec
-	// meta-4 is outside the bootstrap set, so JoinExisting must remain true on
-	// every reopen: the plan authorizes an existing-data join, while a missing
-	// durable state on first start simply waits for the leader. Clearing the
-	// flag would make the adapter reject the non-bootstrap member before it
-	// can read its retained Raft log.
-	coldCfg := coldMeta4.Config
-	coldHashicorp := cloneMetaMigratedHashicorpConfig(coldCfg.Consensus.Hashicorp)
-	coldHashicorp.JoinExisting = true
-	coldCfg.Consensus = &cluster.ConsensusConfig{Version: 1, GroupID: coldCfg.Consensus.GroupID, Generation: coldCfg.Consensus.Generation,
-		Engine: "hashicorp-raft", Members: append([]cluster.ConsensusMember(nil), coldCfg.Consensus.Members...), Hashicorp: coldHashicorp}
-	coldMeta4.Config = coldCfg
-	coldSpecs = append(coldSpecs, coldMeta4)
+	for _, spec := range addedSpecs {
+		// Plan-added members are outside the bootstrap set, so JoinExisting
+		// must remain true on every reopen: the plan authorizes an
+		// existing-data join, while a missing durable state on first start
+		// simply waits for the leader. Clearing the flag would make the adapter
+		// reject the non-bootstrap member before it can read its retained Raft
+		// log.
+		coldCfg := spec.Config
+		coldHashicorp := cloneMetaMigratedHashicorpConfig(coldCfg.Consensus.Hashicorp)
+		coldHashicorp.JoinExisting = true
+		coldCfg.Consensus = &cluster.ConsensusConfig{Version: 1, GroupID: coldCfg.Consensus.GroupID, Generation: coldCfg.Consensus.Generation,
+			Engine: "hashicorp-raft", Members: append([]cluster.ConsensusMember(nil), coldCfg.Consensus.Members...), Hashicorp: coldHashicorp}
+		spec.Config = coldCfg
+		coldSpecs = append(coldSpecs, spec)
+	}
 	coldNodes := make([]*metaFirstStartServingProcess, len(coldSpecs))
 	for i, spec := range coldSpecs {
 		coldNodes[i] = startMetaFirstStartServingProcess(t, root, spec)
 	}
 	coldLeader, coldStatus := waitMetaFirstStartServingLeader(t, httpClient, coldNodes, beforeStop.Last, true, beforeStop.Term)
-	coldMembership := metaMigratedMembershipConfig(t, coldSpecs[coldLeader].Advertise, identity, 4)
+	coldMembership := metaMigratedMembershipConfig(t, coldSpecs[coldLeader].Advertise, identity, len(allIDs))
 	if got := memberIDs(coldMembership.Members); strings.Join(got, ",") != strings.Join(allIDs, ",") {
 		t.Fatalf("cold-restarted committed membership = %v, want %v", got, allIDs)
 	}
@@ -389,27 +453,26 @@ func runMetaMigratedAddVoterColdRestart(
 			t.Fatalf("cold member %s has unstable applied status: %+v", id, status)
 		}
 	}
-	// Every cold member, including the new voter, must have applied the same
-	// three native domains. In addition, meta-4's namespace database must be
-	// bound to the local placement identity and its replicated sequence must
+	// Every cold member, including every plan-added voter, must have applied
+	// the same three native domains. Each new member's namespace database must
+	// be bound to the local placement identity and its replicated sequence must
 	// equal the committed namespace watermark; this is the exact state that
-	// previously made the new voter fail the first service open as leader.
+	// previously made a new voter fail the first service open as leader.
 	leaderApplied := coldStatuses[allIDs[coldLeader]].DomainApplied
 	for id, status := range coldStatuses {
 		if !reflect.DeepEqual(status.DomainApplied, leaderApplied) {
 			t.Fatalf("cold member %s domain applied=%v, want leader %v", id, status.DomainApplied, leaderApplied)
 		}
 	}
-	// Clean-stop the four cold-started processes before opening their native
-	// files; bbolt holds an exclusive lock while the product process lives.
+	// Clean-stop all cold-started processes before opening their native files;
+	// bbolt holds an exclusive lock while the product process lives.
 	for _, node := range coldNodes {
 		node.stop(t)
 	}
 	nativeRoots := make(map[string]string, len(allIDs))
-	for _, id := range ids {
+	for _, id := range allIDs {
 		nativeRoots[id] = filepath.Join(root, id, "native")
 	}
-	nativeRoots[metaMigratedAddVoterID] = filepath.Join(root, metaMigratedAddVoterID, "native")
 	targetPlacementIdentity := ""
 	for _, id := range allIDs {
 		namespacePath := filepath.Join(nativeRoots[id], "namespace.db")
@@ -441,8 +504,10 @@ func runMetaMigratedAddVoterColdRestart(
 				id, namespaceApplied, placement.AppliedSequence, leaderApplied["namespace"], leaderApplied["placement"])
 		}
 	}
-	if _, err := os.Lstat(cm.HashiCorpTargetManifestPath(filepath.Join(root, metaMigratedAddVoterID, "authority"))); !os.IsNotExist(err) {
-		t.Fatalf("meta-4 unexpectedly acquired an immutable target manifest: %v", err)
+	for _, id := range allIDs[len(ids):] {
+		if _, err := os.Lstat(cm.HashiCorpTargetManifestPath(filepath.Join(root, id, "authority"))); !os.IsNotExist(err) {
+			t.Fatalf("plan-added member %s unexpectedly acquired an immutable target manifest: %v", id, err)
+		}
 	}
 	for _, id := range ids {
 		loaded, err := cm.LoadHashiCorpTargetManifest(cm.HashiCorpTargetManifestPath(roots[id]))
@@ -474,17 +539,17 @@ func runMetaMigratedAddVoterColdRestart(
 		ColdRestartDuration    string               `json:"cold_restart_duration"`
 		WarmStatuses           map[string]cm.Status `json:"warm_statuses"`
 		ColdStatuses           map[string]cm.Status `json:"cold_statuses"`
-		WarmMeta4Status        cm.Status            `json:"warm_meta4_status"`
+		WarmAddedStatuses      map[string]cm.Status `json:"warm_added_statuses"`
 		ColdLeader             string               `json:"cold_leader"`
 		ColdLeaderStatus       cm.Status            `json:"cold_leader_status"`
 		TargetManifestMembers  int                  `json:"target_manifest_members"`
 		CleanStopBeforeRestart bool                 `json:"clean_stop_before_restart"`
-		Meta4SnapshotRestart   bool                 `json:"meta4_snapshot_restart_observed"`
+		AddedSnapshotRestarts  map[string]bool      `json:"added_snapshot_restart_observed"`
 	}{1, "meta-migrated-hashicorp-addvoter-clean-cold-restart", true, false, false, false, false,
 		ids, memberIDs(bootstrapMembersForEvidence(plan)), plan.Revision, plan.Digest, memberPlanIDs(plan.Members),
 		memberIDs(before.Members), memberIDs(added.Members), memberIDs(coldMembership.Members),
 		hex.EncodeToString(warmPayloadSum[:]), hex.EncodeToString(coldPayloadSum[:]), warmDuration.String(), coldDuration.String(),
-		warmStatuses, coldStatuses, meta4Status, coldSpecs[coldLeader].Label, coldStatus, len(target.Members), true, meta4SnapshotRestart}
+		warmStatuses, coldStatuses, addedStatuses, coldSpecs[coldLeader].Label, coldStatus, len(target.Members), true, addedSnapshotRestarts}
 	evidenceRaw, err := json.MarshalIndent(evidence, "", "  ")
 	if err != nil {
 		t.Fatal(err)
@@ -499,10 +564,10 @@ func runMetaMigratedAddVoterColdRestart(
 		node.stop(t)
 	}
 	if os.Getenv(metaMigratedStartedRollbackEnv) == "1" {
-		// The full four-member started-rollback lane needs the same four real
-		// processes running again after the cold-restart proof above stopped
-		// them to inspect their native files. This restart is still part of the
-		// already-required AddVoter -> cold restart -> started-rollback flow.
+		// The full started-rollback lane needs the same real process set running
+		// again after the cold-restart proof above stopped them to inspect their
+		// native files. This restart is still part of the already-required
+		// AddVoter -> cold restart -> started-rollback flow.
 		finalSpecs := append([]metaFirstStartServingSpec(nil), coldSpecs...)
 		for i := range finalSpecs {
 			finalSpecs[i].TargetStop = true
@@ -513,7 +578,7 @@ func runMetaMigratedAddVoterColdRestart(
 			finalNodes[i] = startMetaFirstStartServingProcess(t, root, spec)
 		}
 		finalLeader, finalStatus := waitMetaFirstStartServingLeader(t, httpClient, finalNodes, coldStatus.Last, true, coldStatus.Term)
-		runMetaMigratedStartedRollbackFourMember(t, root, rollout, finalNodes, finalSpecs, dataNodes, dataSpecs, allIDs, roots, identity, finalLeader, finalStatus, httpClient, fence, planPath)
+		runMetaMigratedStartedRollbackLifecycle(t, root, rollout, finalNodes, finalSpecs, dataNodes, dataSpecs, allIDs, roots, identity, finalLeader, finalStatus, httpClient, fence, planPath)
 	}
 }
 

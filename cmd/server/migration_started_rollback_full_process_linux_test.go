@@ -57,11 +57,11 @@ func metaStartedRollbackFullEnabled() bool {
 // started-rollback lane after prepare: it publishes one exact target-stop
 // intent per member and runs the product `started-rollback-target-proof`
 // through three crash windows. First only one non-leader target can complete
-// its stop (the other two endpoints are held by test-owned listeners), and the
+// its stop (the remaining endpoints are held by test-owned listeners), and the
 // coordinator is SIGKILLed with exactly one target-owned stopped marker on
 // disk. The resumed coordinator must recover that member from its own marker
-// without redialing it, then stop the two members that never saw a request. It
-// is SIGKILLed again once all three markers exist but before any completion or
+// without redialing it, then stop the members that never saw a request. It is
+// SIGKILLed again once every marker exists but before any completion or
 // target proof, so the third invocation rebuilds the completions, post-stop
 // inventory and target proof offline from the durable stopped state. The run
 // then copies the complete stopped Authority roots with the product
@@ -271,7 +271,7 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		"--started-rollback-pre-stop-frontier=" + frontier,
 	}
 	targetArgs := append(append(append(append([]string{}, common...), "started-rollback-target-proof"), base...), append(ownerArgs, intentArgs...)...)
-	// Window 1: one target stopped, two held targets still serving.
+	// Window 1: one target stopped, the remaining held targets still serving.
 	partialRun := startStartedRollbackProductCommand(t, rollout.productBinary, root, targetArgs)
 	waitStartedRollbackNodeOrProductExit(t, nodes[partialVictim], partialRun, 20*time.Second, "partial-stop target "+ids[partialVictim])
 	victimMarkerPath := cm.HashiCorpTargetStopStoppedMarkerPath(intentDirectories[ids[partialVictim]])
@@ -320,7 +320,7 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	if got := startedRollbackFileSHA256(t, victimMarkerPath); got != victimMarkerSHA {
 		t.Fatalf("the resumed coordinator rewrote the stopped marker of %s: %s != %s", ids[partialVictim], got, victimMarkerSHA)
 	}
-	t.Logf("resumed coordinator recovered %s from its own stopped marker and stopped the two held targets; SIGKILL before target proof", ids[partialVictim])
+	t.Logf("resumed coordinator recovered %s from its own stopped marker and stopped the %d held targets; SIGKILL before target proof", ids[partialVictim], len(partialHeld))
 
 	// Window 3: every target stopped and the Authority writer is gone, so the
 	// product must rebuild completions, post-stop inventory and target proof

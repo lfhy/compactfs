@@ -19,12 +19,12 @@ import (
 	"github.com/lfhy/compactfs/utils/hashicorpraft"
 )
 
-// runMetaMigratedStartedRollbackFourMember derives the exact four-member
-// effective target from the immutable three-member migrated target and the
-// live revision-1 membership plan, then drives the real started-rollback
-// product stages over the running AddVoter result. The plan artifact is the
-// only place that widens the rollback member set; hashicorp-target.json on the
-// three original roots stays byte-identical at three members.
+// runMetaMigratedStartedRollbackLifecycle derives the exact effective target
+// from the immutable three-member migrated target and the live revision-1
+// membership plan, then drives the real started-rollback product stages over
+// the running AddVoter result. The plan artifact is the only place that widens
+// the rollback member set; hashicorp-target.json on the three original roots
+// stays byte-identical at three members.
 //
 // The scope is same-host loopback real product processes. The target stop is
 // the real authenticated target-stop RPC (with two injected coordinator
@@ -185,34 +185,34 @@ func metaMigratedStartedRollbackMapSHA256(directories map[string]string) (string
 	return hex.EncodeToString(sum[:]), nil
 }
 
-func runMetaMigratedStartedRollbackFourMember(t *testing.T, root string, rollout *metaInitializationTransitionRollout,
+func runMetaMigratedStartedRollbackLifecycle(t *testing.T, root string, rollout *metaInitializationTransitionRollout,
 	nodes []*metaFirstStartServingProcess, specs []metaFirstStartServingSpec,
 	dataNodes []*metaFirstStartServingProcess, dataSpecs []metaFirstStartServingSpec,
 	ids []string, roots map[string]string, identity cluster.Config, leader int, leaderStatus cm.Status,
 	httpClient *http.Client, fence cm.MigrationFence, membershipPlanPath string) {
 	t.Helper()
 	if rollout == nil || rollout.productBinary == "" {
-		t.Fatal("four-member started rollback requires the product ELF lane")
+		t.Fatal("started rollback with plan-added members requires the product ELF lane")
 	}
-	if len(ids) != 4 || len(nodes) != 4 || len(specs) != 4 || len(dataNodes) == 0 {
-		t.Fatalf("four-member started rollback fixture mismatch: ids=%d nodes=%d specs=%d data=%d", len(ids), len(nodes), len(specs), len(dataNodes))
+	if len(ids) <= 3 || len(nodes) != len(ids) || len(specs) != len(ids) || len(dataNodes) == 0 {
+		t.Fatalf("plan-widened started rollback fixture mismatch: ids=%d nodes=%d specs=%d data=%d", len(ids), len(nodes), len(specs), len(dataNodes))
 	}
 	if leader < 0 || leader >= len(nodes) {
-		t.Fatalf("four-member started rollback leader index %d is invalid", leader)
+		t.Fatalf("started rollback leader index %d is invalid", leader)
 	}
 	source, err := cm.LoadHashiCorpTargetManifest(rollout.cfg.HashiCorpTargetManifestPath)
 	if err != nil {
 		t.Fatalf("load immutable migrated target: %v", err)
 	}
 	if source.FormatVersion != 1 || len(source.Members) != 3 {
-		t.Fatalf("four-member rollback must start from the immutable three-member target: %+v", source)
+		t.Fatalf("plan-widened rollback must start from the immutable three-member target: %+v", source)
 	}
 	plan, err := hashicorpraft.LoadMembershipPlanFile(membershipPlanPath)
 	if err != nil || plan == nil {
 		t.Fatalf("load live membership plan: %v", err)
 	}
-	if plan.Revision != 1 || len(plan.Members) != 4 {
-		t.Fatalf("four-member rollback requires the revision-1 four-member live plan: %+v", plan)
+	if plan.Revision != 1 || len(plan.Members) != len(ids) {
+		t.Fatalf("plan-widened rollback requires a revision-1 live plan for all %d processes: %+v", len(ids), plan)
 	}
 	// The migrated process fixture performs the real first-start migration
 	// outside the legacy Step/Start coordinator, so its rollout state file did
@@ -228,11 +228,8 @@ func runMetaMigratedStartedRollbackFourMember(t *testing.T, root string, rollout
 	states := make(map[string]string, len(ids))
 	for _, id := range ids {
 		destination := roots[id]
-		if id == metaMigratedAddVoterID {
-			destination = filepath.Join(root, id, "authority")
-		}
 		if destination == "" {
-			t.Fatalf("missing Authority destination for %s", id)
+			destination = filepath.Join(root, id, "authority")
 		}
 		destinations[id] = destination
 		quarantines[id] = filepath.Join(root, "started-rollback-quarantine", id)
@@ -241,14 +238,14 @@ func runMetaMigratedStartedRollbackFourMember(t *testing.T, root string, rollout
 	planPath := filepath.Join(root, "started-rollback-plan.json")
 	value, err := clusterruntime.BuildHashiCorpStartedRollbackPlan(source, *plan, destinations, quarantines, states, time.Now().UTC())
 	if err != nil {
-		t.Fatalf("derive four-member started-rollback plan: %v", err)
+		t.Fatalf("derive plan-widened started-rollback plan: %v", err)
 	}
-	if value.Target.FormatVersion != 2 || len(value.Target.Members) != 4 || value.SourceTargetDigest != source.TargetDigest ||
+	if value.Target.FormatVersion != 2 || len(value.Target.Members) != len(ids) || value.SourceTargetDigest != source.TargetDigest ||
 		value.Target.MembershipPlanRevision != plan.Revision || value.Target.MembershipPlanDigest != plan.Digest {
-		t.Fatalf("derived four-member rollback target lost its immutable/plan binding: %+v", value.Target)
+		t.Fatalf("derived plan-widened rollback target lost its immutable/plan binding: %+v", value.Target)
 	}
 	if err := clusterruntime.PublishHashiCorpStartedRollbackPlan(planPath, value); err != nil {
-		t.Fatalf("publish four-member started-rollback plan: %v", err)
+		t.Fatalf("publish plan-widened started-rollback plan: %v", err)
 	}
 	planSHA, err := clusterruntime.HashiCorpStartedRollbackPlanSHA256(value)
 	if err != nil {
@@ -281,7 +278,7 @@ func runMetaMigratedStartedRollbackFourMember(t *testing.T, root string, rollout
 	// Files read before beginning the owner barrier.
 	readMetaRestartFile(t, t.Context(), preCutClient, "started-rollback-pre-cut.bin", preCutPayload)
 	if err := preCutClient.Close(); err != nil {
-		t.Fatalf("close four-member started-rollback pre-cut client: %v", err)
+		t.Fatalf("close plan-widened started-rollback pre-cut client: %v", err)
 	}
 	runMetaStartedRollbackPrepareOwnerProduct(t, httpClient, root, rollout, ids[leader], specs[leader].Advertise, identity, value.Target, endpoints)
 	runMetaStartedRollbackFullLifecycle(t, root, rollout, nodes, dataNodes, specs, dataSpecs, ids,
@@ -290,7 +287,7 @@ func runMetaMigratedStartedRollbackFourMember(t *testing.T, root string, rollout
 	fullLifecyclePath := filepath.Join(root, "started-rollback-full-lifecycle.json")
 	fullLifecycleRaw, err := os.ReadFile(fullLifecyclePath)
 	if err != nil {
-		t.Fatalf("read retained four-member started-rollback record: %v", err)
+		t.Fatalf("read retained plan-widened started-rollback record: %v", err)
 	}
 	evidence := struct {
 		Version                     int             `json:"version"`
@@ -310,7 +307,7 @@ func runMetaMigratedStartedRollbackFourMember(t *testing.T, root string, rollout
 		Leader                      string          `json:"leader"`
 		LeaderTerm                  uint64          `json:"leader_term"`
 		FullLifecycleRecord         json.RawMessage `json:"full_lifecycle_record"`
-	}{1, "meta-migrated-hashicorp-four-member-started-rollback", true, false, false, false,
+	}{1, "meta-migrated-hashicorp-plan-widened-started-rollback", true, false, false, false,
 		len(source.Members), source.TargetDigest, value.Target.FormatVersion, value.MemberIDs(), value.Target.TargetDigest,
 		plan.Revision, plan.Digest, planSHA, ids[leader], leaderStatus.Term, json.RawMessage(fullLifecycleRaw)}
 	raw, err := json.MarshalIndent(evidence, "", "  ")
@@ -321,6 +318,6 @@ func runMetaMigratedStartedRollbackFourMember(t *testing.T, root string, rollout
 	if err := os.WriteFile(evidencePath, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("four-member started rollback closed over effective members=%v leader=%s term=%d plan=%s target=%s evidence=%s; same-host loopback only, not cross-host/power-loss",
+	t.Logf("plan-widened started rollback closed over effective members=%v leader=%s term=%d plan=%s target=%s evidence=%s; same-host loopback only, not cross-host/power-loss",
 		value.MemberIDs(), ids[leader], leaderStatus.Term, plan.Digest, value.Target.TargetDigest, evidencePath)
 }

@@ -802,13 +802,15 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 	}
 	ids := []string{"meta-1", "meta-2", "meta-3"}
 	// The add-voter lane deliberately keeps the migrated target at three
-	// members. The membership plan authorizes a fourth process, but the
-	// immutable hashicorp-target.json and its conversion receipt remain the
-	// original three-member target.
+	// members. The membership plan authorizes one or more plan-added processes,
+	// but the immutable hashicorp-target.json and its conversion receipt remain
+	// the original three-member target.
 	addVoter := !useCoordinator && os.Getenv(metaMigratedAddVoterEnv) == "1"
 	allMetaIDs := append([]string(nil), ids...)
+	var addedVoterIDs []string
 	if addVoter {
-		allMetaIDs = append(allMetaIDs, metaMigratedAddVoterID)
+		addedVoterIDs = metaMigratedAddVoterIDs(t)
+		allMetaIDs = append(allMetaIDs, addedVoterIDs...)
 	}
 	tlsFixture := writeMetaHashiCorpTLS(t, filepath.Join(root, "tls"), allMetaIDs)
 	roots, states := map[string]string{}, map[string]string{}
@@ -932,13 +934,13 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 	}
 	identity.MetaServer, identity.MetaServers = metaURLs[0], metaURLs
 	var addVoterPlanPath string
-	var meta4Spec metaFirstStartServingSpec
-	var metaAddVoterNode *metaFirstStartServingProcess
+	var addedVoterSpecs []metaFirstStartServingSpec
+	var addedVoterNodes []*metaFirstStartServingProcess
 	if addVoter {
 		// Author the same revision-1 plan every process receives. The plan's
-		// bootstrap set is the original three voters; its target set adds
-		// meta-4 with a complete producer identity. The target manifest and
-		// conversion receipt above stay untouched at three members.
+		// bootstrap set is the original three voters; its target set adds every
+		// requested plan member with a complete producer identity. The target
+		// manifest and conversion receipt above stay untouched at three members.
 		planAuthor := identity
 		planAuthor.ReplicaID, planAuthor.ReplicaAccessKeyID = ids[0], "replica-"+ids[0]
 		planAuthor.ReplicaSecretAccessKey = planAuthor.Identities[planAuthor.ReplicaAccessKeyID].SecretAccessKey
@@ -973,32 +975,37 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 		}
 	}
 	if addVoter {
-		meta4Root := filepath.Join(root, metaMigratedAddVoterID)
-		meta4Native := filepath.Join(meta4Root, "native")
-		if err := os.MkdirAll(meta4Native, 0o700); err != nil {
-			t.Fatal(err)
+		addedVoterSpecs = make([]metaFirstStartServingSpec, len(addedVoterIDs))
+		addedVoterNodes = make([]*metaFirstStartServingProcess, len(addedVoterIDs))
+		for j, id := range addedVoterIDs {
+			index := len(ids) + j
+			memberRoot := filepath.Join(root, id)
+			memberNative := filepath.Join(memberRoot, "native")
+			if err := os.MkdirAll(memberNative, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			cfg := identity
+			cfg.ReplicaID, cfg.ReplicaAccessKeyID = id, "replica-"+id
+			cfg.ReplicaSecretAccessKey = cfg.Identities[cfg.ReplicaAccessKeyID].SecretAccessKey
+			hashicorp := &cluster.HashicorpConsensusConfig{GroupID: target.GroupID, Generation: target.Generation, Bind: raftMembers[index].Address, Advertise: raftMembers[index].Address,
+				Members: bootstrapRaftMembers, MembershipPlanFile: addVoterPlanPath, CAFile: tlsFixture.caFile, CertificateFile: tlsFixture.certFiles[index],
+				PrivateKeyFile: tlsFixture.keyFiles[index], ServerName: "127.0.0.1", PeerCertificates: tlsFixture.pins}
+			cfg.Consensus = &cluster.ConsensusConfig{Version: 1, GroupID: target.GroupID, Generation: target.Generation, Engine: "hashicorp-raft", Members: consensusMembers, Hashicorp: hashicorp}
+			configPath := writeConfig(id, cfg)
+			args := []string{"meta", "-c", toml, "--cluster-config", configPath, "--listen", httpAddresses[index], "--advertise", metaURLs[index], "--metadata", filepath.Join(memberNative, "namespace.db"), "--metadata-engine", meta.EngineBolt, "--cluster-index", filepath.Join(memberNative, "placement.db"), "--authority-directory", filepath.Join(memberRoot, "authority"), "--cache", "", "--writeback=false", "--metadata-backup=false", "--codec", "raw", "--worker-mode", "local", "--chunk-size", "64KiB", "--sync-mode", "backend", "--maintenance-interval", "0", "--external-auth=false", "--gw", gatewayURL,
+				"--consensus-engine", "hashicorp-raft", "--hashicorp-bind", raftMembers[index].Address, "--hashicorp-advertise", raftMembers[index].Address,
+				"--hashicorp-ca-file", tlsFixture.caFile, "--hashicorp-certificate-file", tlsFixture.certFiles[index], "--hashicorp-private-key-file", tlsFixture.keyFiles[index],
+				"--hashicorp-server-name", "127.0.0.1", "--hashicorp-members", hashicorpConsensusVoterSpec(bootstrapRaftMembers),
+				"--hashicorp-peer-certificates", strings.Join(hashicorpPins(tlsFixture, allMetaIDs), ","), "--hashicorp-membership-plan", addVoterPlanPath, "--hashicorp-join-existing"}
+			addedVoterSpecs[j] = metaFirstStartServingSpec{Config: cfg, Args: args, Label: id, Advertise: metaURLs[index], Ports: []string{httpAddresses[index], raftMembers[index].Address}}
+			initial := addedVoterSpecs[j]
+			initialCfg := cfg
+			initialHashicorp := *hashicorp
+			initialHashicorp.JoinExisting = true
+			initialCfg.Consensus = &cluster.ConsensusConfig{Version: 1, GroupID: target.GroupID, Generation: target.Generation, Engine: "hashicorp-raft", Members: consensusMembers, Hashicorp: &initialHashicorp}
+			initial.Config = initialCfg
+			addedVoterNodes[j] = startMetaFirstStartServingRuntimeProcess(t, root, initial)
 		}
-		cfg := identity
-		cfg.ReplicaID, cfg.ReplicaAccessKeyID = metaMigratedAddVoterID, "replica-"+metaMigratedAddVoterID
-		cfg.ReplicaSecretAccessKey = cfg.Identities[cfg.ReplicaAccessKeyID].SecretAccessKey
-		meta4Hashicorp := &cluster.HashicorpConsensusConfig{GroupID: target.GroupID, Generation: target.Generation, Bind: raftMembers[3].Address, Advertise: raftMembers[3].Address,
-			Members: bootstrapRaftMembers, MembershipPlanFile: addVoterPlanPath, CAFile: tlsFixture.caFile, CertificateFile: tlsFixture.certFiles[3],
-			PrivateKeyFile: tlsFixture.keyFiles[3], ServerName: "127.0.0.1", PeerCertificates: tlsFixture.pins}
-		cfg.Consensus = &cluster.ConsensusConfig{Version: 1, GroupID: target.GroupID, Generation: target.Generation, Engine: "hashicorp-raft", Members: consensusMembers, Hashicorp: meta4Hashicorp}
-		configPath := writeConfig(metaMigratedAddVoterID, cfg)
-		args := []string{"meta", "-c", toml, "--cluster-config", configPath, "--listen", httpAddresses[3], "--advertise", metaURLs[3], "--metadata", filepath.Join(meta4Native, "namespace.db"), "--metadata-engine", meta.EngineBolt, "--cluster-index", filepath.Join(meta4Native, "placement.db"), "--authority-directory", filepath.Join(meta4Root, "authority"), "--cache", "", "--writeback=false", "--metadata-backup=false", "--codec", "raw", "--worker-mode", "local", "--chunk-size", "64KiB", "--sync-mode", "backend", "--maintenance-interval", "0", "--external-auth=false", "--gw", gatewayURL,
-			"--consensus-engine", "hashicorp-raft", "--hashicorp-bind", raftMembers[3].Address, "--hashicorp-advertise", raftMembers[3].Address,
-			"--hashicorp-ca-file", tlsFixture.caFile, "--hashicorp-certificate-file", tlsFixture.certFiles[3], "--hashicorp-private-key-file", tlsFixture.keyFiles[3],
-			"--hashicorp-server-name", "127.0.0.1", "--hashicorp-members", hashicorpConsensusVoterSpec(bootstrapRaftMembers),
-			"--hashicorp-peer-certificates", strings.Join(hashicorpPins(tlsFixture, allMetaIDs), ","), "--hashicorp-membership-plan", addVoterPlanPath, "--hashicorp-join-existing"}
-		meta4Spec = metaFirstStartServingSpec{Config: cfg, Args: args, Label: metaMigratedAddVoterID, Advertise: metaURLs[3], Ports: []string{httpAddresses[3], raftMembers[3].Address}}
-		initial := meta4Spec
-		initialCfg := cfg
-		initialHashicorp := *meta4Hashicorp
-		initialHashicorp.JoinExisting = true
-		initialCfg.Consensus = &cluster.ConsensusConfig{Version: 1, GroupID: target.GroupID, Generation: target.Generation, Engine: "hashicorp-raft", Members: consensusMembers, Hashicorp: &initialHashicorp}
-		initial.Config = initialCfg
-		metaAddVoterNode = startMetaFirstStartServingRuntimeProcess(t, root, initial)
 	}
 	// The third native manifest file is the actual WAL-only writerlease
 	// participant payload. Its copied bytes are evidence; the product manager
@@ -2283,7 +2290,7 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 	}
 	t.Logf("actual Meta partial release resumed after business: plan=%s completion=%s members=%d", plan.SHA256, completionNodeID, len(ids))
 	if addVoter {
-		runMetaMigratedAddVoterColdRestart(t, root, nodes, specs, metaAddVoterNode, meta4Spec, ids, target, fence, addVoterPlanPath, roots, identity, httpClient, leader, client, rollout, dataNodes, dataSpecs)
+		runMetaMigratedAddVoterColdRestart(t, root, nodes, specs, addedVoterNodes, addedVoterSpecs, ids, target, fence, addVoterPlanPath, roots, identity, httpClient, leader, client, rollout, dataNodes, dataSpecs)
 		return
 	}
 	if err := client.Close(); err != nil {
