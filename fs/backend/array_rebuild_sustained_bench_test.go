@@ -130,15 +130,27 @@ func validateSustainedCoverage(mode sustainedWriteMode, duration time.Duration, 
 	return nil
 }
 
+// sustainedExpectedPayload regenerates the final payload of one seeded key from
+// its last overwrite version. The harness records only version numbers so a
+// large matrix does not retain one full body per object.
+func sustainedExpectedPayload(i int, version uint64) []byte {
+	key := fmt.Sprintf("seed/%06d", i)
+	size := []int{0, 1, 4097}[i%3]
+	if version == 0 {
+		return arrayRebuildPayload(key, size)
+	}
+	return arrayRebuildPayload(fmt.Sprintf("overwrite/%d/%s", version, key), size)
+}
+
 // runSustainedOverwriteWindow keeps overwriting a fixed seeded key set while a
 // background rebuild is active. Each key belongs to exactly one writer, so the
-// final expected payload is deterministic without per-key locks. The operation
-// counter is reserved before each Put and is shared with the matrix ceiling; a
-// caller that reaches the ceiling before rebuild completion must report failed
-// coverage rather than extrapolate a longer run.
-func runSustainedOverwriteWindow(ctx context.Context, a *Array, objects, writers int, duration, interval time.Duration, limit uint64, expected [][]byte, rebuildFinished <-chan struct{}) (uint64, bool, error) {
-	if objects != len(expected) || limit == 0 {
-		return 0, false, fmt.Errorf("invalid overwrite window objects=%d expected=%d limit=%d", objects, len(expected), limit)
+// final version of every key is deterministic without per-key locks. The
+// operation counter is reserved before each Put and is shared with the matrix
+// ceiling; a caller that reaches the ceiling before rebuild completion must
+// report failed coverage rather than extrapolate a longer run.
+func runSustainedOverwriteWindow(ctx context.Context, a *Array, objects, writers int, duration, interval time.Duration, limit uint64, versions []uint64, rebuildFinished <-chan struct{}) (uint64, bool, error) {
+	if objects != len(versions) || limit == 0 {
+		return 0, false, fmt.Errorf("invalid overwrite window objects=%d versions=%d limit=%d", objects, len(versions), limit)
 	}
 	if writers > objects {
 		writers = objects
@@ -181,9 +193,8 @@ func runSustainedOverwriteWindow(ctx context.Context, a *Array, objects, writers
 						return
 					}
 					version++
-					size := []int{0, 1, 4097}[i%3]
 					key := fmt.Sprintf("seed/%06d", i)
-					payload := arrayRebuildPayload(fmt.Sprintf("overwrite/%d/%s", version, key), size)
+					payload := sustainedExpectedPayload(i, version)
 					if err := a.Put(writeCtx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
 						errMu.Lock()
 						if firstErr == nil {
@@ -193,7 +204,7 @@ func runSustainedOverwriteWindow(ctx context.Context, a *Array, objects, writers
 						errMu.Unlock()
 						return
 					}
-					expected[i] = payload
+					versions[i] = version
 					if interval > 0 {
 						timer := time.NewTimer(interval)
 						select {
@@ -331,15 +342,10 @@ func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 				return first
 			}
 			seedStart := time.Now()
-			expected := make([][]byte, objects)
+			versions := make([]uint64, objects)
 			if err := runWorkers(setupWorkers, objects, func(ctx context.Context, i int) error {
-				key := fmt.Sprintf("seed/%06d", i)
-				payload := arrayRebuildPayload(key, []int{0, 1, 4097}[i%3])
-				if err := a.Put(ctx, key, bytes.NewReader(payload), int64(len(payload))); err != nil {
-					return err
-				}
-				expected[i] = payload
-				return nil
+				payload := sustainedExpectedPayload(i, 0)
+				return a.Put(ctx, fmt.Sprintf("seed/%06d", i), bytes.NewReader(payload), int64(len(payload)))
 			}); err != nil {
 				b.Fatalf("seed: %v", err)
 			}
@@ -390,7 +396,7 @@ func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 			case sustainedWriteOverwrite:
 				readbackObjects = objects
 				written, exhausted, writerErr = runSustainedOverwriteWindow(ctx, a, objects, writers,
-					config.writeDuration, config.writeInterval, sustainedMatrixOperationCeiling-uint64(objects), expected, rebuildFinished)
+					config.writeDuration, config.writeInterval, sustainedMatrixOperationCeiling-uint64(objects), versions, rebuildFinished)
 			default:
 				b.Fatalf("unsupported write mode %q", config.writeMode)
 			}
@@ -432,7 +438,7 @@ func BenchmarkArrayRebuildSustainedWrite(b *testing.B) {
 				var payload []byte
 				if config.writeMode == sustainedWriteOverwrite {
 					key = fmt.Sprintf("seed/%06d", n)
-					payload = expected[n]
+					payload = sustainedExpectedPayload(n, versions[n])
 				} else {
 					prefix := "seed"
 					if i >= objects {

@@ -23,6 +23,9 @@ Fencing、CAS 或确认边界。
 `overwrite` 复用 seed 的固定 key 集，每个 key 只归属一个 writer；因此
 `seed` 记录数 + overwrite 尝试次数就是矩阵操作数，不会因为多轮覆盖扩大文件集合。
 每个 writer 的最后一版 payload 是确定的，重建完成后按 key 逐字节读回。
+harness 只保留每个 key 的最后版本号，读回时按 key 重新生成同样长度/内容的
+payload；因此 100,000 个 key 不会在内存中各留一份 body（旧实现约 0.4 GiB），
+矩阵内存与对象数解耦。
 
 硬上限为 `1,000,000`：
 
@@ -56,6 +59,13 @@ CGO_ENABLED=0 GOWORK=off go test ./fs/backend \
 CGO_ENABLED=0 GOWORK=off go test ./fs/backend
 # PASS 19.086s
 ```
+
+真实 smoke（`CPFS_ARRAY_REBUILD_BENCH_OBJECTS=20`，5s duration，1ms interval）：
+
+- 本文新增的 version-only 读回路径在 disk2 隔离根
+  `/srv/compactfs-xfs/disk2/array-expected-smoke.87kPzo` 上复跑：raid10 45 matrix ops、
+  ec 54 matrix ops，两者 `record_operations_rebuild_covered=true`、`complete/Failed=0`、
+  20/20 逐字节读回。
 
 真实 disk4 smoke：
 
