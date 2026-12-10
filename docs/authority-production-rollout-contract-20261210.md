@@ -34,6 +34,10 @@ compactfs server migration-authority-target-status \
 ```
 
 任一步 `no-go`、`ErrNotReady` 或 transport 错误都停止 rollout；不要用重试掩盖状态。
+HashiCorp opt-in 还会在命令层加载 canonical membership plan，并要求
+`join_existing` 同时携带 plan 和原始静态 bootstrap 集；plan 的
+cluster/group/bootstrap digest/本地 advertise/join 角色必须一致，否则在监听或
+Authority 发布前失败。该检查只提前暴露确定错误，不替代上述 preflight 或跨机部署门禁。
 
 ## 2. 滚动 drain（当前能力边界）
 
@@ -112,6 +116,8 @@ compactfs server drain end --cluster-config ... \
 
 ## 6. 已实现门禁的源码与证据
 
+- HashiCorp opt-in bootstrap/plan preflight：
+  [implementation record](authority-hashicorp-bootstrap-preflight-20261210.md)
 - `server drain begin --expect-node`：[实现记录](authority-serving-drain-expect-node-20261210.md)
 - `server drain preflight`：[实现记录](authority-serving-drain-preflight-20261210.md)
 - serving drain 控制记录与三进程生命周期：

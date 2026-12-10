@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -132,6 +134,45 @@ func ApplyConsensusOverride(cfg *cluster.Config, options ConsensusOverrideOption
 	cfg.Consensus.Hashicorp = h
 	if err := cfg.Validate(); err != nil {
 		return fmt.Errorf("validate consensus engine override: %w", err)
+	}
+	if err := validateHashicorpOverrideBootstrap(cfg, h); err != nil {
+		return fmt.Errorf("validate HashiCorp consensus bootstrap: %w", err)
+	}
+	return nil
+}
+
+// validateHashicorpOverrideBootstrap resolves the command-layer bootstrap
+// context before any listener or Authority marker is created. A plan names the
+// complete voter set, but its digest is permanently bound to the static
+// bootstrap set; accepting a join flag without that set would defer a definite
+// configuration error until process startup. The runtime repeats these checks
+// when it opens the engine.
+func validateHashicorpOverrideBootstrap(cfg *cluster.Config, h *cluster.HashicorpConsensusConfig) error {
+	if cfg == nil || cfg.Consensus == nil || h == nil {
+		return errors.New("missing HashiCorp consensus configuration")
+	}
+	if h.JoinExisting && h.MembershipPlanFile == "" {
+		return errors.New("join-existing requires a membership plan")
+	}
+	if h.MembershipPlanFile == "" {
+		return nil
+	}
+	if len(h.Members) == 0 {
+		return errors.New("membership plan requires an explicit static bootstrap set")
+	}
+	plan, err := hashicorpraft.LoadMembershipPlanFile(conf.ExpandUser(h.MembershipPlanFile))
+	if err != nil {
+		return fmt.Errorf("load membership plan: %w", err)
+	}
+	if plan == nil {
+		return fmt.Errorf("membership plan %q does not exist", h.MembershipPlanFile)
+	}
+	bootstrap := make([]hashicorpraft.Member, len(h.Members))
+	for i, member := range h.Members {
+		bootstrap[i] = hashicorpraft.Member{ID: member.ID, Address: member.Address}
+	}
+	if err := hashicorpraft.ValidateMembershipPlanForBootstrap(*plan, cfg.ClusterID, h.GroupID, cfg.ReplicaID, h.Advertise, bootstrap, h.JoinExisting); err != nil {
+		return err
 	}
 	return nil
 }

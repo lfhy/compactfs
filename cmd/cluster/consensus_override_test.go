@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/lfhy/compactfs/fs/cluster"
+	"github.com/lfhy/compactfs/utils/hashicorpraft"
 )
 
 func consensusOverrideConfig() cluster.Config {
@@ -72,20 +73,146 @@ func TestApplyConsensusOverrideRejectsIncompleteAndDowngrade(t *testing.T) {
 	}
 }
 
-func TestApplyConsensusOverrideAcceptsMembershipPlanWithoutStaticMembers(t *testing.T) {
+func TestApplyConsensusOverrideValidatesMembershipPlanBootstrap(t *testing.T) {
+	bootstrap := []hashicorpraft.Member{
+		{ID: "meta-a", Address: "meta-a:17410"},
+		{ID: "meta-b", Address: "meta-b:17411"},
+		{ID: "meta-c", Address: "meta-c:17412"},
+	}
+	planPath := publishConsensusOverridePlan(t, bootstrap, bootstrap)
 	cfg := consensusOverrideConfig()
+	options := completeConsensusOverride()
+	options.HashicorpMembers = "meta-a@meta-a:17410,meta-b@meta-b:17411,meta-c@meta-c:17412"
+	options.HashicorpMembershipPlan = planPath
+	if err := ApplyConsensusOverride(&cfg, options); err != nil {
+		t.Fatal(err)
+	}
+	h := cfg.Consensus.Hashicorp
+	if h == nil || h.MembershipPlanFile != planPath || h.JoinExisting || len(h.Members) != 3 {
+		t.Fatalf("membership plan override not applied: %+v", h)
+	}
+}
+
+func TestApplyConsensusOverrideAcceptsJoinPlanWithBootstrapContext(t *testing.T) {
+	bootstrap := []hashicorpraft.Member{
+		{ID: "meta-a", Address: "meta-a:17410"},
+		{ID: "meta-b", Address: "meta-b:17411"},
+		{ID: "meta-c", Address: "meta-c:17412"},
+	}
+	planned := append(append([]hashicorpraft.Member(nil), bootstrap...),
+		hashicorpraft.Member{ID: "meta-d", Address: "meta-d:17413"})
+	planPath := publishConsensusOverridePlan(t, bootstrap, planned)
+	cfg := consensusOverrideForLocal("meta-d")
 	options := ConsensusOverrideOptions{
-		Engine: "hashicorp-raft", HashicorpBind: "127.0.0.1:17410", HashicorpAdvertise: "meta-a:17410",
-		HashicorpCAFile: "ca.pem", HashicorpCertificateFile: "meta-a.pem", HashicorpPrivateKeyFile: "meta-a.key",
-		HashicorpServerName: "compactfs-raft", HashicorpMembershipPlan: "/tmp/plan.json", HashicorpJoinExisting: true,
+		Engine: "hashicorp-raft", HashicorpBind: "127.0.0.1:17413", HashicorpAdvertise: "meta-d:17413",
+		HashicorpCAFile: "ca.pem", HashicorpCertificateFile: "meta-d.pem", HashicorpPrivateKeyFile: "meta-d.key",
+		HashicorpServerName:     "compactfs-raft",
+		HashicorpMembers:        "meta-a@meta-a:17410,meta-b@meta-b:17411,meta-c@meta-c:17412",
+		HashicorpMembershipPlan: planPath, HashicorpJoinExisting: true,
 	}
 	if err := ApplyConsensusOverride(&cfg, options); err != nil {
 		t.Fatal(err)
 	}
 	h := cfg.Consensus.Hashicorp
-	if h == nil || h.MembershipPlanFile != "/tmp/plan.json" || !h.JoinExisting || len(h.Members) != 0 {
-		t.Fatalf("membership plan override not applied: %+v", h)
+	if h == nil || h.MembershipPlanFile != planPath || !h.JoinExisting || len(h.Members) != 3 {
+		t.Fatalf("membership plan join override not applied: %+v", h)
 	}
+}
+
+func TestApplyConsensusOverrideRejectsUnverifiableMembershipBootstrap(t *testing.T) {
+	bootstrap := []hashicorpraft.Member{
+		{ID: "meta-a", Address: "meta-a:17410"},
+		{ID: "meta-b", Address: "meta-b:17411"},
+		{ID: "meta-c", Address: "meta-c:17412"},
+	}
+	planned := append(append([]hashicorpraft.Member(nil), bootstrap...),
+		hashicorpraft.Member{ID: "meta-d", Address: "meta-d:17413"})
+	planPath := publishConsensusOverridePlan(t, bootstrap, planned)
+
+	tests := []struct {
+		name   string
+		cfg    cluster.Config
+		change func(*ConsensusOverrideOptions)
+		want   string
+	}{
+		{
+			name: "join without static bootstrap context",
+			cfg:  consensusOverrideForLocal("meta-d"),
+			change: func(o *ConsensusOverrideOptions) {
+				o.HashicorpMembers = ""
+				o.HashicorpMembershipPlan = planPath
+				o.HashicorpJoinExisting = true
+			},
+			want: "static bootstrap",
+		},
+		{
+			name: "join without plan",
+			cfg:  consensusOverrideConfig(),
+			change: func(o *ConsensusOverrideOptions) {
+				o.HashicorpJoinExisting = true
+			},
+			want: "join-existing requires a membership plan",
+		},
+		{
+			name: "missing plan",
+			cfg:  consensusOverrideConfig(),
+			change: func(o *ConsensusOverrideOptions) {
+				o.HashicorpMembershipPlan = planPath + ".missing"
+			},
+			want: "does not exist",
+		},
+		{
+			name: "plan bound to another bootstrap",
+			cfg:  consensusOverrideConfig(),
+			change: func(o *ConsensusOverrideOptions) {
+				o.HashicorpMembers = "meta-a@meta-a:27410,meta-b@meta-b:27411,meta-c@meta-c:27412"
+				o.HashicorpMembershipPlan = planPath
+			},
+			want: "bootstrap digest",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			options := completeConsensusOverride()
+			test.change(&options)
+			cfg := test.cfg
+			err := ApplyConsensusOverride(&cfg, options)
+			if err == nil {
+				t.Fatalf("unverifiable bootstrap accepted: %+v", cfg.Consensus.Hashicorp)
+			}
+			if !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("unexpected error %q, want substring %q", err, test.want)
+			}
+		})
+	}
+}
+
+func publishConsensusOverridePlan(t *testing.T, bootstrap, planned []hashicorpraft.Member) string {
+	t.Helper()
+	plan, err := hashicorpraft.BuildMembershipPlan("cluster", "meta-group", 1, nil, bootstrap, planned, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := t.TempDir() + "/membership-plan.json"
+	if err := hashicorpraft.PublishMembershipPlanFile(path, plan); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func consensusOverrideForLocal(id string) cluster.Config {
+	cfg := consensusOverrideConfig()
+	secret := strings.Repeat("s", 32)
+	cfg.MetaNodeID, cfg.NodeID, cfg.MetaServer = id, id, "https://"+id+":7410"
+	cfg.ReplicaID, cfg.ReplicaAccessKeyID, cfg.ReplicaSecretAccessKey = id, id, secret
+	cfg.Identities = map[string]cluster.Identity{
+		id: {Principal: id, SecretAccessKey: secret, Roles: []string{"meta"}},
+	}
+	cfg.NodeKeys = map[string]cluster.NodeKeys{
+		id: {TokenKey: strings.Repeat("t", 32), SecretKey: strings.Repeat("k", 32), ReceiptKey: strings.Repeat("r", 32)},
+	}
+	cfg.Consensus.Members = []cluster.ConsensusMember{{ID: id, Endpoint: "https://" + id + ":7410", Weight: 1, Priority: 1}}
+	return cfg
 }
 
 func TestParseHashicorpOverrideMaterial(t *testing.T) {

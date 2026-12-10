@@ -387,6 +387,16 @@ func validateMembershipMemberIdentity(member MembershipMember) error {
 // plans before consuming a two-principal approval token.
 func (p MembershipPlan) Validate() error { return p.validate() }
 
+// ValidateMembershipPlanForBootstrap checks that a canonical plan authorizes
+// one process identity against an explicit immutable bootstrap set. The
+// command layer uses it before binding a listener or publishing an engine
+// marker, so a join flag with no bootstrap context, a local voter absent from
+// its bootstrap mode, or a plan built for another bootstrap set fails closed.
+// It performs no I/O and does not change Raft membership.
+func ValidateMembershipPlanForBootstrap(plan MembershipPlan, clusterID, groupID, nodeID, advertise string, bootstrap []Member, join bool) error {
+	return plan.validateFor(clusterID, groupID, nodeID, advertise, bootstrap, join)
+}
+
 func (p MembershipPlan) validate() error {
 	if p.Format != membershipPlanFormat ||
 		(p.Version != membershipPlanVersionV1 && p.Version != membershipPlanVersionV2) {
