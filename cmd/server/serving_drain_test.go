@@ -237,19 +237,119 @@ func TestServingDrainCLIFollowsReportedLeaderOnce(t *testing.T) {
 	}
 }
 
+// TestServingDrainCLIExpectNodeRefusesSilentLeaderRetarget pins the operator
+// safety guard: asking to drain a follower must not silently drain whichever
+// leader the follower happens to forward to. The exact member has to answer as
+// the active serving leader on one endpoint; otherwise no mutation is sent.
+func TestServingDrainCLIExpectNodeRefusesSilentLeaderRetarget(t *testing.T) {
+	const secret = "ssssssssssssssssssssssssssssssss"
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	leaderAuthority := openFreezeTestAuthority(t)
+	leaderNode := leaderAuthority.Status().NodeID
+	if leaderNode == "" || leaderNode == "meta-0" {
+		t.Fatalf("unexpected leader fixture member %q", leaderNode)
+	}
+	_, files := newMetaServingDrainCLIService(t, leaderAuthority)
+	keys := map[string]cluster.Identity{"admin-ak": {Principal: "operator", SecretAccessKey: secret, Roles: []string{"admin"}}}
+	leaderRPC, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID: leaderAuthority.Status().ClusterID, NodeID: "meta",
+		Keys: keys, Handler: newMetaMigrationAdminHandlerWithOwnerDrain(leaderAuthority, files, nil),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = leaderRPC.Close(context.Background()) })
+	leaderHTTP := httptest.NewServer(leaderRPC)
+	t.Cleanup(leaderHTTP.Close)
+	followerRPC, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID: leaderAuthority.Status().ClusterID, NodeID: "meta", Keys: keys,
+		Handler: func(_ context.Context, _ cluster.Principal, method string, _ json.RawMessage) (any, error) {
+			if method == cm.MethodServingDrainStatus {
+				return cm.ServingDrainAdminResult{Status: cm.Status{
+					Version: 1, ClusterID: leaderAuthority.Status().ClusterID, NodeID: "meta-0",
+					Role: cm.Follower, LeaderID: leaderNode, Term: leaderAuthority.Status().Term,
+				}}, nil
+			}
+			return nil, cluster.Error(cluster.CodeNotFound, "follower only serves discovery status in this fixture")
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = followerRPC.Close(context.Background()) })
+	followerHTTP := httptest.NewServer(followerRPC)
+	t.Cleanup(followerHTTP.Close)
+
+	root := t.TempDir()
+	configPath := filepath.Join(root, "admin.json")
+	encoded, err := json.Marshal(cluster.Config{
+		Version: cluster.ProtocolVersion, Role: "admin", ClusterID: leaderAuthority.Status().ClusterID,
+		Incarnation: "admin-inc", MetaNodeID: "meta", MetaServer: followerHTTP.URL,
+		MetaServers: []string{followerHTTP.URL, leaderHTTP.URL},
+		AccessKeyID: "admin-ak", SecretAccessKey: secret,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath, encoded, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Asking for the follower must fail closed without proposing anything.
+	var output strings.Builder
+	followerTarget := &servingDrainCommand{action: "begin", config: configPath, expectNode: "meta-0", timeout: 5 * time.Second}
+	err = followerTarget.run(ctx, &output)
+	if err == nil || !strings.Contains(err.Error(), "only the serving leader can begin a drain") {
+		t.Fatalf("follower --expect-node error=%v", err)
+	}
+	if _, ok := leaderAuthority.ServingDrain(leaderNode); ok {
+		t.Fatal("refused follower drain still retired the leader serving generation")
+	}
+
+	// An explicit follower --server with a leader --expect-node is a contradiction.
+	explicit := &servingDrainCommand{action: "begin", config: configPath, server: followerHTTP.URL + "/v1/control", expectNode: leaderNode, timeout: 5 * time.Second}
+	err = explicit.run(ctx, &output)
+	if err == nil || !strings.Contains(err.Error(), "--expect-node") {
+		t.Fatalf("explicit follower server error=%v", err)
+	}
+
+	// Naming the real leader succeeds exactly once and records that member.
+	exact := &servingDrainCommand{action: "begin", config: configPath, expectNode: leaderNode, timeout: 5 * time.Second}
+	output.Reset()
+	if err := exact.run(ctx, &output); err != nil {
+		t.Fatalf("leader --expect-node begin: %v", err)
+	}
+	var begun cm.ServingDrainAdminResult
+	if err := json.Unmarshal([]byte(output.String()), &begun); err != nil || begun.Drain == nil {
+		t.Fatalf("begin output=%q result=%+v err=%v", output.String(), begun, err)
+	}
+	if begun.Drain.NodeID != leaderNode {
+		t.Fatalf("drained member %q, want %q", begun.Drain.NodeID, leaderNode)
+	}
+	output.Reset()
+	end := &servingDrainCommand{action: "end", config: configPath,
+		nodeID: begun.Drain.NodeID, id: begun.Drain.ID, epoch: begun.Drain.Epoch, timeout: 5 * time.Second}
+	if err := end.run(ctx, &output); err != nil {
+		t.Fatalf("end: %v", err)
+	}
+}
+
 func TestServingDrainCLIParsesStrictIdentity(t *testing.T) {
 	base := []string{"--config=", "--cluster-config", filepath.Join(t.TempDir(), "admin.json"), "--server", "http://127.0.0.1:1"}
 	withBase := func(extra ...string) []string {
 		return append(append([]string{}, base...), extra...)
 	}
 	for name, args := range map[string][]string{
-		"missing action":      {},
-		"unknown action":      {"clear"},
-		"end without node":    append([]string{"end"}, withBase("--id", "0123456789abcdef0123456789abcdef", "--epoch", "1")...),
-		"end without id":      append([]string{"end"}, withBase("--node-id", "meta-1", "--epoch", "1")...),
-		"end without epoch":   append([]string{"end"}, withBase("--node-id", "meta-1", "--id", "0123456789abcdef0123456789abcdef")...),
-		"end with zero epoch": append([]string{"end"}, withBase("--node-id", "meta-1", "--id", "0123456789abcdef0123456789abcdef", "--epoch", "0")...),
-		"positional":          append([]string{"status"}, withBase("extra")...),
+		"missing action":           {},
+		"unknown action":           {"clear"},
+		"end without node":         append([]string{"end"}, withBase("--id", "0123456789abcdef0123456789abcdef", "--epoch", "1")...),
+		"end without id":           append([]string{"end"}, withBase("--node-id", "meta-1", "--epoch", "1")...),
+		"end without epoch":        append([]string{"end"}, withBase("--node-id", "meta-1", "--id", "0123456789abcdef0123456789abcdef")...),
+		"end with zero epoch":      append([]string{"end"}, withBase("--node-id", "meta-1", "--id", "0123456789abcdef0123456789abcdef", "--epoch", "0")...),
+		"expect-node on end":       append([]string{"end"}, withBase("--node-id", "meta-1", "--id", "0123456789abcdef0123456789abcdef", "--epoch", "1", "--expect-node", "meta-1")...),
+		"begin expect-node spaces": append([]string{"begin"}, withBase("--expect-node", " meta-1")...),
+		"positional":               append([]string{"status"}, withBase("extra")...),
 	} {
 		t.Run(name, func(t *testing.T) {
 			var command Command

@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/signal"
 	"sort"
+	"strings"
 	"syscall"
 	"time"
 
@@ -28,9 +29,14 @@ import (
 // already retired by that fence; the contacted leader resolves the hold from
 // applied consensus state and the two flags must be supplied together. The
 // command never infers a drain from a timeout or clears one by name alone.
+// Because a follower forwards begin to the serving leader, --expect-node pins
+// the operator's intended member and refuses that silent retarget: the named
+// member must itself be the active leader and answer on one endpoint. Follower
+// serving drain is not implemented, so such a request fails before mutation.
 type servingDrainCommand struct {
 	action, config, server string
 	nodeID, id             string
+	expectNode             string
 	migrationID, token     string
 	epoch                  uint64
 	timeout                time.Duration
@@ -54,6 +60,7 @@ func (c *servingDrainCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.server, "server", "serving_drain", "server", "", "exact Meta control URL; defaults to the identity meta_server")
 	f.DurationConfigVar(&c.timeout, "timeout", "serving_drain", "timeout", 2*time.Minute, "whole RPC deadline")
 	if c.action == "begin" {
+		f.StringConfigVar(&c.expectNode, "expect-node", "serving_drain", "expect_node", "", "exact serving member NodeID; refuses to retarget a different member")
 		f.StringConfigVar(&c.migrationID, "migration-id", "serving_drain", "migration_id", "", "exact applied migration hold that retired this member's serving generation")
 		f.StringConfigVar(&c.token, "token", "serving_drain", "token", "", "exact operation token of that applied migration hold")
 	}
@@ -81,6 +88,12 @@ func (c *servingDrainCommand) Init(args ...string) error {
 	}
 	if c.action == "end" && (c.nodeID == "" || c.id == "" || c.epoch == 0) {
 		return errors.New("server drain end requires --node-id, --id and --epoch from status")
+	}
+	if c.action == "begin" && c.expectNode != "" && (strings.TrimSpace(c.expectNode) != c.expectNode || len(c.expectNode) > 128) {
+		return errors.New("server drain begin --expect-node must be a trimmed non-empty NodeID of at most 128 bytes")
+	}
+	if c.action != "begin" && c.expectNode != "" {
+		return errors.New("server drain --expect-node is only valid with begin")
 	}
 	return nil
 }
@@ -164,40 +177,91 @@ func (c *servingDrainCommand) run(ctx context.Context, output io.Writer) error {
 	// only then send the mutation once. Ambiguous equal-term leaders are
 	// refused instead of guessing. Status remains a local view of whichever
 	// process answers first.
-	if c.action != "status" && c.server == "" {
-		type leaderView struct {
-			endpoint string
-			status   cm.Status
-		}
-		var leaders []leaderView
+	//
+	// --expect-node pins the member the operator intends to drain. Because the
+	// forwarding lane drains the contacted leader rather than a follower, a
+	// request that merely names a follower endpoint would silently retarget the
+	// serving leader. With --expect-node the CLI refuses that retarget instead:
+	// the exact member must be the active leader and must answer on one unique
+	// endpoint. Follower serving drain is not implemented, so asking for one
+	// fails closed before any mutation is proposed.
+	type drainView struct {
+		endpoint string
+		status   cm.Status
+	}
+	probe := func(candidates []string) ([]drainView, []string, []error) {
+		var views []drainView
+		var observed []string
 		var probeErrors []error
-		for _, candidate := range endpoints {
-			var observed cm.ServingDrainAdminResult
-			if err := servingDrainCall(ctx, cfg, candidate, cm.MethodServingDrainStatus, struct{}{}, &observed); err != nil {
+		for _, candidate := range candidates {
+			var result cm.ServingDrainAdminResult
+			if err := servingDrainCall(ctx, cfg, candidate, cm.MethodServingDrainStatus, struct{}{}, &result); err != nil {
 				probeErrors = append(probeErrors, fmt.Errorf("%s: %w", candidate, err))
 				continue
 			}
-			if observed.Status.Role == cm.Leader {
-				leaders = append(leaders, leaderView{endpoint: candidate, status: observed.Status})
+			views = append(views, drainView{endpoint: candidate, status: result.Status})
+			observed = append(observed, result.Status.NodeID)
+		}
+		sort.Strings(observed)
+		return views, observed, probeErrors
+	}
+	if c.action == "begin" && c.expectNode != "" {
+		candidates := endpoints
+		if c.server != "" {
+			candidates = []string{endpoint}
+		}
+		views, observed, probeErrors := probe(candidates)
+		if len(views) == 0 {
+			if len(probeErrors) == 0 {
+				return fmt.Errorf("%w: no configured Meta endpoint answered the status probe for --expect-node %s", cm.ErrNotReady, c.expectNode)
+			}
+			return fmt.Errorf("%w: no configured Meta endpoint answered the status probe for --expect-node %s: %w", cm.ErrNotReady, c.expectNode, errors.Join(probeErrors...))
+		}
+		var matched []drainView
+		for _, view := range views {
+			if view.status.NodeID == c.expectNode {
+				matched = append(matched, view)
 			}
 		}
-		if len(leaders) == 0 {
+		if len(matched) == 0 {
+			return fmt.Errorf("%w: --expect-node %s was not observed; reported members: %s", cm.ErrServingDrainMismatch, c.expectNode, strings.Join(observed, ","))
+		}
+		for _, view := range matched {
+			if view.status.Role != cm.Leader || !view.status.Active || view.status.Pending {
+				return fmt.Errorf("%w: member %s reports role=%s active=%t pending=%t; only the serving leader can begin a drain and follower serving drain is not implemented", cm.ErrNotReady, c.expectNode, view.status.Role, view.status.Active, view.status.Pending)
+			}
+		}
+		endpoint = matched[0].endpoint
+		for _, view := range matched[1:] {
+			if view.endpoint != endpoint {
+				return fmt.Errorf("%w: member %s answered on more than one endpoint (%s, %s)", cm.ErrNotReady, c.expectNode, endpoint, view.endpoint)
+			}
+		}
+	} else if c.action != "status" && c.server == "" {
+		leaders, _, probeErrors := probe(endpoints)
+		var active []drainView
+		for _, view := range leaders {
+			if view.status.Role == cm.Leader {
+				active = append(active, view)
+			}
+		}
+		if len(active) == 0 {
 			if len(probeErrors) == 0 {
 				return fmt.Errorf("%w: no configured Meta endpoint reported an active leader", cm.ErrNotReady)
 			}
 			return fmt.Errorf("%w: no configured Meta endpoint reported an active leader: %w", cm.ErrNotReady, errors.Join(probeErrors...))
 		}
-		sort.Slice(leaders, func(i, j int) bool {
-			if leaders[i].status.Term != leaders[j].status.Term {
-				return leaders[i].status.Term > leaders[j].status.Term
+		sort.Slice(active, func(i, j int) bool {
+			if active[i].status.Term != active[j].status.Term {
+				return active[i].status.Term > active[j].status.Term
 			}
-			return leaders[i].status.NodeID < leaders[j].status.NodeID
+			return active[i].status.NodeID < active[j].status.NodeID
 		})
-		if len(leaders) > 1 && leaders[0].status.Term == leaders[1].status.Term && leaders[0].status.NodeID != leaders[1].status.NodeID {
+		if len(active) > 1 && active[0].status.Term == active[1].status.Term && active[0].status.NodeID != active[1].status.NodeID {
 			return fmt.Errorf("%w: ambiguous equal-term leaders %s(%d) and %s(%d)", cm.ErrNotReady,
-				leaders[0].status.NodeID, leaders[0].status.Term, leaders[1].status.NodeID, leaders[1].status.Term)
+				active[0].status.NodeID, active[0].status.Term, active[1].status.NodeID, active[1].status.Term)
 		}
-		endpoint = leaders[0].endpoint
+		endpoint = active[0].endpoint
 	}
 	var result cm.ServingDrainAdminResult
 	if err := servingDrainCall(ctx, cfg, endpoint, method, request, &result); err != nil {
