@@ -3,7 +3,9 @@ package files
 import (
 	"context"
 	"errors"
+	"runtime"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -93,6 +95,14 @@ type wholeFileCoalescer struct {
 	// owns any handle that could not be released here.
 	cleanupMu sync.Mutex
 	stopped   bool
+
+	// fastPaths counts lone calls that bypassed the collection timer. The
+	// counter is diagnostic only; it never affects delivery or batching.
+	fastPaths atomic.Uint64
+	// loneStreak is owned by run. It becomes nonzero only after consecutive
+	// windows produced no multi-call group, so a fresh or concurrently-loaded
+	// client always gets the full collection window first.
+	loneStreak atomic.Int32
 }
 
 // EnableWholeFileCoalescing opts this Client into bounded aggregation of
@@ -254,11 +264,18 @@ func (co *wholeFileCoalescer) run() {
 			return
 		case first = <-co.queue:
 		}
+		if co.loneStreak.Load() >= 2 && co.noQueuedPeer() {
+			co.fastPaths.Add(1)
+			co.dispatch([]*wholeFileCoalesceCall{first})
+			continue
+		}
 		groups := make(map[wholeFileCoalesceKey][]*wholeFileCoalesceCall)
+		sawBatch := false
 		add := func(call *wholeFileCoalesceCall) {
 			key := co.key(call)
 			group := append(groups[key], call)
 			if len(group) >= co.maxItems {
+				sawBatch = true
 				delete(groups, key)
 				co.submit(group)
 				return
@@ -284,6 +301,18 @@ func (co *wholeFileCoalescer) run() {
 			}
 		}
 		deadline.Stop()
+		lone := !sawBatch
+		for _, group := range groups {
+			if len(group) > 1 {
+				lone = false
+				break
+			}
+		}
+		if lone {
+			co.loneStreak.Add(1)
+		} else {
+			co.loneStreak.Store(0)
+		}
 		for _, group := range groups {
 			co.submit(group)
 		}
@@ -294,6 +323,23 @@ func (co *wholeFileCoalescer) run() {
 		// window; the wait is the batching boundary, not a global lock.
 		co.dispatchWG.Wait()
 	}
+}
+
+// noQueuedPeer lets a truly lone caller skip the collection timer. A 25 µs
+// timer wake can be delayed by scheduler contention, so a sequential client
+// otherwise pays milliseconds per call for a batch that can never form. Two
+// yields give concurrently-started callers a chance to enter the queue; if a
+// peer appears the normal bounded window still decides the batch. The queue
+// length is only an admission hint: delivery, cancellation and unknown-result
+// semantics stay in the per-call handoff.
+func (co *wholeFileCoalescer) noQueuedPeer() bool {
+	for range 2 {
+		if len(co.queue) != 0 {
+			return false
+		}
+		runtime.Gosched()
+	}
+	return len(co.queue) == 0
 }
 
 func (co *wholeFileCoalescer) key(call *wholeFileCoalesceCall) wholeFileCoalesceKey {

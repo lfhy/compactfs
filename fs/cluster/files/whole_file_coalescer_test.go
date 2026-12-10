@@ -182,10 +182,16 @@ func TestWholeFileCoalescerLoneCallUsesScalarLane(t *testing.T) {
 	client, calls := newWholeFileClient(t, f.files, false, nil)
 	enableWholeFileCoalescer(t, client, 8)
 	calls.reset()
+	co := client.coalescer.Load()
+	fastPaths := co.fastPaths.Load()
+	co.loneStreak.Store(2)
 	body := []byte("lone coalescer call")
 	result, err := client.CreateDataWriteClose(f.ctx, 1, "coalesced-lone", body)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if got := co.fastPaths.Load(); got != fastPaths+1 {
+		t.Fatalf("lone call collection-window bypasses=%d want=%d", got, fastPaths+1)
 	}
 	if !result.Closed || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathCombined {
 		t.Fatalf("lone result=%+v", result)
@@ -200,6 +206,24 @@ func TestWholeFileCoalescerLoneCallUsesScalarLane(t *testing.T) {
 		t.Fatalf("batch create calls=%d want=0 for a lone call", got)
 	}
 	publishCommitReadback(t, f.files, result.File.Inode(), body)
+}
+
+func TestWholeFileCoalescerSequentialCallsEnterFastPath(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, nil)
+	client, _ := newWholeFileClient(t, f.files, false, nil)
+	enableWholeFileCoalescer(t, client, 8)
+	co := client.coalescer.Load()
+	for index := range 3 {
+		body := []byte(fmt.Sprintf("sequential-fast-%d", index))
+		result, err := client.CreateDataWriteClose(f.ctx, 1, fmt.Sprintf("coalesced-sequential-%d", index), body)
+		if err != nil || !result.Closed || result.Outcome != WholeFileCloseDurableClosed {
+			t.Fatalf("call %d result=%+v err=%v", index, result, err)
+		}
+		publishCommitReadback(t, f.files, result.File.Inode(), body)
+	}
+	if got := co.fastPaths.Load(); got < 1 {
+		t.Fatalf("three sequential calls entered the collection-window bypass %d times", got)
+	}
 }
 
 func TestWholeFileCoalescerIsolatesDuplicateName(t *testing.T) {
