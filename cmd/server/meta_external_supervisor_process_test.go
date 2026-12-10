@@ -70,13 +70,29 @@ type externalMetaChild struct {
 	systemd bool
 	unit    string
 
+	// restartPolicy marks a transient unit whose service manager may restart it.
+	// The fixture keeps hasExited false across that transient gap and only treats
+	// an explicit stop as final exit; waiters still use unit properties and timeouts
+	// to detect a manager that never restarts it.
+	restartPolicy bool
+
 	mu      sync.Mutex
 	exited  bool
 	exiterr error
+	stopped bool
 }
 
 func (c *externalMetaChild) hasExited() bool {
 	if c.systemd {
+		c.mu.Lock()
+		stopped, restartPolicy := c.stopped, c.restartPolicy
+		c.mu.Unlock()
+		if stopped {
+			return true
+		}
+		if restartPolicy {
+			return false
+		}
 		return c.unit == "" || !systemdUnitActive(c.unit)
 	}
 	c.mu.Lock()
@@ -180,6 +196,9 @@ func (c *externalMetaChild) stop(signal syscall.Signal) error {
 		if err := waitSystemdUnitInactive(c.unit, 15*time.Second); err != nil {
 			return err
 		}
+		c.mu.Lock()
+		c.stopped = true
+		c.mu.Unlock()
 		_, _ = runSystemctl("reset-failed", c.unit)
 		return nil
 	}
@@ -239,6 +258,14 @@ func waitSystemdUnitInactive(unit string, timeout time.Duration) error {
 }
 
 func startExternalMetaChildSystemd(root, temp, name string, args []string) (*externalMetaChild, error) {
+	return startExternalMetaChildSystemdProperties(root, temp, name, args, nil)
+}
+
+// startExternalMetaChildSystemdProperties starts one transient systemd unit
+// and appends optional --property values. Tests that exercise a service-manager
+// restart policy pass Restart=on-failure without changing the default used by
+// the existing ownership gates.
+func startExternalMetaChildSystemdProperties(root, temp, name string, args []string, properties []string) (*externalMetaChild, error) {
 	if name == "" || len(args) == 0 {
 		return nil, errors.New("external supervisor start requires name and child arguments")
 	}
@@ -255,6 +282,13 @@ func startExternalMetaChildSystemd(root, temp, name string, args []string) (*ext
 		"--property=StandardOutput=append:" + logPath,
 		"--property=StandardError=append:" + logPath,
 		"--property=TimeoutStopSec=10",
+	}
+	restartPolicy := false
+	for _, property := range properties {
+		command = append(command, "--property="+property)
+		if strings.HasPrefix(property, "Restart=") && property != "Restart=no" {
+			restartPolicy = true
+		}
 	}
 	for _, value := range metaRestartEnvironment(os.Environ(), temp) {
 		switch {
@@ -275,7 +309,7 @@ func startExternalMetaChildSystemd(root, temp, name string, args []string) (*ext
 	if output, err := exec.Command("systemd-run", command...).CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("systemd-run %s: %w: %s", name, err, strings.TrimSpace(string(output)))
 	}
-	child := &externalMetaChild{name: name, args: append([]string(nil), args...), systemd: true, unit: unit, done: make(chan struct{})}
+	child := &externalMetaChild{name: name, args: append([]string(nil), args...), systemd: true, unit: unit, restartPolicy: restartPolicy, done: make(chan struct{})}
 	deadline := time.Now().Add(10 * time.Second)
 	var pid int
 	for time.Now().Before(deadline) {
