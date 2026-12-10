@@ -60,3 +60,14 @@ server 覆盖：clean cluster `go`；engine 不匹配 `no-go`；未声明 drain 
 - follower serving drain 仍未实现；本命令不会把 follower 目标改道到 leader。
 - `>3` 成员、动态成员、外部 supervisor/K8s operator、HSM/远程审计、跨物理机、
   物理掉电、24h 与正式性能仍 OPEN。
+## 产品回归
+
+提交后用当前产品 ELF 重跑既有真实多进程生命周期，确认新的 `--expect-node` 与 preflight
+没有改变 begin/status/end 语义：
+
+- `TestMetaServingDrainExternalProcessLifecycle`（三 weighted Meta + 三 RF3 Data，
+  真实 begin→leader SIGKILL→replacement→同根重启→精确 End→写读）PASS 4.289s；
+- `TestMetaHashiCorpServingDrainExternalProcessLifecycle`（三 HashiCorp Meta mTLS +
+  三 RF3 Data）PASS 6.085s。
+
+两者都是同宿主 loopback 真实进程，不是跨机、物理掉电或 24h 资格。
