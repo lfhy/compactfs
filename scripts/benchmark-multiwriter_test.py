@@ -232,6 +232,20 @@ class MixedProfileTest(unittest.TestCase):
         )
         self.assertEqual((args.mixed_direct_writers, args.mixed_fuse_writers), (40, 20))
 
+    def test_mount_pprof_listener_is_loopback_and_fuse_scoped(self):
+        args = BENCHMARK.parse_args([
+            "--profile", "mixed", "--mount-pprof-listen", "127.0.0.1:39091", "--pprof-runtime",
+        ])
+        self.assertEqual(args.mount_pprof_listen, "127.0.0.1:39091")
+        for argv in (
+            ["--profile", "mixed", "--mount-pprof-listen", "0.0.0.0:39091"],
+            ["--profile", "mixed", "--mount-pprof-listen", "localhost:39091"],
+            ["--profile", "writepath", "--mount-pprof-listen", "127.0.0.1:39091"],
+            ["--profile", "mixed", "--pprof-runtime"],
+        ):
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                BENCHMARK.parse_args(argv)
+
 
 class BatchComparisonEvidenceTest(unittest.TestCase):
     def plan(self, files=4000, order="scalar-first"):

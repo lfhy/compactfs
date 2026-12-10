@@ -151,6 +151,30 @@ class ParseTest(unittest.TestCase):
             with self.subTest(line=line), self.assertRaises(PROFILE.WrapperError):
                 PROFILE.parse_pprof_listener_line(line)
 
+    def test_mount_listener_line_is_strict_loopback(self):
+        self.assertEqual(
+            PROFILE.parse_mount_pprof_listener_line(
+                "mount pprof listener: 127.0.0.1:39091\n"
+            ),
+            {"host": "127.0.0.1", "port": 39091, "address": "127.0.0.1:39091"},
+        )
+        self.assertEqual(
+            PROFILE.parse_mount_pprof_listener_line(
+                "mount pprof listener: [::1]:39092\n"
+            ),
+            {"host": "::1", "port": 39092, "address": "[::1]:39092"},
+        )
+        for line in (
+            "mount pprof listener: localhost:39091",
+            "mount pprof listener: 0.0.0.0:39091",
+            "mount pprof listener: 127.0.0.2:39091",
+            "mount pprof listener: 127.0.0.1:0",
+            "mount pprof listener: 127.0.0.1:notaport",
+            "mount pprof listener: 127.0.0.1:39091 extra",
+        ):
+            with self.subTest(line=line), self.assertRaises(PROFILE.WrapperError):
+                PROFILE.parse_mount_pprof_listener_line(line)
+
     def test_target_selection_always_uses_loopback_ports(self):
         targets = PROFILE.select_targets([5001, 5002, 5003], [6001, 6002, 6003], 1, "leader")
         self.assertEqual([target["name"] for target in targets], ["meta-2", "data-1"])
@@ -311,6 +335,23 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(mixed_command[mixed_command.index("--profile") + 1], "mixed")
         self.assertEqual(mixed.cpu_trigger, "first-mixed-write")
         self.assertIn("--pprof-runtime", mixed_command)
+        mounted = PROFILE.parse_args([
+            "--profile", "mixed", "--mount-pprof-listen", "127.0.0.1:39091",
+            "--evidence-dir", "/tmp/unused-profile-evidence",
+        ])
+        mounted_command = PROFILE.benchmark_command(mounted, Path("/tmp/unused-profile-evidence"))
+        self.assertEqual(
+            mounted_command[mounted_command.index("--mount-pprof-listen") + 1],
+            "127.0.0.1:39091",
+        )
+        for argv in (
+            ["--profile", "smoke", "--mount-pprof-listen", "127.0.0.1:39091"],
+            ["--profile", "mixed", "--mount-pprof-listen", "localhost:39091"],
+        ):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit):
+                PROFILE.parse_args([
+                    *argv, "--evidence-dir", "/tmp/unused-profile-evidence",
+                ])
 
 
 class CollectorTest(unittest.TestCase):
@@ -435,6 +476,9 @@ print("pprof diagnostic listeners: meta=" + os.environ["FAKE_META_PORTS"] +
       " data=" + os.environ["FAKE_DATA_PORTS"], file=sys.stderr, flush=True)
 print("cluster ready: work=/tmp/fake gateway=http://127.0.0.1:1 leader=meta-2",
       file=sys.stderr, flush=True)
+if os.environ.get("FAKE_MOUNT_LISTENER"):
+    print("mount pprof listener: " + os.environ["FAKE_MOUNT_LISTENER"],
+          file=sys.stderr, flush=True)
 for action in filter(None, os.environ.get("FAKE_STAGE_EVENTS", "").split(",")):
     event = {
         "event": "stage-start",
@@ -499,8 +543,8 @@ class WrapperProcessTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 manifest = json.loads((evidence / "manifest.json").read_text())
                 self.assertTrue(manifest["complete"])
-                self.assertEqual(manifest["version"], 2)
-                self.assertEqual(manifest["profile_tool"]["wrapper"], "profile-multiwriter.py/3")
+                self.assertEqual(manifest["version"], 3)
+                self.assertEqual(manifest["profile_tool"]["wrapper"], "profile-multiwriter.py/4")
                 self.assertTrue(manifest["benchmark"]["success"])
                 self.assertEqual(manifest["pprof"]["leader"], "meta-2")
                 self.assertEqual(len(manifest["pprof"]["captures"]), 12)
@@ -587,6 +631,82 @@ class WrapperProcessTest(unittest.TestCase):
                 self.assertEqual(schedule["trigger_event"]["action"], "seed_data")
                 self.assertEqual(schedule["cpu_targets_started"], 2)
                 self.assertTrue(all(item["complete"] for item in manifest["pprof"]["captures"]))
+        finally:
+            for server in servers:
+                server.__exit__(None, None, None)
+
+    def test_mount_listener_capture_starts_after_observed_mount_readiness(self):
+        servers = [ProfileServer() for _ in range(7)]
+        try:
+            for server in servers:
+                server.__enter__()
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                fake = self.fake_benchmark(root)
+                mount_address = f"127.0.0.1:{servers[6].port}"
+                result, evidence = self.run_wrapper(
+                    root, fake,
+                    {
+                        "FAKE_META_PORTS": ",".join(str(server.port) for server in servers[:3]),
+                        "FAKE_DATA_PORTS": ",".join(str(server.port) for server in servers[3:6]),
+                        "FAKE_MOUNT_LISTENER": mount_address,
+                        "FAKE_SLEEP": "0.5",
+                    },
+                    extra_args=(
+                        "--profile", "mixed",
+                        "--mount-pprof-listen", mount_address,
+                        "--pprof-runtime",
+                    ),
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                manifest = json.loads((evidence / "manifest.json").read_text())
+                mount_captures = [
+                    item for item in manifest["pprof"]["captures"]
+                    if item["role"] == "mount"
+                ]
+                self.assertTrue(manifest["complete"])
+                self.assertEqual(manifest["version"], 3)
+                self.assertEqual(manifest["pprof"]["mount_listener"], mount_address)
+                self.assertTrue(manifest["pprof"]["mount"]["capture_started"])
+                self.assertTrue(manifest["pprof"]["mount"]["capture_complete"])
+                self.assertEqual(len(mount_captures), 6)
+                self.assertEqual(len(manifest["pprof"]["captures"]), 18)
+                self.assertTrue(all(item["complete"] for item in manifest["pprof"]["captures"]))
+                self.assertTrue(all(item["url"].startswith("http://127.0.0.1:")
+                                    for item in mount_captures))
+                command_text = (evidence / "benchmark.stdout.log").read_text()
+                self.assertIn("--mount-pprof-listen", command_text)
+                self.assertIn(mount_address, command_text)
+        finally:
+            for server in servers:
+                server.__exit__(None, None, None)
+
+    def test_requested_mount_listener_missing_fails_closed(self):
+        servers = [ProfileServer() for _ in range(6)]
+        try:
+            for server in servers:
+                server.__enter__()
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                fake = self.fake_benchmark(root)
+                result, evidence = self.run_wrapper(
+                    root, fake,
+                    {
+                        "FAKE_META_PORTS": ",".join(str(server.port) for server in servers[:3]),
+                        "FAKE_DATA_PORTS": ",".join(str(server.port) for server in servers[3:]),
+                        "FAKE_SLEEP": "0.2",
+                    },
+                    extra_args=(
+                        "--profile", "mixed",
+                        "--mount-pprof-listen", f"127.0.0.1:{closed_port()}",
+                    ),
+                )
+                self.assertNotEqual(result.returncode, 0)
+                manifest = json.loads((evidence / "manifest.json").read_text())
+                self.assertFalse(manifest["complete"])
+                self.assertFalse(manifest["pprof"]["mount"]["capture_complete"])
+                self.assertTrue(any("mount pprof listener was not observed" in error
+                                    for error in manifest["errors"]))
         finally:
             for server in servers:
                 server.__exit__(None, None, None)

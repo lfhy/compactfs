@@ -6,15 +6,18 @@ multi-writer benchmark with its loopback pprof listeners enabled and waits for
 the benchmark's real locator lines. Heap, allocation, goroutine, mutex and block
 profiles are captured at readiness. CPU capture defaults to the same readiness
 point, with an explicit ``--cpu-trigger first-data-write`` mode that now waits
-for a structured stage-start marker before requesting CPU profiles. Sampling
-perturbs latency; these artifacts are not performance qualification and do not
-change the benchmark's success decision.
+for a structured stage-start marker before requesting CPU profiles. For the
+FUSE and mixed profiles, ``--mount-pprof-listen`` adds a separate collector
+that starts only after the benchmark reports the real post-mount listener.
+Sampling perturbs latency; these artifacts are not performance qualification
+and do not change the benchmark's success decision.
 """
 
 import argparse
 import datetime
 import gzip
 import hashlib
+import ipaddress
 import io
 import json
 import os
@@ -75,6 +78,8 @@ KNOWN_EVIDENCE_NAMES = (
 LISTENER_RE = re.compile(
     r"^pprof diagnostic listeners:\s+meta=([0-9]+(?:,[0-9]+)*)\s+data=([0-9]+(?:,[0-9]+)*)\s*$"
 )
+MOUNT_LISTENER_PREFIX = "mount pprof listener: "
+MOUNT_LISTENER_RE = re.compile(r"^mount pprof listener:\s+(\S+)\s*$")
 READY_RE = re.compile(r"^cluster ready:.*\bleader=meta-([0-9]+)\s*$")
 STAGE_START_PREFIX = "stage started: "
 STAGE_KEY_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
@@ -261,6 +266,45 @@ def parse_pprof_listener_line(line):
     if set(meta) & set(data):
         raise WrapperError("Meta and Data pprof listener ports overlap")
     return {"meta": meta, "data": data}
+
+
+def parse_mount_pprof_listen(raw):
+    """Parse the narrow loopback address accepted by the mount listener."""
+    value = str(raw).strip()
+    if value.startswith("["):
+        closing = value.find("]")
+        if closing < 0 or value[closing + 1:closing + 2] != ":":
+            raise WrapperError("mount pprof listener must be a literal IP:port")
+        host = value[1:closing]
+        port_text = value[closing + 2:]
+    else:
+        host, separator, port_text = value.rpartition(":")
+        if not separator:
+            raise WrapperError("mount pprof listener must be a literal IP:port")
+    try:
+        address = ipaddress.ip_address(host)
+        port = int(port_text)
+    except ValueError as exc:
+        raise WrapperError(
+            "mount pprof listener must be a literal 127.0.0.1 or [::1] IP:port"
+        ) from exc
+    normalized_host = str(address)
+    if not address.is_loopback or normalized_host not in LOOPBACK_HOSTS:
+        raise WrapperError("mount pprof listener only accepts 127.0.0.1 or [::1]")
+    if port < 1 or port > 65535:
+        raise WrapperError("mount pprof listener port must be 1..65535")
+    formatted = (
+        f"[{normalized_host}]:{port}"
+        if address.version == 6 else f"{normalized_host}:{port}"
+    )
+    return {"host": normalized_host, "port": port, "address": formatted}
+
+
+def parse_mount_pprof_listener_line(line):
+    match = MOUNT_LISTENER_RE.fullmatch(line.rstrip("\r\n"))
+    if not match:
+        raise WrapperError("malformed mount pprof listener line")
+    return parse_mount_pprof_listen(match.group(1))
 
 
 def parse_cluster_ready_line(line):
@@ -505,7 +549,7 @@ class ProfileCollector:
 
     def __init__(self, evidence_dir, targets, cpu_seconds, http_timeout=30.0,
                  max_profile_bytes=512 << 20, names=PROFILE_NAMES,
-                 defer_cpu=False):
+                 defer_cpu=False, create_profiles_dir=True):
         self.evidence_dir = Path(evidence_dir)
         self.targets = list(targets)
         self.cpu_seconds = int(cpu_seconds)
@@ -513,6 +557,7 @@ class ProfileCollector:
         self.max_profile_bytes = int(max_profile_bytes)
         self.names = tuple(names)
         self.defer_cpu = bool(defer_cpu)
+        self.create_profiles_dir = bool(create_profiles_dir)
         self.cancel_event = threading.Event()
         self.cpu_release_event = threading.Event()
         if not self.defer_cpu:
@@ -567,7 +612,12 @@ class ProfileCollector:
             raise WrapperError("profile collector already started")
         self.started = True
         profiles = self.evidence_dir / "profiles"
-        profiles.mkdir(parents=True, exist_ok=False, mode=0o700)
+        if self.create_profiles_dir:
+            profiles.mkdir(parents=True, exist_ok=False, mode=0o700)
+        elif profiles.is_symlink() or not profiles.is_dir():
+            raise WrapperError(
+                f"shared profile directory is not an owned directory: {profiles}"
+            )
         for item in self.items:
             thread = threading.Thread(
                 target=self._capture,
@@ -796,6 +846,8 @@ def benchmark_command(args, evidence_dir):
         command.append("--build-binary")
     if args.pprof_runtime:
         command.append("--pprof-runtime")
+    if args.mount_pprof_listen:
+        command.extend(["--mount-pprof-listen", args.mount_pprof_listen["address"]])
     return command
 
 
@@ -850,7 +902,7 @@ def _go_version(env):
 
 def _profile_tool_record(env):
     return {
-        "wrapper": "profile-multiwriter.py/3",
+        "wrapper": "profile-multiwriter.py/4",
         "profile_format": "Go net/http/pprof gzip protobuf",
         "python": sys.version.split()[0],
         "go": _go_version(env),
@@ -950,8 +1002,8 @@ def cpu_schedule_record(args, items, first_data_stage, trigger_stage,
 
 
 def build_manifest(evidence_dir, args, command, started_utc, finished_utc,
-                   process, listeners, leader_index, targets, items, errors,
-                   interrupted, cpu_schedule):
+                   process, listeners, mount_listener, leader_index, targets,
+                   items, errors, interrupted, cpu_schedule):
     report_path = evidence_dir / "benchmark-report.json"
     summary_path = evidence_dir / "benchmark-summary.json"
     benchmark_manifest = evidence_dir / "benchmark-summary.json.artifacts.json"
@@ -959,9 +1011,20 @@ def build_manifest(evidence_dir, args, command, started_utc, finished_utc,
     benchmark_success = process.returncode == 0 and report.get("success") is True
     all_captures_complete = bool(items) and all(item.get("complete") for item in items)
     capture_started = any(item.get("started_utc") for item in items)
+    mount_items = [item for item in items if item.get("role") == "mount"]
+    mount_requested = bool(args.mount_pprof_listen)
+    mount_capture_complete = (
+        not mount_requested
+        or (
+            mount_listener is not None
+            and bool(mount_items)
+            and all(item.get("complete") for item in mount_items)
+        )
+    )
     complete = bool(
         benchmark_success
         and all_captures_complete
+        and mount_capture_complete
         and not interrupted
         and not errors
         and listener_records_valid(listeners)
@@ -969,7 +1032,7 @@ def build_manifest(evidence_dir, args, command, started_utc, finished_utc,
     if not listener_records_valid(listeners) and not errors:
         errors = list(errors) + ["pprof listeners or leader were not parsed"]
     manifest = {
-        "version": 2,
+        "version": 3,
         "kind": "compactfs-multiwriter-pprof-diagnostic",
         "complete": complete,
         "started_utc": started_utc,
@@ -991,6 +1054,7 @@ def build_manifest(evidence_dir, args, command, started_utc, finished_utc,
         },
         "pprof": {
             "listeners": listeners,
+            "mount_listener": mount_listener["address"] if mount_listener is not None else None,
             "leader": f"meta-{leader_index + 1}" if leader_index is not None and leader_index >= 0 else None,
             "leader_index": leader_index + 1 if leader_index is not None and leader_index >= 0 else None,
             "target_mode": args.targets,
@@ -1001,6 +1065,15 @@ def build_manifest(evidence_dir, args, command, started_utc, finished_utc,
             "capture_started": capture_started,
             "captures": items,
             "capture_complete": all_captures_complete,
+            "mount": {
+                "requested": args.mount_pprof_listen["address"] if mount_requested else None,
+                "observed": mount_listener["address"] if mount_listener is not None else None,
+                "capture_started": bool(
+                    mount_items and any(item.get("started_utc") for item in mount_items)
+                ),
+                "capture_complete": mount_capture_complete,
+                "capture_count": len(mount_items),
+            },
         },
         "profile_tool": _profile_tool_record(benchmark_environment()),
         "boundary": {
@@ -1024,6 +1097,7 @@ def build_manifest(evidence_dir, args, command, started_utc, finished_utc,
                 "The stage marker contains only key, action, data_io and stage UTC; it cannot provide a host, port, credential or workload payload to the wrapper.",
                 "The wrapper does not enable block or mutex runtime sampling rates; the server exposes those profiles, so availability depends on the server runtime and workload.",
                 "With --pprof-runtime the wrapper forwards the benchmark's opt-in all-event block/mutex sampling; zero samples remain possible and are never fabricated.",
+                "Mount captures start only after the benchmark reports the real mount listener after os.path.ismount succeeds; the wrapper rejects unrequested, malformed or mismatched listener lines.",
                 "Leader identity is the startup leader from the benchmark's cluster ready line; a later election is not inferred.",
             ],
         },
@@ -1050,6 +1124,7 @@ def _write_readme(evidence_dir, manifest):
         f"captures: {successful}/{len(captures)} complete, {failed} failed or canceled",
         f"leader: {manifest['pprof']['leader']}",
         f"target mode: {manifest['pprof']['target_mode']}",
+        f"mount listener: {manifest['pprof']['mount_listener']}",
         f"CPU trigger: {schedule['mode']} ({schedule['state']})",
         f"first Data-write stage: {schedule['first_data_stage']}",
         "",
@@ -1076,13 +1151,15 @@ def parse_args(argv=None):
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("--benchmark", default=str(DEFAULT_BENCHMARK), help="existing benchmark-multiwriter.py")
-    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "full", "mixed"), default="smoke")
+    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "full", "mixed", "fuse"), default="smoke")
     parser.add_argument("--work-root", default=DEFAULT_BENCH_ROOT, help="benchmark work parent; forwarded unchanged")
     parser.add_argument("--source-root", help="clean benchmark source root; forwarded if supplied")
     parser.add_argument("--binary", help="existing product binary; forwarded if supplied")
     parser.add_argument("--build-binary", action="store_true", help="forward benchmark binary build")
     parser.add_argument("--pprof-runtime", action="store_true",
                         help="forward benchmark all-event block/mutex runtime sampling")
+    parser.add_argument("--mount-pprof-listen",
+                        help="fuse/mixed: profile the real mount process at this literal 127.0.0.1 or [::1] IP:port")
     parser.add_argument("--min-free-gib", type=float, default=100.0, help="forward benchmark free-space floor")
     parser.add_argument("--max-total-hours", type=float, default=12.0, help="forward benchmark stage budget")
     parser.add_argument("--stage-timeout", type=int, default=6 * 60 * 60, help="forward benchmark stage timeout")
@@ -1118,6 +1195,13 @@ def parse_args(argv=None):
         parser.error("timeouts and profile size must be positive")
     if any(char in args.network_interface for char in ("/", "\\")) or not args.network_interface:
         parser.error("--network-interface must be a simple local interface name")
+    if args.mount_pprof_listen:
+        if args.profile not in ("fuse", "mixed"):
+            parser.error("--mount-pprof-listen is only for fuse/mixed profiles")
+        try:
+            args.mount_pprof_listen = parse_mount_pprof_listen(args.mount_pprof_listen)
+        except WrapperError as exc:
+            parser.error(str(exc))
     if args.source_root:
         # The benchmark validates that this is the repository root; keep the raw path.
         args.source_root = str(Path(args.source_root).expanduser())
@@ -1134,7 +1218,9 @@ def main(argv=None):
     process = None
     output = None
     collector = None
+    mount_collector = None
     listeners = None
+    mount_listener = None
     leader_index = None
     targets = []
     first_data_stage = None
@@ -1150,7 +1236,8 @@ def main(argv=None):
         stop_requested.set()
 
     def handle_line(line):
-        nonlocal listeners, leader_index, targets, collector
+        nonlocal listeners, mount_listener, leader_index, targets
+        nonlocal collector, mount_collector
         nonlocal first_data_stage, trigger_stage, stage_marker_count
         text = line.rstrip("\r\n")
         if text.startswith("pprof diagnostic listeners:"):
@@ -1159,6 +1246,21 @@ def main(argv=None):
                 if listeners is not None and listeners != parsed:
                     errors.append("benchmark printed inconsistent pprof listener lines")
                 listeners = parsed
+            except WrapperError as exc:
+                errors.append(str(exc))
+        elif text.startswith(MOUNT_LISTENER_PREFIX):
+            try:
+                parsed = parse_mount_pprof_listener_line(text)
+                if not args.mount_pprof_listen:
+                    errors.append("benchmark printed an unrequested mount pprof listener")
+                elif mount_listener is not None and mount_listener != parsed:
+                    errors.append("benchmark printed inconsistent mount pprof listener lines")
+                else:
+                    if parsed["address"] != args.mount_pprof_listen["address"]:
+                        errors.append(
+                            "benchmark mount pprof listener differs from the requested address"
+                        )
+                    mount_listener = parsed
             except WrapperError as exc:
                 errors.append(str(exc))
         elif text.startswith("cluster ready:"):
@@ -1180,37 +1282,59 @@ def main(argv=None):
                         trigger_stage = event
                     if collector is not None:
                         collector.trigger_cpu(trigger_stage)
+                    if mount_collector is not None:
+                        mount_collector.trigger_cpu(trigger_stage)
             except WrapperError as exc:
                 errors.append(str(exc))
-        if leader_index is None or listeners is None or collector is not None:
-            return
-        if not listener_records_valid(listeners):
-            errors.append("pprof listeners are invalid; capture not started")
-            return
-        if leader_index < 0 or leader_index >= len(listeners.get("meta", [])):
-            errors.append("leader has no matching Meta pprof listener")
-            return
-        try:
-            targets = select_targets(
-                listeners["meta"], listeners["data"], leader_index, args.targets
-            )
-            collector = ProfileCollector(
-                evidence_dir, targets, args.cpu_seconds,
-                http_timeout=args.http_timeout,
-                max_profile_bytes=args.max_profile_bytes,
-                defer_cpu=cpu_trigger_deferred(args.cpu_trigger),
-            ).start()
-            if cpu_trigger_deferred(args.cpu_trigger) and trigger_stage is not None:
-                collector.trigger_cpu(trigger_stage)
-        except (WrapperError, OSError) as exc:
-            errors.append(f"start pprof capture: {exc}")
+        if leader_index is not None and listeners is not None and collector is None:
+            if not listener_records_valid(listeners):
+                errors.append("pprof listeners are invalid; capture not started")
+            elif leader_index < 0 or leader_index >= len(listeners.get("meta", [])):
+                errors.append("leader has no matching Meta pprof listener")
+            else:
+                try:
+                    targets = select_targets(
+                        listeners["meta"], listeners["data"], leader_index, args.targets
+                    )
+                    collector = ProfileCollector(
+                        evidence_dir, targets, args.cpu_seconds,
+                        http_timeout=args.http_timeout,
+                        max_profile_bytes=args.max_profile_bytes,
+                        defer_cpu=cpu_trigger_deferred(args.cpu_trigger),
+                        create_profiles_dir=not (evidence_dir / "profiles").exists(),
+                    ).start()
+                    if cpu_trigger_deferred(args.cpu_trigger) and trigger_stage is not None:
+                        collector.trigger_cpu(trigger_stage)
+                except (WrapperError, OSError) as exc:
+                    errors.append(f"start pprof capture: {exc}")
+        if mount_listener is not None and mount_collector is None:
+            target = {
+                "role": "mount",
+                "index": 0,
+                "name": "mount-1",
+                "host": mount_listener["host"],
+                "port": mount_listener["port"],
+            }
+            try:
+                mount_collector = ProfileCollector(
+                    evidence_dir, [target], args.cpu_seconds,
+                    http_timeout=args.http_timeout,
+                    max_profile_bytes=args.max_profile_bytes,
+                    defer_cpu=cpu_trigger_deferred(args.cpu_trigger),
+                    create_profiles_dir=not (evidence_dir / "profiles").exists(),
+                ).start()
+                if cpu_trigger_deferred(args.cpu_trigger) and trigger_stage is not None:
+                    mount_collector.trigger_cpu(trigger_stage)
+            except (WrapperError, OSError) as exc:
+                errors.append(f"start mount pprof capture: {exc}")
 
     def publish(process_record, items):
         manifest = build_manifest(
             evidence_dir, args, command, started_utc, utc_now(), process_record,
-            listeners, leader_index, targets, items, errors, interrupted,
+            listeners, mount_listener, leader_index, targets, items, errors, interrupted,
             cpu_schedule_record(
-                args, items, first_data_stage, trigger_stage, stage_marker_count, collector
+                args, items, first_data_stage, trigger_stage, stage_marker_count,
+                collector or mount_collector,
             ),
         )
         manifest_path = evidence_dir / "manifest.json"
@@ -1225,6 +1349,12 @@ def main(argv=None):
             )
             successes = sum(1 for item in items if item.get("complete"))
             print(f"pprof captures: {successes}/{len(items)} complete")
+            if manifest["pprof"]["mount"]["requested"]:
+                print(
+                    "mount captures: "
+                    f"{manifest['pprof']['mount']['capture_count']} requested; "
+                    f"complete={manifest['pprof']['mount']['capture_complete']}"
+                )
             schedule = manifest["pprof"]["cpu_schedule"]
             print(f"CPU trigger: {schedule['mode']} ({schedule['state']})")
             if schedule["first_data_stage"] is not None:
@@ -1280,15 +1410,22 @@ def main(argv=None):
             if stop_requested.is_set():
                 # The loop above requested benchmark cleanup; keep draining until exit.
                 time.sleep(0.01)
-        if collector is not None:
-            collector.cancel()
-            collector.join(timeout=15.0)
-            items = collector.items
-        else:
-            items = []
+        active_collectors = [item for item in (collector, mount_collector) if item is not None]
+        for active in active_collectors:
+            active.cancel()
+        items = []
+        for active in active_collectors:
+            items.extend(active.join(timeout=15.0))
+        if args.mount_pprof_listen and mount_listener is None:
+            errors.append("requested mount pprof listener was not observed")
+        elif args.mount_pprof_listen and mount_collector is None:
+            errors.append("mount pprof capture did not start after its listener was observed")
         if leader_index is not None and listener_records_valid(listeners) and not items:
             errors.append("pprof capture did not start after cluster ready")
-        if cpu_trigger_deferred(args.cpu_trigger) and collector is not None:
+        if (leader_index is not None and listener_records_valid(listeners)
+                and collector is None):
+            errors.append("cluster pprof capture did not start after listeners were parsed")
+        if cpu_trigger_deferred(args.cpu_trigger) and (collector or mount_collector) is not None:
             cpu_items = [item for item in items if item.get("name") == "cpu"]
             missing_cpu = [item for item in cpu_items if not item.get("started_utc")]
             if missing_cpu and trigger_stage is None:
@@ -1308,6 +1445,9 @@ def main(argv=None):
         if collector is not None:
             collector.cancel()
             collector.join(timeout=10.0)
+        if mount_collector is not None:
+            mount_collector.cancel()
+            mount_collector.join(timeout=10.0)
         if process is not None and process.poll() is None:
             _stop_benchmark(process, args.stop_timeout)
         if output is not None:

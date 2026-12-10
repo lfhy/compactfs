@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/conf"
+	"github.com/lfhy/compactfs/utils/pprofserver"
 	lfhflag "github.com/lfhy/flag"
 )
 
@@ -16,6 +17,8 @@ type MountConfig struct {
 	Daemon, Foreground, AutoMount bool
 	DaemonLog                     string
 	StartupTimeout                time.Duration
+	PprofListen                   string
+	PprofBlock, PprofMutex        bool
 }
 
 // MountFlags binds the complete export schema without reading files or opening storage.
@@ -31,6 +34,9 @@ func MountFlags(name string, args []string) (*MountConfig, *lfhflag.FlagSet, err
 	flags.BoolVar(&c.AutoMount, "auto-mount", false, "挂载成功后向当前用户 crontab 添加 @reboot；需已保存配置")
 	flags.StringConfigVar(&c.DaemonLog, "daemon-log", "daemon", "log_file", "", "后台进程日志路径")
 	flags.DurationConfigVar(&c.StartupTimeout, "startup-timeout", "daemon", "startup_timeout", 60*time.Second, "等待后台实际挂载成功的时间上限")
+	flags.StringConfigVar(&c.PprofListen, "pprof-listen", "mount", "pprof_listen", "", "仅回环IP的FUSE进程诊断监听；默认关闭，不并入业务端口")
+	flags.BoolConfigVar(&c.PprofBlock, "pprof-block", "mount", "pprof_block", false, "诊断监听期间采样全部Go block事件；默认关闭")
+	flags.BoolConfigVar(&c.PprofMutex, "pprof-mutex", "mount", "pprof_mutex", false, "诊断监听期间采样全部Go mutex竞争；默认关闭")
 	c.Profile = opts
 	return c, flags, nil
 }
@@ -60,6 +66,15 @@ func ParseMount(name string, args []string, gateway conf.GatewayOptions) (*Mount
 	}
 	if c.StartupTimeout <= 0 {
 		return nil, nil, errors.New("startup-timeout 必须大于 0")
+	}
+	if (c.PprofBlock || c.PprofMutex) && c.PprofListen == "" {
+		return nil, nil, errors.New("--pprof-block and --pprof-mutex require --pprof-listen")
+	}
+	if c.PprofListen != "" {
+		c.PprofListen, err = pprofserver.NormalizeListen(c.PprofListen)
+		if err != nil {
+			return nil, nil, err
+		}
 	}
 	if _, err := opts.FUSEConfig.Options(); err != nil {
 		return nil, nil, err

@@ -15,6 +15,7 @@ import (
 	"github.com/lfhy/compactfs/conf"
 	"github.com/lfhy/compactfs/export/fuse"
 	"github.com/lfhy/compactfs/fs/core"
+	"github.com/lfhy/compactfs/utils/pprofserver"
 )
 
 // Command starts the public FUSE daemon. Keeping construction here makes
@@ -93,6 +94,14 @@ func (c *Command) Run(args ...string) (result error) {
 		return err
 	}
 	defer func() { result = errors.Join(result, storage.Close()) }()
+	var profileServer *pprofserver.Server
+	if c.PprofListen != "" {
+		profileServer, err = pprofserver.Listen(c.PprofListen, pprofserver.Options{Block: c.PprofBlock, Mutex: c.PprofMutex})
+		if err != nil {
+			return fmt.Errorf("start mount pprof diagnostics: %w", err)
+		}
+		defer func() { result = errors.Join(result, profileServer.Close()) }()
+	}
 	filesystem := storage.FileSystem
 	fuseOptions, err := opts.FUSEConfig.Options()
 	if err != nil {

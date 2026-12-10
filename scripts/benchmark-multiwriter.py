@@ -15,6 +15,7 @@ them.
 import argparse
 from collections import Counter, defaultdict
 import hashlib
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -1361,12 +1362,17 @@ class Benchmark:
             "pprof": {
                 "enabled": bool(self.args.pprof),
                 "runtime_block_mutex": bool(getattr(self.args, "pprof_runtime", False)),
-                "scope": "loopback-only Go runtime profiles on every Meta and Data process",
+                "scope": (
+                    "loopback-only Go runtime profiles on every Meta and Data process plus the real FUSE mount"
+                    if self.args.mount_pprof_listen else
+                    "loopback-only Go runtime profiles on every Meta and Data process"
+                ),
                 "warning": (
                     "diagnostic only: sampling perturbs measured latency; not a performance qualification"
-                    if self.args.pprof else "disabled; no profiling listener opened"
+                    if self.args.pprof or self.args.mount_pprof_listen else "disabled; no profiling listener opened"
                 ),
             },
+            "mount_pprof_listen": self.args.mount_pprof_listen,
         }
 
     def start_cluster(self):
@@ -2927,6 +2933,10 @@ class Benchmark:
         argv = [str(self.binary), "mount", "--foreground", "--config", str(config),
                 "--server", self.gateway,
                 "--cluster-credentials", str(self.credentials / "client.json")]
+        if self.args.mount_pprof_listen:
+            argv.extend(["--pprof-listen", self.args.mount_pprof_listen])
+            if self.args.pprof_runtime:
+                argv.extend(["--pprof-block", "--pprof-mutex"])
         argv.append(str(mountpoint))
         process = OwnedProcess("fuse-mount", argv, self.work, self.env, role="mount")
         self.owned.append(process)
@@ -2939,6 +2949,8 @@ class Benchmark:
             if time.monotonic() > deadline:
                 raise RuntimeError("fuse mount readiness timeout")
             time.sleep(0.05)
+        if self.args.mount_pprof_listen:
+            eprint(f"mount pprof listener: {self.args.mount_pprof_listen}")
         return process
 
     @staticmethod
@@ -4428,6 +4440,8 @@ def parse_args(argv=None):
                         help="open loopback-only Go pprof listeners on all Meta/Data processes; diagnostic runs, not performance qualification")
     parser.add_argument("--pprof-runtime", action="store_true",
                         help="with --pprof, enable all-event Go block and mutex sampling for a bounded diagnostic run")
+    parser.add_argument("--mount-pprof-listen", default="",
+                        help="fuse/mixed profile: pass this literal loopback IP:port to the real mount process for bounded diagnostics")
     parser.add_argument("--whole-file-coalesce-window-us", type=int, default=0,
                         help="coalesce profile: opt-in per-client scalar whole-file aggregation window in microseconds (0 keeps the scalar lane)")
     parser.add_argument("--whole-file-coalesce-max", type=int, default=8,
@@ -4479,8 +4493,20 @@ def parse_args(argv=None):
         parser.error("--append-payload-bytes must be between 1 and 8388608 bytes")
     if not args.network_interface or "/" in args.network_interface or args.network_interface in (".", ".."):
         parser.error("--network-interface must be a simple local interface name")
-    if args.pprof_runtime and not args.pprof:
-        parser.error("--pprof-runtime requires --pprof")
+    if args.mount_pprof_listen:
+        if args.profile not in ("fuse", "mixed"):
+            parser.error("--mount-pprof-listen is only for fuse/mixed profiles")
+        host, separator, port = args.mount_pprof_listen.rpartition(":")
+        try:
+            address = ipaddress.ip_address(host.strip("[]"))
+            port_number = int(port)
+        except ValueError:
+            address = None
+            port_number = 0
+        if not separator or address is None or not address.is_loopback or not 1 <= port_number <= 65535:
+            parser.error("--mount-pprof-listen must be a literal loopback IP:port")
+    if args.pprof_runtime and not (args.pprof or args.mount_pprof_listen):
+        parser.error("--pprof-runtime requires --pprof or --mount-pprof-listen")
     if not 0 <= args.whole_file_coalesce_window_us <= 25_000:
         parser.error("--whole-file-coalesce-window-us must be 0..25000")
     if not 2 <= args.whole_file_coalesce_max <= 8:
