@@ -222,6 +222,10 @@ func TestMetaWeightedOfflineMigrationPrepareRollbackProcess(t *testing.T) {
 			t.Fatalf("plan %s migration: %v", member, err)
 		}
 	}
+	sourceStateBefore := make(map[string]map[string][32]byte, len(members))
+	for _, member := range members {
+		sourceStateBefore[member] = regularFileSHA256Map(t, filepath.Join(root, member), filepath.Join(root, member, "authority", "authority-migration.json"))
+	}
 
 	type preparedMember struct {
 		destination, quarantine string
@@ -317,6 +321,159 @@ func TestMetaWeightedOfflineMigrationPrepareRollbackProcess(t *testing.T) {
 			t.Fatalf("%s source authority.db changed across prepare/rollback", member)
 		}
 	}
+	assertSourceStateMapsEqual(t, "per-member migration", sourceStateBefore, sourceStateAtMembers(t, root, members))
+
+	// Exercise the multi-member set executor against the same three stopped
+	// product Authority roots. The per-member cycle above remains covered; this
+	// leg additionally proves that the set adopts every exact destination on a
+	// retry, publishes one shared cut with distinct NodeIDs, and can resume a
+	// repeated rollback from all three quarantines.
+	setDestinations := make(map[string]string, len(members))
+	setQuarantines := make(map[string]string, len(members))
+	migrationSet := clusterauthority.AuthorityMigrationSet{
+		Format:        "compactfs-authority-migration-set",
+		FormatVersion: 1,
+		Destination: clusterauthority.MigrationEngine{
+			Engine: clusterauthority.EngineHashiCorpRaft, Version: clusterauthority.EngineVersionV1,
+		},
+	}
+	for _, member := range members {
+		destination := filepath.Join(root, "set-prepared", member, "authority")
+		quarantine := filepath.Join(root, "set-quarantine", member)
+		setDestinations[member] = destination
+		setQuarantines[member] = quarantine
+		migrationSet.Members = append(migrationSet.Members, clusterauthority.AuthorityMigrationSetMember{
+			ID: member, Source: filepath.Join(root, member, "authority"),
+			Destination: destination, Quarantine: quarantine,
+		})
+	}
+	setRaw, err := json.MarshalIndent(migrationSet, "", "  ")
+	if err != nil {
+		t.Fatal(err)
+	}
+	setPath := filepath.Join(root, "migration-set.json")
+	if err := os.WriteFile(setPath, setRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	prepareSet := func(label string) clusterauthority.AuthorityMigrationSetResult {
+		t.Helper()
+		result := runMetaRestartCLI(t, ctx, root, temp, label, binary,
+			"server", "migration-authority-set", "prepare", "-c", emptyConfig, "--set", setPath)
+		var prepared clusterauthority.AuthorityMigrationSetResult
+		if err := json.Unmarshal(bytes.TrimSpace(result.stdout), &prepared); err != nil {
+			t.Fatalf("decode %s result %q: %v", label, result.stdout, err)
+		}
+		if prepared.Format != "compactfs-authority-migration-set" || prepared.FormatVersion != 1 ||
+			prepared.Mode != "prepare" || prepared.SetDigest == "" || prepared.Destination != migrationSet.Destination ||
+			len(prepared.Members) != len(members) {
+			t.Fatalf("unexpected %s result: %+v", label, prepared)
+		}
+		return prepared
+	}
+
+	setPrepared := prepareSet("set-prepare")
+	preparedByID := make(map[string]clusterauthority.AuthorityMigrationSetMemberResult, len(members))
+	nodeIDs := make(map[string]string, len(members))
+	for _, member := range setPrepared.Members {
+		source := filepath.Join(root, member.ID, "authority")
+		if member.Action != "prepared" || member.Source != source ||
+			member.Destination != setDestinations[member.ID] || member.Quarantine != setQuarantines[member.ID] {
+			t.Fatalf("unexpected set prepare member: %+v", member)
+		}
+		if previous, exists := nodeIDs[member.Manifest.Source.NodeID]; exists {
+			t.Fatalf("set members %s and %s share Authority NodeID %s", previous, member.ID, member.Manifest.Source.NodeID)
+		}
+		nodeIDs[member.Manifest.Source.NodeID] = member.ID
+		digest, err := migrationManifestSHA256ForCLI(member.Manifest)
+		if err != nil || digest != member.ManifestSHA256 {
+			t.Fatalf("%s set manifest digest=%q computed=%q err=%v", member.ID, member.ManifestSHA256, digest, err)
+		}
+		validated, err := clusterauthority.ValidatePreparedAuthorityMigration(source, member.Destination, clusterauthority.EngineHashiCorpRaft)
+		if err != nil {
+			t.Fatalf("%s set destination validation: %v", member.ID, err)
+		}
+		if validated.MigrationID != member.Manifest.MigrationID || validated.SourceDigest != member.Manifest.SourceDigest {
+			t.Fatalf("%s set destination changed during validation: result=%+v validated=%+v", member.ID, member.Manifest, validated)
+		}
+		preparedByID[member.ID] = member
+	}
+	if len(nodeIDs) != len(members) {
+		t.Fatalf("set prepare returned %d distinct NodeIDs for %d members", len(nodeIDs), len(members))
+	}
+	sharedCut := setPrepared.Members[0].Manifest.Source
+	for _, member := range setPrepared.Members[1:] {
+		cut := member.Manifest.Source
+		if cut.ClusterID != sharedCut.ClusterID || cut.Incarnation != sharedCut.Incarnation ||
+			cut.Epoch != sharedCut.Epoch || cut.Last != sharedCut.Last || cut.Committed != sharedCut.Committed ||
+			cut.Applied != sharedCut.Applied || cut.HeadHash != sharedCut.HeadHash {
+			t.Fatalf("set member %s source cut differs from %s: %+v vs %+v", member.ID, setPrepared.Members[0].ID, cut, sharedCut)
+		}
+	}
+	preparedTrees := make(map[string]map[string][32]byte, len(members))
+	for member, destination := range setDestinations {
+		preparedTrees[member] = regularFileSHA256Map(t, destination)
+	}
+	setAdopted := prepareSet("set-prepare-adopt")
+	if setAdopted.SetDigest != setPrepared.SetDigest {
+		t.Fatalf("set prepare digest changed on retry: %s -> %s", setPrepared.SetDigest, setAdopted.SetDigest)
+	}
+	for _, member := range setAdopted.Members {
+		if member.Action != "adopted" || member.Manifest.MigrationID != preparedByID[member.ID].Manifest.MigrationID ||
+			member.ManifestSHA256 != preparedByID[member.ID].ManifestSHA256 {
+			t.Fatalf("unexpected set adoption result for %s: %+v", member.ID, member)
+		}
+	}
+	for member, destination := range setDestinations {
+		assertRegularFileSHA256MapsEqual(t, member+" set destination after adoption", preparedTrees[member], regularFileSHA256Map(t, destination))
+	}
+
+	rollbackSet := func(label string) clusterauthority.AuthorityMigrationSetResult {
+		t.Helper()
+		result := runMetaRestartCLI(t, ctx, root, temp, label, binary,
+			"server", "migration-authority-set", "rollback", "-c", emptyConfig, "--set", setPath)
+		var rolledBack clusterauthority.AuthorityMigrationSetResult
+		if err := json.Unmarshal(bytes.TrimSpace(result.stdout), &rolledBack); err != nil {
+			t.Fatalf("decode %s result %q: %v", label, result.stdout, err)
+		}
+		if rolledBack.Format != "compactfs-authority-migration-set" || rolledBack.FormatVersion != 1 ||
+			rolledBack.Mode != "rollback" || rolledBack.SetDigest != setPrepared.SetDigest ||
+			rolledBack.Destination != migrationSet.Destination || len(rolledBack.Members) != len(members) {
+			t.Fatalf("unexpected %s result: %+v", label, rolledBack)
+		}
+		return rolledBack
+	}
+
+	setRolledBack := rollbackSet("set-rollback")
+	for _, member := range setRolledBack.Members {
+		want := preparedByID[member.ID]
+		if member.Action != "rolled-back" || member.Manifest.MigrationID != want.Manifest.MigrationID ||
+			member.ManifestSHA256 != want.ManifestSHA256 {
+			t.Fatalf("unexpected set rollback result for %s: %+v", member.ID, member)
+		}
+		if _, err := os.Lstat(member.Destination); !os.IsNotExist(err) {
+			t.Fatalf("%s set destination remains after rollback: %v", member.ID, err)
+		}
+		if _, err := os.Stat(filepath.Join(member.Quarantine, "authority.db")); err != nil {
+			t.Fatalf("%s set quarantine lost prepared database: %v", member.ID, err)
+		}
+	}
+	quarantineTrees := make(map[string]map[string][32]byte, len(members))
+	for member, quarantine := range setQuarantines {
+		quarantineTrees[member] = regularFileSHA256Map(t, quarantine)
+	}
+	setAlreadyQuarantined := rollbackSet("set-rollback-again")
+	for _, member := range setAlreadyQuarantined.Members {
+		want := preparedByID[member.ID]
+		if member.Action != "already-quarantined" || member.Manifest.MigrationID != want.Manifest.MigrationID ||
+			member.ManifestSHA256 != want.ManifestSHA256 {
+			t.Fatalf("unexpected repeated set rollback result for %s: %+v", member.ID, member)
+		}
+	}
+	for member, quarantine := range setQuarantines {
+		assertRegularFileSHA256MapsEqual(t, member+" set quarantine after repeated rollback", quarantineTrees[member], regularFileSHA256Map(t, quarantine))
+	}
+	assertSourceStateMapsEqual(t, "set migration", sourceStateBefore, sourceStateAtMembers(t, root, members))
 
 	// Restart the same weighted cluster from the original source roots. The
 	// file committed before the drain must still be readable, which proves the
@@ -340,7 +497,8 @@ func TestMetaWeightedOfflineMigrationPrepareRollbackProcess(t *testing.T) {
 	if err != nil || after.Last < before.Last {
 		t.Fatalf("restarted weighted cut regressed: before=%+v after=%+v err=%v", before, after, err)
 	}
-	t.Logf("weighted offline prepare/rollback PASS members=%d cut_before=%d cut_after=%d prepared_and_quarantined=%d", len(members), before.Last, after.Last, len(prepared))
+	t.Logf("weighted offline prepare/rollback PASS members=%d cut_before=%d cut_after=%d prepared_and_quarantined=%d set_digest=%s",
+		len(members), before.Last, after.Last, len(prepared), setPrepared.SetDigest)
 }
 
 func fileSHA256(path string) ([32]byte, error) {
@@ -351,6 +509,94 @@ func fileSHA256(path string) ([32]byte, error) {
 	}
 	digest = sha256.Sum256(raw)
 	return digest, nil
+}
+
+func sourceStateAtMembers(t *testing.T, root string, members []string) map[string]map[string][32]byte {
+	t.Helper()
+	state := make(map[string]map[string][32]byte, len(members))
+	for _, member := range members {
+		state[member] = regularFileSHA256Map(t, filepath.Join(root, member), filepath.Join(root, member, "authority", "authority-migration.json"))
+	}
+	return state
+}
+
+func regularFileSHA256Map(t *testing.T, root string, excluded ...string) map[string][32]byte {
+	t.Helper()
+	skip := make(map[string]struct{}, len(excluded))
+	for _, path := range excluded {
+		absolute, err := filepath.Abs(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		skip[filepath.Clean(absolute)] = struct{}{}
+	}
+	root, err := filepath.Abs(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digests := make(map[string][32]byte)
+	if err := filepath.WalkDir(root, func(path string, entry os.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("unexpected non-regular file %s (%s)", path, info.Mode())
+		}
+		path = filepath.Clean(path)
+		if _, ok := skip[path]; ok {
+			return nil
+		}
+		relative, err := filepath.Rel(root, path)
+		if err != nil {
+			return err
+		}
+		digest, err := fileSHA256(path)
+		if err != nil {
+			return err
+		}
+		digests[relative] = digest
+		return nil
+	}); err != nil {
+		t.Fatalf("hash regular files below %s: %v", root, err)
+	}
+	if len(digests) == 0 {
+		t.Fatalf("no regular files below %s", root)
+	}
+	return digests
+}
+
+func assertRegularFileSHA256MapsEqual(t *testing.T, label string, before, after map[string][32]byte) {
+	t.Helper()
+	if len(before) != len(after) {
+		t.Fatalf("%s regular file count changed: %d -> %d", label, len(before), len(after))
+	}
+	for path, digest := range before {
+		got, exists := after[path]
+		if !exists || got != digest {
+			t.Fatalf("%s regular file changed: %s", label, path)
+		}
+	}
+}
+
+func assertSourceStateMapsEqual(t *testing.T, label string, before, after map[string]map[string][32]byte) {
+	t.Helper()
+	if len(before) != len(after) {
+		t.Fatalf("%s source member count changed: %d -> %d", label, len(before), len(after))
+	}
+	for member, digest := range before {
+		got, exists := after[member]
+		if !exists {
+			t.Fatalf("%s source member disappeared: %s", label, member)
+		}
+		assertRegularFileSHA256MapsEqual(t, label+" source "+member, digest, got)
+	}
 }
 
 func runMetaRestartCLIExpectFailure(t *testing.T, ctx context.Context, root, temp, label, binary string, args ...string) ([]byte, string, error) {

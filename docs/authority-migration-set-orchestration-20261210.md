@@ -98,5 +98,7 @@ compactfs server migration-authority-set rollback -c <config> --set <set.json>
 - 不启动 HashiCorp 目标、不发布 serving、不改变默认 `weighted-raft`；生产默认
   切换、K8s/operator、HSM/KMS、远程审计、跨机、物理掉电、24h 与正式性能仍
   OPEN。
-- 下一步应把 set 命令接入真实三成员加权集群的完整 stop→prepare→rollback→重启
-  读回链路，并保留 per-member 单命令兼容性。
+- 真实三成员 weighted 产品集群的 stop→per-member→set prepare/adopt→set
+  rollback/repeat→weighted restart 读回链路已在
+  [weighted-migration-set-lifecycle-20261210.md](weighted-migration-set-lifecycle-20261210.md)
+  完成同宿主 scoped 验证；per-member 单命令兼容性保留。
