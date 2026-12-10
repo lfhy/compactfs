@@ -339,6 +339,148 @@ func TestScalarPublishCloseCoalescerIsolatedCallersStopPayingWindow(t *testing.T
 	}
 }
 
+func TestScalarPublishCloseCoalescerAutoDoesNotDelayIsolatedCaller(t *testing.T) {
+	serverCtx, stopServer := context.WithCancel(context.Background())
+	defer stopServer()
+	co := testScalarPublishCloseCoalescer(serverCtx, 200*time.Millisecond)
+	co.peerWait.Store(false)
+	var publishes atomic.Int64
+	co.publishScalar = func(context.Context, publishCloseBatchInput) (any, error) {
+		publishes.Add(1)
+		return reply{WholeFileStatus: wholeFileDurableClosed}, nil
+	}
+	go co.run()
+	defer func() {
+		stopServer()
+		select {
+		case <-co.done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("coalescer did not stop")
+		}
+	}()
+
+	start := time.Now()
+	value, err, handled := co.request(context.Background(), cluster.Principal{ID: "writer"}, request{
+		Session: "session", Handle: "first", Lease: "lease-first", ObjectID: "object",
+	})
+	if !handled || err != nil {
+		t.Fatalf("auto isolated request handled=%t err=%v", handled, err)
+	}
+	ack, ok := value.(reply)
+	if !ok || ack.WholeFileStatus != wholeFileDurableClosed {
+		t.Fatalf("auto isolated request=%+v", value)
+	}
+	if elapsed := time.Since(start); elapsed > 100*time.Millisecond {
+		t.Fatalf("auto mode delayed an isolated caller: %s", elapsed)
+	}
+	if publishes.Load() != 1 {
+		t.Fatalf("isolated publications=%d want 1", publishes.Load())
+	}
+	if co.pending.Load() != 0 {
+		t.Fatalf("auto isolated pending=%d want 0", co.pending.Load())
+	}
+}
+
+func TestScalarPublishCloseCoalescerAutoBatchesAfterPeer(t *testing.T) {
+	serverCtx, stopServer := context.WithCancel(context.Background())
+	defer stopServer()
+	co := testScalarPublishCloseCoalescer(serverCtx, 200*time.Millisecond)
+	co.peerWait.Store(false)
+	scalarStarted := make(chan struct{})
+	releaseScalar := make(chan struct{})
+	var scalarOnce sync.Once
+	co.publishScalar = func(context.Context, publishCloseBatchInput) (any, error) {
+		scalarOnce.Do(func() { close(scalarStarted) })
+		<-releaseScalar
+		return reply{WholeFileStatus: wholeFileDurableClosed}, nil
+	}
+	batchSizes := make(chan int, 4)
+	co.publish = func(_ context.Context, inputs []publishCloseBatchInput) (any, error) {
+		batchSizes <- len(inputs)
+		answer := publishCloseBatchReply{Items: make([]publishCloseBatchItemResult, len(inputs))}
+		for index := range answer.Items {
+			answer.Items[index].Status = wholeFileDurableClosed
+		}
+		return answer, nil
+	}
+	go co.run()
+	defer func() {
+		stopServer()
+		select {
+		case <-co.done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("coalescer did not stop")
+		}
+	}()
+
+	results := make(chan scalarPublishCloseResult, 4)
+	call := func(handle string) {
+		value, err, handled := co.request(context.Background(), cluster.Principal{ID: "writer"}, request{
+			Session: "session", Handle: handle, Lease: "lease-" + handle, ObjectID: "object",
+		})
+		if !handled {
+			err = errors.Join(err, errors.New("auto request unexpectedly fell back"))
+		}
+		results <- scalarPublishCloseResult{value: value, err: err}
+	}
+	go call("first")
+	select {
+	case <-scalarStarted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("first auto call did not enter the scalar lane")
+	}
+	for _, handle := range []string{"second", "third", "fourth"} {
+		go call(handle)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for len(co.queue) < 3 && time.Now().Before(deadline) {
+		time.Sleep(time.Millisecond)
+	}
+	if len(co.queue) < 3 {
+		t.Fatalf("queued peers=%d want 3", len(co.queue))
+	}
+	close(releaseScalar)
+	for index := 0; index < 4; index++ {
+		select {
+		case result := <-results:
+			if result.err != nil {
+				t.Fatalf("auto final %d err=%v", index, result.err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("auto final did not return")
+		}
+	}
+	if co.batches.Load() == 0 || co.maxGroup.Load() < 2 {
+		t.Fatalf("auto mode did not batch after observing peers: batches=%d max=%d", co.batches.Load(), co.maxGroup.Load())
+	}
+	if co.pending.Load() != 0 {
+		t.Fatalf("auto pending=%d after all results", co.pending.Load())
+	}
+	select {
+	case size := <-batchSizes:
+		if size < 2 {
+			t.Fatalf("auto mode published a non-batch group of %d", size)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("auto mode did not invoke the batch lane")
+	}
+}
+
+func TestPublishCloseCoalesceAutoCreatesAdaptiveCoalescer(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, func(cfg *ServerConfig) {
+		cfg.PublishCloseCoalesceAuto = true
+	})
+	if f.files.server.publishClose == nil {
+		t.Fatal("publish-close auto mode did not create the coalescer")
+	}
+	if f.files.server.publishClose.window != scalarPublishCloseAutoWindow {
+		t.Fatalf("publish-close auto window=%s want=%s", f.files.server.publishClose.window, scalarPublishCloseAutoWindow)
+	}
+	if f.files.server.publishClose.peerWait.Load() {
+		t.Fatal("publish-close auto mode started with a mandatory peer wait")
+	}
+}
+
 func testScalarPublishCloseCoalescer(ctx context.Context, window time.Duration) *scalarPublishCloseCoalescer {
 	co := &scalarPublishCloseCoalescer{
 		ctx:       ctx,

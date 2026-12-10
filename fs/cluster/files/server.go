@@ -156,6 +156,15 @@ type ServerConfig struct {
 	// session, handle, lease, object, RF3 receipts, fence/CAS check and durable
 	// close result, and an indeterminate range is never replayed.
 	PublishCloseCoalesceWindow time.Duration
+	// PublishCloseCoalesceAuto enables adaptive publish-close scheduling while
+	// the explicit window remains zero. The first isolated caller uses the
+	// legacy scalar lane without a timer; after a concurrent final is observed,
+	// the internal five-millisecond window is used to assemble the existing
+	// bounded K-file publication range. Every item retains its own session,
+	// handle, lease, object, RF3 receipts, fence/CAS check and durable result.
+	// PublishCloseCoalesceWindow and PublishCloseCoalesceAuto are mutually
+	// exclusive.
+	PublishCloseCoalesceAuto bool
 	// publishCloseArrival is a package-private test seam for deterministic
 	// maximum-group scheduling. It runs after admission but before the call is
 	// queued; nil leaves production scheduling untouched and it never
@@ -441,7 +450,10 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	if cfg.PublishCloseCoalesceWindow < 0 || cfg.PublishCloseCoalesceWindow > 5*time.Millisecond {
 		return nil, errors.New("publish-close coalesce window must be 0..5ms")
 	}
-	if cfg.PublishCloseCoalesceWindow > 0 {
+	if cfg.PublishCloseCoalesceAuto && cfg.PublishCloseCoalesceWindow != 0 {
+		return nil, errors.New("publish-close coalesce window and auto mode are mutually exclusive")
+	}
+	if cfg.PublishCloseCoalesceWindow > 0 || cfg.PublishCloseCoalesceAuto {
 		probe := &Server{cfg: cfg}
 		if !probe.wholeFileCloseBatchEnabled() {
 			return nil, errors.New("publish-close coalescing requires the whole-file batch capability")
@@ -473,7 +485,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	}
 	s.wg.Add(1)
 	go s.reap()
-	if cfg.PublishCloseCoalesceWindow > 0 {
+	if cfg.PublishCloseCoalesceWindow > 0 || cfg.PublishCloseCoalesceAuto {
 		s.publishClose = newScalarPublishCloseCoalescer(s)
 		s.wg.Add(1)
 		go func() {

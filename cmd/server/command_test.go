@@ -98,6 +98,16 @@ func TestMetaAuthorityGroupCommitFlags(t *testing.T) {
 	if command.publishCloseCoalesceWindow != 3*time.Millisecond {
 		t.Fatalf("publish-close coalesce window=%s", command.publishCloseCoalesceWindow)
 	}
+	if command.publishCloseCoalesceAuto {
+		t.Fatal("publish-close coalesce auto flag was set without its option")
+	}
+	auto := &Command{}
+	if err := auto.Init("meta", "-c", config, "--publish-close-coalesce-auto"); err != nil {
+		t.Fatal(err)
+	}
+	if !auto.publishCloseCoalesceAuto || auto.publishCloseCoalesceWindow != 0 {
+		t.Fatalf("publish-close auto flag mode=%t window=%s", auto.publishCloseCoalesceAuto, auto.publishCloseCoalesceWindow)
+	}
 }
 
 func TestClusterInitScopedIdentitiesAndNoOverwrite(t *testing.T) {

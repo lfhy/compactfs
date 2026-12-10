@@ -13,7 +13,10 @@ import (
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 )
 
-const scalarPublishCloseQueue = maxCreateBatchItems * 4
+const (
+	scalarPublishCloseQueue      = maxCreateBatchItems * 4
+	scalarPublishCloseAutoWindow = 5 * time.Millisecond
+)
 
 // scalarPublishCloseCoalescer schedules concurrent scalar whole-file final
 // requests into the existing bounded K-file publication range. It is not a
@@ -45,6 +48,11 @@ type scalarPublishCloseCoalescer struct {
 	// observes another caller already queued. It is local scheduling state and
 	// never participates in request ownership or consistency decisions.
 	peerWait atomic.Bool
+	// pending counts admitted callers that have not received their one final
+	// result. Auto mode uses an overlap of two admitted callers as the only signal
+	// to enable its internal scheduling window; queue length alone is ambiguous
+	// because a single call occupies a slot while the worker is dispatching.
+	pending atomic.Int64
 
 	publish       func(context.Context, []publishCloseBatchInput) (any, error)
 	publishScalar func(context.Context, publishCloseBatchInput) (any, error)
@@ -62,7 +70,8 @@ type scalarPublishCloseCall struct {
 	// state distinguishes a request that is still queue-owned from one that
 	// has entered publication. It is local scheduling state, never a
 	// distributed ownership proof.
-	state atomic.Uint32
+	state    atomic.Uint32
+	finished atomic.Bool
 }
 
 const (
@@ -78,10 +87,16 @@ type scalarPublishCloseResult struct {
 }
 
 func newScalarPublishCloseCoalescer(s *Server) *scalarPublishCloseCoalescer {
+	window := s.cfg.PublishCloseCoalesceWindow
+	initialPeerWait := true
+	if s.cfg.PublishCloseCoalesceAuto {
+		window = scalarPublishCloseAutoWindow
+		initialPeerWait = false
+	}
 	co := &scalarPublishCloseCoalescer{
 		server:        s,
 		ctx:           s.ctx,
-		window:        s.cfg.PublishCloseCoalesceWindow,
+		window:        window,
 		queue:         make(chan *scalarPublishCloseCall, scalarPublishCloseQueue),
 		done:          make(chan struct{}),
 		accepting:     true,
@@ -89,7 +104,7 @@ func newScalarPublishCloseCoalescer(s *Server) *scalarPublishCloseCoalescer {
 		publishScalar: nil,
 		arrival:       s.cfg.publishCloseArrival,
 	}
-	co.peerWait.Store(true)
+	co.peerWait.Store(initialPeerWait)
 	co.publishScalar = func(ctx context.Context, input publishCloseBatchInput) (any, error) {
 		return s.handleLegacyDirect(ctx, input.Principal, scalarPublishCloseRequest(input), "direct.publish_commit_close")
 	}
@@ -137,17 +152,18 @@ func (co *scalarPublishCloseCoalescer) request(ctx context.Context, p cluster.Pr
 		}
 		return wholeFileFailure(wholeFileRejected, nil, err), err, true
 	}
+	if co.pending.Add(1) > 1 {
+		co.peerWait.Store(true)
+	}
 	select {
 	case co.queue <- call:
 		co.admissionMu.Unlock()
-		if len(co.queue) > 0 {
-			co.peerWait.Store(true)
-		}
 	default:
 		co.admissionMu.Unlock()
 		// Queue saturation is the only post-entry condition that returns to
 		// the scalar lane. No worker owns this call and no queue slot was
 		// consumed.
+		co.pending.Add(-1)
 		return nil, nil, false
 	}
 
@@ -163,6 +179,7 @@ func (co *scalarPublishCloseCoalescer) request(ctx context.Context, p cluster.Pr
 		if call.state.CompareAndSwap(scalarPublishCloseQueued, scalarPublishCloseAbandoned) {
 			// The worker has not claimed this call for publication. It will
 			// skip the exact abandoned entry and cannot publish it later.
+			co.finish(call)
 			return wholeFileFailure(wholeFileRejected, nil, ctx.Err()), ctx.Err(), true
 		}
 		// The worker may still be queued, publishing, or already complete.
@@ -362,6 +379,13 @@ func (co *scalarPublishCloseCoalescer) deliver(call *scalarPublishCloseCall, val
 	select {
 	case call.reply <- scalarPublishCloseResult{value: value, err: err}:
 	default:
+	}
+	co.finish(call)
+}
+
+func (co *scalarPublishCloseCoalescer) finish(call *scalarPublishCloseCall) {
+	if call.finished.CompareAndSwap(false, true) {
+		co.pending.Add(-1)
 	}
 }
 
