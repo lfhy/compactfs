@@ -31,11 +31,75 @@ func (s *Server) wholeFileCloseEnabled() bool {
 	return ok && direct.PreparedExternalDirectSupported()
 }
 
-// publishCommitCloseDirect is the optional last control request for a new
-// fixed/raw file whose complete first window came from create-with-lease. It
-// performs the original combined placement/namespace publication and then the
-// original file.close lifecycle under the same Server.mu -> file.mu gates.
-// Only a successful core fresh Sync/Close returns durable_closed.
+// wholeFileCloseObject validates the exact first-window lease/object identity.
+// It reads only request-local state and configuration; the caller owns the
+// session/file admission and must keep the lease/file pair stable while the
+// returned object is used.
+func (s *Server) wholeFileCloseObject(file externalFile, f *sharedFile, l *writeLease, q request) (*preparedObject, error) {
+	if !s.wholeFileCloseEnabled() || f == nil || l == nil {
+		return nil, syscall.ENOSYS
+	}
+	if _, ok := file.(preparedDirectFile); !ok {
+		return nil, core.ErrPreparedExternalUnsupported
+	}
+	if !l.createFirst || l.append || !l.window || l.plan.Index != 0 || l.end != l.plan.Size ||
+		l.plan.Ref.ref() != (chunk.Ref{}) || len(q.References) != 0 || q.Reference.ref() != (chunk.Ref{}) ||
+		len(l.objects) != 1 || l.pendingObjects != 0 || l.durable == nil {
+		return nil, syscall.ESTALE
+	}
+	obj := l.objects[q.ObjectID]
+	if obj == nil || q.ObjectID == "" {
+		return nil, syscall.EINVAL
+	}
+	descriptor := obj.prepared.Record.Descriptor
+	if descriptor.Codec != "raw" || descriptor.NamespaceID != s.cfg.NamespaceID ||
+		descriptor.RawSize != l.plan.Size || descriptor.RawSize != l.end ||
+		descriptor.Validate(int64(s.cfg.FileSystem.ChunkSize())) != nil {
+		return nil, syscall.EINVAL
+	}
+	if obj.prepared.Existing {
+		if !obj.published || obj.ref != obj.prepared.Record.Reference() || len(q.Receipts) != 0 {
+			return nil, syscall.EINVAL
+		}
+	} else if obj.published || len(q.Receipts) != clusterstore.Replicas {
+		// replicas is the placement RF3 constant used by the original final
+		// publication. Importing it directly keeps the wire contract explicit.
+		return nil, syscall.EINVAL
+	}
+	return obj, nil
+}
+
+// publishWholeFileCloseObject performs the external durable publication for an
+// already validated exact lease/object. It does not mutate Server maps or take
+// a core close; callers decide when that bookkeeping is legal. The file mutex
+// and the session/file ownership used by the caller keep obj and l private.
+func (s *Server) publishWholeFileCloseObject(ctx context.Context, file externalFile, l *writeLease, q request, obj *preparedObject) (*directObject, bool, error) {
+	if obj.prepared.Existing {
+		if err := s.commitDirect(ctx, file, l, []wireRef{toWire(obj.ref)}); err != nil {
+			// The core commit can publish the namespace mapping and then fail
+			// its metadata Sync barrier. A plain error therefore cannot prove
+			// that this canonical-hit branch was rejected.
+			return nil, false, s.leaseError(err)
+		}
+		return &directObject{ID: q.ObjectID, Ref: toWire(obj.ref), Existing: true}, false, nil
+	}
+	// The whole-file capability is advertised only when the placement store
+	// supports the combined range. Call the proof lane only for this exact
+	// new-object final request; ordinary direct.publish_commit retains the
+	// existing helper and its full post-Publish durability path.
+	record, fusedRelease, err := s.publishCommitCombinedWithProof(ctx, file, l, q, obj)
+	if err != nil {
+		return nil, false, s.leaseError(err)
+	}
+	obj.ref = record.Reference()
+	obj.published = true
+	return &directObject{ID: q.ObjectID, Ref: toWire(obj.ref), Existing: true}, fusedRelease, nil
+}
+
+// publishCommitCloseDirect retains the legacy locked entry point used by
+// directHandle and its tests. The helpers above make validation, durable
+// publication and close bookkeeping explicit without changing the current
+// Server.mu -> file.mu admission or recovery semantics.
 func (s *Server) publishCommitCloseDirect(ctx context.Context, p cluster.Principal, file externalFile, f *sharedFile, l *writeLease, q request) (result reply) {
 	publicationStarted := false
 	defer func() {
@@ -52,88 +116,41 @@ func (s *Server) publishCommitCloseDirect(ctx context.Context, p cluster.Princip
 			}
 		}
 	}()
-	if !s.wholeFileCloseEnabled() || f == nil || l == nil {
-		return wholeFileFailure(wholeFileRejected, nil, syscall.ENOSYS)
-	}
-	if _, ok := file.(preparedDirectFile); !ok {
-		return wholeFileFailure(wholeFileRejected, nil, core.ErrPreparedExternalUnsupported)
-	}
-	if !l.createFirst || l.append || !l.window || l.plan.Index != 0 || l.end != l.plan.Size ||
-		l.plan.Ref.ref() != (chunk.Ref{}) || len(q.References) != 0 || q.Reference.ref() != (chunk.Ref{}) ||
-		len(l.objects) != 1 || l.pendingObjects != 0 || l.durable == nil {
-		return wholeFileFailure(wholeFileRejected, nil, syscall.ESTALE)
-	}
-	obj := l.objects[q.ObjectID]
-	if obj == nil || q.ObjectID == "" {
-		return wholeFileFailure(wholeFileRejected, nil, syscall.EINVAL)
-	}
-	descriptor := obj.prepared.Record.Descriptor
-	if descriptor.Codec != "raw" || descriptor.NamespaceID != s.cfg.NamespaceID ||
-		descriptor.RawSize != l.plan.Size || descriptor.RawSize != l.end ||
-		descriptor.Validate(int64(s.cfg.FileSystem.ChunkSize())) != nil {
-		return wholeFileFailure(wholeFileRejected, nil, syscall.EINVAL)
-	}
-	if obj.prepared.Existing {
-		if !obj.published || obj.ref != obj.prepared.Record.Reference() || len(q.Receipts) != 0 {
-			return wholeFileFailure(wholeFileRejected, nil, syscall.EINVAL)
-		}
-	} else if obj.published || len(q.Receipts) != clusterstore.Replicas {
-		// replicas is the placement RF3 constant used by the original final
-		// publication. Importing it directly keeps the wire contract explicit.
-		return wholeFileFailure(wholeFileRejected, nil, syscall.EINVAL)
+	obj, err := s.wholeFileCloseObject(file, f, l, q)
+	if err != nil {
+		return wholeFileFailure(wholeFileRejected, nil, err)
 	}
 	if err := ctx.Err(); err != nil {
 		return wholeFileFailure(wholeFileRejected, nil, err)
 	}
-	committed := reply{}
-	if obj.prepared.Existing {
-		publicationStarted = true
-		if err := s.commitDirect(ctx, file, l, []wireRef{toWire(obj.ref)}); err != nil {
-			if errors.Is(err, clustermeta.ErrIndeterminate) {
-				s.enterCreateLeaseRecoveryLocked()
-			}
-			// The core commit can publish the namespace mapping and then fail
-			// its metadata Sync barrier. A plain error therefore cannot prove
-			// that this canonical-hit branch was rejected.
-			return wholeFileFailure(wholeFileOutcomeUnknown, nil, s.leaseError(err))
+	publicationStarted = true
+	object, fusedRelease, err := s.publishWholeFileCloseObject(ctx, file, l, q, obj)
+	if err != nil {
+		status := wholeFileRejected
+		if errors.Is(err, clustermeta.ErrIndeterminate) {
+			s.enterCreateLeaseRecoveryLocked()
 		}
-		s.dropLease(q.Lease)
-		committed.Object = &directObject{ID: q.ObjectID, Ref: toWire(obj.ref), Existing: true}
-	} else {
-		// The whole-file capability is advertised only when the placement store
-		// supports the combined range. Call the proof lane only for this exact
-		// new-object final request; ordinary direct.publish_commit retains the
-		// existing helper and its full post-Publish durability path.
-		publicationStarted = true
-		record, fusedRelease, err := s.publishCommitCombinedWithProof(ctx, file, l, q, obj)
-		if err != nil {
-			status := wholeFileRejected
-			if errors.Is(err, clustermeta.ErrIndeterminate) {
-				s.enterCreateLeaseRecoveryLocked()
-				status = wholeFileOutcomeUnknown
-			}
-			return wholeFileFailure(status, nil, s.leaseError(err))
+		if obj.prepared.Existing || errors.Is(err, clustermeta.ErrIndeterminate) {
+			status = wholeFileOutcomeUnknown
 		}
-		obj.ref = record.Reference()
-		obj.published = true
-		if fusedRelease {
-			s.dropLeaseCommitted(q.Lease)
-		} else {
-			s.dropLease(q.Lease)
-		}
-		committed.Object = &directObject{ID: q.ObjectID, Ref: toWire(obj.ref), Existing: true}
+		return wholeFileFailure(status, nil, err)
 	}
-	if committed.Object == nil || committed.Object.ID != q.ObjectID || !committed.Object.Existing {
-		return wholeFileFailure(wholeFileMappingCommittedClosePending, committed.Object, errors.New("whole-file publication returned an invalid canonical object"))
+	if object == nil || object.ID != q.ObjectID || !object.Existing {
+		return wholeFileFailure(wholeFileMappingCommittedClosePending, object, errors.New("whole-file publication returned an invalid canonical object"))
+	}
+	if fusedRelease {
+		s.dropLeaseCommitted(q.Lease)
+	} else {
+		s.dropLease(q.Lease)
 	}
 	if err := s.closeHandleLocked(ctx, q, f, "file.close"); err != nil {
 		// The mapping is already durable. Do not report success, replay the
 		// final request or remove the handle: the caller may issue ordinary
 		// file.close to finish the original lifecycle.
-		return wholeFileFailure(wholeFileMappingCommittedClosePending, committed.Object, err)
+		return wholeFileFailure(wholeFileMappingCommittedClosePending, object, err)
 	}
 	s.rememberClosedHandleLocked(q.Handle, p.ID, q.Session)
-	return reply{Object: committed.Object, WholeFileStatus: wholeFileDurableClosed}
+	return reply{Object: object, WholeFileStatus: wholeFileDurableClosed}
 }
 
 func wholeFileFailure(status string, object *directObject, err error) reply {

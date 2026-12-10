@@ -189,9 +189,20 @@ func (s *Server) forgetSessionClosedHandlesLocked(session string) {
 // and the optional whole-file final request so both paths use the same fresh
 // core Sync/Close and reference cleanup.
 func (s *Server) closeHandleLocked(ctx context.Context, q request, f *sharedFile, method string) error {
+	if err := closeHandleFileLocked(ctx, f, method); err != nil {
+		return err
+	}
+	s.finishClosedHandleLocked(q, f)
+	return nil
+}
+
+// closeHandleFileLocked performs only the core file lifecycle call. Current
+// callers still hold Server.mu and f.mu; the separation makes their ownership
+// explicit and ensures state bookkeeping runs only after the blocking
+// Sync/Close succeeds.
+func closeHandleFileLocked(ctx context.Context, f *sharedFile, method string) error {
 	// One shared mutable file survives individual client handles. Close only the
 	// final reference; otherwise sync the requested boundary without invalidating it.
-	var err error
 	if method == "file.release" {
 		var e syscall.Errno
 		if f.refs == 1 {
@@ -200,18 +211,23 @@ func (s *Server) closeHandleLocked(ctx context.Context, q request, f *sharedFile
 			e = f.file.Flush(ctx)
 		}
 		if e != 0 {
-			err = e
+			return e
 		}
 	} else if f.refs > 1 {
-		err = f.file.Sync(ctx, method == "file.close")
+		return f.file.Sync(ctx, method == "file.close")
 	} else if method == "file.close" {
-		err = f.file.Close(ctx)
+		return f.file.Close(ctx)
 	} else {
-		err = f.file.CloseLocal(ctx)
+		if err := f.file.CloseLocal(ctx); err != nil {
+			return err
+		}
 	}
-	if err != nil {
-		return err
-	}
+	return nil
+}
+
+// finishClosedHandleLocked commits the in-memory close bookkeeping after the
+// core file call succeeded. Server.mu and f.mu must both be held by the caller.
+func (s *Server) finishClosedHandleLocked(q request, f *sharedFile) {
 	s.revokeLeases(q.Handle, "")
 	delete(s.handles, q.Handle)
 	for id, t := range s.plans {
@@ -223,5 +239,4 @@ func (s *Server) closeHandleLocked(ctx context.Context, q request, f *sharedFile
 	if f.refs == 0 {
 		delete(s.files, f.file.Inode())
 	}
-	return nil
 }
