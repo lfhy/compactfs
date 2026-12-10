@@ -1,3 +1,5 @@
+2026-12-11 Next（soak ELF SHA 已接）：下一次 direct/session 长 soak 必须用 runner-built ELF、设置 `CPFS_SUPERVISOR_BINARY_SHA256` 并保留 `-v` 起始日志；不要重跑当前已闭的 3000 轮短门禁。继续按五条线复审顺序推进 HashiCorp 三 voter/leader SIGKILL、六成员 started-rollback、RAID/EC dm EIO 与 direct+FUSE 混合 c32。跨机、物理掉电、24h、K8s/HSM/远程审计与正式性能始终 OPEN。
+
 2026-12-11 Next（五条线复审 @ `466d05fd`）：先复验本 HEAD 的 HashiCorp 三 voter supervisor+leader SIGKILL 与六成员 started-rollback 单一链，不重跑已闭矩阵；同时复跑 RAID/EC 真实 dm EIO 叠加重建写。随后给 direct/session 长 soak fixture 增加启动 ELF SHA 记录与缺失 fail-fast，再考虑 direct+FUSE 混合 c32/长尾。生产默认仍 weighted；跨机、物理掉电、24h、K8s/HSM/远程审计与正式性能始终 OPEN。见 docs/multiwriter-five-track-review-466d05fd-20261211.md。
 
 2026-12-11 Next（auto K=8 crash-prefix 已闭 scoped）：不要重跑本矩阵。下一步用至少 direct+FUSE 混合 client 复验 c32/长尾，并继续推进 HashiCorp 生产切换、四成员 started-rollback 真实生命周期、RAID/EC 在线收敛与 direct/session 生产 supervisor 组合。默认 auto/window 均保持关闭，直到跨 Client/FUSE、跨机、物理掉电、24h 与正式性能边界明确；同宿主 SIGKILL 不得冒充这些外部资格。见 docs/writepath-publish-close-auto-k8-crash-prefix-20261211.md。

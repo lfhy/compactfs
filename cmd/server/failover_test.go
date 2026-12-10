@@ -57,6 +57,27 @@ func TestMetaSupervisorServiceLayersAndChildArguments(t *testing.T) {
 	}
 }
 
+func TestSupervisorProductBinaryDigestBindsExactSHA(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "compactfs")
+	if err := os.WriteFile(path, []byte("exact product binary bytes"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	digest, err := supervisorProductBinaryDigest(path, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(digest) != 64 {
+		t.Fatalf("unexpected digest %q", digest)
+	}
+	if got, err := supervisorProductBinaryDigest(path, digest); err != nil || got != digest {
+		t.Fatalf("accepted digest mismatch: got=%q err=%v", got, err)
+	}
+	wrong := strings.Repeat("0", 64)
+	if _, err := supervisorProductBinaryDigest(path, wrong); err == nil || !strings.Contains(err.Error(), wrong) {
+		t.Fatalf("mismatched required digest was accepted or misreported: %v", err)
+	}
+}
+
 func TestMetaSupervisorHelpAndUnsafeOptions(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

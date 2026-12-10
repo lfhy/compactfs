@@ -34,6 +34,11 @@ func TestMetaSupervisorRealFenceReplacementAndClientReconnect(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	digest, err := supervisorProductBinaryDigest(binary, strings.TrimSpace(os.Getenv("CPFS_SUPERVISOR_BINARY_SHA256")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("supervisor product binary path=%s sha256=%s", binary, digest)
 	root := t.TempDir()
 	t.Cleanup(func() {
 		if t.Failed() {
@@ -277,4 +282,19 @@ func TestMetaSupervisorRealFenceReplacementAndClientReconnect(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(replacement, "promotion.json")); errors.Is(err, os.ErrNotExist) {
 		t.Fatal("replacement ownership missing")
 	}
+}
+
+// verifySupervisorProductBinary binds a long-lived supervisor/churn run to the
+// exact executable it launched. The SHA is always logged; an operator running a
+// long soak can set CPFS_SUPERVISOR_BINARY_SHA256 to make a rebuild or PATH
+// drift fail before the first process starts.
+func supervisorProductBinaryDigest(binary, want string) (string, error) {
+	digest, err := metaRestartFileSHA256(binary)
+	if err != nil {
+		return "", err
+	}
+	if want != "" && !strings.EqualFold(want, digest) {
+		return "", fmt.Errorf("supervisor product binary sha256=%s, required %s", digest, want)
+	}
+	return digest, nil
 }
