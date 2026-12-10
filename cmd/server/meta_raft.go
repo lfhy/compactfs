@@ -286,6 +286,15 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		}
 	}
 	var active atomic.Pointer[metaPublishedFiles]
+	// /v1/control must remain reachable while the active Files generation is
+	// retiring. Retirement can be triggered by the very mutation whose response
+	// is still being written (for example a migration fence+begin), so a new
+	// authenticated control request may arrive after that response but before
+	// active is cleared and Files.Close cancels its RPC server. Route /v1/control
+	// to the stable bootstrap handler as soon as retirement starts. Other HTTP
+	// data paths keep their existing Files routing; serving admission and the
+	// applied migration fence still bar new work while the generation retires.
+	var controlBootstrap atomic.Bool
 	var backupMu sync.RWMutex
 	var backupHandler cluster.RPCHandler
 	transport := http.DefaultTransport.(*http.Transport).Clone()
@@ -475,7 +484,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		// Replication must remain reachable after opening a file server. Its
 		// Other hook calls this same handler without going through client Gate.
-		if published := active.Load(); published != nil {
+		if published := active.Load(); metaControlUsesActiveFiles(published, controlBootstrap.Load(), r.URL.Path) {
 			published.files.ServeHTTP(w, r)
 			return
 		}
@@ -553,6 +562,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 	var activationRetry time.Time
 	var retirementRetry time.Time
 	closeServices := func() error {
+		controlBootstrap.Store(true)
 		if serviceRegistered {
 			if life.Err() != nil {
 				// Parent shutdown is terminal. Release local sessions through the
@@ -723,6 +733,7 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 				backupMu.Lock()
 				backupHandler = newNamespaceBackupHandler(services.roots.backupSource(), cfg.ClusterID, newClusterBackupHandler(services.roots.backupSource(), cfg.ClusterID, services.Runtime.FileSystem.VolumeID(), services.roots.protection), services.roots.protection)
 				backupMu.Unlock()
+				controlBootstrap.Store(false)
 				active.Store(&metaPublishedFiles{files: services.Files, gate: generationGate,
 					initialization: &metaProductInitialization{generation: generation, life: life, service: serviceCtx}})
 			}
@@ -737,6 +748,14 @@ func (s *MetaServer) Run(ctx context.Context) (result error) {
 		case <-ticker.C:
 		}
 	}
+}
+
+// metaControlUsesActiveFiles keeps authenticated RPC on the stable bootstrap
+// server once an active Files generation starts retiring. Other paths retain
+// their existing Files routing; the Files serving fence remains responsible
+// for rejecting data work at the retired generation.
+func metaControlUsesActiveFiles(published *metaPublishedFiles, controlBootstrap bool, path string) bool {
+	return published != nil && (!controlBootstrap || path != "/v1/control")
 }
 
 // activateMetaPlacementIdentity publishes a fresh generation's placement
