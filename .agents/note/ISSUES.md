@@ -1,3 +1,5 @@
+2026-12-10 CLOSED scoped / OPEN（RAID10/EC 100k 重建期写）：100k seed 的 RAID10 与 EC 覆写矩阵均在 1M 操作上限内完成 rebuild 覆盖、Failed=0 和全量最终读回，证明 harness 可达 100k 数量级；但请求 1h 的 duration 上限没有跑满，实际 write stage 为 4m35s/5m20s，因此 1h、2–4h、磁盘物理故障、torn write、cache 掉电、跨机、24h 与正式性能仍不能宣称。
+
 2026-12-10 CLOSED scoped / OPEN（follower serving drain）：健康 applied follower 的 pre-serving exclusion 已在 weighted 与 HashiCorp 三成员真实进程上通过，且 drained follower 当选后保持 Files 不发布；FSM history 修复使 exact End 后的较旧 begin 重放不再 poison。仍需明确禁止 mixed-version rolling upgrade：旧二进制无法解码 v2 控制记录，受控升级窗之外不得混跑。migration-hold follower drain、真实 `>3`/`>4`、跨机、掉电、24h、K8s/operator 与正式性能仍 OPEN。
 
 2026-12-10 FIXED scoped / OPEN（RAID/EC 长窗口上界）：duration/overwrite harness 改为 version-only 读回后，100k 矩阵不再占约 0.4GiB payload；但真实 2–4h 重建窗口在 1,000,000 操作/矩阵与当前 rebuild 速率下不可达，最大可行约 100k seed 的 8–13 分钟窗口（外加持续覆写）。下一步跑最大的可行矩阵并如实记录窗口长度；不得外推 2–4h。物理故障、跨机、掉电、24h 与正式性能仍 OPEN。
