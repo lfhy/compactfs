@@ -1,3 +1,5 @@
+2026-12-10 Next（>4 离线投影已闭，真实进程仍 OPEN）：先不重启 direct/session 3000 轮 soak；其收敛后再决定是否把 5+ 成员真实 Meta 进程 started-rollback 作为独立门禁，不要用六成员 unit test 冒充真实生命周期。随后按用户顺序做 direct/session 归档、RAID/EC 最大可行 duration 矩阵（注意 1M 操作上限与重建窗口实际长度）、写路径 block/off-CPU 后的单一持久边界 A/B、HashiCorp 生产默认外部阻塞记录。跨机/掉电/24h/正式性能仍 OPEN。
+
 2026-12-10 Next（RAID/EC duration/overwrite harness 已就绪）：先等正在运行的 direct/session 3000 轮 soak 收敛，不重启；随后在 disk2/disk4 隔离根启动真实 2–4h RAID/EC duration/overwrite 矩阵。使用固定 seed key 覆写与 WRITE_INTERVAL，确保 seed+Put 尝试不超过 1,000,000；日志必须 record_operations_rebuild_covered=true 且 complete/Failed=0、全量读回，否则记录失败，不得外推长稳态。生产默认、物理故障、跨机、掉电、24h 与正式性能仍 OPEN。见 docs/array-rebuild-sustained-duration-20261210.md。
 
 2026-12-10 Next（drain operator 门禁已闭 scoped）：`server drain begin --expect-node` 防静默改道、`server drain preflight` 只读 go/no-go 已提交并由真实 weighted/HashiCorp 三进程生命周期回归（4.289s/6.085s）。下一步：started-rollback >4 成员组合、follower serving drain（仍未实现）、RAID/EC 有界 2–4h 重建期持续写（需给 harness 增加 duration/overwrite 模式，现有 100k 对象上限只能覆盖约 8–13 分钟）、direct/session 2–4h churn；跨机、物理掉电、24h、K8s/HSM/远程审计与正式性能仍 OPEN。

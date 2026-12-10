@@ -1,3 +1,5 @@
+2026-12-10 CLOSED scoped（started-rollback >4 离线投影）/ OPEN（真实 >4 进程）：`TestHashiCorpStartedRollbackPlanProjectsMoreThanFourMembers` 证明六成员 live plan 的 v2 effective target、pin/静态 provenance/source digest 绑定，以及 revision 2 删除两名成员后旧 plan 拒绝、新派生恰为四成员。仅 unit test（0.01s）；真实 5+ 进程 started-rollback、跨机、掉电、24h 与正式性能仍 OPEN。
+
 2026-12-10 CLOSED scoped（RAID/EC bounded duration/overwrite harness）：BenchmarkArrayRebuildSustainedWrite 新增 create/overwrite、1s..4h duration 与可选 pacing；seed+每次 Put 尝试硬限 1,000,000，额度或 duration 在 rebuild 完成前耗尽即失败。真实 disk4 20-object raid10/ec smoke 均 record_operations_rebuild_covered=true（35/41 ops）、complete/Failed=0、20/20读回，旧 create 40/40。仅 harness/test/docs；2–4h 真实矩阵、物理故障、跨机/掉电/24h/正式性能仍 OPEN。见 docs/array-rebuild-sustained-duration-20261210.md。
 
 2026-12-10 DOC（rollout contract）：新增 production rollout operator contract，明确 follower serving drain/提前排除未实现、生产默认仍 weighted、reverse migration 是唯一已实现的离线回滚路径。跨机、物理掉电、24h、K8s/HSM/远程审计与正式性能仍 OPEN；本文档不构成资格。见 docs/authority-production-rollout-contract-20261210.md。

@@ -193,6 +193,77 @@ func TestHashiCorpStartedRollbackPlanRejectsPlanAndTargetDrift(t *testing.T) {
 	}
 }
 
+func TestHashiCorpStartedRollbackPlanProjectsMoreThanFourMembers(t *testing.T) {
+	// The effective rollback set is the live plan, not the immutable
+	// three-member target. A plan that grew to six voters (three target
+	// members plus three plan additions) and later shrank back to four must
+	// derive an exact six-member and then an exact four-member artifact, while
+	// the static provenance and source digest stay unchanged.
+	all := []string{"meta-1", "meta-2", "meta-3", "meta-4", "meta-5", "meta-6"}
+	fixture := newStartedRollbackPlanFixture(t, all)
+	destinations, quarantines, states := startedRollbackPlanDirectories(t.TempDir(), all)
+	value, err := BuildHashiCorpStartedRollbackPlan(fixture.Source, fixture.Plan, destinations, quarantines, states,
+		time.Date(2026, 12, 9, 7, 4, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("build six-member plan: %v", err)
+	}
+	if got := strings.Join(value.MemberIDs(), ","); got != strings.Join(all, ",") {
+		t.Fatalf("six-member plan set: %s", got)
+	}
+	if len(value.Target.Members) != 6 || len(value.Target.StaticMembers) != 3 || value.Target.SourceTargetDigest != fixture.Source.TargetDigest {
+		t.Fatalf("six-member effective target: %+v", value.Target)
+	}
+	for _, member := range value.Target.Members {
+		if member.CertificateFingerprint != fixture.Plan.PeerCertificates[member.NodeID] {
+			t.Fatalf("member %s lost its plan pin: %+v", member.NodeID, member)
+		}
+	}
+	if err := ValidateHashiCorpStartedRollbackPlan(value, fixture.Source, fixture.Plan); err != nil {
+		t.Fatalf("six-member plan validation: %v", err)
+	}
+
+	// A successor revision removes two voters. The recorded six-member plan
+	// must not validate against it, and a fresh derivation must contain only
+	// the four survivors.
+	survivors := []string{"meta-1", "meta-3", "meta-4", "meta-6"}
+	removed := []hashicorpraft.Member{}
+	identities := []hashicorpraft.MembershipMember{}
+	for _, member := range fixture.Plan.Members {
+		if member.ID == "meta-2" || member.ID == "meta-5" {
+			removed = append(removed, hashicorpraft.Member{ID: member.ID, Address: member.Address})
+			continue
+		}
+		identities = append(identities, member)
+	}
+	successorPins := make(map[string]string, len(survivors))
+	for _, id := range survivors {
+		successorPins[id] = fixture.Plan.PeerCertificates[id]
+	}
+	successor, err := hashicorpraft.BuildMembershipPlanWithIdentities(fixture.Source.ClusterID, fixture.Source.GroupID, 2,
+		&fixture.Plan, removed, identities, successorPins)
+	if err != nil {
+		t.Fatalf("build successor plan: %v", err)
+	}
+	if err := ValidateHashiCorpStartedRollbackPlan(value, fixture.Source, successor); err == nil {
+		t.Fatal("six-member plan was accepted against a four-member successor plan")
+	}
+	successorDestinations, successorQuarantines, successorStates := startedRollbackPlanDirectories(t.TempDir(), survivors)
+	successorValue, err := BuildHashiCorpStartedRollbackPlan(fixture.Source, successor, successorDestinations, successorQuarantines, successorStates,
+		time.Date(2026, 12, 9, 7, 5, 0, 0, time.UTC))
+	if err != nil {
+		t.Fatalf("build four-member successor plan: %v", err)
+	}
+	if got := strings.Join(successorValue.MemberIDs(), ","); got != strings.Join(survivors, ",") {
+		t.Fatalf("successor plan set: %s", got)
+	}
+	if successorValue.Target.MembershipPlanRevision != 2 || len(successorValue.Target.Members) != 4 {
+		t.Fatalf("successor effective target: %+v", successorValue.Target)
+	}
+	if err := ValidateHashiCorpStartedRollbackPlan(successorValue, fixture.Source, successor); err != nil {
+		t.Fatalf("successor plan validation: %v", err)
+	}
+}
+
 func TestHashiCorpStartedRollbackPlanSupportsPlanRemoval(t *testing.T) {
 	// A RemoveServer/plan deletion must remain rollback-able: the derived
 	// effective set is two voters while the immutable static provenance stays
