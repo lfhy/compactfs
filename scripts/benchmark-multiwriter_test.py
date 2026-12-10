@@ -76,6 +76,16 @@ class WritePathProfileTest(unittest.TestCase):
         self.assertEqual(custom["matrix"]["files_per_cell"], 20000)
         self.assertEqual(custom["matrix"]["writers"], [1, 2, 8])
 
+    def test_not_run_reason_reports_the_declared_writepath_matrix(self):
+        default = self.runner().not_run()
+        self.assertIn("population (10,000 files)", default[0]["reason"])
+        self.assertIn("c=1, c=8", default[0]["reason"])
+        custom = self.runner(
+            "--writepath-files", "20000", "--writepath-writers", "1,8,32"
+        ).not_run()
+        self.assertIn("population (20,000 files)", custom[0]["reason"])
+        self.assertIn("c=1, c=8, c=32", custom[0]["reason"])
+
     def test_group_commit_window_is_explicit_and_argv_bound(self):
         runner = self.runner("--meta-group-commit-window-us", "250", "--meta-group-commit-callers", "8")
         self.assertEqual(runner.plan_writepath()["meta_authority_group_commit"]["enabled"], True)

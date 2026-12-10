@@ -1,3 +1,5 @@
+2026-12-11 Next（writepath report metadata 已修）：新生成的 writepath report 会按 validated plan 写出实际 population 和 writer 列表；历史四份 `b2e5b1f6` A/B report 的旧 `not_run` 文案仍硬编码 c1/c8，引用时必须按 `.stages` 的真实 c=1/8/32 指标，不能把旧文案当矩阵声明。下一步用这些原始指标写 A/B 证据，再复查 K=8 auto crash-prefix；之后回到 HashiCorp 生产切换。
+
 2026-12-11 Next（publish-close adaptive auto 已实现待证）：先跑 focused race 与完整 files/cmd/server；再用同一产品 ELF 交错跑 10k c1/c8 的 off/auto，至少加 32-writer，核对 success/failure、durable_closed、full readback、RF3 content check、p50/p95/p99，并重跑 K=8 coalesced SIGKILL crash-prefix。c1 必须接近原 off，c8 应接近显式 5ms 收益；否则默认继续 false 并记录负收益。不得把 WAL/volume/Sync/RF3/Lease 边界变化混入该调度优化。之后回到 HashiCorp production cutover 与 started-rollback external operator 缺口。
 
 2026-12-11 Next（supervisor systemd Restart=on-failure 已闭 scoped）：不要重跑该 systemd 单 Meta 门禁。systemd 作为外部 service manager 已证明能重启被 SIGKILL 的 supervisor 并得到新 child/同身份 serving；K8s/operator 仍是外部边界。下一小步转到 HashiCorp 生产切换剩余的 offline rollout/rollback fail-closed、engine membership/snapshot 组合与真实 operator 语义；started-rollback 只补真实外部 operator、跨机与掉电。见 docs/hashicorp-supervisor-systemd-restart-20261211.md。

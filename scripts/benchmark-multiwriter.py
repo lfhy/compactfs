@@ -3739,15 +3739,17 @@ class Benchmark:
                 },
             ]
         if self.args.profile == "writepath":
+            matrix = self.plan_writepath()["matrix"]
+            concurrency = ", ".join(f"c={value}" for value in matrix["writers"])
             return [
                 {
                     "actions": ["formal performance matrix", "old/current comparison", "cross-host", "power loss"],
                     "scales": [100_000, 1_000_000],
                     "reason": (
                         "writepath is a bounded same-host product write matrix at one declared "
-                        "population (default 10,000 files) with c=1 and c=8 independent SDK processes; "
-                        "it is not a 100k/1M qualification, a formal old/current comparison, a "
-                        "cross-host run or a power-loss test"
+                        f"population ({matrix['files_per_cell']:,} files) with {concurrency} "
+                        "independent SDK processes; it is not a 100k/1M qualification, a formal "
+                        "old/current comparison, a cross-host run or a power-loss test"
                     ),
                 },
                 {
