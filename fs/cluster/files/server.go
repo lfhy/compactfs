@@ -156,6 +156,11 @@ type ServerConfig struct {
 	// session, handle, lease, object, RF3 receipts, fence/CAS check and durable
 	// close result, and an indeterminate range is never replayed.
 	PublishCloseCoalesceWindow time.Duration
+	// publishCloseArrival is a package-private test seam for deterministic
+	// maximum-group scheduling. It runs after admission but before the call is
+	// queued; nil leaves production scheduling untouched and it never
+	// participates in ownership or consistency decisions.
+	publishCloseArrival func()
 	// Other handles node registration and discovery without exposing storage KV.
 	Other   cluster.RPCHandler
 	Compute cluster.RPCHandler

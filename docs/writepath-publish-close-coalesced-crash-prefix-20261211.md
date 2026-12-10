@@ -39,3 +39,7 @@ cross-host evidence, a torn native Tx/Sync test or formal performance.
 This closes the missing crash-prefix slice for the coalesced scalar final
 path. It does not qualify physical power loss or every RF3 receipt, and it
 does not change the default coalescing window (`0`).
+
+The maximum K=8 form, including the test-only deterministic arrival seam and
+its normal/race results, is recorded in
+[writepath-publish-close-k8-crash-prefix-20261211.md](writepath-publish-close-k8-crash-prefix-20261211.md).

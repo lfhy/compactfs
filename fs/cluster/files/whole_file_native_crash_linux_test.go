@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -39,7 +40,7 @@ const (
 	wholeFileCrashRangeEnv    = "COMPACTFS_FILES_NATIVE_CRASH_RANGE"
 	wholeFileCrashFusedEnv    = "COMPACTFS_FILES_NATIVE_CRASH_FUSED"
 	wholeFileCrashCoalesceEnv = "COMPACTFS_FILES_NATIVE_CRASH_SCALAR_COALESCE"
-	wholeFileCrashCount       = 3
+	wholeFileCrashCount       = 8
 )
 
 type wholeFileCrashCommand struct {
@@ -389,6 +390,22 @@ func TestWholeFileNativeCrashHelper(t *testing.T) {
 	f = newConsensusFixtureAtRootWithNativeRange(t, root, true, false, true, true, true, nativeRange, hooks, func(cfg *ServerConfig) {
 		if scalarCoalesce {
 			cfg.PublishCloseCoalesceWindow = 5 * time.Millisecond
+			// The -race re-exec child schedules eight HTTP handlers more
+			// slowly than the production five-millisecond window. Hold every
+			// admitted caller at the coalescer boundary until the whole
+			// maximum group has arrived, then let the real queue/window
+			// scheduler form the group. This seam is nil in production.
+			var arrivals atomic.Int32
+			allArrived := make(chan struct{})
+			cfg.publishCloseArrival = func() {
+				if arrivals.Add(1) == wholeFileCrashCount {
+					close(allArrived)
+				}
+				select {
+				case <-allArrived:
+				case <-time.After(10 * time.Second):
+				}
+			}
 		}
 		if fused {
 			cfg.FusedRelease = func(ctx context.Context, record writerlease.Record) ([]byte, bool) {

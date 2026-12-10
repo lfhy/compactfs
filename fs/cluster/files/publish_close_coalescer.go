@@ -48,6 +48,7 @@ type scalarPublishCloseCoalescer struct {
 
 	publish       func(context.Context, []publishCloseBatchInput) (any, error)
 	publishScalar func(context.Context, publishCloseBatchInput) (any, error)
+	arrival       func()
 
 	batches        atomic.Uint64
 	maxGroup       atomic.Int64
@@ -86,6 +87,7 @@ func newScalarPublishCloseCoalescer(s *Server) *scalarPublishCloseCoalescer {
 		accepting:     true,
 		publish:       s.handlePublishCommitCloseInputs,
 		publishScalar: nil,
+		arrival:       s.cfg.publishCloseArrival,
 	}
 	co.peerWait.Store(true)
 	co.publishScalar = func(ctx context.Context, input publishCloseBatchInput) (any, error) {
@@ -118,6 +120,12 @@ func (co *scalarPublishCloseCoalescer) request(ctx context.Context, p cluster.Pr
 			},
 		},
 		reply: make(chan scalarPublishCloseResult, 1),
+	}
+	if co.arrival != nil {
+		co.arrival()
+		if err := ctx.Err(); err != nil {
+			return wholeFileFailure(wholeFileRejected, nil, err), err, true
+		}
 	}
 
 	co.admissionMu.Lock()
