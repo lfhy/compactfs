@@ -53,6 +53,23 @@ func TestMetaHashiCorpServingDrainExternalProcessLifecycle(t *testing.T) {
 	if !info.Mode().IsRegular() || info.Mode().Perm()&0o111 == 0 {
 		t.Fatalf("product binary is not an executable regular file: %s", binary)
 	}
+	oldBinary := strings.TrimSpace(os.Getenv("CPFS_META_HASHICORP_OLD_BINARY"))
+	if oldBinary != "" {
+		oldBinary, err = filepath.Abs(oldBinary)
+		if err != nil {
+			t.Fatalf("resolve old product binary: %v", err)
+		}
+		oldInfo, statErr := os.Stat(oldBinary)
+		if statErr != nil {
+			t.Fatalf("stat old product binary: %v", statErr)
+		}
+		if !oldInfo.Mode().IsRegular() || oldInfo.Mode().Perm()&0o111 == 0 {
+			t.Fatalf("old product binary is not an executable regular file: %s", oldBinary)
+		}
+		if oldBinary == binary {
+			t.Fatal("mixed-version gate requires distinct current and old product binaries")
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	workRoot := os.Getenv("CPFS_META_HASHICORP_DRAIN_WORK_ROOT")
@@ -107,16 +124,20 @@ func TestMetaHashiCorpServingDrainExternalProcessLifecycle(t *testing.T) {
 		}
 	})
 	var metaProcesses []*metaRestartProcess
-	start := func(name string, args ...string) *metaRestartProcess {
+	startBinary := func(executable, name string, args ...string) *metaRestartProcess {
 		t.Helper()
 		if supervised {
-			process := supervisor.start(t, name, append([]string{binary}, args...))
+			process := supervisor.start(t, name, append([]string{executable}, args...))
 			processes = append(processes, process)
 			return process
 		}
-		process := startMetaRestartProcess(t, root, temp, name, binary, args)
+		process := startMetaRestartProcess(t, root, temp, name, executable, args)
 		processes = append(processes, process)
 		return process
+	}
+	start := func(name string, args ...string) *metaRestartProcess {
+		t.Helper()
+		return startBinary(binary, name, args...)
 	}
 	kill := func(index int) {
 		t.Helper()
@@ -284,6 +305,170 @@ func TestMetaHashiCorpServingDrainExternalProcessLifecycle(t *testing.T) {
 			t.Fatalf("%s CLI output is not canonical JSON: %v\n%s", label, err, result.stdout)
 		}
 		return output
+	}
+	beginDrainRPC := func(endpoint string) (cm.ServingDrainAdminResult, error) {
+		t.Helper()
+		rpc := adminRPC(endpoint)
+		defer rpc.Close()
+		var result cm.ServingDrainAdminResult
+		callCtx, stop := context.WithTimeout(ctx, 10*time.Second)
+		defer stop()
+		err := rpc.Call(callCtx, cm.MethodServingDrainBegin, cm.ServingDrainBeginRequest{}, &result)
+		return result, err
+	}
+	waitLeaderDrainRetired := func(label, endpoint string) {
+		t.Helper()
+		deadline := time.Now().Add(30 * time.Second)
+		var code int
+		var body string
+		for time.Now().Before(deadline) && ctx.Err() == nil {
+			if metaProcesses[leader.index].hasExited() {
+				t.Fatalf("%s: leader meta-%d exited before retirement: %v", label, leader.index+1, metaProcesses[leader.index].exitError())
+			}
+			response, err := clientHTTP.Get(endpoint + "/healthz")
+			if err != nil {
+				time.Sleep(20 * time.Millisecond)
+				continue
+			}
+			raw, _ := io.ReadAll(io.LimitReader(response.Body, 4<<10))
+			_ = response.Body.Close()
+			code, body = response.StatusCode, strings.TrimSpace(string(raw))
+			if code == http.StatusServiceUnavailable && strings.Contains(body, "Meta Files service is not published") {
+				t.Logf("%s: leader serving generation retired: health=%d %s", label, code, body)
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("%s: leader did not retire its serving generation: health=%d body=%s ctx=%v", label, code, body, ctx.Err())
+	}
+
+	if oldBinary != "" {
+		// Run a real pre-capability product ELF as one voter, then prove that a
+		// current HashiCorp leader refuses every v2 begin before proposal. An
+		// exact End followed by a downgrade to the old ELF repeats the refusal,
+		// so both rollout directions remain fail-closed. The old member is
+		// restarted on the same durable root; it is a compatibility peer, not a
+		// synthetic capability-filtered fixture.
+		leaderEndpoint := "http://" + metaAddresses[leader.index]
+		leaderWant := leader.status
+		if current, err := readMetaRuntimeStatus(ctx, leaderEndpoint, clientHTTP); err == nil {
+			leaderWant = current
+		}
+		type mixedVersionCut struct {
+			last      uint64
+			committed uint64
+			applied   uint64
+		}
+		readCuts := func() ([3]mixedVersionCut, [3]cm.Status) {
+			t.Helper()
+			var cuts [3]mixedVersionCut
+			var statuses [3]cm.Status
+			for i := range metaAddresses {
+				status, err := readMetaRuntimeStatus(ctx, "http://"+metaAddresses[i], clientHTTP)
+				if err != nil {
+					t.Fatalf("read mixed-version status meta-%d: %v", i+1, err)
+				}
+				statuses[i] = status
+				cuts[i] = mixedVersionCut{last: status.Last, committed: status.Committed, applied: status.Applied}
+			}
+			return cuts, statuses
+		}
+		requireUnchangedCuts := func(label string, before [3]mixedVersionCut) {
+			t.Helper()
+			after, _ := readCuts()
+			if after != before {
+				t.Fatalf("%s advanced a member cut: before=%+v after=%+v", label, before, after)
+			}
+		}
+		requireCapabilityRefusal := func(label string, before [3]mixedVersionCut) {
+			t.Helper()
+			result, err := beginDrainRPC(leaderEndpoint)
+			if err == nil {
+				t.Fatalf("%s unexpectedly created drain %+v", label, result.Drain)
+			}
+			remote, ok := err.(*cluster.RPCError)
+			if !ok || remote.Code != cluster.CodeUnavailable || !strings.Contains(remote.Message, "serving-drain-v2 capability gate") {
+				t.Fatalf("%s error=%T %v, want CodeUnavailable capability refusal", label, err, err)
+			}
+			requireUnchangedCuts(label, before)
+			if drains := drainStatus(leaderEndpoint).Drains; len(drains) != 0 {
+				t.Fatalf("%s left active drains: %+v", label, drains)
+			}
+			t.Logf("%s refused before proposal: %v", label, err)
+		}
+		restartWithCurrent := func(index int, label string) cm.Status {
+			t.Helper()
+			metaProcesses[index].terminate(t)
+			metaProcesses[index] = start(label, metaArgs[index]...)
+			want := leaderWant
+			if current, err := readMetaRuntimeStatus(ctx, leaderEndpoint, clientHTTP); err == nil {
+				want = current
+			}
+			return waitMetaRuntimeFollowerApplied(t, ctx, "http://"+metaAddresses[index], metaProcesses[index], want, clientHTTP)
+		}
+
+		preGate := (leader.index + 1) % len(metaAddresses)
+		metaProcesses[preGate].terminate(t)
+		metaProcesses[preGate] = startBinary(oldBinary, fmt.Sprintf("meta-%d-pre-gate", preGate+1), metaArgs[preGate]...)
+		oldStatus := waitMetaRuntimeFollowerApplied(t, ctx, "http://"+metaAddresses[preGate], metaProcesses[preGate], leaderWant, clientHTTP)
+		if oldStatus.Role == cm.Leader {
+			t.Fatalf("old pre-gate product ELF unexpectedly won leadership: %+v", oldStatus)
+		}
+		beforeUpgrade, _ := readCuts()
+		requireCapabilityRefusal("rolling upgrade with a pre-gate voter", beforeUpgrade)
+
+		upgraded := restartWithCurrent(preGate, fmt.Sprintf("meta-%d-upgraded", preGate+1))
+		upgradedBegin, err := beginDrainRPC(leaderEndpoint)
+		if err != nil {
+			t.Fatalf("drain after upgrading the pre-gate voter: %v", err)
+		}
+		if upgradedBegin.Drain == nil || upgradedBegin.Drain.NodeID != leader.status.NodeID {
+			t.Fatalf("drain after upgrading the pre-gate voter returned %+v", upgradedBegin)
+		}
+		upgradedDrain := *upgradedBegin.Drain
+		// Begin commits before the runtime observes and retires the Files
+		// generation. Waiting for the fail-closed health state before the separate
+		// exact-End RPC avoids sending End through a generation that is closing.
+		waitLeaderDrainRetired("after upgrading the pre-gate voter", leaderEndpoint)
+		ended := runDrainCLI("drain-mixed-version-end", "end", leaderEndpoint,
+			"--node-id", upgradedDrain.NodeID, "--id", upgradedDrain.ID, "--epoch", fmt.Sprint(upgradedDrain.Epoch))
+		if len(ended.Drains) != 0 {
+			t.Fatalf("mixed-version End left active drains: %+v", ended.Drains)
+		}
+		waitMetaRestartProcessHealth(t, ctx, leaderEndpoint, metaProcesses[leader.index])
+		wantAfterEnd := leaderWant
+		if current, err := readMetaRuntimeStatus(ctx, leaderEndpoint, clientHTTP); err == nil {
+			wantAfterEnd = current
+		}
+		waitMetaRuntimeFollowerApplied(t, ctx, "http://"+metaAddresses[preGate], metaProcesses[preGate], wantAfterEnd, clientHTTP)
+		t.Logf("pre-gate voter meta-%d became ready at last=%d applied=%d; begin/end passed after its upgrade", preGate+1, upgraded.Last, upgraded.Applied)
+
+		downgraded := (leader.index + 2) % len(metaAddresses)
+		metaProcesses[downgraded].terminate(t)
+		metaProcesses[downgraded] = startBinary(oldBinary, fmt.Sprintf("meta-%d-downgraded", downgraded+1), metaArgs[downgraded]...)
+		downgradedStatus := waitMetaRuntimeFollowerApplied(t, ctx, "http://"+metaAddresses[downgraded], metaProcesses[downgraded], wantAfterEnd, clientHTTP)
+		if downgradedStatus.Role == cm.Leader {
+			t.Fatalf("downgraded product ELF unexpectedly won leadership: %+v", downgradedStatus)
+		}
+		beforeDowngrade, _ := readCuts()
+		requireCapabilityRefusal("rolling downgrade with a pre-gate voter", beforeDowngrade)
+
+		restored := restartWithCurrent(downgraded, fmt.Sprintf("meta-%d-restored", downgraded+1))
+		restoredBegin, err := beginDrainRPC(leaderEndpoint)
+		if err != nil {
+			t.Fatalf("drain after restoring the downgraded voter: %v", err)
+		}
+		if restoredBegin.Drain == nil {
+			t.Fatal("drain after restoring the downgraded voter returned no record")
+		}
+		waitLeaderDrainRetired("after restoring the downgraded voter", leaderEndpoint)
+		clearRestored := runDrainCLI("drain-mixed-version-restored-end", "end", leaderEndpoint,
+			"--node-id", restoredBegin.Drain.NodeID, "--id", restoredBegin.Drain.ID, "--epoch", fmt.Sprint(restoredBegin.Drain.Epoch))
+		if len(clearRestored.Drains) != 0 {
+			t.Fatalf("restored-voter End left active drains: %+v", clearRestored.Drains)
+		}
+		waitMetaRestartProcessHealth(t, ctx, leaderEndpoint, metaProcesses[leader.index])
+		t.Logf("downgraded voter meta-%d returned at last=%d applied=%d; begin/end passed after restoration", downgraded+1, restored.Last, restored.Applied)
 	}
 
 	if os.Getenv("CPFS_HASHICORP_DRAIN_FOLLOWER_TARGET") == "1" {
@@ -523,6 +708,19 @@ func TestMetaHashiCorpServingDrainExternalProcessLifecycle(t *testing.T) {
 		}
 		t.Logf("non-drained HashiCorp member meta-%d won term %d while drained meta-%d stayed unpublished: health=%d %s", leaderIndex+1, winner.Term, old+1, oldCode, oldBody)
 	}
+
+	// Exact End in the v2 capability contract requires every HashiCorp voter,
+	// including the replacement that this lifecycle intentionally killed.
+	// Bring that voter back on its existing durable root and wait for its own
+	// applied state and current-leader binding before proposing End. This is
+	// test sequencing, not a relaxation of the production all-voter gate.
+	replacementWant := winner
+	if current, err := readMetaRuntimeStatus(ctx, leaderEndpoint, clientHTTP); err == nil {
+		replacementWant = current
+	}
+	metaProcesses[replacement.index] = start(fmt.Sprintf("meta-%d-final-rejoin", replacement.index+1), metaArgs[replacement.index]...)
+	finalRejoin := waitMetaRuntimeFollowerApplied(t, ctx, "http://"+metaAddresses[replacement.index], metaProcesses[replacement.index], replacementWant, clientHTTP)
+	t.Logf("killed replacement meta-%d rejoined before exact End at last=%d applied=%d term=%d leader=%s", replacement.index+1, finalRejoin.Last, finalRejoin.Applied, finalRejoin.Term, finalRejoin.LeaderID)
 
 	end := runDrainCLI("drain-end", "end", leaderEndpoint,
 		"--node-id", drain.NodeID, "--id", drain.ID, "--epoch", fmt.Sprint(drain.Epoch))
