@@ -522,7 +522,7 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	}
 	postClosed := runMetaStartedRollbackPostClosedServing(t, root, rollout.productBinary,
 		specs, dataSpecs, ids, controlRoots, controlSpecs, controlProcesses, controlLeader,
-		controlStatuses[ids[controlLeader]].Term, identity, operation, adminPath, adminRPC, httpClient, preCutReads)
+		controlStatuses[ids[controlLeader]].Term, liveAfter.Status.Last, identity, operation, adminPath, adminRPC, httpClient, preCutReads)
 	if got := digestControlTree(t, sourceAuthority); got != sourceDigestBefore {
 		t.Fatalf("started-rollback changed the fenced weighted source authority: %s != %s", got, sourceDigestBefore)
 	}
@@ -590,12 +590,15 @@ type metaStartedRollbackPostClosedProcesses struct {
 func runMetaStartedRollbackPostClosedServing(t *testing.T, root, binary string,
 	specs, dataSpecs []metaFirstStartServingSpec, ids []string, controlRoots map[string]string,
 	controlSpecs []metaFirstStartServingSpec, controlProcesses []*metaRestartProcess,
-	controlLeader int, controlTerm uint64, identity cluster.Config, operation cm.MigrationOperation,
+	controlLeader int, controlTerm, endApplied uint64, identity cluster.Config, operation cm.MigrationOperation,
 	adminPath string, adminRPC cluster.RPCClientConfig, httpClient *http.Client, preCutReads []metaPostClosedRead) *metaStartedRollbackPostClosedProcesses {
 	t.Helper()
 	if len(specs) != len(ids) || len(controlSpecs) != len(ids) || len(controlProcesses) != len(ids) || len(dataSpecs) == 0 {
 		t.Fatalf("post-closed recovery fixture mismatch: specs=%d controlSpecs=%d controlProcesses=%d ids=%d data=%d",
 			len(specs), len(controlSpecs), len(controlProcesses), len(ids), len(dataSpecs))
+	}
+	if endApplied == 0 {
+		t.Fatal("post-closed recovery requires the durable post-End applied cut")
 	}
 	if len(preCutReads) == 0 {
 		t.Fatal("post-closed recovery requires at least one pre-cut read")
@@ -625,7 +628,25 @@ func runMetaStartedRollbackPostClosedServing(t *testing.T, root, binary string,
 		postSpecs[i] = post
 		postNodes[i] = startMetaFirstStartServingRuntimeProcess(t, root, post)
 	}
-	heldLeader, heldStatus := waitMetaFirstStartServingLeader(t, httpClient, postNodes, 0, false, controlTerm)
+	heldLeader, heldStatus := waitMetaFirstStartServingLeader(t, httpClient, postNodes, endApplied, false, controlTerm)
+	postEndStatus := clusterruntime.MigrationAuthorityOperationRPC{
+		Endpoint: strings.TrimRight(postSpecs[heldLeader].Advertise, "/") + "/v1/control",
+		RPC:      adminRPC,
+	}
+	var postEndResult cm.MigrationAdminResult
+	var postEndErr error
+	postEndDeadline := time.Now().Add(30 * time.Second)
+	for time.Now().Before(postEndDeadline) {
+		postEndResult, postEndErr = postEndStatus.Status(t.Context())
+		if postEndErr == nil && postEndResult.Operation == nil {
+			break
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	if postEndErr != nil || postEndResult.Operation != nil || postEndResult.Status.Last < endApplied {
+		t.Fatalf("restarted full-Meta did not apply End cut %d before fence clear: status=%+v operation=%+v err=%v",
+			endApplied, postEndResult.Status, postEndResult.Operation, postEndErr)
+	}
 	clear := runMetaRestartCLI(t, t.Context(), root, temp, "started-rollback-post-closed-fence-clear", binary,
 		"server", "migration-fence", "clear", "-c", emptyConfig,
 		"--cluster-config", adminPath, "--server", postSpecs[heldLeader].Advertise,

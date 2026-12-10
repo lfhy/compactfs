@@ -459,6 +459,13 @@ func runMetaMigratedAddVoterColdRestart(
 	if err := coldClient.Close(); err != nil {
 		t.Fatalf("close cold add-voter client: %v", err)
 	}
+	// File mutations can leave different members at different applied cuts even
+	// after the client has completed its writes. Wait for all cold members to
+	// report the same quiescent application cut before stopping them and
+	// opening their native databases, otherwise a follower that catches up
+	// later can legitimately have a newer native watermark than the leader
+	// status sampled here.
+	coldLeader, coldStatus = waitMetaFirstStartServingLeader(t, httpClient, coldNodes, 0, true, 0)
 	coldDuration := time.Since(restartAt)
 	coldStatuses := make(map[string]cm.Status, len(allIDs))
 	for i, id := range allIDs {
