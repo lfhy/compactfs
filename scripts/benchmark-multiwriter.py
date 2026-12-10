@@ -2413,14 +2413,20 @@ class Benchmark:
         }
 
     def plan_fuse(self):
+        writers = [int(part) for part in str(self.args.fuse_writers).split(",")]
         return {
             "name": "fuse",
-            "matrix": FUSE_MATRIX,
+            "matrix": {
+                "files_per_cell": int(self.args.fuse_files),
+                "processes": writers,
+                "payload_bytes": FUSE_MATRIX["payload_bytes"],
+            },
             "mount_processes": 1,
             "whole_file_coalescing": "not applicable to separated FUSE Create->Write->Sync->Close",
             "purpose": (
                 "Same-host kernel-FUSE mount baseline: one product mount process owns one remote "
-                "Client, and c=1,2,4,8 independent POSIX writer processes create 1,000 new 4 KiB "
+                f"Client, and c={','.join(str(item) for item in writers)} independent POSIX writer processes create "
+                f"{int(self.args.fuse_files)} new 4 KiB "
                 "files through that mount with O_EXCL + Write + Sync + Close, then read them back."
             ),
             "scope": (
@@ -3275,15 +3281,17 @@ class Benchmark:
     def run_fuse(self):
         if self.args.whole_file_coalesce_window_us or self.args.whole_file_coalesce_max != 8:
             raise RuntimeError("fuse profile does not exercise whole-file coalescing; keep the window at 0")
+        files = int(self.args.fuse_files)
+        writers = [int(part) for part in str(self.args.fuse_writers).split(",")]
         mountpoint = self.work / "fuse-mount"
         mountpoint.mkdir(parents=True, exist_ok=True)
         process = None
         stop_error = None
         try:
             process = self.start_fuse_mount(mountpoint)
-            for processes in FUSE_MATRIX["processes"]:
+            for processes in writers:
                 self.run_fuse_cell(
-                    f"fuse-write-c{processes}", mountpoint, FUSE_MATRIX["files_per_cell"],
+                    f"fuse-write-c{processes}", mountpoint, files,
                     processes, prefix=f"fusew{processes}",
                 )
             self.usage("fuse-final")
@@ -4436,6 +4444,10 @@ def parse_args(argv=None):
                         help="mixed profile: independent SDK writer processes (1..63)")
     parser.add_argument("--mixed-fuse-writers", type=int, default=8,
                         help="mixed profile: independent POSIX writer processes through one FUSE mount (1..63)")
+    parser.add_argument("--fuse-files", type=int, default=1_000,
+                        help="fuse profile: files per cell (100..100000)")
+    parser.add_argument("--fuse-writers", default="1,2,4,8",
+                        help="fuse profile: comma-separated independent POSIX writer counts (1..64, unique)")
     parser.add_argument("--meta-deferred-native-wal", action="store_true",
                         help="writepath profile: opt in to Authority deferred native/WAL journal (default off)")
     parser.add_argument("--meta-group-commit-window-us", type=int, default=0,
@@ -4502,6 +4514,18 @@ def parse_args(argv=None):
         args.mixed_files != 10_000 or args.mixed_direct_writers != 24 or args.mixed_fuse_writers != 8
     ):
         parser.error("--mixed-* options are only for the mixed profile")
+    if not 100 <= args.fuse_files <= 100_000:
+        parser.error("--fuse-files must be 100..100000")
+    fuse_writers = []
+    for part in str(args.fuse_writers).split(","):
+        part = part.strip()
+        if not part or not part.isdigit() or not 1 <= int(part) <= 64 or int(part) in fuse_writers:
+            parser.error("--fuse-writers must be unique comma-separated integers in 1..64")
+        fuse_writers.append(int(part))
+    if args.fuse_files < max(fuse_writers):
+        parser.error("--fuse-files must cover every FUSE writer")
+    if args.profile != "fuse" and (args.fuse_files != 1_000 or args.fuse_writers != "1,2,4,8"):
+        parser.error("--fuse-files and --fuse-writers are only for the fuse profile")
     if not 0 <= args.meta_group_commit_window_us <= 100_000:
         parser.error("--meta-group-commit-window-us must be 0..100000")
     if not 2 <= args.meta_group_commit_callers <= 32:

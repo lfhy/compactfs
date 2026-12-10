@@ -978,6 +978,44 @@ class PayloadConfigurationTest(unittest.TestCase):
                 with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                     BENCHMARK.parse_args(argv)
 
+    def test_fuse_profile_accepts_exact_standalone_rotation_shape(self):
+        runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        runner.args = BENCHMARK.parse_args([
+            "--profile", "fuse", "--fuse-files", "10000", "--fuse-writers", "8",
+        ])
+        cells, usage = [], []
+        mount_process = object()
+        with tempfile.TemporaryDirectory() as temporary:
+            runner.work = Path(temporary)
+            runner.usage = lambda label: usage.append(label)
+            runner.start_fuse_mount = lambda mountpoint: mount_process
+            runner.stop_fuse_mount = lambda mountpoint, process: (
+                self.assertIs(process, mount_process) or None
+            )
+            runner.run_fuse_cell = lambda key, mountpoint, count, workers, prefix: cells.append(
+                (key, count, workers, prefix)
+            )
+            runner.run_fuse()
+        self.assertEqual(cells, [("fuse-write-c8", 10_000, 8, "fusew8")])
+        self.assertEqual(usage, ["fuse-final"])
+        plan = runner.plan_fuse()
+        self.assertEqual(plan["matrix"], {
+            "files_per_cell": 10_000, "processes": [8], "payload_bytes": 4_096,
+        })
+        self.assertIn("c=8", plan["purpose"])
+        self.assertIn("10000 new", plan["purpose"])
+        for argv in (
+            ["--profile", "smoke", "--fuse-files", "10000"],
+            ["--profile", "smoke", "--fuse-writers", "8"],
+            ["--profile", "fuse", "--fuse-files", "99"],
+            ["--profile", "fuse", "--fuse-writers", "0"],
+            ["--profile", "fuse", "--fuse-writers", "8,8"],
+            ["--profile", "fuse", "--fuse-files", "100", "--fuse-writers", "101"],
+        ):
+            with self.subTest(argv=argv):
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    BENCHMARK.parse_args(argv)
+
     def test_4k_payload_wires_all_data_actions_without_changing_matrix(self):
         for profile in ("evidence", "full"):
             with self.subTest(profile=profile):
