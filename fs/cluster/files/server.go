@@ -149,6 +149,13 @@ type ServerConfig struct {
 	Authenticate                cluster.Authenticator
 	MaxIO, MaxHandles, MaxPlans int
 	PlanTTL, SessionTTL         time.Duration
+	// PublishCloseCoalesceWindow optionally lets the Files service combine
+	// concurrently admitted scalar direct.publish_commit_close requests into
+	// the existing bounded K-file publication range. Zero preserves the legacy
+	// scalar lock scope. This is scheduling only: every item retains its own
+	// session, handle, lease, object, RF3 receipts, fence/CAS check and durable
+	// close result, and an indeterminate range is never replayed.
+	PublishCloseCoalesceWindow time.Duration
 	// Other handles node registration and discovery without exposing storage KV.
 	Other   cluster.RPCHandler
 	Compute cluster.RPCHandler
@@ -286,14 +293,17 @@ type Server struct {
 	cfg               ServerConfig
 	rpc               *cluster.RPCServer
 	mu                sync.Mutex
-	files             map[uint64]*sharedFile
-	handles           map[string]remoteHandle
-	closedHandles     map[string]closedHandleTombstone
-	closedHandleFIFO  []string
-	references        map[string]remoteReference
-	sessions          map[string]session
-	leases            map[string]*writeLease
-	pendingBegins     int // protected by mu; shares MaxPlans with leases
+	// publishClose is created only by an explicit nonzero scheduling window.
+	// Its result remains item-local; it is never a distributed ownership proof.
+	publishClose     *scalarPublishCloseCoalescer
+	files            map[uint64]*sharedFile
+	handles          map[string]remoteHandle
+	closedHandles    map[string]closedHandleTombstone
+	closedHandleFIFO []string
+	references       map[string]remoteReference
+	sessions         map[string]session
+	leases           map[string]*writeLease
+	pendingBegins    int // protected by mu; shares MaxPlans with leases
 	// pendingBatchSlots is the plan budget already reserved by admitted
 	// direct.begin_prepare_batch requests that have not converted it into a
 	// pending begin or a lease yet. Protected by mu; shares MaxPlans with
@@ -423,6 +433,15 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	if cfg.SessionTTL <= 0 {
 		cfg.SessionTTL = 2 * time.Minute
 	}
+	if cfg.PublishCloseCoalesceWindow < 0 || cfg.PublishCloseCoalesceWindow > 5*time.Millisecond {
+		return nil, errors.New("publish-close coalesce window must be 0..5ms")
+	}
+	if cfg.PublishCloseCoalesceWindow > 0 {
+		probe := &Server{cfg: cfg}
+		if !probe.wholeFileCloseBatchEnabled() {
+			return nil, errors.New("publish-close coalescing requires the whole-file batch capability")
+		}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	instance, err := cluster.NewSecret()
 	if err != nil {
@@ -449,6 +468,14 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	}
 	s.wg.Add(1)
 	go s.reap()
+	if cfg.PublishCloseCoalesceWindow > 0 {
+		s.publishClose = newScalarPublishCloseCoalescer(s)
+		s.wg.Add(1)
+		go func() {
+			defer s.wg.Done()
+			s.publishClose.run()
+		}()
+	}
 	return s, nil
 }
 
@@ -930,6 +957,11 @@ func (s *Server) handle(ctx context.Context, p cluster.Principal, method string,
 	}
 	if method == "direct.begin" {
 		return s.handleDirectBegin(ctx, p, q)
+	}
+	if method == "direct.publish_commit_close" && s.publishClose != nil {
+		if result, err, handled := s.publishClose.request(ctx, p, q); handled {
+			return result, err
+		}
 	}
 	return s.handleLegacyDirect(ctx, p, q, method)
 }

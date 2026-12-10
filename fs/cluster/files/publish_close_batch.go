@@ -35,6 +35,17 @@ type publishCommitBatchItem struct {
 	receipts []clusterdata.Receipt
 }
 
+// publishCloseBatchInput carries the exact caller-owned identity for one final
+// publication. The public single-session batch repeats Session/Principal for
+// each item; the optional scalar scheduler can group several independently
+// authenticated sessions without ever deriving one item's ownership from
+// another item.
+type publishCloseBatchInput struct {
+	Principal cluster.Principal
+	Session   string
+	Item      publishCloseBatchItemRequest
+}
+
 // handlePublishCommitCloseBatch publishes K already-prepared new objects and
 // their K namespace mappings in one ordered placement+namespace range, then
 // closes the K exact handles. All K files have distinct inodes and were created
@@ -42,7 +53,7 @@ type publishCommitBatchItem struct {
 // partially published object. A definite validation failure occurs before any
 // proposal and creates no mapping. An unknown range outcome enters the sticky
 // namespace recovery barrier and never returns durable_closed.
-func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Principal, q request) (result any, resultErr error) {
+func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Principal, q request) (any, error) {
 	items := q.BatchClose
 	if !s.wholeFileCloseBatchEnabled() {
 		return publishCloseBatchFailure(items, syscall.ENOSYS), nil
@@ -50,25 +61,46 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 	if len(items) < 1 || len(items) > maxCreateBatchItems {
 		return publishCloseBatchFailure(items, syscall.EINVAL), nil
 	}
-	seenHandle := make(map[string]struct{}, len(items))
-	seenLease := make(map[string]struct{}, len(items))
-	for _, item := range items {
-		if item.Handle == "" || item.Lease == "" || item.ObjectID == "" ||
+	inputs := make([]publishCloseBatchInput, len(items))
+	for index, item := range items {
+		inputs[index] = publishCloseBatchInput{Principal: p, Session: q.Session, Item: item}
+	}
+	return s.handlePublishCommitCloseInputs(ctx, inputs)
+}
+
+// handlePublishCommitCloseInputs is the common ordered publication engine. It
+// accepts at most one independently authenticated input per handle. All
+// identity checks happen before publication; every item keeps its own lease,
+// object, receipts and close outcome even though the durable mapping range is
+// shared.
+func (s *Server) handlePublishCommitCloseInputs(ctx context.Context, inputs []publishCloseBatchInput) (result any, resultErr error) {
+	if !s.wholeFileCloseBatchEnabled() {
+		return publishCloseBatchInputFailure(inputs, syscall.ENOSYS), nil
+	}
+	if len(inputs) < 1 || len(inputs) > maxCreateBatchItems {
+		return publishCloseBatchInputFailure(inputs, syscall.EINVAL), nil
+	}
+	seenHandle := make(map[string]struct{}, len(inputs))
+	seenLease := make(map[string]struct{}, len(inputs))
+	for _, input := range inputs {
+		item := input.Item
+		if input.Principal.ID == "" || input.Session == "" || len(input.Session) > 128 ||
+			item.Handle == "" || item.Lease == "" || item.ObjectID == "" ||
 			len(item.Handle) > 128 || len(item.Lease) > 128 || len(item.ObjectID) > 128 {
-			return publishCloseBatchFailure(items, syscall.EINVAL), nil
+			return publishCloseBatchInputFailure(inputs, syscall.EINVAL), nil
 		}
 		if _, duplicate := seenHandle[item.Handle]; duplicate {
-			return publishCloseBatchFailure(items, syscall.EINVAL), nil
+			return publishCloseBatchInputFailure(inputs, syscall.EINVAL), nil
 		}
 		if _, duplicate := seenLease[item.Lease]; duplicate {
-			return publishCloseBatchFailure(items, syscall.EINVAL), nil
+			return publishCloseBatchInputFailure(inputs, syscall.EINVAL), nil
 		}
 		seenHandle[item.Handle] = struct{}{}
 		seenLease[item.Lease] = struct{}{}
 	}
 
-	files := make([]*sharedFile, len(items))
-	leases := make([]*writeLease, len(items))
+	files := make([]*sharedFile, len(inputs))
+	leases := make([]*writeLease, len(inputs))
 	lockOrder := make([]*sharedFile, len(files))
 	var tick *time.Ticker
 	defer func() {
@@ -85,39 +117,40 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 		}
 		if s.closed {
 			s.mu.Unlock()
-			return publishCloseBatchFailure(items, syscall.ESHUTDOWN), nil
+			return publishCloseBatchInputFailure(inputs, syscall.ESHUTDOWN), nil
 		}
 		if s.blockedByQuiesce(publishCloseBatchMethod, false) {
 			s.mu.Unlock()
-			return publishCloseBatchFailure(items, syscall.EBUSY), nil
-		}
-		current, exists := s.sessions[q.Session]
-		if !exists {
-			s.mu.Unlock()
-			return publishCloseBatchFailure(items, syscall.EBADF), nil
-		}
-		if current.principal != p.ID {
-			s.mu.Unlock()
-			return publishCloseBatchFailure(items, syscall.EACCES), nil
-		}
-		if current.closing {
-			s.mu.Unlock()
-			return publishCloseBatchFailure(items, syscall.EBADF), nil
+			return publishCloseBatchInputFailure(inputs, syscall.EBUSY), nil
 		}
 		identityErr := syscall.Errno(0)
-		seenFile := make(map[*sharedFile]struct{}, len(items))
+		seenFile := make(map[*sharedFile]struct{}, len(inputs))
 		locked = 0
-		for index, item := range items {
+		for index, input := range inputs {
+			item := input.Item
+			current, exists := s.sessions[input.Session]
+			if !exists {
+				identityErr = syscall.EBADF
+				break
+			}
+			if current.principal != input.Principal.ID {
+				identityErr = syscall.EACCES
+				break
+			}
+			if current.closing {
+				identityErr = syscall.EBADF
+				break
+			}
 			h, ok := s.handles[item.Handle]
 			if !ok {
 				identityErr = syscall.EBADF
 				break
 			}
-			if h.principal != p.ID {
+			if h.principal != input.Principal.ID {
 				identityErr = syscall.EACCES
 				break
 			}
-			if h.session != q.Session {
+			if h.session != input.Session {
 				identityErr = syscall.ESTALE
 				break
 			}
@@ -130,7 +163,7 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 				identityErr = syscall.ESTALE
 				break
 			}
-			if l.session != q.Session {
+			if l.session != input.Session {
 				identityErr = syscall.EACCES
 				break
 			}
@@ -143,7 +176,7 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 		}
 		if identityErr != 0 {
 			s.mu.Unlock()
-			return publishCloseBatchFailure(items, identityErr), nil
+			return publishCloseBatchInputFailure(inputs, identityErr), nil
 		}
 		for index, f := range files {
 			lockOrder[index] = f
@@ -173,24 +206,26 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 			}
 			continue
 		}
-		for index, item := range items {
-			if refusal := s.validatePublishCloseBatchItem(leases[index], files[index], item); refusal != 0 {
+		for index, input := range inputs {
+			if refusal := s.validatePublishCloseBatchItem(leases[index], files[index], input.Item); refusal != 0 {
 				for locked > 0 {
 					locked--
 					lockOrder[locked].mu.Unlock()
 				}
 				s.mu.Unlock()
-				return publishCloseBatchFailure(items, refusal), nil
+				return publishCloseBatchInputFailure(inputs, refusal), nil
 			}
 		}
-		s.touchSession(q.Session, p.ID)
+		for _, input := range inputs {
+			s.touchSession(input.Session, input.Principal.ID)
+		}
 		if err := s.beginMutationLocked(); err != nil {
 			for locked > 0 {
 				locked--
 				lockOrder[locked].mu.Unlock()
 			}
 			s.mu.Unlock()
-			return publishCloseBatchFailure(items, failureErrno(err)), nil
+			return publishCloseBatchInputFailure(inputs, failureErrno(err)), nil
 		}
 		break
 	}
@@ -209,7 +244,7 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 		if recovered := recover(); recovered != nil {
 			if publicationStarted {
 				s.enterCreateLeaseRecoveryLocked()
-				answer := publishCloseBatchFailure(items, 0)
+				answer := publishCloseBatchInputFailure(inputs, 0)
 				for index := range answer.Items {
 					entry := &answer.Items[index]
 					entry.Status = wholeFileOutcomeUnknown
@@ -218,15 +253,16 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 				result = answer
 				resultErr = errors.Join(clustermeta.ErrIndeterminate, fmt.Errorf("whole-file final batch panic: %v", recovered))
 			} else {
-				result = publishCloseBatchFailure(items, syscall.EIO)
+				result = publishCloseBatchInputFailure(inputs, syscall.EIO)
 				resultErr = fmt.Errorf("whole-file final batch panic before publication: %v", recovered)
 			}
 		}
 	}()
 
-	objects := make([]*preparedObject, len(items))
-	publishItems := make([]publishCommitBatchItem, len(items))
-	for index, item := range items {
+	objects := make([]*preparedObject, len(inputs))
+	publishItems := make([]publishCommitBatchItem, len(inputs))
+	for index, input := range inputs {
+		item := input.Item
 		l := leases[index]
 		obj := l.objects[item.ObjectID]
 		objects[index] = obj
@@ -242,24 +278,25 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 			s.enterCreateLeaseRecoveryLocked()
 			status = wholeFileOutcomeUnknown
 		}
-		answer := publishCloseBatchFailure(items, failureErrno(s.leaseError(err)))
+		answer := publishCloseBatchInputFailure(inputs, failureErrno(s.leaseError(err)))
 		for index := range answer.Items {
 			answer.Items[index].Status = status
 			answer.Items[index].Message = err.Error()
 		}
 		return answer, nil
 	}
-	if len(records) != len(items) {
+	if len(records) != len(inputs) {
 		s.enterCreateLeaseRecoveryLocked()
-		answer := publishCloseBatchFailure(items, 0)
+		answer := publishCloseBatchInputFailure(inputs, 0)
 		for index := range answer.Items {
 			answer.Items[index].Status = wholeFileOutcomeUnknown
 			answer.Items[index].Message = "whole-file final batch returned an unexpected record count"
 		}
 		return answer, errors.Join(clustermeta.ErrIndeterminate, errors.New("whole-file final batch returned an unexpected record count"))
 	}
-	answer := publishCloseBatchReply{Items: make([]publishCloseBatchItemResult, len(items))}
-	for index, item := range items {
+	answer := publishCloseBatchReply{Items: make([]publishCloseBatchItemResult, len(inputs))}
+	for index, input := range inputs {
+		item := input.Item
 		obj := objects[index]
 		ref := records[index].Reference()
 		obj.ref, obj.published = ref, true
@@ -270,12 +307,12 @@ func (s *Server) handlePublishCommitCloseBatch(ctx context.Context, p cluster.Pr
 		}
 		committed := &directObject{ID: item.ObjectID, Ref: toWire(ref), Existing: true}
 		answer.Items[index] = publishCloseBatchItemResult{Status: wholeFileDurableClosed, Object: committed}
-		if closeErr := s.closeHandleLocked(ctx, request{Session: q.Session, Handle: item.Handle}, files[index], "file.close"); closeErr != nil {
+		if closeErr := s.closeHandleLocked(ctx, request{Session: input.Session, Handle: item.Handle}, files[index], "file.close"); closeErr != nil {
 			answer.Items[index].Status = wholeFileMappingCommittedClosePending
 			answer.Items[index].Message = closeErr.Error()
 			continue
 		}
-		s.rememberClosedHandleLocked(item.Handle, p.ID, q.Session)
+		s.rememberClosedHandleLocked(item.Handle, input.Principal.ID, input.Session)
 	}
 	return answer, nil
 }
@@ -419,6 +456,14 @@ func (s *Server) publishCommitCombinedBatch(ctx context.Context, items []publish
 
 func publishCloseBatchFailure(items []publishCloseBatchItemRequest, errno syscall.Errno) publishCloseBatchReply {
 	reply := publishCloseBatchReply{Items: make([]publishCloseBatchItemResult, len(items))}
+	for index := range reply.Items {
+		reply.Items[index] = publishCloseBatchItemResult{Status: wholeFileRejected, Errno: uint32(errno)}
+	}
+	return reply
+}
+
+func publishCloseBatchInputFailure(inputs []publishCloseBatchInput, errno syscall.Errno) publishCloseBatchReply {
+	reply := publishCloseBatchReply{Items: make([]publishCloseBatchItemResult, len(inputs))}
 	for index := range reply.Items {
 		reply.Items[index] = publishCloseBatchItemResult{Status: wholeFileRejected, Errno: uint32(errno)}
 	}

@@ -85,7 +85,8 @@ func TestMetaAuthorityGroupCommitFlags(t *testing.T) {
 	if err := command.Init("meta", "-c", config,
 		"--authority-group-commit-window", "25ms",
 		"--authority-group-commit-callers", "8",
-		"--authority-deferred-native-wal"); err != nil {
+		"--authority-deferred-native-wal",
+		"--publish-close-coalesce-window", "3ms"); err != nil {
 		t.Fatal(err)
 	}
 	if command.authorityGroupCommitWindow != 25*time.Millisecond || command.authorityGroupCommitCallers != 8 {
@@ -93,6 +94,9 @@ func TestMetaAuthorityGroupCommitFlags(t *testing.T) {
 	}
 	if !command.authorityDeferredNativeWAL {
 		t.Fatal("deferred native/WAL flag was not parsed")
+	}
+	if command.publishCloseCoalesceWindow != 3*time.Millisecond {
+		t.Fatalf("publish-close coalesce window=%s", command.publishCloseCoalesceWindow)
 	}
 }
 

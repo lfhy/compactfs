@@ -70,6 +70,8 @@ class WritePathProfileTest(unittest.TestCase):
         self.assertEqual(plan["meta_authority_group_commit"]["enabled"], False)
         self.assertEqual(plan["meta_authority_group_commit"]["window_us"], 0)
         self.assertEqual(plan["meta_authority_deferred_native_wal"], False)
+        self.assertEqual(plan["meta_publish_close_coalesce"]["enabled"], False)
+        self.assertEqual(plan["meta_publish_close_coalesce"]["window_us"], 0)
         custom = self.runner("--writepath-files", "20000", "--writepath-writers", "1,2,8").plan_writepath()
         self.assertEqual(custom["matrix"]["files_per_cell"], 20000)
         self.assertEqual(custom["matrix"]["writers"], [1, 2, 8])
@@ -91,6 +93,16 @@ class WritePathProfileTest(unittest.TestCase):
         self.assertEqual(default.plan_writepath()["meta_authority_deferred_native_wal"], False)
         self.assertEqual(default.writepath_meta_deferred_native_wal_args(), [])
 
+    def test_publish_close_coalesce_is_explicit_and_argv_bound(self):
+        runner = self.runner("--meta-publish-close-coalesce-window-us", "3000")
+        self.assertEqual(runner.plan_writepath()["meta_publish_close_coalesce"]["enabled"], True)
+        self.assertEqual(runner.plan_writepath()["meta_publish_close_coalesce"]["window_us"], 3000)
+        self.assertEqual(runner.writepath_meta_publish_close_coalesce_args(),
+                         ["--publish-close-coalesce-window", "3000us"])
+        default = self.runner()
+        self.assertEqual(default.plan_writepath()["meta_publish_close_coalesce"]["enabled"], False)
+        self.assertEqual(default.writepath_meta_publish_close_coalesce_args(), [])
+
     def test_rejects_unbounded_or_duplicate_matrix(self):
         for values in (("--writepath-files", "99"), ("--writepath-files", "100001"),
                        ("--writepath-writers", "0"), ("--writepath-writers", "65"),
@@ -102,7 +114,7 @@ class WritePathProfileTest(unittest.TestCase):
     def test_writepath_options_are_profile_scoped(self):
         for args in (["--writepath-files", "20000"], ["--writepath-writers", "1,2"],
                      ["--meta-group-commit-window-us", "250"], ["--meta-group-commit-callers", "4"],
-                     ["--meta-deferred-native-wal"]):
+                     ["--meta-deferred-native-wal"], ["--meta-publish-close-coalesce-window-us", "250"]):
             with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 BENCHMARK.parse_args(["--profile", "smoke", *args])
 
@@ -111,6 +123,11 @@ class WritePathProfileTest(unittest.TestCase):
                        ("--meta-group-commit-callers", "1"), ("--meta-group-commit-callers", "33")):
             with self.subTest(values=values), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 BENCHMARK.parse_args(["--profile", "writepath", *values])
+
+    def test_publish_close_coalesce_bounds(self):
+        for value in ("-1", "5001"):
+            with self.subTest(value=value), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                BENCHMARK.parse_args(["--profile", "writepath", "--meta-publish-close-coalesce-window-us", value])
 
     def test_run_uses_one_process_per_declared_writer(self):
         runner = self.runner("--writepath-files", "1000")

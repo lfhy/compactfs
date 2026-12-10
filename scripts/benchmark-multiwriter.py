@@ -1407,6 +1407,7 @@ class Benchmark:
             if self.args.profile == "writepath":
                 argv.extend(self.writepath_meta_group_commit_args())
                 argv.extend(self.writepath_meta_deferred_native_wal_args())
+                argv.extend(self.writepath_meta_publish_close_coalesce_args())
             process = self.start(f"meta-{i+1}", argv, role="meta")
             self.metas.append(process)
         self.data_ports = [self.port() for _ in range(3)]
@@ -2546,10 +2547,32 @@ class Benchmark:
             return []
         return ["--authority-deferred-native-wal"]
 
+    def writepath_publish_close_coalesce(self):
+        window_us = int(getattr(self.args, "meta_publish_close_coalesce_window_us", 0))
+        if not 0 <= window_us <= 5_000:
+            raise RuntimeError("Meta publish-close coalesce window must be 0..5000 microseconds")
+        return {
+            "enabled": window_us > 0,
+            "window_us": window_us,
+            "max_items": 8,
+            "scope": (
+                "server-side scheduling of independently authenticated scalar whole-file finals into "
+                "the existing K=8 publication range; per-item identity, lease/fence/CAS, RF3 and Sync "
+                "boundaries are unchanged"
+            ),
+        }
+
+    def writepath_meta_publish_close_coalesce_args(self):
+        coalesce = self.writepath_publish_close_coalesce()
+        if not coalesce["enabled"]:
+            return []
+        return ["--publish-close-coalesce-window", f"{coalesce['window_us']}us"]
+
     def plan_writepath(self):
         files = self.writepath_file_count()
         writers = self.writepath_writer_counts()
         group_commit = self.writepath_group_commit()
+        publish_close_coalesce = self.writepath_publish_close_coalesce()
         return {
             "name": "writepath",
             "matrix": dict(WRITEPATH_MATRIX, files_per_cell=files, writers=writers),
@@ -2557,6 +2580,7 @@ class Benchmark:
             "whole_file_coalescing": "off",
             "meta_authority_group_commit": group_commit,
             "meta_authority_deferred_native_wal": self.writepath_deferred_native_wal(),
+            "meta_publish_close_coalesce": publish_close_coalesce,
             "purpose": (
                 "Same-host loopback write-path matrix: 10,000 new flat files per cell at 4 KiB, "
                 "c=1 and c=8 independent SDK writer processes, each process driving the scalar "
@@ -3979,6 +4003,8 @@ def parse_args(argv=None):
                         help="writepath profile: opt-in weighted Authority group-commit window in microseconds (0 keeps scalar scheduling)")
     parser.add_argument("--meta-group-commit-callers", type=int, default=8,
                         help="writepath profile: group-commit caller cap (2..32); only used when the window is nonzero")
+    parser.add_argument("--meta-publish-close-coalesce-window-us", type=int, default=0,
+                        help="writepath profile: server-side scalar whole-file final coalescing window in microseconds (0..5000)")
     parser.add_argument("--stage-timeout", type=int, default=6 * 60 * 60, help="seconds per writer stage / snapshot command")
     parser.add_argument("--max-total-hours", type=float, default=12.0,
                         help="stop before a new stage after this wall-time budget")
@@ -4030,6 +4056,10 @@ def parse_args(argv=None):
         parser.error("meta group-commit options are only for the writepath profile")
     if args.profile != "writepath" and args.meta_deferred_native_wal:
         parser.error("--meta-deferred-native-wal is only for the writepath profile")
+    if not 0 <= args.meta_publish_close_coalesce_window_us <= 5_000:
+        parser.error("--meta-publish-close-coalesce-window-us must be 0..5000")
+    if args.profile != "writepath" and args.meta_publish_close_coalesce_window_us:
+        parser.error("--meta-publish-close-coalesce-window-us is only for the writepath profile")
     if args.profile == "oldcmp":
         if args.compare_scale is None:
             parser.error("--profile oldcmp requires one explicit --compare-scale")

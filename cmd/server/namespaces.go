@@ -320,7 +320,7 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 		if _, err := ns.EnableChangeJournal(1024); err != nil {
 			return nil, errors.Join(err, runtime.Close())
 		}
-		fileConfig := clusterfs.ServerConfig{NamespaceID: id, FileSystem: runtime.FileSystem, Store: scopedStore, DataKeys: cfg.NodeKeys, Encoder: runtime.Codec.Name(), Gate: gate, ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: keys, Authenticate: authenticate, Issue: issuer, IssueBatch: batchIssuer, Authority: authority, Leases: leases, RequireDurableLeases: requireLeases, Compute: compute, Admission: admission}
+		fileConfig := clusterfs.ServerConfig{NamespaceID: id, FileSystem: runtime.FileSystem, Store: scopedStore, DataKeys: cfg.NodeKeys, Encoder: runtime.Codec.Name(), Gate: gate, ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: keys, Authenticate: authenticate, Issue: issuer, IssueBatch: batchIssuer, Authority: authority, Leases: leases, RequireDurableLeases: requireLeases, Compute: compute, Admission: admission, PublishCloseCoalesceWindow: c.publishCloseCoalesceWindow}
 		fileConfig.ReadMetadataChanges = func(ctx context.Context, after meta.ChangeCursor, limit int) (meta.ChangePage, error) {
 			if err := ctx.Err(); err != nil {
 				return meta.ChangePage{}, err

@@ -74,6 +74,7 @@ type Command struct {
 	authorityGroupCommitWindow                                                                                   time.Duration
 	authorityGroupCommitCallers                                                                                  int
 	authorityDeferredNativeWAL                                                                                   bool
+	publishCloseCoalesceWindow                                                                                   time.Duration
 	dataWeight                                                                                                   float64
 	dataDraining                                                                                                 bool
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
@@ -511,6 +512,7 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 			flags.DurationConfigVar(&c.authorityGroupCommitWindow, "authority-group-commit-window", "meta.authority.group_commit", "window", 0, "weighted Authority 跨调用方提案合并窗口；0关闭，最大100ms，不改变逐命令 Apply/Sync 边界")
 			flags.IntConfigVar(&c.authorityGroupCommitCallers, "authority-group-commit-callers", "meta.authority.group_commit", "callers", 8, "group commit 每批最大调用方数（2..32）；仅窗口非0时生效")
 			flags.BoolConfigVar(&c.authorityDeferredNativeWAL, "authority-deferred-native-wal", "meta.authority", "deferred_native_wal", false, "weighted 显式 native range/WAL range 合并本地 journal 与 applied 为单次 Authority 事务；默认关闭，不改变 Raft quorum、Apply/Sync 或确认边界")
+			flags.DurationConfigVar(&c.publishCloseCoalesceWindow, "publish-close-coalesce-window", "meta.files", "publish_close_coalesce_window", 0, "可选：跨独立 session 的 scalar whole-file final 请求合并窗口；0关闭，最大5ms，项级 Lease/Fence/CAS/RF3/Sync 不变")
 			flags.StringConfigVar(&c.membershipApproval, "membership-approval", "meta.membership", "approval", "off", "HashiCorp 成员变更双人审批：off|required；required 时 plan/certificate/add/remove 需要两个不同 admin principal 的绑定令牌")
 			clusterruntime.BindConsensusOverrideFlags(flags, "meta", &c.consensusOverride)
 		}
