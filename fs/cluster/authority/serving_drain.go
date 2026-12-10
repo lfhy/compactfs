@@ -58,6 +58,12 @@ var (
 	// retained begin log below the FSM watermark was already applied. The
 	// exact content digest also rejects a forged begin that reuses an ID/epoch.
 	servingDrainHistoryKey = []byte("history/")
+	// End history is a separate prefix because a begin replay treats any entry
+	// below history/ as evidence of a different drain. Multiple begin/end
+	// cycles for one member require retaining every exact end command, not only
+	// the most recent end record: a later active begin must not make an older
+	// retained end look like it was never applied.
+	servingDrainEndHistoryKey = []byte("history-end/")
 )
 
 // ServingDrain binds one member's exclusion to the Authority cut that observed
@@ -838,6 +844,10 @@ func (a *Authority) applyServingDrainCommand(ctx context.Context, command servin
 	if err != nil {
 		return err
 	}
+	commandRaw, err := encodeServingDrainCommand(command)
+	if err != nil {
+		return err
+	}
 	var next map[string]*ServingDrain
 	err = a.db.Update(func(tx *bolt.Tx) error {
 		bucket, err := tx.CreateBucketIfNotExists(servingDrainBucket)
@@ -905,6 +915,11 @@ func (a *Authority) applyServingDrainCommand(ctx context.Context, command servin
 			}
 			delete(next, node)
 		}
+		if command.Operation == servingDrainCommandEnd {
+			if err := bucket.Put(servingDrainEndHistoryEntryKey(commandRaw), []byte{1}); err != nil {
+				return err
+			}
+		}
 		if err := bucket.Put(servingDrainLastNodeKey(node), recordRaw); err != nil {
 			return err
 		}
@@ -930,10 +945,30 @@ func commandNodeID(command servingDrainCommand) string {
 }
 
 func servingDrainHistoryEntryKey(canonicalDrain []byte) []byte {
-	sum := sha256.Sum256(canonicalDrain)
-	key := make([]byte, 0, len(servingDrainHistoryKey)+len(sum)*2)
-	key = append(key, servingDrainHistoryKey...)
+	return servingDrainHashedHistoryKey(servingDrainHistoryKey, canonicalDrain)
+}
+
+func servingDrainEndHistoryEntryKey(canonicalCommand []byte) []byte {
+	return servingDrainHashedHistoryKey(servingDrainEndHistoryKey, canonicalCommand)
+}
+
+func servingDrainHashedHistoryKey(prefix, value []byte) []byte {
+	sum := sha256.Sum256(value)
+	key := make([]byte, 0, len(prefix)+len(sum)*2)
+	key = append(key, prefix...)
 	return append(key, []byte(fmt.Sprintf("%x", sum[:]))...)
+}
+
+func (a *Authority) servingDrainEndHistoryContains(canonicalCommand []byte) (bool, error) {
+	exact := false
+	err := a.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(servingDrainBucket)
+		if bucket != nil {
+			exact = bucket.Get(servingDrainEndHistoryEntryKey(canonicalCommand)) != nil
+		}
+		return nil
+	})
+	return exact, err
 }
 
 func (a *Authority) servingDrainHistoryContains(canonicalDrain []byte) (exact, any bool, err error) {
@@ -1058,6 +1093,17 @@ func (a *Authority) replayOlderServingDrainCommand(command servingDrainCommand) 
 		}
 		return fmt.Errorf("%w: older serving drain begin is not durably present", ErrRaftFSMReplay)
 	case servingDrainCommandEnd:
+		raw, err := encodeServingDrainCommand(command)
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrRaftFSMReplay, err)
+		}
+		exact, err := a.servingDrainEndHistoryContains(raw)
+		if err != nil {
+			return fmt.Errorf("%w: %v", ErrRaftFSMReplay, err)
+		}
+		if exact {
+			return nil
+		}
 		if _, ok := a.ServingDrain(node); ok {
 			return fmt.Errorf("%w: older serving drain end did not remain cleared", ErrRaftFSMReplay)
 		}

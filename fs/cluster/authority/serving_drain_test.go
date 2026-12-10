@@ -247,6 +247,71 @@ func TestServingDrainApplyStateMachineIsPerNode(t *testing.T) {
 	}
 }
 
+func TestServingDrainReplayRetainsExactEndAcrossLaterCycles(t *testing.T) {
+	a, cfg, _ := deletionFenceApplyFixture(t)
+	first := testServingDrain("meta-1", "0123456789abcdef0123456789abcdef", 1)
+	beginFirst := servingDrainCommand{Format: servingDrainFormat, Version: servingDrainVersion,
+		Operation: servingDrainCommandBegin, Drain: &first}
+	endFirst := servingDrainCommand{Format: servingDrainFormat, Version: servingDrainVersion,
+		Operation: servingDrainCommandEnd, NodeID: first.NodeID, ID: first.ID, Epoch: first.Epoch}
+	if err := applyTestServingDrain(t, a, beginFirst, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyTestServingDrain(t, a, endFirst, 2); err != nil {
+		t.Fatal(err)
+	}
+	second := first
+	second.ID = "22222222222222222222222222222222"
+	second.Epoch = 2
+	beginSecond := servingDrainCommand{Format: servingDrainFormat, Version: servingDrainVersion,
+		Operation: servingDrainCommandBegin, Drain: &second}
+	if err := applyTestServingDrain(t, a, beginSecond, 3); err != nil {
+		t.Fatal(err)
+	}
+	// A later active begin is not evidence that the earlier exact end was
+	// skipped. The retained end command history must validate it independently.
+	if err := a.replayOlderServingDrainCommand(endFirst); err != nil {
+		t.Fatalf("replay first end while the next cycle is active: %v", err)
+	}
+	if err := a.replayOlderServingDrainCommand(beginFirst); err != nil {
+		t.Fatalf("replay first begin while the next cycle is active: %v", err)
+	}
+	tampered := endFirst
+	tampered.ID = "fedcba9876543210fedcba9876543210"
+	if err := a.replayOlderServingDrainCommand(tampered); !errors.Is(err, ErrRaftFSMReplay) {
+		t.Fatalf("tampered older end error=%v, want ErrRaftFSMReplay", err)
+	}
+	endSecond := servingDrainCommand{Format: servingDrainFormat, Version: servingDrainVersion,
+		Operation: servingDrainCommandEnd, NodeID: second.NodeID, ID: second.ID, Epoch: second.Epoch}
+	if err := applyTestServingDrain(t, a, endSecond, 4); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.replayOlderServingDrainCommand(endFirst); err != nil {
+		t.Fatalf("replay first end after the second end: %v", err)
+	}
+	if err := a.replayOlderServingDrainCommand(endSecond); err != nil {
+		t.Fatalf("replay second end: %v", err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := Open(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = reopened.Close() }()
+	if err := reopened.replayOlderServingDrainCommand(endFirst); err != nil {
+		t.Fatalf("replay first end after reopen: %v", err)
+	}
+	if err := reopened.replayOlderServingDrainCommand(endSecond); err != nil {
+		t.Fatalf("replay second end after reopen: %v", err)
+	}
+	if err := applyTestServingDrain(t, reopened, servingDrainCommand{Format: servingDrainFormat, Version: servingDrainVersion,
+		Operation: servingDrainCommandBegin, Drain: &second}, 5); err == nil {
+		t.Fatal("reused second drain epoch was accepted after reopen")
+	}
+}
+
 func servingDrainSnapshotImage(a *Authority) AuthoritySnapshotImage {
 	entry := Entry{Sequence: 1, Epoch: a.cfg.Epoch, Incarnation: a.cfg.Incarnation, Domain: "native", Payload: []byte("state")}
 	entry.Hash = entryHash(entry)
