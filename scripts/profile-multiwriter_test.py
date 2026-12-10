@@ -214,6 +214,45 @@ class ParseTest(unittest.TestCase):
         self.assertTrue(PROFILE.parse_stage_start_line(mixed)["data_io"])
         self.assertEqual(PROFILE.DATA_STAGE_ACTIONS, BENCHMARK.DATA_STAGE_ACTIONS)
         self.assertEqual(PROFILE.STAGE_START_PREFIX, BENCHMARK.STAGE_START_PREFIX)
+        self.assertEqual(PROFILE.STAGE_FINISH_PREFIX, BENCHMARK.STAGE_FINISH_PREFIX)
+
+    def test_stage_finish_marker_is_strict_and_ordered(self):
+        line = PROFILE.STAGE_FINISH_PREFIX + json.dumps({
+            "event": "stage-finish",
+            "key": "mixed-c32",
+            "action": "mixed_write",
+            "data_io": True,
+            "started_utc": "2026-11-23T01:02:03.100000000Z",
+            "finished_utc": "2026-11-23T01:04:03.200000000Z",
+        })
+        self.assertEqual(PROFILE.parse_stage_finish_line(line), {
+            "event": "stage-finish",
+            "key": "mixed-c32",
+            "action": "mixed_write",
+            "data_io": True,
+            "started_utc": "2026-11-23T01:02:03.100000000Z",
+            "finished_utc": "2026-11-23T01:04:03.200000000Z",
+        })
+        valid = {
+            "event": "stage-finish", "key": "mixed-c32", "action": "mixed_write",
+            "data_io": True, "started_utc": "2026-11-23T01:02:03Z",
+            "finished_utc": "2026-11-23T01:04:03Z",
+        }
+        cases = (
+            {**valid, "event": "stage-start"},
+            {**valid, "key": "../secret"},
+            {**valid, "action": "Mixed Write"},
+            {**valid, "data_io": False},
+            {**valid, "finished_utc": "2026-11-23T01:00:00Z"},
+            {**valid, "finished_utc": "tomorrow"},
+            {**valid, "host": "example.com"},
+            {key: value for key, value in valid.items() if key != "finished_utc"},
+        )
+        for event in cases:
+            with self.subTest(event=event), self.assertRaises(PROFILE.WrapperError):
+                PROFILE.parse_stage_finish_line(
+                    PROFILE.STAGE_FINISH_PREFIX + json.dumps(event)
+                )
 
     def test_stage_start_marker_accepts_legacy_seconds_and_nanoseconds(self):
         for timestamp in (
@@ -326,6 +365,9 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual(PROFILE.parse_args(
             ["--evidence-dir", "/tmp/unused-profile-evidence"]
         ).cpu_trigger, "ready")
+        self.assertEqual(PROFILE.parse_args(
+            ["--evidence-dir", "/tmp/unused-profile-evidence"]
+        ).runtime_trigger, "ready")
         mixed = PROFILE.parse_args([
             "--profile", "mixed", "--cpu-trigger", "first-mixed-write",
             "--pprof-runtime",
@@ -347,11 +389,26 @@ class EvidenceTest(unittest.TestCase):
         for argv in (
             ["--profile", "smoke", "--mount-pprof-listen", "127.0.0.1:39091"],
             ["--profile", "mixed", "--mount-pprof-listen", "localhost:39091"],
+            ["--profile", "mixed", "--runtime-trigger", "first-mixed-write-finish"],
+            [
+                "--profile", "mixed", "--mount-pprof-listen", "127.0.0.1:39091",
+                "--runtime-trigger", "first-mixed-write-finish",
+            ],
+            [
+                "--profile", "smoke", "--pprof-runtime",
+                "--runtime-trigger", "first-mixed-write-finish",
+            ],
         ):
             with self.subTest(argv=argv), self.assertRaises(SystemExit):
                 PROFILE.parse_args([
                     *argv, "--evidence-dir", "/tmp/unused-profile-evidence",
                 ])
+        aligned = PROFILE.parse_args([
+            "--profile", "mixed", "--mount-pprof-listen", "127.0.0.1:39091",
+            "--pprof-runtime", "--runtime-trigger", "first-mixed-write-finish",
+            "--evidence-dir", "/tmp/unused-profile-evidence",
+        ])
+        self.assertEqual(aligned.runtime_trigger, "first-mixed-write-finish")
 
 
 class CollectorTest(unittest.TestCase):
@@ -458,6 +515,44 @@ class CollectorTest(unittest.TestCase):
             self.assertTrue(all(not thread.is_alive() for thread in collector.threads))
             self.assertFalse((evidence / "profiles" / "meta-1-cpu.pprof.part").exists())
 
+    def test_deferred_runtime_profiles_wait_for_finish_trigger(self):
+        with tempfile.TemporaryDirectory() as temporary, ProfileServer() as server:
+            evidence = Path(temporary)
+            targets = [{"role": "mount", "index": 0, "name": "mount-1",
+                        "host": "127.0.0.1", "port": server.port}]
+            collector = PROFILE.ProfileCollector(
+                evidence, targets, cpu_seconds=1, http_timeout=2,
+                names=("heap", "goroutine"), defer_runtime=True,
+            ).start()
+            time.sleep(0.2)
+            self.assertEqual(server.paths, [])
+            event = {
+                "event": "stage-finish", "key": "mixed-c32", "action": "mixed_write",
+                "data_io": True, "started_utc": "2026-11-23T01:02:03Z",
+                "finished_utc": "2026-11-23T01:04:03Z",
+            }
+            self.assertTrue(collector.trigger_runtime(event))
+            self.assertFalse(collector.trigger_runtime(event))
+            items = collector.join(timeout=3)
+            self.assertTrue(all(item["complete"] for item in items))
+            self.assertTrue(all(item["started_utc"] is not None for item in items))
+            self.assertEqual(collector.runtime_trigger_event, event)
+
+    def test_deferred_runtime_can_be_canceled_without_finish(self):
+        with tempfile.TemporaryDirectory() as temporary, ProfileServer() as server:
+            evidence = Path(temporary)
+            targets = [{"role": "mount", "index": 0, "name": "mount-1",
+                        "host": "127.0.0.1", "port": server.port}]
+            collector = PROFILE.ProfileCollector(
+                evidence, targets, cpu_seconds=1, http_timeout=2,
+                names=("mutex", "block"), defer_runtime=True,
+            ).start()
+            collector.cancel()
+            items = collector.join(timeout=2)
+            self.assertEqual(server.paths, [])
+            self.assertTrue(all(item["canceled"] for item in items))
+            self.assertTrue(all(item["started_utc"] is None for item in items))
+
 
 FAKE_BENCHMARK = r'''#!/usr/bin/env python3
 import argparse
@@ -490,6 +585,18 @@ for action in filter(None, os.environ.get("FAKE_STAGE_EVENTS", "").split(",")):
     print("stage started: " + json.dumps(event, sort_keys=True, separators=(",", ":")),
           file=sys.stderr, flush=True)
 time.sleep(float(os.environ.get("FAKE_SLEEP", "0.5")))
+for action in filter(None, os.environ.get("FAKE_STAGE_FINISH_EVENTS", "").split(",")):
+    event = {
+        "event": "stage-finish",
+        "key": "fake-" + action,
+        "action": action,
+        "data_io": action in {"seed_data", "write", "write_batch", "random_write", "append", "chunk_write", "sync", "mixed_write"},
+        "started_utc": "2026-11-23T01:02:03Z",
+        "finished_utc": "2026-11-23T01:04:03Z",
+    }
+    print("stage finished: " + json.dumps(event, sort_keys=True, separators=(",", ":")),
+          file=sys.stderr, flush=True)
+time.sleep(float(os.environ.get("FAKE_FINISH_SLEEP", "0.0")))
 if os.environ.get("FAKE_RC", "0") == "0":
     report = Path(args.report)
     summary = Path(args.summary_report)
@@ -543,12 +650,17 @@ class WrapperProcessTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 manifest = json.loads((evidence / "manifest.json").read_text())
                 self.assertTrue(manifest["complete"])
-                self.assertEqual(manifest["version"], 3)
-                self.assertEqual(manifest["profile_tool"]["wrapper"], "profile-multiwriter.py/4")
+                self.assertEqual(manifest["version"], 4)
+                self.assertEqual(manifest["profile_tool"]["wrapper"], "profile-multiwriter.py/5")
                 self.assertTrue(manifest["benchmark"]["success"])
                 self.assertEqual(manifest["pprof"]["leader"], "meta-2")
                 self.assertEqual(len(manifest["pprof"]["captures"]), 12)
                 self.assertEqual(manifest["pprof"]["cpu_schedule"]["mode"], "ready")
+                self.assertEqual(manifest["pprof"]["runtime_schedule"]["mode"], "ready")
+                self.assertEqual(
+                    manifest["pprof"]["runtime_schedule"]["state"],
+                    "released_at_cluster_ready",
+                )
                 self.assertEqual(manifest["pprof"]["cpu_schedule"]["state"],
                                  "released_at_cluster_ready")
                 self.assertTrue(all(item["complete"] for item in manifest["pprof"]["captures"]))
@@ -665,7 +777,7 @@ class WrapperProcessTest(unittest.TestCase):
                     if item["role"] == "mount"
                 ]
                 self.assertTrue(manifest["complete"])
-                self.assertEqual(manifest["version"], 3)
+                self.assertEqual(manifest["version"], 4)
                 self.assertEqual(manifest["pprof"]["mount_listener"], mount_address)
                 self.assertTrue(manifest["pprof"]["mount"]["capture_started"])
                 self.assertTrue(manifest["pprof"]["mount"]["capture_complete"])
@@ -780,6 +892,139 @@ class WrapperProcessTest(unittest.TestCase):
             for server in servers:
                 server.__exit__(None, None, None)
 
+    def test_runtime_capture_waits_for_matching_mixed_finish_marker(self):
+        servers = [ProfileServer() for _ in range(7)]
+        try:
+            for server in servers:
+                server.__enter__()
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                fake = self.fake_benchmark(root)
+                mount_address = f"127.0.0.1:{servers[6].port}"
+                result, evidence = self.run_wrapper(
+                    root, fake,
+                    {
+                        "FAKE_META_PORTS": ",".join(str(server.port) for server in servers[:3]),
+                        "FAKE_DATA_PORTS": ",".join(str(server.port) for server in servers[3:6]),
+                        "FAKE_MOUNT_LISTENER": mount_address,
+                        "FAKE_STAGE_EVENTS": "lookup,write,mixed_write",
+                        "FAKE_STAGE_FINISH_EVENTS": "mixed_write",
+                        "FAKE_SLEEP": "0.2",
+                        "FAKE_FINISH_SLEEP": "0.5",
+                    },
+                    extra_args=(
+                        "--profile", "mixed",
+                        "--mount-pprof-listen", mount_address,
+                        "--pprof-runtime",
+                        "--cpu-trigger", "first-mixed-write",
+                        "--runtime-trigger", "first-mixed-write-finish",
+                    ),
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                manifest = json.loads((evidence / "manifest.json").read_text())
+                schedule = manifest["pprof"]["runtime_schedule"]
+                self.assertTrue(manifest["complete"])
+                self.assertEqual(manifest["version"], 4)
+                self.assertEqual(schedule["mode"], "first-mixed-write-finish")
+                self.assertEqual(
+                    schedule["state"], "released_after_first_mixed_write_finish"
+                )
+                self.assertEqual(schedule["stage_start_markers_observed"], 3)
+                self.assertEqual(schedule["stage_finish_markers_observed"], 1)
+                self.assertEqual(schedule["trigger_stage"]["key"], "fake-mixed_write")
+                self.assertEqual(schedule["trigger_event"]["action"], "mixed_write")
+                self.assertEqual(schedule["runtime_targets_started"], 15)
+                self.assertTrue(all(item["complete"] for item in manifest["pprof"]["captures"]))
+        finally:
+            for server in servers:
+                server.__exit__(None, None, None)
+
+    def test_missing_mixed_finish_fails_runtime_capture_closed(self):
+        servers = [ProfileServer() for _ in range(7)]
+        try:
+            for server in servers:
+                server.__enter__()
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                fake = self.fake_benchmark(root)
+                mount_address = f"127.0.0.1:{servers[6].port}"
+                result, evidence = self.run_wrapper(
+                    root, fake,
+                    {
+                        "FAKE_META_PORTS": ",".join(str(server.port) for server in servers[:3]),
+                        "FAKE_DATA_PORTS": ",".join(str(server.port) for server in servers[3:6]),
+                        "FAKE_MOUNT_LISTENER": mount_address,
+                        "FAKE_STAGE_EVENTS": "mixed_write",
+                        "FAKE_SLEEP": "0.2",
+                    },
+                    extra_args=(
+                        "--profile", "mixed",
+                        "--mount-pprof-listen", mount_address,
+                        "--pprof-runtime",
+                        "--runtime-trigger", "first-mixed-write-finish",
+                    ),
+                )
+                self.assertNotEqual(result.returncode, 0)
+                manifest = json.loads((evidence / "manifest.json").read_text())
+                schedule = manifest["pprof"]["runtime_schedule"]
+                runtime_items = [
+                    item for item in manifest["pprof"]["captures"]
+                    if item["name"] != "cpu"
+                ]
+                self.assertFalse(manifest["complete"])
+                self.assertTrue(manifest["benchmark"]["success"])
+                self.assertEqual(schedule["state"], "not_triggered_before_benchmark_exit")
+                self.assertEqual(schedule["stage_finish_markers_observed"], 0)
+                self.assertTrue(runtime_items)
+                self.assertTrue(all(item["started_utc"] is None for item in runtime_items))
+                self.assertTrue(any("no matching stage-finish marker" in error
+                                    for error in manifest["errors"]))
+        finally:
+            for server in servers:
+                server.__exit__(None, None, None)
+
+    def test_unmatched_mixed_finish_does_not_release_runtime_capture(self):
+        servers = [ProfileServer() for _ in range(7)]
+        try:
+            for server in servers:
+                server.__enter__()
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                fake = self.fake_benchmark(root)
+                mount_address = f"127.0.0.1:{servers[6].port}"
+                result, evidence = self.run_wrapper(
+                    root, fake,
+                    {
+                        "FAKE_META_PORTS": ",".join(str(server.port) for server in servers[:3]),
+                        "FAKE_DATA_PORTS": ",".join(str(server.port) for server in servers[3:6]),
+                        "FAKE_MOUNT_LISTENER": mount_address,
+                        "FAKE_STAGE_FINISH_EVENTS": "mixed_write",
+                        "FAKE_SLEEP": "0.2",
+                    },
+                    extra_args=(
+                        "--profile", "mixed",
+                        "--mount-pprof-listen", mount_address,
+                        "--pprof-runtime",
+                        "--runtime-trigger", "first-mixed-write-finish",
+                    ),
+                )
+                self.assertNotEqual(result.returncode, 0)
+                manifest = json.loads((evidence / "manifest.json").read_text())
+                schedule = manifest["pprof"]["runtime_schedule"]
+                runtime_items = [
+                    item for item in manifest["pprof"]["captures"]
+                    if item["name"] != "cpu"
+                ]
+                self.assertFalse(manifest["complete"])
+                self.assertEqual(schedule["stage_finish_markers_observed"], 1)
+                self.assertIsNone(schedule["trigger_stage"])
+                self.assertTrue(all(item["started_utc"] is None for item in runtime_items))
+                self.assertTrue(any("has no matching start" in error
+                                    for error in manifest["errors"]))
+        finally:
+            for server in servers:
+                server.__exit__(None, None, None)
+
     def test_non_data_marker_keeps_non_cpu_profiles_but_fails(self):
         servers = [ProfileServer() for _ in range(6)]
         try:
@@ -831,6 +1076,7 @@ class WrapperProcessTest(unittest.TestCase):
         self.assertIn("usage:", result.stdout)
         self.assertIn("--evidence-dir", result.stdout)
         self.assertIn("--cpu-trigger", result.stdout)
+        self.assertIn("--runtime-trigger", result.stdout)
 
 
 if __name__ == "__main__":

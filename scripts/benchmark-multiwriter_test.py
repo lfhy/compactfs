@@ -433,6 +433,23 @@ class StageEventTest(unittest.TestCase):
         self.assertIn("mixed_write", BENCHMARK.DATA_STAGE_ACTIONS)
         self.assertNotIn("lookup", BENCHMARK.DATA_STAGE_ACTIONS)
 
+    def test_stage_finish_event_is_bounded_and_preserves_both_instants(self):
+        line = BENCHMARK.stage_finish_event_line(
+            "mixed-c32", "mixed_write",
+            "2026-11-23T01:02:03.100000000Z",
+            "2026-11-23T01:04:03.200000000Z",
+        )
+        self.assertTrue(line.startswith(BENCHMARK.STAGE_FINISH_PREFIX))
+        event = json.loads(line[len(BENCHMARK.STAGE_FINISH_PREFIX):])
+        self.assertEqual(event, {
+            "event": "stage-finish",
+            "key": "mixed-c32",
+            "action": "mixed_write",
+            "data_io": True,
+            "started_utc": "2026-11-23T01:02:03.100000000Z",
+            "finished_utc": "2026-11-23T01:04:03.200000000Z",
+        })
+
 
 class TimestampTest(unittest.TestCase):
     def test_utc_formatter_preserves_nanoseconds_and_epoch_boundaries(self):

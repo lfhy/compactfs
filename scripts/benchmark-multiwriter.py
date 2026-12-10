@@ -50,6 +50,7 @@ GROWING_ACTIONS = DIRECTORY_CREATING_ACTIONS
 SHRINKING_ACTIONS = {"delete", "cleanup"}
 DATA_STAGE_ACTIONS = {"seed_data", "write", "write_batch", "random_write", "append", "chunk_write", "sync", "mixed_write"}
 STAGE_START_PREFIX = "stage started: "
+STAGE_FINISH_PREFIX = "stage finished: "
 NANOSECONDS_PER_SECOND = 1_000_000_000
 
 
@@ -204,6 +205,19 @@ def stage_start_event_line(key, action, started_utc):
         "started_utc": str(started_utc),
     }
     return STAGE_START_PREFIX + json.dumps(event, sort_keys=True, separators=(",", ":"))
+
+
+def stage_finish_event_line(key, action, started_utc, finished_utc):
+    """Return the bounded completion marker used for workload-aligned capture."""
+    event = {
+        "event": "stage-finish",
+        "key": str(key),
+        "action": str(action),
+        "data_io": str(action) in DATA_STAGE_ACTIONS,
+        "started_utc": str(started_utc),
+        "finished_utc": str(finished_utc),
+    }
+    return STAGE_FINISH_PREFIX + json.dumps(event, sort_keys=True, separators=(",", ":"))
 
 
 def project_namespace(action, count, directory_delta, files_live, directories_live):
@@ -3088,10 +3102,15 @@ class Benchmark:
                     process.terminate()
                     raise RuntimeError(f"{key}: mixed writer timeout")
             wall = time.monotonic() - started
+            stage_finished_utc = utc_now_nanoseconds()
         finally:
             resources = sampler.finish()
             resources["network_interface"] = interface_sampler.finish()
         resources = publish_process_resources(resources, stage_dir / "process-resources.json")
+        if self.args.pprof:
+            eprint(stage_finish_event_line(
+                key, "mixed_write", stage_started_utc, stage_finished_utc,
+            ))
 
         errors = []
 

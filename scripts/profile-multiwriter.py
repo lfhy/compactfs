@@ -4,13 +4,13 @@
 This is a diagnostic wrapper, not a benchmark. It starts the existing
 multi-writer benchmark with its loopback pprof listeners enabled and waits for
 the benchmark's real locator lines. Heap, allocation, goroutine, mutex and block
-profiles are captured at readiness. CPU capture defaults to the same readiness
-point, with an explicit ``--cpu-trigger first-data-write`` mode that now waits
-for a structured stage-start marker before requesting CPU profiles. For the
-FUSE and mixed profiles, ``--mount-pprof-listen`` adds a separate collector
-that starts only after the benchmark reports the real post-mount listener.
-Sampling perturbs latency; these artifacts are not performance qualification
-and do not change the benchmark's success decision.
+profiles default to readiness. An explicit mixed-only runtime trigger can defer
+them until a validated stage-finish marker. CPU capture defaults to readiness
+and can instead wait for a structured stage-start marker. For the FUSE and mixed
+profiles, ``--mount-pprof-listen`` adds a separate collector that starts only
+after the benchmark reports the real post-mount listener. Sampling perturbs
+latency; these artifacts are not performance qualification and do not change
+the benchmark's success decision.
 """
 
 import argparse
@@ -82,6 +82,7 @@ MOUNT_LISTENER_PREFIX = "mount pprof listener: "
 MOUNT_LISTENER_RE = re.compile(r"^mount pprof listener:\s+(\S+)\s*$")
 READY_RE = re.compile(r"^cluster ready:.*\bleader=meta-([0-9]+)\s*$")
 STAGE_START_PREFIX = "stage started: "
+STAGE_FINISH_PREFIX = "stage finished: "
 STAGE_KEY_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}")
 STAGE_ACTION_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")
 STAGE_UTC_RE = re.compile(
@@ -361,6 +362,54 @@ def parse_stage_start_line(line):
     }
 
 
+def parse_stage_finish_line(line):
+    """Parse the bounded workload-finish marker used for deferred profiles."""
+    text = line.rstrip("\r\n")
+    if not text.startswith(STAGE_FINISH_PREFIX):
+        raise WrapperError("malformed stage-finish marker prefix")
+    try:
+        event = json.loads(text[len(STAGE_FINISH_PREFIX):])
+    except ValueError as exc:
+        raise WrapperError("stage-finish marker is not valid JSON") from exc
+    if not isinstance(event, dict) or event.get("event") != "stage-finish":
+        raise WrapperError("stage-finish marker has an unexpected event field")
+    expected = {"event", "key", "action", "data_io", "started_utc", "finished_utc"}
+    if set(event) != expected:
+        raise WrapperError("stage-finish marker has an unexpected field set")
+    key = event.get("key")
+    action = event.get("action")
+    started_utc = event.get("started_utc")
+    finished_utc = event.get("finished_utc")
+    data_io = event.get("data_io")
+    if not isinstance(key, str) or not STAGE_KEY_RE.fullmatch(key):
+        raise WrapperError("stage-finish marker has an invalid key")
+    if not isinstance(action, str) or not STAGE_ACTION_RE.fullmatch(action):
+        raise WrapperError("stage-finish marker has an invalid action")
+    if not isinstance(started_utc, str) or not STAGE_UTC_RE.fullmatch(started_utc):
+        raise WrapperError("stage-finish marker has an invalid start timestamp")
+    if not isinstance(finished_utc, str) or not STAGE_UTC_RE.fullmatch(finished_utc):
+        raise WrapperError("stage-finish marker has an invalid finish timestamp")
+    if not isinstance(data_io, bool):
+        raise WrapperError("stage-finish marker has a non-boolean data_io field")
+    if data_io != (action in DATA_STAGE_ACTIONS):
+        raise WrapperError("stage-finish marker data_io disagrees with its action")
+    try:
+        started = datetime.datetime.fromisoformat(started_utc.replace("Z", "+00:00"))
+        finished = datetime.datetime.fromisoformat(finished_utc.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise WrapperError("stage-finish marker has an unparseable timestamp") from exc
+    if finished < started:
+        raise WrapperError("stage-finish marker finishes before it starts")
+    return {
+        "event": "stage-finish",
+        "key": key,
+        "action": action,
+        "data_io": data_io,
+        "started_utc": started_utc,
+        "finished_utc": finished_utc,
+    }
+
+
 def select_targets(meta_ports, data_ports, leader_index, mode, host="127.0.0.1"):
     if not meta_ports or not data_ports:
         raise WrapperError("pprof capture requires at least one Meta and one Data listener")
@@ -549,7 +598,7 @@ class ProfileCollector:
 
     def __init__(self, evidence_dir, targets, cpu_seconds, http_timeout=30.0,
                  max_profile_bytes=512 << 20, names=PROFILE_NAMES,
-                 defer_cpu=False, create_profiles_dir=True):
+                 defer_cpu=False, defer_runtime=False, create_profiles_dir=True):
         self.evidence_dir = Path(evidence_dir)
         self.targets = list(targets)
         self.cpu_seconds = int(cpu_seconds)
@@ -557,17 +606,23 @@ class ProfileCollector:
         self.max_profile_bytes = int(max_profile_bytes)
         self.names = tuple(names)
         self.defer_cpu = bool(defer_cpu)
+        self.defer_runtime = bool(defer_runtime)
         self.create_profiles_dir = bool(create_profiles_dir)
         self.cancel_event = threading.Event()
         self.cpu_release_event = threading.Event()
+        self.runtime_release_event = threading.Event()
         if not self.defer_cpu:
             self.cpu_release_event.set()
+        if not self.defer_runtime:
+            self.runtime_release_event.set()
         self.lock = threading.Lock()
         self.connections = []
         self.threads = []
         self.items = []
         self.cpu_trigger_event = None
         self.cpu_triggered_utc = None
+        self.runtime_trigger_event = None
+        self.runtime_triggered_utc = None
         self.started = False
         self._prepare_items()
 
@@ -641,9 +696,22 @@ class ProfileCollector:
         self.cpu_release_event.set()
         return True
 
+    def trigger_runtime(self, stage_event=None):
+        """Release non-CPU profiles after a validated workload-finish marker."""
+        if not self.defer_runtime:
+            return False
+        with self.lock:
+            if self.runtime_triggered_utc is not None:
+                return False
+            self.runtime_trigger_event = dict(stage_event) if stage_event is not None else None
+            self.runtime_triggered_utc = utc_now()
+        self.runtime_release_event.set()
+        return True
+
     def cancel(self):
         self.cancel_event.set()
         self.cpu_release_event.set()
+        self.runtime_release_event.set()
         with self.lock:
             connections = list(self.connections)
         for connection in connections:
@@ -687,6 +755,15 @@ class ProfileCollector:
                     raise CaptureCancelled("canceled before first Data write stage")
                 if not self.cpu_release_event.is_set():
                     raise WrapperError("CPU trigger was not released")
+            elif item["name"] != "cpu" and self.defer_runtime:
+                item["error"] = "not started: awaiting mixed write stage finish"
+                while not self.runtime_release_event.wait(0.1):
+                    if self.cancel_event.is_set():
+                        break
+                if self.cancel_event.is_set():
+                    raise CaptureCancelled("canceled before mixed write stage finish")
+                if not self.runtime_release_event.is_set():
+                    raise WrapperError("runtime capture trigger was not released")
             started_clock = time.monotonic()
             item["started_utc"] = utc_now()
             flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0)
@@ -902,7 +979,7 @@ def _go_version(env):
 
 def _profile_tool_record(env):
     return {
-        "wrapper": "profile-multiwriter.py/4",
+        "wrapper": "profile-multiwriter.py/5",
         "profile_format": "Go net/http/pprof gzip protobuf",
         "python": sys.version.split()[0],
         "go": _go_version(env),
@@ -953,6 +1030,11 @@ def cpu_trigger_deferred(trigger):
     return trigger in ("first-data-write", "first-write-stage", "first-mixed-write")
 
 
+def runtime_trigger_deferred(trigger):
+    """Return whether non-CPU profiles wait for a workload-finish marker."""
+    return trigger == "first-mixed-write-finish"
+
+
 def stage_matches_cpu_trigger(trigger, event):
     """Match a validated stage event against the requested CPU trigger."""
     if trigger == "first-data-write":
@@ -962,6 +1044,42 @@ def stage_matches_cpu_trigger(trigger, event):
     if trigger == "first-mixed-write":
         return event.get("action") == "mixed_write"
     return False
+
+
+def stage_matches_runtime_trigger(trigger, event):
+    """Match a validated stage-finish event against the runtime trigger."""
+    return trigger == "first-mixed-write-finish" and event.get("action") == "mixed_write"
+
+
+def runtime_schedule_record(args, items, runtime_trigger_stage,
+                            start_marker_count, finish_marker_count, collector):
+    runtime_items = [item for item in items if item.get("name") != "cpu"]
+    started = [item for item in runtime_items if item.get("started_utc")]
+    deferred = runtime_trigger_deferred(args.runtime_trigger)
+    if collector is None:
+        state = "collector_not_started"
+    elif not deferred:
+        state = "released_at_cluster_ready"
+    elif runtime_items and len(started) == len(runtime_items):
+        state = "released_after_first_mixed_write_finish"
+    elif started:
+        state = "partially_released_after_first_mixed_write_finish"
+    elif runtime_trigger_stage is not None:
+        state = "mixed_write_finish_seen_runtime_not_started"
+    else:
+        state = "not_triggered_before_benchmark_exit"
+    return {
+        "mode": args.runtime_trigger,
+        "deferred_until_first_mixed_write_finish": deferred,
+        "state": state,
+        "stage_start_markers_observed": int(start_marker_count),
+        "stage_finish_markers_observed": int(finish_marker_count),
+        "trigger_stage": runtime_trigger_stage,
+        "trigger_received_utc": getattr(collector, "runtime_triggered_utc", None),
+        "trigger_event": getattr(collector, "runtime_trigger_event", None),
+        "runtime_targets_started": len(started),
+        "runtime_targets_requested": len(runtime_items),
+    }
 
 
 def cpu_schedule_record(args, items, first_data_stage, trigger_stage,
@@ -1003,7 +1121,7 @@ def cpu_schedule_record(args, items, first_data_stage, trigger_stage,
 
 def build_manifest(evidence_dir, args, command, started_utc, finished_utc,
                    process, listeners, mount_listener, leader_index, targets,
-                   items, errors, interrupted, cpu_schedule):
+                   items, errors, interrupted, cpu_schedule, runtime_schedule):
     report_path = evidence_dir / "benchmark-report.json"
     summary_path = evidence_dir / "benchmark-summary.json"
     benchmark_manifest = evidence_dir / "benchmark-summary.json.artifacts.json"
@@ -1032,7 +1150,7 @@ def build_manifest(evidence_dir, args, command, started_utc, finished_utc,
     if not listener_records_valid(listeners) and not errors:
         errors = list(errors) + ["pprof listeners or leader were not parsed"]
     manifest = {
-        "version": 3,
+        "version": 4,
         "kind": "compactfs-multiwriter-pprof-diagnostic",
         "complete": complete,
         "started_utc": started_utc,
@@ -1062,6 +1180,7 @@ def build_manifest(evidence_dir, args, command, started_utc, finished_utc,
             "cpu_seconds": args.cpu_seconds,
             "runtime_block_mutex": bool(args.pprof_runtime),
             "cpu_schedule": cpu_schedule,
+            "runtime_schedule": runtime_schedule,
             "capture_started": capture_started,
             "captures": items,
             "capture_complete": all_captures_complete,
@@ -1094,7 +1213,8 @@ def build_manifest(evidence_dir, args, command, started_utc, finished_utc,
                 "Heap is requested without gc=1; no forced GC is added. allocs is the cumulative allocation profile.",
                 "CPU profiling and heap/allocation collection perturb runtime and latency; use this evidence only for diagnosis, not qualification.",
                 "Deferred CPU capture waits for the benchmark's structured stage-start marker; no fixed sleep is used to guess workload timing.",
-                "The stage marker contains only key, action, data_io and stage UTC; it cannot provide a host, port, credential or workload payload to the wrapper.",
+                "Deferred runtime capture waits for a matching stage-finish marker after the real workload and before teardown; missing or mismatched markers fail closed.",
+                "Stage markers contain only key, action, data_io and bounded UTC instants; they cannot provide a host, port, credential or workload payload to the wrapper.",
                 "The wrapper does not enable block or mutex runtime sampling rates; the server exposes those profiles, so availability depends on the server runtime and workload.",
                 "With --pprof-runtime the wrapper forwards the benchmark's opt-in all-event block/mutex sampling; zero samples remain possible and are never fabricated.",
                 "Mount captures start only after the benchmark reports the real mount listener after os.path.ismount succeeds; the wrapper rejects unrequested, malformed or mismatched listener lines.",
@@ -1113,6 +1233,7 @@ def listener_records_valid(listeners):
 def _write_readme(evidence_dir, manifest):
     captures = manifest["pprof"]["captures"]
     schedule = manifest["pprof"]["cpu_schedule"]
+    runtime_schedule = manifest["pprof"]["runtime_schedule"]
     successful = sum(1 for item in captures if item.get("complete"))
     failed = len(captures) - successful
     lines = [
@@ -1126,6 +1247,7 @@ def _write_readme(evidence_dir, manifest):
         f"target mode: {manifest['pprof']['target_mode']}",
         f"mount listener: {manifest['pprof']['mount_listener']}",
         f"CPU trigger: {schedule['mode']} ({schedule['state']})",
+        f"runtime capture trigger: {runtime_schedule['mode']} ({runtime_schedule['state']})",
         f"first Data-write stage: {schedule['first_data_stage']}",
         "",
         "Artifacts:",
@@ -1141,6 +1263,8 @@ def _write_readme(evidence_dir, manifest):
         "there is no contention; zero samples are recorded, never fabricated.",
         "Deferred CPU capture uses the benchmark's structured stage-start marker;",
         "it does not use a fixed sleep or infer a workload phase from elapsed time.",
+        "Deferred runtime capture uses a matching stage-finish marker after the",
+        "real workload; missing, mismatched or premature markers are failures.",
     ]
     (Path(evidence_dir) / "README.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -1173,8 +1297,17 @@ def parse_args(argv=None):
             "start CPU at cluster readiness (default, legacy behavior), at the "
             "benchmark's structured first Data-write stage marker, or at the "
             "first stage whose action is the small-file `write` workload, or "
-            "the first `mixed_write` stage; "
-            "heap/allocs/goroutine/mutex/block still start at readiness"
+            "the first `mixed_write` stage; runtime profiles are controlled "
+            "separately by --runtime-trigger"
+        ),
+    )
+    parser.add_argument(
+        "--runtime-trigger", choices=("ready", "first-mixed-write-finish"),
+        default="ready",
+        help=(
+            "capture heap/allocs/goroutine/mutex/block at readiness (default) "
+            "or after the first real mixed_write stage finish; deferred mode "
+            "requires --profile mixed, --mount-pprof-listen and --pprof-runtime"
         ),
     )
     parser.add_argument("--http-timeout", type=float, default=30.0,
@@ -1202,6 +1335,13 @@ def parse_args(argv=None):
             args.mount_pprof_listen = parse_mount_pprof_listen(args.mount_pprof_listen)
         except WrapperError as exc:
             parser.error(str(exc))
+    if runtime_trigger_deferred(args.runtime_trigger):
+        if args.profile != "mixed":
+            parser.error("--runtime-trigger first-mixed-write-finish is only for --profile mixed")
+        if not args.mount_pprof_listen:
+            parser.error("deferred runtime capture requires --mount-pprof-listen")
+        if not args.pprof_runtime:
+            parser.error("deferred runtime capture requires --pprof-runtime")
     if args.source_root:
         # The benchmark validates that this is the repository root; keep the raw path.
         args.source_root = str(Path(args.source_root).expanduser())
@@ -1225,7 +1365,11 @@ def main(argv=None):
     targets = []
     first_data_stage = None
     trigger_stage = None
+    runtime_trigger_stage = None
+    started_stage_events = {}
+    finished_stage_keys = set()
     stage_marker_count = 0
+    stage_finish_count = 0
     errors = []
     interrupted = False
     stop_requested = threading.Event()
@@ -1239,6 +1383,8 @@ def main(argv=None):
         nonlocal listeners, mount_listener, leader_index, targets
         nonlocal collector, mount_collector
         nonlocal first_data_stage, trigger_stage, stage_marker_count
+        nonlocal runtime_trigger_stage, started_stage_events
+        nonlocal finished_stage_keys, stage_finish_count
         text = line.rstrip("\r\n")
         if text.startswith("pprof diagnostic listeners:"):
             try:
@@ -1275,6 +1421,10 @@ def main(argv=None):
             try:
                 event = parse_stage_start_line(text)
                 stage_marker_count += 1
+                if event["key"] in started_stage_events:
+                    errors.append(f"duplicate stage-start marker for {event['key']}")
+                else:
+                    started_stage_events[event["key"]] = event
                 if event["data_io"] and first_data_stage is None:
                     first_data_stage = event
                 if stage_matches_cpu_trigger(args.cpu_trigger, event):
@@ -1284,6 +1434,31 @@ def main(argv=None):
                         collector.trigger_cpu(trigger_stage)
                     if mount_collector is not None:
                         mount_collector.trigger_cpu(trigger_stage)
+            except WrapperError as exc:
+                errors.append(str(exc))
+        elif text.startswith(STAGE_FINISH_PREFIX):
+            try:
+                event = parse_stage_finish_line(text)
+                stage_finish_count += 1
+                start_event = started_stage_events.get(event["key"])
+                correlated = False
+                if start_event is None:
+                    errors.append(f"stage-finish marker has no matching start for {event['key']}")
+                elif any(start_event.get(name) != event.get(name)
+                         for name in ("action", "data_io", "started_utc")):
+                    errors.append(f"stage-finish marker disagrees with start for {event['key']}")
+                elif event["key"] in finished_stage_keys:
+                    errors.append(f"duplicate stage-finish marker for {event['key']}")
+                else:
+                    finished_stage_keys.add(event["key"])
+                    correlated = True
+                if correlated and stage_matches_runtime_trigger(args.runtime_trigger, event):
+                    if runtime_trigger_stage is None:
+                        runtime_trigger_stage = event
+                    if collector is not None:
+                        collector.trigger_runtime(runtime_trigger_stage)
+                    if mount_collector is not None:
+                        mount_collector.trigger_runtime(runtime_trigger_stage)
             except WrapperError as exc:
                 errors.append(str(exc))
         if leader_index is not None and listeners is not None and collector is None:
@@ -1301,10 +1476,13 @@ def main(argv=None):
                         http_timeout=args.http_timeout,
                         max_profile_bytes=args.max_profile_bytes,
                         defer_cpu=cpu_trigger_deferred(args.cpu_trigger),
+                        defer_runtime=runtime_trigger_deferred(args.runtime_trigger),
                         create_profiles_dir=not (evidence_dir / "profiles").exists(),
                     ).start()
                     if cpu_trigger_deferred(args.cpu_trigger) and trigger_stage is not None:
                         collector.trigger_cpu(trigger_stage)
+                    if runtime_trigger_deferred(args.runtime_trigger) and runtime_trigger_stage is not None:
+                        collector.trigger_runtime(runtime_trigger_stage)
                 except (WrapperError, OSError) as exc:
                     errors.append(f"start pprof capture: {exc}")
         if mount_listener is not None and mount_collector is None:
@@ -1321,10 +1499,13 @@ def main(argv=None):
                     http_timeout=args.http_timeout,
                     max_profile_bytes=args.max_profile_bytes,
                     defer_cpu=cpu_trigger_deferred(args.cpu_trigger),
+                    defer_runtime=runtime_trigger_deferred(args.runtime_trigger),
                     create_profiles_dir=not (evidence_dir / "profiles").exists(),
                 ).start()
                 if cpu_trigger_deferred(args.cpu_trigger) and trigger_stage is not None:
                     mount_collector.trigger_cpu(trigger_stage)
+                if runtime_trigger_deferred(args.runtime_trigger) and runtime_trigger_stage is not None:
+                    mount_collector.trigger_runtime(runtime_trigger_stage)
             except (WrapperError, OSError) as exc:
                 errors.append(f"start mount pprof capture: {exc}")
 
@@ -1335,6 +1516,10 @@ def main(argv=None):
             cpu_schedule_record(
                 args, items, first_data_stage, trigger_stage, stage_marker_count,
                 collector or mount_collector,
+            ),
+            runtime_schedule_record(
+                args, items, runtime_trigger_stage, stage_marker_count,
+                stage_finish_count, collector or mount_collector,
             ),
         )
         manifest_path = evidence_dir / "manifest.json"
@@ -1357,6 +1542,11 @@ def main(argv=None):
                 )
             schedule = manifest["pprof"]["cpu_schedule"]
             print(f"CPU trigger: {schedule['mode']} ({schedule['state']})")
+            runtime_schedule = manifest["pprof"]["runtime_schedule"]
+            print(
+                f"runtime capture trigger: {runtime_schedule['mode']} "
+                f"({runtime_schedule['state']})"
+            )
             if schedule["first_data_stage"] is not None:
                 stage = schedule["first_data_stage"]
                 print(f"first Data stage: {stage['key']} action={stage['action']}")
@@ -1437,6 +1627,19 @@ def main(argv=None):
                 errors.append(
                     "trigger stage was observed but CPU capture did not start "
                     f"for {len(missing_cpu)}/{len(cpu_items)} targets"
+                )
+        if runtime_trigger_deferred(args.runtime_trigger) and (collector or mount_collector) is not None:
+            runtime_items = [item for item in items if item.get("name") != "cpu"]
+            missing_runtime = [item for item in runtime_items if not item.get("started_utc")]
+            if missing_runtime and runtime_trigger_stage is None:
+                errors.append(
+                    "runtime trigger was not observed before benchmark exit: "
+                    "no matching stage-finish marker"
+                )
+            elif missing_runtime:
+                errors.append(
+                    "stage-finish was observed but runtime capture did not start "
+                    f"for {len(missing_runtime)}/{len(runtime_items)} targets"
                 )
         if process.returncode is None:
             _stop_benchmark(process, args.stop_timeout)
