@@ -34,11 +34,12 @@ import (
 )
 
 const (
-	wholeFileCrashRootEnv  = "COMPACTFS_FILES_NATIVE_CRASH_ROOT"
-	wholeFileCrashStageEnv = "COMPACTFS_FILES_NATIVE_CRASH_STAGE"
-	wholeFileCrashRangeEnv = "COMPACTFS_FILES_NATIVE_CRASH_RANGE"
-	wholeFileCrashFusedEnv = "COMPACTFS_FILES_NATIVE_CRASH_FUSED"
-	wholeFileCrashCount    = 3
+	wholeFileCrashRootEnv     = "COMPACTFS_FILES_NATIVE_CRASH_ROOT"
+	wholeFileCrashStageEnv    = "COMPACTFS_FILES_NATIVE_CRASH_STAGE"
+	wholeFileCrashRangeEnv    = "COMPACTFS_FILES_NATIVE_CRASH_RANGE"
+	wholeFileCrashFusedEnv    = "COMPACTFS_FILES_NATIVE_CRASH_FUSED"
+	wholeFileCrashCoalesceEnv = "COMPACTFS_FILES_NATIVE_CRASH_SCALAR_COALESCE"
+	wholeFileCrashCount       = 3
 )
 
 type wholeFileCrashCommand struct {
@@ -52,6 +53,9 @@ type wholeFileCrashWitness struct {
 	Stage                string                  `json:"stage"`
 	NativeRange          bool                    `json:"native_range"`
 	FusedRelease         bool                    `json:"fused_release"`
+	ScalarCoalesce       bool                    `json:"scalar_coalesce"`
+	CoalesceBatches      uint64                  `json:"coalesce_batches"`
+	CoalesceMaxGroup     int64                   `json:"coalesce_max_group"`
 	First                uint64                  `json:"first"`
 	Last                 uint64                  `json:"last"`
 	Before               cm.Status               `json:"before"`
@@ -137,114 +141,129 @@ func TestCreateDataWriteCloseBatchNativeSIGKILLReopens(t *testing.T) {
 		for _, fused := range fusedValues {
 			for _, stage := range []string{"before-native", "after-native-sync", "after-proof-confirm", "after-durable-closed"} {
 				t.Run(fmt.Sprintf("range-%t/fused-%t/%s", nativeRange, fused, stage), func(t *testing.T) {
-					root := t.TempDir()
-					executable, err := os.Executable()
-					if err != nil {
-						t.Fatal(err)
-					}
-					childTMP := filepath.Join(root, "child-tmp")
-					if err := os.Mkdir(childTMP, 0700); err != nil {
-						t.Fatal(err)
-					}
-					command := exec.Command(executable, "-test.run=^TestWholeFileNativeCrashHelper$", "-test.count=1", "-test.timeout=30s")
-					command.Env = append(os.Environ(), wholeFileCrashRootEnv+"="+root, wholeFileCrashStageEnv+"="+stage, fmt.Sprintf("%s=%t", wholeFileCrashRangeEnv, nativeRange), fmt.Sprintf("%s=%t", wholeFileCrashFusedEnv, fused), "TMPDIR="+childTMP, "GORACE=halt_on_error=1")
-					var output bytes.Buffer
-					command.Stdout, command.Stderr = &output, &output
-					if err := command.Start(); err != nil {
-						t.Fatal(err)
-					}
-					wait := make(chan error, 1)
-					go func() { wait <- command.Wait() }()
-					joined := false
-					t.Cleanup(func() {
-						if !joined {
-							_ = command.Process.Kill()
-							<-wait
-						}
-					})
-					deadline := time.NewTimer(20 * time.Second)
-					defer deadline.Stop()
-					tick := time.NewTicker(time.Millisecond)
-					defer tick.Stop()
-					var witness wholeFileCrashWitness
-					for witness.PID == 0 {
-						data, readErr := os.ReadFile(filepath.Join(root, "crash-boundary.json"))
-						if readErr == nil {
-							if err := json.Unmarshal(data, &witness); err != nil {
-								t.Fatal(err)
-							}
-						} else if !errors.Is(readErr, os.ErrNotExist) {
-							t.Fatal(readErr)
-						}
-						if witness.PID != 0 {
-							break
-						}
-						select {
-						case err := <-wait:
-							joined = true
-							t.Fatalf("helper exited before %s: %v\n%s", stage, err, output.String())
-						case <-deadline.C:
-							t.Fatalf("helper did not reach %s", stage)
-						case <-tick.C:
-						}
-					}
-					if witness.PID != command.Process.Pid || witness.Stage != stage || witness.NativeRange != nativeRange || witness.FusedRelease != fused {
-						t.Fatalf("wrong owned child boundary: %+v", witness)
-					}
-					if err := command.Process.Kill(); err != nil {
-						t.Fatal(err)
-					}
-					err = <-wait
-					joined = true
-					var exit *exec.ExitError
-					if !errors.As(err, &exit) {
-						t.Fatalf("child was not killed: %v\n%s", err, output.String())
-					}
-					status, ok := exit.Sys().(syscall.WaitStatus)
-					if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
-						t.Fatalf("wrong exit: %v", exit.Sys())
-					}
-					// A killed race-enabled child never reaches testing's normal race
-					// exit check. Reject any report even if SIGKILL won that exit race.
-					if bytes.Contains(output.Bytes(), []byte("WARNING: DATA RACE")) {
-						t.Fatalf("race in killed helper:\n%s", output.String())
-					}
-					checkWholeFileCrashWitness(t, witness)
-					cold := readWholeFileCrashColdCut(t, root, witness)
-					t.Logf("SIGKILL nativeRange=%t fused=%t stage=%s PID=%d range=%d..%d cold Last/Applied=%d/%d placement/namespace=%d/%d", nativeRange, fused, stage, witness.PID, witness.First, witness.Last, cold.status.Last, cold.status.Applied, cold.placement, cold.namespace)
-
-					// No Close runs in the child. This constructor reopens those exact
-					// files, with fresh RAM, HTTP endpoints and client sessions; it may
-					// FenceAll after activation but must never Initialize the old WAL.
-					var reopened *cdcConsensusFixture
-					reopenHooks, reopenConfig := wholeFileCrashFusedOptions(t, fused, &reopened)
-					f := newConsensusFixtureAtRootWithNativeRange(t, root, false, false, true, true, true, nativeRange, reopenHooks, reopenConfig)
-					reopened = f
-					for id, node := range f.nodes {
-						original := cold.nodes[id]
-						// A follower may have died before it journaled this range;
-						// fresh catch-up can legitimately use its native batch. Only
-						// the already journaled original range must replay scalarly.
-						if original.Last >= witness.Last-1 {
-							if node.nativeBatches.Load() != 0 || node.nativeApplies.Load() < wholeFileCrashCount || node.objects.Load() != wholeFileCrashCount {
-								t.Fatalf("%s journaled pending/old range did not perform original scalar replay: cold=%+v batches=%d applies=%d originalObjects=%d", id, original, node.nativeBatches.Load(), node.nativeApplies.Load(), node.objects.Load())
-							}
-						}
-					}
-					checkWholeFileCrashRecovery(t, f, witness)
-					checkWholeFileCrashRecoveredJournal(t, f, witness)
-					client, _ := newWholeFileClient(t, f.files, false, nil)
-					body := []byte("new writer after native batch process crash")
-					result, err := client.CreateDataWriteClose(f.ctx, 1, "after-crash-new-writer", body)
-					if err != nil || !result.Closed || result.Outcome != WholeFileCloseDurableClosed {
-						t.Fatalf("new write after recovery: %+v err=%v", result, err)
-					}
-					publishCommitReadback(t, f.files, result.File.Inode(), body)
-					checkWholeFileCrashWatermarks(t, f, witness.Last)
+					runWholeFileNativeCrashCase(t, nativeRange, fused, false, stage)
 				})
 			}
 		}
 	}
+}
+
+func TestScalarPublishCloseCoalescedNativeSIGKILLReopens(t *testing.T) {
+	for _, fused := range []bool{false, true} {
+		for _, stage := range []string{"before-native", "after-native-sync", "after-proof-confirm", "after-durable-closed"} {
+			t.Run(fmt.Sprintf("fused-%t/%s", fused, stage), func(t *testing.T) {
+				runWholeFileNativeCrashCase(t, true, fused, true, stage)
+			})
+		}
+	}
+}
+
+func runWholeFileNativeCrashCase(t *testing.T, nativeRange, fused, scalarCoalesce bool, stage string) {
+	t.Helper()
+	root := t.TempDir()
+	executable, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	childTMP := filepath.Join(root, "child-tmp")
+	if err := os.Mkdir(childTMP, 0700); err != nil {
+		t.Fatal(err)
+	}
+	command := exec.Command(executable, "-test.run=^TestWholeFileNativeCrashHelper$", "-test.count=1", "-test.timeout=30s")
+	command.Env = append(os.Environ(), wholeFileCrashRootEnv+"="+root, wholeFileCrashStageEnv+"="+stage, fmt.Sprintf("%s=%t", wholeFileCrashRangeEnv, nativeRange), fmt.Sprintf("%s=%t", wholeFileCrashFusedEnv, fused), fmt.Sprintf("%s=%t", wholeFileCrashCoalesceEnv, scalarCoalesce), "TMPDIR="+childTMP, "GORACE=halt_on_error=1")
+	var output bytes.Buffer
+	command.Stdout, command.Stderr = &output, &output
+	if err := command.Start(); err != nil {
+		t.Fatal(err)
+	}
+	wait := make(chan error, 1)
+	go func() { wait <- command.Wait() }()
+	joined := false
+	t.Cleanup(func() {
+		if !joined {
+			_ = command.Process.Kill()
+			<-wait
+		}
+	})
+	deadline := time.NewTimer(20 * time.Second)
+	defer deadline.Stop()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	var witness wholeFileCrashWitness
+	for witness.PID == 0 {
+		data, readErr := os.ReadFile(filepath.Join(root, "crash-boundary.json"))
+		if readErr == nil {
+			if err := json.Unmarshal(data, &witness); err != nil {
+				t.Fatal(err)
+			}
+		} else if !errors.Is(readErr, os.ErrNotExist) {
+			t.Fatal(readErr)
+		}
+		if witness.PID != 0 {
+			break
+		}
+		select {
+		case err := <-wait:
+			joined = true
+			t.Fatalf("helper exited before %s: %v\n%s", stage, err, output.String())
+		case <-deadline.C:
+			t.Fatalf("helper did not reach %s", stage)
+		case <-tick.C:
+		}
+	}
+	if witness.PID != command.Process.Pid || witness.Stage != stage || witness.NativeRange != nativeRange || witness.FusedRelease != fused || witness.ScalarCoalesce != scalarCoalesce {
+		t.Fatalf("wrong owned child boundary: %+v", witness)
+	}
+	if err := command.Process.Kill(); err != nil {
+		t.Fatal(err)
+	}
+	err = <-wait
+	joined = true
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		t.Fatalf("child was not killed: %v\n%s", err, output.String())
+	}
+	status, ok := exit.Sys().(syscall.WaitStatus)
+	if !ok || !status.Signaled() || status.Signal() != syscall.SIGKILL {
+		t.Fatalf("wrong exit: %v", exit.Sys())
+	}
+	// A killed race-enabled child never reaches testing's normal race exit
+	// check. Reject any report even if SIGKILL won that exit race.
+	if bytes.Contains(output.Bytes(), []byte("WARNING: DATA RACE")) {
+		t.Fatalf("race in killed helper:\n%s", output.String())
+	}
+	checkWholeFileCrashWitness(t, witness)
+	cold := readWholeFileCrashColdCut(t, root, witness)
+	t.Logf("SIGKILL nativeRange=%t fused=%t coalesce=%t stage=%s PID=%d range=%d..%d group=%d batches=%d cold Last/Applied=%d/%d placement/namespace=%d/%d", nativeRange, fused, scalarCoalesce, stage, witness.PID, witness.First, witness.Last, witness.CoalesceMaxGroup, witness.CoalesceBatches, cold.status.Last, cold.status.Applied, cold.placement, cold.namespace)
+
+	// No Close runs in the child. This constructor reopens those exact files,
+	// with fresh RAM, HTTP endpoints and client sessions; it may FenceAll after
+	// activation but must never Initialize the old WAL.
+	var reopened *cdcConsensusFixture
+	reopenHooks, reopenConfig := wholeFileCrashFusedOptions(t, fused, &reopened)
+	f := newConsensusFixtureAtRootWithNativeRange(t, root, false, false, true, true, true, nativeRange, reopenHooks, reopenConfig)
+	reopened = f
+	for id, node := range f.nodes {
+		original := cold.nodes[id]
+		// A follower may have died before it journaled this range; fresh
+		// catch-up can legitimately use its native batch. Only the already
+		// journaled original range must replay scalarly.
+		if original.Last >= witness.Last-1 {
+			if node.nativeBatches.Load() != 0 || node.nativeApplies.Load() < wholeFileCrashCount || node.objects.Load() != wholeFileCrashCount {
+				t.Fatalf("%s journaled pending/old range did not perform original scalar replay: cold=%+v batches=%d applies=%d originalObjects=%d", id, original, node.nativeBatches.Load(), node.nativeApplies.Load(), node.objects.Load())
+			}
+		}
+	}
+	checkWholeFileCrashRecovery(t, f, witness)
+	checkWholeFileCrashRecoveredJournal(t, f, witness)
+	client, _ := newWholeFileClient(t, f.files, false, nil)
+	body := []byte("new writer after native process crash")
+	result, err := client.CreateDataWriteClose(f.ctx, 1, "after-crash-new-writer", body)
+	if err != nil || !result.Closed || result.Outcome != WholeFileCloseDurableClosed {
+		t.Fatalf("new write after recovery: %+v err=%v", result, err)
+	}
+	publishCommitReadback(t, f.files, result.File.Inode(), body)
+	checkWholeFileCrashWatermarks(t, f, witness.Last)
 }
 
 type wholeFileCrashProofEngine struct {
@@ -283,8 +302,16 @@ func TestWholeFileNativeCrashHelper(t *testing.T) {
 	if fused && !nativeRange {
 		t.Fatal("fused batch release requires the native range lane")
 	}
+	coalesceValue := os.Getenv(wholeFileCrashCoalesceEnv)
+	if coalesceValue != "" && coalesceValue != "false" && coalesceValue != "true" {
+		t.Fatalf("invalid scalar coalesce selection %q", coalesceValue)
+	}
+	scalarCoalesce := coalesceValue == "true"
+	if scalarCoalesce && !nativeRange {
+		t.Fatal("scalar publish-close coalescing requires the native range lane")
+	}
 	var mu sync.Mutex
-	witness := wholeFileCrashWitness{PID: os.Getpid(), Stage: stage, NativeRange: nativeRange, FusedRelease: fused}
+	witness := wholeFileCrashWitness{PID: os.Getpid(), Stage: stage, NativeRange: nativeRange, FusedRelease: fused, ScalarCoalesce: scalarCoalesce}
 	var f *cdcConsensusFixture
 	stop := func(n *cdcConsensusNode) {
 		mu.Lock()
@@ -303,6 +330,10 @@ func TestWholeFileNativeCrashHelper(t *testing.T) {
 		copy.WriterLease, err = n.leases.AppliedSequence(context.Background())
 		if err != nil {
 			t.Fatal(err)
+		}
+		if f != nil && f.files != nil && f.files.server != nil && f.files.server.publishClose != nil {
+			copy.CoalesceBatches = f.files.server.publishClose.batches.Load()
+			copy.CoalesceMaxGroup = f.files.server.publishClose.maxGroup.Load()
 		}
 		if t.Failed() {
 			t.Fatal("helper failed before its owned crash boundary")
@@ -356,6 +387,9 @@ func TestWholeFileNativeCrashHelper(t *testing.T) {
 		}
 	}
 	f = newConsensusFixtureAtRootWithNativeRange(t, root, true, false, true, true, true, nativeRange, hooks, func(cfg *ServerConfig) {
+		if scalarCoalesce {
+			cfg.PublishCloseCoalesceWindow = 5 * time.Millisecond
+		}
 		if fused {
 			cfg.FusedRelease = func(ctx context.Context, record writerlease.Record) ([]byte, bool) {
 				if f == nil || f.nodes["a"] == nil || !f.nodes["a"].a.RelocatableReleaseReady(ctx) {
@@ -441,25 +475,90 @@ func TestWholeFileNativeCrashHelper(t *testing.T) {
 			stop(f.nodes["a"])
 		}
 	}}
-	client, calls := newWholeFileClient(t, f.files, false, nil)
-	results, err := client.CreateDataWriteCloseBatch(f.ctx, 1, wholeFileCrashItems())
-	if err != nil || len(results) != wholeFileCrashCount {
-		t.Fatalf("batch did not complete: results=%d err=%v", len(results), err)
-	}
-	for index, result := range results {
-		if !result.Closed || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathCombined || result.File == nil || result.Object == nil {
-			t.Fatalf("SDK ACK %d did not confirm combined durable close: %+v", index, result)
+	if scalarCoalesce {
+		items := wholeFileCrashItems()
+		clients := make([]*Client, len(items))
+		files := make([]*File, len(items))
+		prepared := make([]preparedWholeFile, len(items))
+		for index, item := range items {
+			clients[index], _ = newWholeFileClient(t, f.files, false, nil)
+			files[index], prepared[index] = wholeFilePrepare(t, clients[index], item.Name, item.Body)
 		}
+		arrivals := make(chan struct{}, len(items))
+		release := make(chan struct{})
+		outcomes := make(chan error, len(items))
+		for index := range items {
+			fileForFinal := files[index]
+			preparedForFinal := prepared[index]
+			go func() {
+				arrivals <- struct{}{}
+				<-release
+				ack, err := fileForFinal.call(f.ctx, "direct.publish_commit_close", request{
+					Lease: preparedForFinal.plan.ID, ObjectID: preparedForFinal.object.ID, Receipts: preparedForFinal.receipts,
+				})
+				if err != nil {
+					outcomes <- fmt.Errorf("coalesced final: %w", err)
+					return
+				}
+				if ack.WholeFileStatus != wholeFileDurableClosed || ack.Object == nil || ack.Object.ID != preparedForFinal.object.ID {
+					outcomes <- fmt.Errorf("coalesced final ACK=%+v", ack)
+					return
+				}
+				outcomes <- nil
+			}()
+		}
+		for index := 0; index < len(items); index++ {
+			select {
+			case <-arrivals:
+			case <-time.After(10 * time.Second):
+				t.Fatal("coalesced final did not start")
+			}
+		}
+		close(release)
+		if stage != "after-durable-closed" {
+			select {
+			case <-f.ctx.Done():
+				t.Fatal("requested crash boundary was never reached")
+			}
+		} else {
+			for index := 0; index < len(items); index++ {
+				select {
+				case err := <-outcomes:
+					if err != nil {
+						t.Fatal(err)
+					}
+				case <-time.After(10 * time.Second):
+					t.Fatal("coalesced final did not acknowledge")
+				}
+			}
+			if co := f.files.server.publishClose; co == nil || co.batches.Load() < 1 || co.maxGroup.Load() < int64(len(items)) {
+				t.Fatalf("coalesced final did not produce a group of %d", len(items))
+			}
+			mu.Lock()
+			witness.DurableClosedReplies = len(items)
+			mu.Unlock()
+		}
+	} else {
+		client, calls := newWholeFileClient(t, f.files, false, nil)
+		results, err := client.CreateDataWriteCloseBatch(f.ctx, 1, wholeFileCrashItems())
+		if err != nil || len(results) != wholeFileCrashCount {
+			t.Fatalf("batch did not complete: results=%d err=%v", len(results), err)
+		}
+		for index, result := range results {
+			if !result.Closed || result.Outcome != WholeFileCloseDurableClosed || result.Path != WholeFileClosePathCombined || result.File == nil || result.Object == nil {
+				t.Fatalf("SDK ACK %d did not confirm combined durable close: %+v", index, result)
+			}
+		}
+		if calls.count(publishCloseBatchMethod) != 1 {
+			t.Fatalf("final batch calls=%d", calls.count(publishCloseBatchMethod))
+		}
+		if stage != "after-durable-closed" {
+			t.Fatal("requested crash boundary was never reached")
+		}
+		mu.Lock()
+		witness.DurableClosedReplies = len(results)
+		mu.Unlock()
 	}
-	if calls.count(publishCloseBatchMethod) != 1 {
-		t.Fatalf("final batch calls=%d", calls.count(publishCloseBatchMethod))
-	}
-	if stage != "after-durable-closed" {
-		t.Fatal("requested crash boundary was never reached")
-	}
-	mu.Lock()
-	witness.DurableClosedReplies = len(results)
-	mu.Unlock()
 	// Deliberately no flushLeaseCleanup, Sync, Close, or cut-equality wait:
 	// additional durability here would conceal a premature durable_closed ACK.
 	stop(f.nodes["a"])
@@ -467,6 +566,9 @@ func TestWholeFileNativeCrashHelper(t *testing.T) {
 
 func checkWholeFileCrashWitness(t *testing.T, w wholeFileCrashWitness) {
 	t.Helper()
+	if w.ScalarCoalesce && (w.CoalesceBatches < 1 || w.CoalesceMaxGroup < int64(wholeFileCrashCount)) {
+		t.Fatalf("scalar final did not enter one K=%d coalesced batch: %+v", wholeFileCrashCount, w)
+	}
 	wantCommands := wholeFileCrashCount + 1
 	if w.FusedRelease {
 		wantCommands++
