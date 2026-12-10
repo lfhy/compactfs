@@ -39,6 +39,12 @@ type scalarPublishCloseCoalescer struct {
 	// during shutdown. accepting is protected by admissionMu.
 	admissionMu sync.Mutex
 	accepting   bool
+	// peerWait suppresses the collection delay for an isolated caller. The
+	// worker starts with it enabled so an initial burst can still assemble,
+	// disable it after one lone group, and re-enable it as soon as a request
+	// observes another caller already queued. It is local scheduling state and
+	// never participates in request ownership or consistency decisions.
+	peerWait atomic.Bool
 
 	publish       func(context.Context, []publishCloseBatchInput) (any, error)
 	publishScalar func(context.Context, publishCloseBatchInput) (any, error)
@@ -81,6 +87,7 @@ func newScalarPublishCloseCoalescer(s *Server) *scalarPublishCloseCoalescer {
 		publish:       s.handlePublishCommitCloseInputs,
 		publishScalar: nil,
 	}
+	co.peerWait.Store(true)
 	co.publishScalar = func(ctx context.Context, input publishCloseBatchInput) (any, error) {
 		return s.handleLegacyDirect(ctx, input.Principal, scalarPublishCloseRequest(input), "direct.publish_commit_close")
 	}
@@ -125,6 +132,9 @@ func (co *scalarPublishCloseCoalescer) request(ctx context.Context, p cluster.Pr
 	select {
 	case co.queue <- call:
 		co.admissionMu.Unlock()
+		if len(co.queue) > 0 {
+			co.peerWait.Store(true)
+		}
 	default:
 		co.admissionMu.Unlock()
 		// Queue saturation is the only post-entry condition that returns to
@@ -190,9 +200,10 @@ func (co *scalarPublishCloseCoalescer) collect(first *scalarPublishCloseCall) []
 	if first != nil {
 		group = append(group, first)
 	}
-	if len(group) >= maxCreateBatchItems || co.window <= 0 {
+	if len(group) >= maxCreateBatchItems || co.window <= 0 || (!co.peerWait.Load() && len(co.queue) == 0) {
 		return group
 	}
+	co.peerWait.Store(true)
 	timer := time.NewTimer(co.window)
 	defer timer.Stop()
 	for len(group) < maxCreateBatchItems {
@@ -202,6 +213,9 @@ func (co *scalarPublishCloseCoalescer) collect(first *scalarPublishCloseCall) []
 				group = append(group, call)
 			}
 		case <-timer.C:
+			if len(group) == 1 {
+				co.peerWait.Store(false)
+			}
 			return group
 		case <-co.ctx.Done():
 			return group

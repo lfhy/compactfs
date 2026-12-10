@@ -286,14 +286,69 @@ func TestScalarPublishCloseCoalescerShutdownDrainsWithoutPublication(t *testing.
 	}
 }
 
+func TestScalarPublishCloseCoalescerIsolatedCallersStopPayingWindow(t *testing.T) {
+	serverCtx, stopServer := context.WithCancel(context.Background())
+	defer stopServer()
+	co := testScalarPublishCloseCoalescer(serverCtx, 200*time.Millisecond)
+	var publishes atomic.Int64
+	co.publishScalar = func(context.Context, publishCloseBatchInput) (any, error) {
+		publishes.Add(1)
+		return reply{WholeFileStatus: wholeFileDurableClosed}, nil
+	}
+	go co.run()
+	defer func() {
+		stopServer()
+		select {
+		case <-co.done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("coalescer did not stop")
+		}
+	}()
+
+	call := func(handle string) scalarPublishCloseResult {
+		value, err, handled := co.request(context.Background(), cluster.Principal{ID: "writer"}, request{
+			Session: "session", Handle: handle, Lease: "lease-" + handle, ObjectID: "object",
+		})
+		if !handled {
+			t.Fatalf("queued request %s unexpectedly fell back", handle)
+		}
+		return scalarPublishCloseResult{value: value, err: err}
+	}
+
+	start := time.Now()
+	first := call("first")
+	firstReply, firstOK := first.value.(reply)
+	if first.err != nil || !firstOK || firstReply.WholeFileStatus != wholeFileDurableClosed {
+		t.Fatalf("first isolated request=%+v err=%v", first.value, first.err)
+	}
+	if elapsed := time.Since(start); elapsed < 150*time.Millisecond {
+		t.Fatalf("initial isolated request did not exercise the collection window: %s", elapsed)
+	}
+
+	start = time.Now()
+	second := call("second")
+	secondReply, secondOK := second.value.(reply)
+	if second.err != nil || !secondOK || secondReply.WholeFileStatus != wholeFileDurableClosed {
+		t.Fatalf("second isolated request=%+v err=%v", second.value, second.err)
+	}
+	if elapsed := time.Since(start); elapsed > 100*time.Millisecond {
+		t.Fatalf("quiet coalescer kept charging the window: %s", elapsed)
+	}
+	if publishes.Load() != 2 {
+		t.Fatalf("isolated publications=%d want 2", publishes.Load())
+	}
+}
+
 func testScalarPublishCloseCoalescer(ctx context.Context, window time.Duration) *scalarPublishCloseCoalescer {
-	return &scalarPublishCloseCoalescer{
+	co := &scalarPublishCloseCoalescer{
 		ctx:       ctx,
 		window:    window,
 		queue:     make(chan *scalarPublishCloseCall, 16),
 		done:      make(chan struct{}),
 		accepting: true,
 	}
+	co.peerWait.Store(true)
+	return co
 }
 
 type coalescerFinalBarrier struct {
