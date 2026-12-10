@@ -77,7 +77,6 @@ type Command struct {
 	authorityDeferredNativeWAL                                                                                   bool
 	publishCloseCoalesceWindow                                                                                   time.Duration
 	publishCloseCoalesceAuto                                                                                     bool
-	directFinalConcurrency                                                                                       int
 	dataWeight                                                                                                   float64
 	dataDraining                                                                                                 bool
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
@@ -524,7 +523,6 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 			flags.BoolConfigVar(&c.authorityDeferredNativeWAL, "authority-deferred-native-wal", "meta.authority", "deferred_native_wal", false, "weighted 显式 native range/WAL range 合并本地 journal 与 applied 为单次 Authority 事务；默认关闭，不改变 Raft quorum、Apply/Sync 或确认边界")
 			flags.DurationConfigVar(&c.publishCloseCoalesceWindow, "publish-close-coalesce-window", "meta.files", "publish_close_coalesce_window", 0, "可选：跨独立 session 的 scalar whole-file final 请求合并窗口；0关闭，最大5ms，项级 Lease/Fence/CAS/RF3/Sync 不变")
 			flags.BoolConfigVar(&c.publishCloseCoalesceAuto, "publish-close-coalesce-auto", "meta.files", "publish_close_coalesce_auto", false, "自适应合并 scalar whole-file final：孤立请求不等待，观察到并发后才使用5ms内部窗口；与显式窗口互斥")
-			flags.IntConfigVar(&c.directFinalConcurrency, "direct-final-concurrency", "meta.files", "direct_final_concurrency", 0, "可选：最多N个direct最终发布在Files状态锁前排队，降低无关FUSE/元数据请求的队头延迟；0保留历史队列，1..64仅调度不改变持久边界")
 			flags.StringConfigVar(&c.membershipApproval, "membership-approval", "meta.membership", "approval", "off", "HashiCorp 成员变更双人审批：off|required；required 时 plan/certificate/add/remove 需要两个不同 admin principal 的绑定令牌")
 			clusterruntime.BindConsensusOverrideFlags(flags, "meta", &c.consensusOverride)
 		}

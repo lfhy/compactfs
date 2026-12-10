@@ -1431,8 +1431,6 @@ class Benchmark:
                 argv.extend(self.writepath_meta_group_commit_args())
                 argv.extend(self.writepath_meta_deferred_native_wal_args())
                 argv.extend(self.writepath_meta_publish_close_coalesce_args())
-            if self.args.profile in ("writepath", "mixed") and self.args.meta_direct_final_slots:
-                argv.extend(["--direct-final-concurrency", str(self.args.meta_direct_final_slots)])
             process = self.start(f"meta-{i+1}", argv, role="meta")
             self.metas.append(process)
         self.data_ports = [self.port() for _ in range(3)]
@@ -2561,7 +2559,6 @@ class Benchmark:
             "fuse_application_processes": fuse,
             "shared_start": "one marker aliased into both lane barrier directories",
             "whole_file_coalescing": "off; independent SDK writers retain their scalar protocol lane",
-            "meta_direct_final_slots": int(self.args.meta_direct_final_slots),
             "latency": (
                 "exact per-file completion samples from every direct SDK and FUSE POSIX worker; lane percentiles "
                 "remain separate and the combined value is a heterogeneous cross-lane file-tail diagnostic"
@@ -2675,7 +2672,6 @@ class Benchmark:
             "meta_authority_group_commit": group_commit,
             "meta_authority_deferred_native_wal": self.writepath_deferred_native_wal(),
             "meta_publish_close_coalesce": publish_close_coalesce,
-            "meta_direct_final_slots": int(self.args.meta_direct_final_slots),
             "purpose": (
                 "Same-host loopback write-path matrix: 10,000 new flat files per cell at 4 KiB, "
                 "c=1 and c=8 independent SDK writer processes, each process driving the scalar "
@@ -4462,8 +4458,6 @@ def parse_args(argv=None):
                         help="writepath profile: server-side scalar whole-file final coalescing window in microseconds (0..5000)")
     parser.add_argument("--meta-publish-close-coalesce-auto", action="store_true",
                         help="writepath profile: adaptive scalar whole-file final scheduling; isolated callers do not wait")
-    parser.add_argument("--meta-direct-final-slots", type=int, default=0,
-                        help="writepath/mixed profile: bound concurrent direct finals waiting on the Files state lock (0..64; 0 keeps history)")
     parser.add_argument("--stage-timeout", type=int, default=6 * 60 * 60, help="seconds per writer stage / snapshot command")
     parser.add_argument("--max-total-hours", type=float, default=12.0,
                         help="stop before a new stage after this wall-time budget")
@@ -4548,10 +4542,6 @@ def parse_args(argv=None):
         parser.error("--meta-publish-close-coalesce-auto is only for the writepath profile")
     if args.meta_publish_close_coalesce_auto and args.meta_publish_close_coalesce_window_us:
         parser.error("--meta-publish-close-coalesce-auto and --meta-publish-close-coalesce-window-us are mutually exclusive")
-    if not 0 <= args.meta_direct_final_slots <= 64:
-        parser.error("--meta-direct-final-slots must be 0..64")
-    if args.profile not in ("writepath", "mixed") and args.meta_direct_final_slots:
-        parser.error("--meta-direct-final-slots is only for writepath/mixed profiles")
     if args.profile == "oldcmp":
         if args.compare_scale is None:
             parser.error("--profile oldcmp requires one explicit --compare-scale")
