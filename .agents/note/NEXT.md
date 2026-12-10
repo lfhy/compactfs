@@ -1,3 +1,5 @@
+2026-12-11 Next（三 voter Meta supervision 已闭 scoped）：不要重跑该矩阵。下一小步转到 HashiCorp 生产切换的外部 operator/service-manager 生命周期、engine membership/snapshot 接线和 offline rollout/rollback fail-closed；started-rollback 只补真实外部 operator、跨机与掉电。进程监督已证明三 voter 各自 owned child 的 leader SIGKILL→survivor election→same-identity follower rejoin→confirmed write→clean stop，但仍不替代 systemd/K8s/operator、跨机、物理掉电、24h 或正式性能。见 docs/hashicorp-three-voter-supervisor-20261211.md。
+
 2026-12-11 Next（HashiCorp Meta process supervisor 已闭 scoped）：不要重做单 Meta restart-on-exit 的单元/真实门禁。下一小步把三 voter Meta 全部放在生产 `supervise-hashicorp` 下，真实 SIGKILL 当前 leader 的 owned child，验证 survivor 选主、原 child 同身份重启为 follower、写入/读回和旧 supervisor 停止清理；仍属同宿主 scoped，不替代 systemd/K8s/operator、跨机、物理掉电或生产默认。随后回到 offline rollout/rollback fail-closed 与写路径。见 docs/hashicorp-meta-supervisor-20261211.md。
 
 2026-12-11 Next（RAID/EC dm EIO 叠加重建期写已闭）：不要重跑该矩阵。下一步优先 HashiCorp 生产切换的外部 operator/supervisor、engine membership/snapshot 与 offline rollout/rollback fail-closed 缺口；started-rollback 只补真实 operator/跨机/掉电。RAID/EC 只剩物理介质、torn write、cache 掉电等外部边界。见 docs/array-rebuild-dm-eio-concurrent-writes-20261211.md。

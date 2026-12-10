@@ -1,3 +1,5 @@
+2026-12-11 Three-voter HashiCorp supervision adds only a Linux process gate in `cmd/server` (`hashicorp_voter_supervisor_process_linux_test.go`); it reuses the production `supervise-hashicorp` command, existing owned-port/process fixtures and `metaRestartProcess`. No package, directory, product listener, RPC, dependency, wire or volume format changed. See [record](../docs/hashicorp-three-voter-supervisor-20261211.md).
+
 2026-12-11 HashiCorp Meta process supervision stays inside `cmd/server`: `hashicorp_supervisor.go` owns the `supervise-hashicorp` CLI, one `server meta` child, configuration preflight and bounded restart policy; `command.go` only registers and dispatches it. No package, directory, RPC, wire or volume format was added. See [record](../docs/hashicorp-meta-supervisor-20261211.md).
 
 2026-12-10 Direct/session process fixtures keep shared owned-port allocation and readiness-client lifecycle in existing `cmd/server` test helpers (`backup_e2e_test.go`); no package, directory, product listener, dependency or wire format changed. See [record](../docs/direct-session-port-claim-500-20261210.md).
