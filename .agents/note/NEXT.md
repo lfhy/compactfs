@@ -1,3 +1,5 @@
+2026-12-11 Next（mixed direct+FUSE 编排已实现）：先在 clean 提交上用 runner-built 产品 ELF 跑 `--profile mixed` 默认 10,000×4 KiB、24 direct SDK + 8 FUSE writer；必须核对 `mixed_lane_overlap=true`、两 lane 精确样本覆盖每个文件、10,000/10,000 verified、direct 7,500/7,500 `durable_closed`、FUSE 2,500/2,500 readback、RF3 content correlation、unmount/cleanup 0 错误，并记录 lane 独立与 combined 异构长尾。不得以单次结果宣称正式性能、跨机、掉电或优化默认已改；随后按结果决定是否需要同一 clean ELF 的 repeated/interleaved baseline，再回到 HashiCorp 生产切换与 RAID/EC 外部门禁。
+
 2026-12-11 Next（当前 HEAD 五条线复验已闭 scoped）：不要重跑本轮 8.69s/18.68s/0.83s/8.029s 矩阵。下一步只剩真正未闭合的外部或长时门禁：HashiCorp 生产默认切换与跨机/operator、started-rollback 外部 operator/跨机、RAID/EC 2–4h 物理/热插拔/torn write、direct/session 24h、写路径 direct+FUSE 混合 c32/长尾。任何新默认必须绑定 crash-prefix、全量校验和同 ELF A/B。
 
 2026-12-11 Next（soak ELF SHA 已接）：下一次 direct/session 长 soak 必须用 runner-built ELF、设置 `CPFS_SUPERVISOR_BINARY_SHA256` 并保留 `-v` 起始日志；不要重跑当前已闭的 3000 轮短门禁。继续按五条线复审顺序推进 HashiCorp 三 voter/leader SIGKILL、六成员 started-rollback、RAID/EC dm EIO 与 direct+FUSE 混合 c32。跨机、物理掉电、24h、K8s/HSM/远程审计与正式性能始终 OPEN。

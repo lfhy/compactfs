@@ -172,6 +172,67 @@ class WritePathProfileTest(unittest.TestCase):
         self.assertNotEqual(calls[0][0][0], calls[1][0][0])
 
 
+class MixedProfileTest(unittest.TestCase):
+    def runner(self, *extra):
+        runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)
+        runner.args = BENCHMARK.parse_args(["--profile", "mixed", *extra])
+        return runner
+
+    def test_plan_binds_total_c32_and_disjoint_lane_populations(self):
+        plan = self.runner().plan_mixed()
+        self.assertEqual(plan["matrix"]["files_per_cell"], 10_000)
+        self.assertEqual(plan["matrix"]["direct_writers"], 24)
+        self.assertEqual(plan["matrix"]["fuse_writers"], 8)
+        self.assertEqual(plan["matrix"]["total_writers"], 32)
+        self.assertEqual(plan["lane_file_allocation"], {"direct": 7_500, "fuse": 2_500})
+        self.assertEqual(plan["mount_processes"], 1)
+        self.assertIn("same measured window", plan["purpose"])
+        self.assertIn("different client paths", plan["scope"])
+
+    def test_custom_split_preserves_both_lane_minimums(self):
+        runner = self.runner("--mixed-files", "101", "--mixed-direct-writers", "40", "--mixed-fuse-writers", "24")
+        self.assertEqual(runner.mixed_lane_split(101, 40, 24), (63, 38))
+        self.assertEqual(runner.plan_mixed()["matrix"]["total_writers"], 64)
+
+    def test_one_mount_owns_one_simultaneous_cell(self):
+        runner = self.runner("--mixed-files", "1000")
+        cells, usage, rf3 = [], [], []
+        mount_process = object()
+        with tempfile.TemporaryDirectory() as temporary:
+            runner.work = Path(temporary)
+            runner.start_fuse_mount = lambda mountpoint: mount_process
+            runner.stop_fuse_mount = lambda mountpoint, process: (
+                self.assertIs(process, mount_process) or None
+            )
+            runner.run_mixed_cell = lambda *values: cells.append(values)
+            runner.backend_roots = lambda: []
+            runner.usage = lambda label: usage.append(label)
+            runner.assert_rf3_replication = lambda before, after, label: rf3.append((before, after, label))
+            runner.run_mixed()
+        self.assertEqual(len(cells), 1)
+        self.assertEqual(cells[0][2:], (1000, 24, 8))
+        self.assertTrue(str(cells[0][1]).endswith("fuse-mount"))
+        self.assertEqual(usage, ["mixed-final"])
+        self.assertEqual(rf3, [([], [], "mixed RF3")])
+
+    def test_mixed_options_are_bounded_and_profile_scoped(self):
+        for argv in (
+            ["--profile", "mixed", "--mixed-files", "31"],
+            ["--profile", "mixed", "--mixed-files", "100001"],
+            ["--profile", "mixed", "--mixed-direct-writers", "0"],
+            ["--profile", "mixed", "--mixed-fuse-writers", "64"],
+            ["--profile", "mixed", "--mixed-direct-writers", "60", "--mixed-fuse-writers", "5"],
+            ["--profile", "smoke", "--mixed-files", "1000"],
+        ):
+            with self.subTest(argv=argv), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                BENCHMARK.parse_args(argv)
+        args = BENCHMARK.parse_args(
+            ["--profile", "mixed", "--mixed-files", "100", "--mixed-direct-writers", "40",
+             "--mixed-fuse-writers", "20"]
+        )
+        self.assertEqual((args.mixed_direct_writers, args.mixed_fuse_writers), (40, 20))
+
+
 class BatchComparisonEvidenceTest(unittest.TestCase):
     def plan(self, files=4000, order="scalar-first"):
         runner = BENCHMARK.Benchmark.__new__(BENCHMARK.Benchmark)

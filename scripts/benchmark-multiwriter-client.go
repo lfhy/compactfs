@@ -42,8 +42,10 @@ type bucket struct {
 var resultOutput string
 
 type latencyHistogram struct {
-	counts map[int64]int64
-	maxUS  int64
+	counts      map[int64]int64
+	maxUS       int64
+	samples     []int64
+	keepSamples bool
 }
 
 func newLatencyHistogram() *latencyHistogram {
@@ -58,6 +60,9 @@ func (h *latencyHistogram) add(d time.Duration) {
 	if us > h.maxUS {
 		h.maxUS = us
 	}
+	if h.keepSamples {
+		h.samples = append(h.samples, us)
+	}
 	// About 2% relative bucket width, exact for the first 20 microseconds.
 	var upper int64 = us
 	if us > 20 {
@@ -65,6 +70,12 @@ func (h *latencyHistogram) add(d time.Duration) {
 		upper = int64(math.Ceil(math.Pow(1.02, float64(index))))
 	}
 	h.counts[upper]++
+}
+
+func (h *latencyHistogram) exactSamples() []int64 {
+	out := append([]int64(nil), h.samples...)
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
 }
 
 func (h *latencyHistogram) buckets() []bucket {
@@ -110,6 +121,7 @@ type result struct {
 	GoHeapAllocBytes uint64               `json:"go_heap_alloc_bytes"`
 	GoHeapSysBytes   uint64               `json:"go_heap_sys_bytes"`
 	Latency          []bucket             `json:"latency_buckets"`
+	Latencies        []int64              `json:"latencies_us,omitempty"`
 	MaxLatencyUS     int64                `json:"max_latency_us,omitempty"`
 	Error            string               `json:"error,omitempty"`
 	Checks           map[string]string    `json:"checks,omitempty"`
@@ -258,6 +270,7 @@ func run() (resultData result, runErr error) {
 	coalesceWindowUS := flag.Int("whole-file-coalesce-window-us", 0, "opt-in scalar whole-file coalescing window in microseconds (0 disables)")
 	coalesceMax := flag.Int("whole-file-coalesce-max", 8, "whole-file coalescing group cap (2..8)")
 	concurrency := flag.Int("concurrency", 1, "write-only goroutines sharing this Client (1..64)")
+	latencySamples := flag.Bool("latency-samples", false, "retain exact per-operation microsecond samples (at most 100000 per worker)")
 	flag.Parse()
 	resultOutput = *resultPath
 	resultData = result{
@@ -277,6 +290,9 @@ func run() (resultData result, runErr error) {
 		*batchK < 1 || *batchK > 8 || *coalesceWindowUS < 0 || *coalesceWindowUS > 25_000 ||
 		*coalesceMax < 2 || *coalesceMax > 8 || *concurrency < 1 || *concurrency > 64 {
 		return fail(errors.New("invalid or missing worker argument"))
+	}
+	if *latencySamples && *count > 100_000 {
+		return fail(errors.New("-latency-samples supports at most 100000 operations per worker"))
 	}
 	if *action != "list" && *action != "prepare_shared" && *action != "verify_shared" && *action != "range_write" &&
 		*action != "delete_shared" && *count < 1 {
@@ -315,6 +331,8 @@ func run() (resultData result, runErr error) {
 	if *population == 0 {
 		*population = *count * *workerCount
 	}
+	hist := newLatencyHistogram()
+	hist.keepSamples = *latencySamples
 	w := &worker{client: client, wholeClient: client, fullReadback: *fullReadback, action: *action, prefix: *prefix, dataset: *dataset, datasetWriters: *datasetWriters,
 		flat:   *flat,
 		worker: *workerIndex, workers: *workerCount, start: *start, count: *count, payloadBytes: *payloadBytes,
@@ -323,7 +341,7 @@ func run() (resultData result, runErr error) {
 		sharedBytes: *sharedBytes, sampleEvery: *sampleEvery, randomize: *randomize, population: *population,
 		barrier: *barrier, ctx: ctx, requested: *count,
 		inodeList: *inodeList,
-		hist:      newLatencyHistogram(), checks: make(map[string]string), dirCache: make(map[string]uint64)}
+		hist:      hist, checks: make(map[string]string), dirCache: make(map[string]uint64)}
 	if *coalesceWindowUS > 0 {
 		if err := client.EnableWholeFileCoalescing(time.Duration(*coalesceWindowUS)*time.Microsecond, *coalesceMax); err != nil {
 			return fail(fmt.Errorf("enable whole-file coalescing: %w", err))
@@ -384,6 +402,10 @@ func run() (resultData result, runErr error) {
 		resultData.Checksum = hex.EncodeToString(w.checkHash.Sum(nil))
 	}
 	resultData.Latency = w.hist.buckets()
+	resultData.Latencies = w.hist.exactSamples()
+	if *latencySamples {
+		w.checks["latency_samples"] = "exact per-operation microsecond samples retained until this worker process exits"
+	}
 	resultData.MaxLatencyUS = w.hist.maxUS
 	resultData.Checks = w.checks
 	resultData.WholeFileClose = w.wholeFileClose
@@ -622,6 +644,7 @@ func (w *worker) mergeShard(shard *worker) {
 	for key, value := range shard.hist.counts {
 		w.hist.counts[key] += value
 	}
+	w.hist.samples = append(w.hist.samples, shard.hist.samples...)
 	if shard.hist.maxUS > w.hist.maxUS {
 		w.hist.maxUS = shard.hist.maxUS
 	}

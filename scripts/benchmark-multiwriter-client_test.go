@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -27,6 +28,34 @@ func waitForTestPath(t *testing.T, path string) {
 		time.Sleep(time.Millisecond)
 	}
 	t.Fatalf("timed out waiting for %s", path)
+}
+
+func TestLatencySamplesAreOptInAndExact(t *testing.T) {
+	hist := newLatencyHistogram()
+	hist.add(1500 * time.Microsecond)
+	if got := hist.exactSamples(); len(got) != 0 {
+		t.Fatalf("disabled exact samples=%v, want none", got)
+	}
+	hist.keepSamples = true
+	for _, value := range []time.Duration{9 * time.Millisecond, 1500 * time.Microsecond, 20 * time.Microsecond} {
+		hist.add(value)
+	}
+	want := []int64{20, 1500, 9000}
+	if got := hist.exactSamples(); !slices.Equal(got, want) {
+		t.Fatalf("exact samples=%v, want %v", got, want)
+	}
+}
+
+func TestLatencySamplesMergeAcrossConcurrentShards(t *testing.T) {
+	owning := &worker{hist: newLatencyHistogram(), checks: make(map[string]string), dirCache: make(map[string]uint64)}
+	owning.hist.keepSamples = true
+	shard := &worker{hist: newLatencyHistogram(), checks: make(map[string]string), dirCache: make(map[string]uint64)}
+	shard.hist.keepSamples = true
+	shard.hist.add(700 * time.Microsecond)
+	owning.mergeShard(shard)
+	if got := owning.hist.exactSamples(); !slices.Equal(got, []int64{700}) {
+		t.Fatalf("merged exact samples=%v, want [700]", got)
+	}
 }
 
 func TestMutationNameKeepsFlatDatasetIdentity(t *testing.T) {

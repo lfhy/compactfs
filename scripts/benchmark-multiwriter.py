@@ -421,6 +421,12 @@ FUSE_MATRIX = {
     "processes": [1, 2, 4, 8],
     "payload_bytes": 4_096,
 }
+MIXED_MATRIX = {
+    "files_per_cell": 10_000,
+    "direct_writers": 24,
+    "fuse_writers": 8,
+    "payload_bytes": 4_096,
+}
 EVIDENCE_MATRIX = {
     "all_concurrency": [1, 2, 4, 8, 16, 32],
     "metadata_scales_all_concurrency": [1_000, 10_000],
@@ -1155,6 +1161,11 @@ class Benchmark:
             # POSIX processes through one kernel FUSE mount, plus readback.
             logical = 64 << 20
             metadata = 256 << 20
+        elif self.args.profile == "mixed":
+            # One mixed-generation of independent SDK and kernel-FUSE writers,
+            # followed by full readback through both client shapes.
+            logical = max(64 << 20, self.mixed_file_count() << 12)
+            metadata = 512 << 20
         else:
             # The broader full matrix retains larger mutable/96k chunk data and
             # adds 1M create/delete workloads; reserve for >4x RF3/object overhead.
@@ -1267,8 +1278,8 @@ class Benchmark:
             raise RuntimeError("executing harness differs from the clean tracked source tree")
 
     def build(self):
-        if self.args.profile in ("evidence", "full", "cap1m", "oldcmp", "coalesce", "writepath", "fuse") and not self.args.build_binary:
-            raise RuntimeError("evidence/full/cap1m/oldcmp/coalesce/writepath/fuse runs require --build-binary from the clean source tree")
+        if self.args.profile in ("evidence", "full", "cap1m", "oldcmp", "coalesce", "writepath", "fuse", "mixed") and not self.args.build_binary:
+            raise RuntimeError("evidence/full/cap1m/oldcmp/coalesce/writepath/fuse/mixed runs require --build-binary from the clean source tree")
         self.binary_built_by_runner = bool(self.args.build_binary)
         if self.args.build_binary:
             self.binary.parent.mkdir(parents=True, exist_ok=True)
@@ -1325,10 +1336,22 @@ class Benchmark:
                 "3 independent RF3 Data processes + one kernel FUSE mount process + independent POSIX writers"
                 if self.args.profile == "fuse" else
                 "single shared host, loopback TCP, one Gateway + independent Auth + 3 Meta Raft voters + "
+                "3 independent RF3 Data processes + one kernel FUSE mount and simultaneous independent SDK/FUSE writers"
+                if self.args.profile == "mixed" else
+                "single shared host, loopback TCP, one Gateway + independent Auth + 3 Meta Raft voters + "
                 "3 independent RF3 Data processes + independent writer processes"
             ),
-            "codec": "product default configuration (no codec flag set)" if self.args.profile == "fuse" else "raw",
+            "codec": (
+                "raw SDK/FUSE bodies; no codec flag is set on the product processes"
+                if self.args.profile == "mixed" else
+                "product default configuration (no codec flag set)" if self.args.profile == "fuse" else "raw"
+            ),
             "sync": (
+                "simultaneous lanes: independent SDK processes use CreateDataWriteClose with RF3 backend commit, "
+                "explicit File.Sync(true), durable_closed and full SDK readback; separate POSIX processes use "
+                "O_EXCL/Write/fsync/close through one kernel FUSE mount with full FUSE readback. Both lanes are "
+                "released by one shared start marker and the measured window must overlap."
+                if self.args.profile == "mixed" else
                 "separated POSIX O_EXCL create / Write / fsync / close through one mount daemon; every file "
                 "is explicitly fsynced before close, ordinary POSIX errors are reported, and full readback "
                 "follows the measured window; no SDK whole-file or durable_closed claim"
@@ -2493,6 +2516,60 @@ class Benchmark:
             ),
         }
 
+    def mixed_file_count(self):
+        files = int(getattr(self.args, "mixed_files", MIXED_MATRIX["files_per_cell"]))
+        if not 100 <= files <= 100_000:
+            raise RuntimeError("mixed file count must be 100..100000")
+        return files
+
+    def mixed_writer_counts(self):
+        direct = int(getattr(self.args, "mixed_direct_writers", MIXED_MATRIX["direct_writers"]))
+        fuse = int(getattr(self.args, "mixed_fuse_writers", MIXED_MATRIX["fuse_writers"]))
+        if not 1 <= direct <= 63 or not 1 <= fuse <= 63:
+            raise RuntimeError("mixed direct/fuse writer counts must each be 1..63")
+        total = direct + fuse
+        if not 2 <= total <= 64:
+            raise RuntimeError("mixed total writer count must be 2..64")
+        if self.mixed_file_count() < total:
+            raise RuntimeError("mixed file count must cover every direct and fuse writer")
+        return direct, fuse
+
+    def mixed_lane_split(self, files, direct, fuse):
+        total = direct + fuse
+        direct_files = max(direct, min(files - fuse, files * direct // total))
+        return direct_files, files - direct_files
+
+    def plan_mixed(self):
+        files = self.mixed_file_count()
+        direct, fuse = self.mixed_writer_counts()
+        direct_files, fuse_files = self.mixed_lane_split(files, direct, fuse)
+        return {
+            "name": "mixed",
+            "matrix": dict(MIXED_MATRIX, files_per_cell=files,
+                           direct_writers=direct, fuse_writers=fuse, total_writers=direct + fuse),
+            "lane_file_allocation": {"direct": direct_files, "fuse": fuse_files},
+            "mount_processes": 1,
+            "direct_client_processes": direct,
+            "fuse_application_processes": fuse,
+            "shared_start": "one marker aliased into both lane barrier directories",
+            "whole_file_coalescing": "off; independent SDK writers retain their scalar protocol lane",
+            "latency": (
+                "exact per-file completion samples from every direct SDK and FUSE POSIX worker; lane percentiles "
+                "remain separate and the combined value is a heterogeneous cross-lane file-tail diagnostic"
+            ),
+            "purpose": (
+                "Same-host loopback mixed-client matrix: independent SDK CreateDataWriteClose writers and "
+                "independent POSIX writer processes through one kernel FUSE mount run in the same measured "
+                "window over disjoint prefixes, then both lanes perform full readback."
+            ),
+            "scope": (
+                "Diagnostic product-wiring and tail-shape evidence only: one host, loopback TCP, no crash, "
+                "power loss, RAID/EC layout, cross-host qualification or formal performance claim. The two "
+                "lanes have different client paths, so their latency values are reported separately and the "
+                "combined percentile is only a cross-lane completion-tail diagnostic."
+            ),
+        }
+
     def writepath_file_count(self):
         files = int(getattr(self.args, "writepath_files", WRITEPATH_MATRIX["files_per_cell"]))
         if not 100 <= files <= 100_000:
@@ -2655,6 +2732,8 @@ class Benchmark:
             return self.run_compare_c1()
         if self.args.profile == "smoke":
             return self.run_smoke()
+        if self.args.profile == "mixed":
+            return self.run_mixed()
         if self.args.profile == "fuse":
             return self.run_fuse()
         if self.args.profile == "coalesce":
@@ -2875,6 +2954,323 @@ class Benchmark:
         if process.poll() not in (0, None):
             return f"fuse mount exited rc={process.poll()} after unmount; see {process.log_path}"
         return None
+
+    def run_mixed(self):
+        files = self.mixed_file_count()
+        direct, fuse = self.mixed_writer_counts()
+        mountpoint = self.work / "fuse-mount"
+        mountpoint.mkdir(parents=True, exist_ok=True)
+        process = None
+        stop_error = None
+        before_backends = [backend_relative_files(root) for root in self.backend_roots()]
+        try:
+            process = self.start_fuse_mount(mountpoint)
+            self.run_mixed_cell(
+                f"mixed-write-n{files}-d{direct}-f{fuse}", mountpoint, files, direct, fuse,
+            )
+        finally:
+            stop_error = self.stop_fuse_mount(mountpoint, process)
+        if stop_error:
+            raise RuntimeError(stop_error)
+        self.usage("mixed-final")
+        self.assert_rf3_replication(before_backends, self.backend_roots(), "mixed RF3")
+
+    def run_mixed_cell(self, key, mountpoint, count, direct_writers, fuse_writers):
+        if time.monotonic() >= self.deadline:
+            raise RuntimeError(f"{key}: max total wall-time budget exhausted before new stage")
+        if count < direct_writers + fuse_writers or count > MAX_OBJECTS:
+            raise RuntimeError(f"{key}: invalid mixed write matrix")
+        direct_files, fuse_files = self.mixed_lane_split(count, direct_writers, fuse_writers)
+        self.account_objects("write", count)
+        stage_dir = self.work / "results" / key
+        stage_dir.mkdir(parents=True)
+        direct_barrier = stage_dir / "direct-barrier"
+        fuse_barrier = stage_dir / "fuse-barrier"
+        direct_barrier.mkdir()
+        fuse_barrier.mkdir()
+        shared_start = stage_dir / "shared-start"
+        (direct_barrier / "start").symlink_to("../shared-start")
+        (fuse_barrier / "start").symlink_to("../shared-start")
+
+        direct_runs = []
+        direct_commands = []
+        for worker, (start, worker_count) in enumerate(self.split(direct_files, direct_writers)):
+            argv = [
+                str(self.client), "-server", self.gateway, "-credentials", str(self.credentials / "client.json"),
+                "-route", "proxy", "-action", "write", "-worker", str(worker), "-workers", str(direct_writers),
+                "-start", str(start), "-count", str(worker_count), "-payload-bytes", str(MIXED_MATRIX["payload_bytes"]),
+                "-salt", str(0xA100 + worker), "-sample-every", "0", "-barrier", str(direct_barrier),
+                "-result", str(stage_dir / f"direct-worker-{worker}.json"),
+                "-timeout", f"{self.args_stage_timeout}s", "-prefix", f"mixd{count}d{direct_writers}f{fuse_writers}",
+                "-flat", "-full-readback", "-latency-samples",
+            ]
+            recorded = self.recorded(argv)
+            direct_commands.append(recorded)
+            process = OwnedProcess(
+                f"{key}-direct-{worker}", argv, stage_dir, self.env,
+                record_command=recorded, role="writer",
+            )
+            self.owned.append(process)
+            self.writer_process_count += 1
+            direct_runs.append((process, stage_dir / f"direct-worker-{worker}.json"))
+
+        fuse_runs = []
+        fuse_commands = []
+        for worker, (start, worker_count) in enumerate(self.split(fuse_files, fuse_writers)):
+            argv = [
+                str(self.fuse_writer), "-root", str(mountpoint),
+                "-prefix", f"mixf{count}d{direct_writers}f{fuse_writers}",
+                "-worker", str(worker), "-workers", str(fuse_writers), "-start", str(start),
+                "-count", str(worker_count), "-payload-bytes", str(MIXED_MATRIX["payload_bytes"]),
+                "-salt", str(0xA200 + worker), "-barrier", str(fuse_barrier),
+                "-result", str(stage_dir / f"fuse-worker-{worker}.json"),
+                "-timeout", f"{self.args_stage_timeout}s",
+            ]
+            recorded = self.recorded(argv)
+            fuse_commands.append(recorded)
+            process = OwnedProcess(
+                f"{key}-fuse-{worker}", argv, stage_dir, self.env,
+                record_command=recorded, role="writer",
+            )
+            self.owned.append(process)
+            self.writer_process_count += 1
+            fuse_runs.append((process, stage_dir / f"fuse-worker-{worker}.json"))
+
+        all_runs = direct_runs + fuse_runs
+        try:
+            wait_until(
+                f"{key}: direct and fuse writers ready",
+                lambda: (all((direct_barrier / f"ready-{i}").exists() for i in range(direct_writers)) and
+                         all((fuse_barrier / f"ready-{i}").exists() for i in range(fuse_writers))),
+                [process for process, _ in all_runs], min(120, max(1, self.remaining_budget())),
+            )
+        except Exception:
+            for process, _ in all_runs:
+                process.terminate()
+            raise
+
+        sampler = ProcSampler([process for process in self.owned if process.poll() is None]).start()
+        interface_sampler = InterfaceSampler(self.args.network_interface)
+        try:
+            started = time.monotonic()
+            stage_started_utc = utc_now_nanoseconds()
+            if self.args.pprof:
+                eprint(stage_start_event_line(key, "mixed_write", stage_started_utc))
+            shared_start.write_text("")
+            deadline = started + self.args_stage_timeout
+            for process, _ in all_runs:
+                remaining = min(max(1.0, deadline - time.monotonic()), self.remaining_budget())
+                if remaining <= 0:
+                    for owned, _ in all_runs:
+                        owned.terminate()
+                    raise RuntimeError(f"{key}: total wall-time budget exhausted during stage")
+                try:
+                    process.process.wait(timeout=remaining)
+                except subprocess.TimeoutExpired:
+                    process.terminate()
+                    raise RuntimeError(f"{key}: mixed writer timeout")
+            wall = time.monotonic() - started
+        finally:
+            resources = sampler.finish()
+            resources["network_interface"] = interface_sampler.finish()
+        resources = publish_process_resources(resources, stage_dir / "process-resources.json")
+
+        errors = []
+
+        def load_results(label, runs):
+            loaded = []
+            for process, result_path in runs:
+                if result_path.exists():
+                    try:
+                        item = json.loads(result_path.read_text())
+                    except ValueError as exc:
+                        errors.append(f"{process.name}: invalid result: {exc}")
+                        continue
+                    loaded.append(item)
+                    if item.get("error"):
+                        errors.append(f"{process.name}: {item['error']}")
+                else:
+                    errors.append(f"{process.name}: no result (rc={process.poll()})")
+                if process.poll() not in (None, 0):
+                    errors.append(f"{process.name}: rc={process.poll()}")
+            if len(loaded) != len(runs):
+                errors.append(f"{key}: {label} results={len(loaded)}, workers={len(runs)}")
+            return loaded
+
+        def lane_summary(items, exact):
+            latencies = sorted(
+                int(value) for item in items for value in (item.get("latencies_us") or [])
+            )
+            operations = sum(int(item.get("operations", 0)) for item in items)
+            starts = [int(item.get("measure_start_unix_ns", 0)) for item in items
+                      if int(item.get("measure_start_unix_ns", 0)) > 0]
+            finishes = [int(item.get("measure_finish_unix_ns", 0)) for item in items
+                        if int(item.get("measure_finish_unix_ns", 0)) > 0]
+            return {
+                "operations": operations,
+                "requested": sum(int(item.get("requested", 0)) for item in items),
+                "failures": sum(int(item.get("failures", 0)) for item in items),
+                "verified": sum(int(item.get("verified", 0)) for item in items),
+                "bytes": sum(int(item.get("bytes", 0)) for item in items),
+                "close_eintr": sum(int(item.get("close_eintr", 0)) for item in items),
+                "latency_samples": len(latencies),
+                "p50_us": exact_percentile(latencies, 50),
+                "p95_us": exact_percentile(latencies, 95),
+                "p99_us": exact_percentile(latencies, 99),
+                "max_us": latencies[-1] if latencies else None,
+                "measured_start_unix_ns": min(starts) if starts else None,
+                "measured_finish_unix_ns": max(finishes) if finishes else None,
+                "exact_samples_required": exact,
+                "latencies": latencies,
+                "measure_start_ns": starts,
+                "measure_finish_ns": finishes,
+            }
+
+        direct_results = load_results("direct", direct_runs)
+        fuse_results = load_results("fuse", fuse_runs)
+        direct_lane = lane_summary(direct_results, True)
+        fuse_lane = lane_summary(fuse_results, True)
+        direct_whole_file_close = None
+        try:
+            direct_whole_file_close = aggregate_whole_file_close(direct_results, direct_files)
+        except ValueError as exc:
+            errors.append(f"{key}: direct whole-file close: {exc}")
+
+        direct_checks = {}
+        for item in direct_results:
+            for name, value in (item.get("checks") or {}).items():
+                direct_checks[name] = value
+        fuse_checks = {}
+        for item in fuse_results:
+            for name, value in (item.get("checks") or {}).items():
+                fuse_checks[name] = value
+        if any(item.get("full_readback") is not True for item in direct_results):
+            errors.append(f"{key}: direct lane omitted declared full readback")
+        if any(not item.get("checks", {}).get("fuse_readback") for item in fuse_results):
+            errors.append(f"{key}: fuse lane omitted declared full readback")
+        if direct_lane["latency_samples"] != direct_lane["operations"]:
+            errors.append(f"{key}: direct exact latency samples do not cover every operation")
+        if fuse_lane["latency_samples"] != fuse_lane["operations"]:
+            errors.append(f"{key}: fuse exact latency samples do not cover every operation")
+
+        direct_start = direct_lane["measured_start_unix_ns"]
+        direct_finish = direct_lane["measured_finish_unix_ns"]
+        fuse_start = fuse_lane["measured_start_unix_ns"]
+        fuse_finish = fuse_lane["measured_finish_unix_ns"]
+        lane_overlap = bool(
+            direct_start and direct_finish and fuse_start and fuse_finish and
+            max(direct_start, fuse_start) < min(direct_finish, fuse_finish)
+        )
+        if not lane_overlap:
+            errors.append(f"{key}: direct and fuse measured windows did not overlap")
+
+        operations = direct_lane["operations"] + fuse_lane["operations"]
+        failures = direct_lane["failures"] + fuse_lane["failures"]
+        verified = direct_lane["verified"] + fuse_lane["verified"]
+        bytes_done = direct_lane["bytes"] + fuse_lane["bytes"]
+        latencies = sorted(direct_lane["latencies"] + fuse_lane["latencies"])
+        direct_lane.pop("latencies")
+        fuse_lane.pop("latencies")
+        first_start_ns, last_finish_ns, effective_seconds, window_quality = global_measurement_window(
+            direct_lane.pop("measure_start_ns") + fuse_lane.pop("measure_start_ns"),
+            direct_lane.pop("measure_finish_ns") + fuse_lane.pop("measure_finish_ns"),
+            wall,
+        )
+        success = (
+            not errors and operations == count and failures == 0 and verified == count and
+            direct_lane["requested"] == direct_files and fuse_lane["requested"] == fuse_files and
+            direct_lane["operations"] == direct_files and fuse_lane["operations"] == fuse_files and
+            direct_lane["verified"] == direct_files and fuse_lane["verified"] == fuse_files and
+            len(latencies) == count and lane_overlap and direct_whole_file_close is not None
+        )
+        if not success and not errors:
+            errors.append(f"{key}: incomplete mixed write or readback")
+        checks = {
+            "mixed_shared_start": "one shared marker released both independently ready lane barriers",
+            "mixed_lane_overlap": str(lane_overlap).lower(),
+            "mixed_direct_durable_closed": str(direct_whole_file_close is not None).lower(),
+            "mixed_fuse_readback": str(bool(fuse_results) and all(
+                item.get("checks", {}).get("fuse_readback") for item in fuse_results
+            )).lower(),
+        }
+        self.stages.append({
+            "key": key,
+            "action": "mixed_write",
+            "scale": count,
+            "scale_kind": "namespace-population",
+            "seeded_dataset_population": 0,
+            "concurrency": direct_writers + fuse_writers,
+            "direct_writer_processes": direct_writers,
+            "fuse_application_processes": fuse_writers,
+            "client_processes": direct_writers + fuse_writers,
+            "mount_processes": 1,
+            "client_payload_bytes_argument": int(MIXED_MATRIX["payload_bytes"]),
+            "operations": operations,
+            "requested": count,
+            "full_readback": True,
+            "successes": operations,
+            "failures": failures,
+            "errors": errors,
+            "bytes": bytes_done,
+            "timed_bytes": bytes_done,
+            "verified_operations": verified,
+            "p50_us": exact_percentile(latencies, 50),
+            "p95_us": exact_percentile(latencies, 95),
+            "p99_us": exact_percentile(latencies, 99),
+            "max_us": latencies[-1] if latencies else None,
+            "latency_sample_count": len(latencies),
+            "percentile_method": (
+                "exact nearest-rank over every file's per-operation wall time; lane percentiles stay separate "
+                "and combined percentiles diagnose the heterogeneous cross-lane completion tail"
+            ),
+            "wall_seconds": round(wall, 6),
+            "global_measurement_seconds": round(effective_seconds, 9),
+            "global_first_start_unix_ns": first_start_ns,
+            "global_last_finish_unix_ns": last_finish_ns,
+            "throughput_window": window_quality,
+            "stage_ops_per_second": round(operations / wall, 3) if wall > 0 else None,
+            "ops_per_second": round(operations / effective_seconds, 3) if effective_seconds > 0 else None,
+            "MiB_per_second": round(bytes_done / (1 << 20) / effective_seconds, 6)
+            if effective_seconds > 0 else None,
+            "operation_record_domain": (
+                "successful files; direct and FUSE operations are both file completions but use different client paths"
+            ),
+            "direct_lane": direct_lane,
+            "fuse_lane": fuse_lane,
+            "whole_file_close": direct_whole_file_close,
+            "direct_checks": direct_checks,
+            "fuse_checks": fuse_checks,
+            "observed_mount": {
+                "mount_processes": 1,
+                "kernel_fuse": True,
+                "whole_file_coalescing": "disabled",
+            },
+            "checks": checks,
+            "confirmation_boundary": (
+                "SDK direct: RF3 backend commit + explicit File.Sync(true) + durable_closed before success; "
+                "FUSE: O_EXCL/Write/fsync/close through one product mount; readback for both lanes follows the "
+                "shared measured window"
+            ),
+            "worker_commands": {"direct": direct_commands, "fuse": fuse_commands},
+            "worker_command_template": direct_commands[0] if direct_commands else None,
+            "setup_only": False,
+            "started_utc": stage_started_utc,
+            "resources": resources,
+            "success": success,
+        })
+        self.max_measured_operations_per_stage = max(self.max_measured_operations_per_stage, operations)
+        self.max_requested_operations_per_stage = max(self.max_requested_operations_per_stage, count)
+        self.total_measured_operations += operations
+        self.logical_written_bytes += bytes_done
+        self.data_payload_bytes_written += bytes_done
+        eprint(
+            f"{key}: ops={operations}/{count} direct={direct_writers} fuse={fuse_writers} "
+            f"wall={wall:.3f}s effective={effective_seconds:.3f}s overlap={lane_overlap}"
+        )
+        if errors:
+            raise RuntimeError(f"{key}: mixed writer failures: {errors[:8]}")
+        if not success:
+            raise RuntimeError(f"{key}: expected {count}, got {operations}")
 
     def run_fuse(self):
         if self.args.whole_file_coalesce_window_us or self.args.whole_file_coalesce_max != 8:
@@ -3738,6 +4134,31 @@ class Benchmark:
                     ),
                 },
             ]
+        if self.args.profile == "mixed":
+            plan = self.plan_mixed()
+            matrix = plan["matrix"]
+            return [
+                {
+                    "actions": ["formal performance matrix", "old/current comparison", "cross-host", "power loss"],
+                    "scales": [100_000, 1_000_000],
+                    "reason": (
+                        "mixed is one simultaneous same-host cell at "
+                        f"{matrix['files_per_cell']:,} files with {matrix['direct_writers']} direct-SDK and "
+                        f"{matrix['fuse_writers']} kernel-FUSE writer processes; it is not a repeated or "
+                        "interleaved A/B, a 100k/1M qualification, a formal old/current comparison, a "
+                        "cross-host run or a power-loss test"
+                    ),
+                },
+                {
+                    "actions": ["crash prefix", "RAID/EC layout"],
+                    "scales": [],
+                    "reason": (
+                        "mixed measures normal-operation completion and post-window readback through two "
+                        "client paths on three independent Local RF3 backends; it does not exercise crash "
+                        "recovery, physical devices, RAID/EC layouts or torn writes"
+                    ),
+                },
+            ]
         if self.args.profile == "writepath":
             matrix = self.plan_writepath()["matrix"]
             concurrency = ", ".join(f"c={value}" for value in matrix["writers"])
@@ -3912,6 +4333,8 @@ class Benchmark:
                 self.plan = self.plan_compare_c1()
             elif self.args.profile == "smoke":
                 self.plan = self.plan_smoke()
+            elif self.args.profile == "mixed":
+                self.plan = self.plan_mixed()
             elif self.args.profile == "fuse":
                 self.plan = self.plan_fuse()
             elif self.args.profile == "coalesce":
@@ -3976,7 +4399,7 @@ def parse_args(argv=None):
     parser.add_argument("--summary-report", help="compact JSON; default is <report>-summary.json")
     parser.add_argument("--overwrite-artifacts", action="store_true",
                         help="allow explicit replacement of existing report/summary/manifest destinations")
-    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "oldcmp", "full", "batchcmp", "coalesce", "writepath", "fuse"), default="full")
+    parser.add_argument("--profile", choices=("smoke", "evidence", "cap1m", "oldcmp", "full", "batchcmp", "coalesce", "writepath", "fuse", "mixed"), default="full")
     parser.add_argument("--batchcmp-files", type=int, default=4000,
                         help="files per batchcmp measured branch (8..10000, divisible by 8)")
     parser.add_argument("--batchcmp-order", choices=("scalar-first", "batch-first"),
@@ -4007,6 +4430,12 @@ def parse_args(argv=None):
                         help="writepath profile: files per cell (100..100000)")
     parser.add_argument("--writepath-writers", default="1,8",
                         help="writepath profile: comma-separated independent writer counts (1..64, unique)")
+    parser.add_argument("--mixed-files", type=int, default=10_000,
+                        help="mixed profile: files in the one simultaneous direct+FUSE cell (100..100000)")
+    parser.add_argument("--mixed-direct-writers", type=int, default=24,
+                        help="mixed profile: independent SDK writer processes (1..63)")
+    parser.add_argument("--mixed-fuse-writers", type=int, default=8,
+                        help="mixed profile: independent POSIX writer processes through one FUSE mount (1..63)")
     parser.add_argument("--meta-deferred-native-wal", action="store_true",
                         help="writepath profile: opt in to Authority deferred native/WAL journal (default off)")
     parser.add_argument("--meta-group-commit-window-us", type=int, default=0,
@@ -4060,6 +4489,19 @@ def parse_args(argv=None):
         writepath_writers.append(int(part))
     if args.profile != "writepath" and (args.writepath_files != 10_000 or args.writepath_writers != "1,8"):
         parser.error("--writepath-files and --writepath-writers are only for the writepath profile")
+    if not 100 <= args.mixed_files <= 100_000:
+        parser.error("--mixed-files must be 100..100000")
+    if not 1 <= args.mixed_direct_writers <= 63 or not 1 <= args.mixed_fuse_writers <= 63:
+        parser.error("--mixed-direct-writers and --mixed-fuse-writers must each be 1..63")
+    mixed_total = args.mixed_direct_writers + args.mixed_fuse_writers
+    if not 2 <= mixed_total <= 64:
+        parser.error("--mixed direct+fuse writer total must be 2..64")
+    if args.mixed_files < mixed_total:
+        parser.error("--mixed-files must cover every direct and fuse writer")
+    if args.profile != "mixed" and (
+        args.mixed_files != 10_000 or args.mixed_direct_writers != 24 or args.mixed_fuse_writers != 8
+    ):
+        parser.error("--mixed-* options are only for the mixed profile")
     if not 0 <= args.meta_group_commit_window_us <= 100_000:
         parser.error("--meta-group-commit-window-us must be 0..100000")
     if not 2 <= args.meta_group_commit_callers <= 32:
