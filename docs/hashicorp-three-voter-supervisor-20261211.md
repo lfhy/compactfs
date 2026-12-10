@@ -63,6 +63,18 @@ Repeated `-count=3`: PASS `27.734s`. The elected survivor varied across runs
 (`meta-2` then `meta-1`, `meta-2` then `meta-3`), as expected for a real
 election. Focused `CGO_ENABLED=1` race run: PASS `8.209s`.
 
+## Clean-HEAD revalidation
+
+After commit `1a5d78bf`, a fresh default build produced ELF SHA-256
+`d6a012dbe1230b74d28ddb6ce310add900bed6ac66d732b99b72f85c7c264029` and the
+retained gate passed again in `9.67s` at
+`/srv/compactfs-xfs/disk4/compactfs-hashicorp-voter-supervisor-1856227855`.
+The leader was again `meta-1` (term 2, applied 6); its child `1102891` was
+killed, survivor `meta-2` was elected at term 3, and supervisor replacement
+`1103122` rejoined as `role=follower term=3 applied=12 leader=meta-2`. The
+baseline readback, new 32 KiB write, follower apply and all-port release checks
+passed.
+
 ## Evidence boundary
 
 This is same-host loopback with three real product processes per role, real
