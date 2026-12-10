@@ -182,9 +182,18 @@ func (s *Store) publishBatchMode(ctx context.Context, publications []Publication
 		return nil, nil, err
 	}
 	defer unlock()
+	// A prepared plan's reservation is the only proof that its uploaded
+	// objects still belong to this exact batch attempt. Planning can fail
+	// before any proposal (for example a dependency or volume-epoch check),
+	// and the caller may then retry each item through its scalar lane. Keep
+	// the reservations for that definite no-proposal outcome; consume them
+	// only once the approved command range is handed to the authority.
+	releaseReservations := false
 	defer func() {
-		for i := range owned {
-			s.releasePublicationReservation(owned[i].Prepared, keys[i])
+		if releaseReservations {
+			for i := range owned {
+				s.releasePublicationReservation(owned[i].Prepared, keys[i])
+			}
 		}
 	}()
 	var records []Record
@@ -255,8 +264,10 @@ func (s *Store) publishBatchMode(ctx context.Context, publications []Publication
 			}
 			if len(commands) == 0 {
 				unchanged = true
+				releaseReservations = true
 				return nil, errPublicationBatchUnchanged
 			}
+			releaseReservations = true
 			return commands, nil
 		}
 		if withProof {

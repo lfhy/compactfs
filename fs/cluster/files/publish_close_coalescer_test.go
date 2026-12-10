@@ -512,3 +512,78 @@ func TestScalarPublishCloseCoalescerStaleItemDoesNotMaskValidItem(t *testing.T) 
 		t.Fatalf("close stale create handle: %v", err)
 	}
 }
+
+// A shared batch can fail during placement planning even after every receipt
+// verifies. That is a definite no-proposal outcome, so the valid member's
+// reservation must survive for the independent scalar retry; only the broken
+// member may fail. Without that ownership boundary, one bad volume epoch turns
+// an unrelated file's final into EIO.
+func TestScalarPublishCloseCoalescerPlanRejectionKeepsValidReservation(t *testing.T) {
+	f := newConsensusFixture(t, false, true, true, func(cfg *ServerConfig) {
+		cfg.PublishCloseCoalesceWindow = 5 * time.Millisecond
+	})
+	barrier := newCoalescerFinalBarrier()
+	clientA, _ := newWholeFileClient(t, f.files, false, barrier.hook)
+	clientB, _ := newWholeFileClient(t, f.files, false, barrier.hook)
+	bodyA := []byte("valid reservation must survive plan rejection")
+	bodyB := []byte("planned volume epoch is stale")
+	fileA, preparedA := wholeFilePrepare(t, clientA, "coalesced-plan-valid", bodyA)
+	fileB, preparedB := wholeFilePrepare(t, clientB, "coalesced-plan-stale", bodyB)
+
+	f.files.server.mu.Lock()
+	leaseB := f.files.server.leases[preparedB.plan.ID]
+	var objectB *preparedObject
+	if leaseB != nil {
+		objectB = leaseB.objects[preparedB.object.ID]
+	}
+	if objectB == nil {
+		f.files.server.mu.Unlock()
+		t.Fatal("server-side prepared object B missing")
+	}
+	objectB.prepared.VolumeEpoch++
+	f.files.server.mu.Unlock()
+
+	start := make(chan struct{})
+	results := make(chan coalescerFinalResult, 2)
+	call := func(handle string, file *File, prepared preparedWholeFile) {
+		<-start
+		ack, err := file.call(t.Context(), "direct.publish_commit_close", request{
+			Lease: prepared.plan.ID, ObjectID: prepared.object.ID, Receipts: prepared.receipts,
+		})
+		results <- coalescerFinalResult{handle: handle, ack: ack, err: err}
+	}
+	go call("valid", fileA, preparedA)
+	go call("stale", fileB, preparedB)
+	close(start)
+	barrier.wait(t, 2)
+	close(barrier.release)
+
+	outcomes := map[string]coalescerFinalResult{}
+	for index := 0; index < 2; index++ {
+		select {
+		case result := <-results:
+			outcomes[result.handle] = result
+		case <-time.After(10 * time.Second):
+			t.Fatal("plan-rejected coalesced final did not return")
+		}
+	}
+	if valid := outcomes["valid"]; valid.err != nil || valid.ack.WholeFileStatus != wholeFileDurableClosed {
+		t.Fatalf("valid item after plan rejection=%+v err=%v", valid.ack, valid.err)
+	}
+	if stale := outcomes["stale"]; !errors.Is(stale.err, syscall.EIO) || stale.ack.WholeFileStatus != wholeFileRejected {
+		t.Fatalf("stale-plan item=%+v err=%v", stale.ack, stale.err)
+	}
+	if co := f.files.server.publishClose; co == nil || co.batches.Load() == 0 || co.maxGroup.Load() < 2 {
+		t.Fatalf("plan rejection did not exercise a coalesced group: %+v", co)
+	}
+	if f.files.server.publishClose.scalarFallback.Load() == 0 {
+		t.Fatal("plan rejection did not exercise the independent scalar retry")
+	}
+	publishCommitReadback(t, f.files, fileA.Inode(), bodyA)
+	if _, err := f.files.server.cfg.Store.ResolveChunkReference(t.Context(), chunk.Hash(bodyB), int64(len(bodyB))); !errors.Is(err, backend.ErrNotFound) {
+		t.Fatalf("stale-plan item publication unexpectedly resolved: %v", err)
+	}
+	if err := fileB.Close(t.Context()); err != nil {
+		t.Fatalf("close stale-plan create handle: %v", err)
+	}
+}
