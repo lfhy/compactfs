@@ -22,6 +22,22 @@ import (
 
 const metaStartedRollbackPrepareEnv = "COMPACTFS_META_STARTED_ROLLBACK_PREPARE"
 
+func writeMetaStartedRollbackAdminConfig(t *testing.T, root string, rollout *metaInitializationTransitionRollout) string {
+	t.Helper()
+	if rollout == nil {
+		t.Fatal("started-rollback admin config requires a rollout fixture")
+	}
+	adminPath := filepath.Join(root, "started-rollback-admin.json")
+	adminRaw, err := json.Marshal(rollout.adminConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(adminPath, adminRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return adminPath
+}
+
 // runMetaStartedRollbackPrepareOwnerProduct drives the real started-rollback
 // open through the product ELF on the live converted three-Meta target. The
 // prepare action installs the target-owned fence and begins the exact
@@ -36,14 +52,7 @@ func runMetaStartedRollbackPrepareOwnerProduct(t *testing.T, httpClient *http.Cl
 	if rollout == nil || rollout.productBinary == "" {
 		t.Fatal("started-rollback product lifecycle requires the product ELF lane")
 	}
-	adminPath := filepath.Join(root, "started-rollback-admin.json")
-	adminRaw, err := json.Marshal(rollout.adminConfig)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(adminPath, adminRaw, 0o600); err != nil {
-		t.Fatal(err)
-	}
+	adminPath := writeMetaStartedRollbackAdminConfig(t, root, rollout)
 	authorityEndpoint := leaderEndpoint + "/v1/control"
 	runtime := startedRollbackRuntimeDescriptor{
 		Authority: startedRollbackAuthorityDescriptor{Endpoint: authorityEndpoint, AdminConfig: adminPath},

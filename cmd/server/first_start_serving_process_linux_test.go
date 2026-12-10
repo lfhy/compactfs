@@ -2388,6 +2388,7 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 	}
 	if os.Getenv(metaStartedRollbackPrepareEnv) == "1" {
 		rollbackLeader, _ := waitMetaFirstStartServingLeader(t, httpClient, nodes, recoveredStatus.Last, true, oldTerm)
+		runMetaStartedRollbackOperatorSnapshot(t, root, httpClient, nodes, specs, rollout)
 		runMetaStartedRollbackPrepareOwnerProduct(t, httpClient, root, rollout, ids[rollbackLeader], specs[rollbackLeader].Advertise, identity, target, rollout.cfg.HashiCorpInitializationTransition.Endpoints)
 		if metaStartedRollbackFullEnabled() {
 			runMetaStartedRollbackFullLifecycle(t, root, rollout, nodes, dataNodes, specs, dataSpecs, ids, roots, states, target, identity, ids[rollbackLeader], specs[rollbackLeader].Advertise, httpClient, metaFirstStartPostClosedReads(), false)

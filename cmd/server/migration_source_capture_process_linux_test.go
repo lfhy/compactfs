@@ -859,6 +859,7 @@ func TestMetaMigrationSourceCaptureProcesses(t *testing.T) {
 		for i, id := range targetIDs {
 			endpoints[id] = targetMetaURLs[i]
 		}
+		runMetaStartedRollbackOperatorSnapshot(t, root, targetClient, targetNodes, targetSpecs, rollout)
 		runMetaStartedRollbackPrepareOwnerProduct(t, targetClient, root, rollout,
 			targetIDs[recoveredLeader], targetMetaURLs[recoveredLeader], targetIdentity, target, endpoints)
 		report["started_rollback_prepare"] = true

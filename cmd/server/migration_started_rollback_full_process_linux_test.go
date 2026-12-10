@@ -53,6 +53,52 @@ func metaStartedRollbackFullEnabled() bool {
 	return os.Getenv(metaStartedRollbackFullEnv) == "1"
 }
 
+// runMetaStartedRollbackOperatorSnapshot captures the ordinary operator
+// snapshot that precedes started rollback. It must run while Files is still
+// serving: the rollback prepare deliberately installs the migration hold and
+// retires the serving generation, which closes the generation-owned control
+// RPC server. Taking the snapshot after prepare therefore races that expected
+// retirement and can observe a transport EOF. HashiCorp snapshots include the
+// live no-op/configuration indexes above the last Authority command, and every
+// stopped control root must be able to open this exact inserted snapshot.
+func runMetaStartedRollbackOperatorSnapshot(t *testing.T, root string, httpClient *http.Client,
+	nodes []*metaFirstStartServingProcess, specs []metaFirstStartServingSpec, rollout *metaInitializationTransitionRollout) cm.SnapshotCreateResult {
+	t.Helper()
+	if rollout == nil || rollout.productBinary == "" || len(nodes) == 0 || len(nodes) != len(specs) {
+		t.Fatalf("operator snapshot requires the real product ELF and matching process/spec sets: rollout=%t nodes=%d specs=%d", rollout != nil, len(nodes), len(specs))
+	}
+	adminPath := writeMetaStartedRollbackAdminConfig(t, root, rollout)
+	// A product ELF Meta may restart internally while AddVoter/InstallSnapshot
+	// completes. Rediscover the current active leader while the serving
+	// generation is still published instead of reusing an older endpoint.
+	snapshotLeader, _ := waitMetaFirstStartServingLeader(t, httpClient, nodes, 0, true, 0)
+	snapshotTemp := filepath.Join(root, "tmp-started-rollback-snapshot")
+	if err := os.MkdirAll(snapshotTemp, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	snapshotEmptyConfig := filepath.Join(root, "started-rollback-snapshot-empty.toml")
+	if err := os.WriteFile(snapshotEmptyConfig, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	result := runMetaRestartCLI(t, t.Context(), root, snapshotTemp, "started-rollback-snapshot", rollout.productBinary,
+		"server", "snapshot", "create", "-c", snapshotEmptyConfig,
+		"--cluster-config", adminPath, "--server", specs[snapshotLeader].Advertise, "--timeout", "1m")
+	var snapshot cm.SnapshotCreateResult
+	if err := json.Unmarshal(result.stdout, &snapshot); err != nil {
+		t.Fatalf("decode started-rollback operator snapshot %q: %v", result.stdout, err)
+	}
+	if snapshot.Generation == 0 || snapshot.LastIncludedIndex == 0 || snapshot.LastIncludedTerm == 0 ||
+		snapshot.Bytes <= 0 || len(snapshot.SHA256) != 64 || snapshot.Applied < snapshot.LastIncludedIndex {
+		t.Fatalf("invalid started-rollback operator snapshot: %+v", snapshot)
+	}
+	if err := os.WriteFile(filepath.Join(root, "started-rollback-operator-snapshot.json"), result.stdout, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("operator snapshot before started rollback: leader=%s generation=%d index=%d term=%d bytes=%d sha256=%s",
+		specs[snapshotLeader].Label, snapshot.Generation, snapshot.LastIncludedIndex, snapshot.LastIncludedTerm, snapshot.Bytes, snapshot.SHA256)
+	return snapshot
+}
+
 // runMetaStartedRollbackFullLifecycle continues the real product-ELF
 // started-rollback lane after prepare: it publishes one exact target-stop
 // intent per member and runs the product `started-rollback-target-proof`
@@ -124,38 +170,6 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	if err != nil {
 		t.Fatalf("full lifecycle admin config: %v", err)
 	}
-	// A normal operator snapshot immediately before the rollback is part of the
-	// production path. HashiCorp snapshots include leader no-op/configuration
-	// indexes above the last Authority command, and the started-rollback control
-	// copies must be able to open that exact stopped root. Keep this on the
-	// actual product lifecycle instead of only a synthetic fixture.
-	// A product ELF Meta may go through an internal supervisor restart while
-	// the cold-restart AddVoter completes, so rediscover the current leader
-	// instead of reusing the endpoint sampled several stages earlier. The
-	// snapshot itself remains the real product admin RPC.
-	snapshotLeader, _ := waitMetaFirstStartServingLeader(t, httpClient, nodes, 0, false, 0)
-	leaderEndpoint = specs[snapshotLeader].Advertise
-	snapshotTemp := filepath.Join(root, "tmp-started-rollback-snapshot")
-	if err := os.MkdirAll(snapshotTemp, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	snapshotEmptyConfig := filepath.Join(root, "started-rollback-snapshot-empty.toml")
-	if err := os.WriteFile(snapshotEmptyConfig, nil, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	snapshotResult := runMetaRestartCLI(t, t.Context(), root, snapshotTemp, "started-rollback-snapshot", rollout.productBinary,
-		"server", "snapshot", "create", "-c", snapshotEmptyConfig,
-		"--cluster-config", adminPath, "--server", leaderEndpoint, "--timeout", "1m")
-	var snapshot cm.SnapshotCreateResult
-	if err := json.Unmarshal(snapshotResult.stdout, &snapshot); err != nil {
-		t.Fatalf("decode started-rollback operator snapshot %q: %v", snapshotResult.stdout, err)
-	}
-	if snapshot.Generation == 0 || snapshot.LastIncludedIndex == 0 || snapshot.LastIncludedTerm == 0 ||
-		snapshot.Bytes <= 0 || len(snapshot.SHA256) != 64 || snapshot.Applied < snapshot.LastIncludedIndex {
-		t.Fatalf("invalid started-rollback operator snapshot: %+v", snapshot)
-	}
-	t.Logf("operator snapshot before started rollback: generation=%d index=%d term=%d bytes=%d sha256=%s",
-		snapshot.Generation, snapshot.LastIncludedIndex, snapshot.LastIncludedTerm, snapshot.Bytes, snapshot.SHA256)
 	authority := clusterruntime.MigrationAuthorityOperationRPC{Endpoint: strings.TrimRight(leaderEndpoint, "/") + "/v1/control", RPC: adminRPC}
 	liveBefore, err := authority.Status(t.Context())
 	if err != nil {

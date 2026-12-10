@@ -280,6 +280,7 @@ func runMetaMigratedStartedRollbackLifecycle(t *testing.T, root string, rollout 
 	if err := preCutClient.Close(); err != nil {
 		t.Fatalf("close plan-widened started-rollback pre-cut client: %v", err)
 	}
+	runMetaStartedRollbackOperatorSnapshot(t, root, httpClient, nodes, specs, rollout)
 	runMetaStartedRollbackPrepareOwnerProduct(t, httpClient, root, rollout, ids[leader], specs[leader].Advertise, identity, value.Target, endpoints)
 	runMetaStartedRollbackFullLifecycle(t, root, rollout, nodes, dataNodes, specs, dataSpecs, ids,
 		destinations, states, value.Target, identity, ids[leader], specs[leader].Advertise, httpClient, metaFirstStartPostClosedReads(), false)
