@@ -65,10 +65,16 @@ func (r *authorityHashiCorpRaft) poison(err error) {
 		return
 	}
 	r.poisonMu.Lock()
-	if r.poisonErr == nil {
+	first := r.poisonErr == nil
+	if first {
 		r.poisonErr = err
 	}
 	r.poisonMu.Unlock()
+	if first {
+		// A poisoned FSM already fails Ready closed, but silently waiting for a
+		// later request hides the original durable-state error from operators.
+		fmt.Fprintf(os.Stderr, "compactfs Authority HashiCorp FSM poisoned: %v\n", err)
+	}
 	r.activeTerm.Store(0)
 }
 

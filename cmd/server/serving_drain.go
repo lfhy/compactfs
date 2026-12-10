@@ -29,10 +29,11 @@ import (
 // already retired by that fence; the contacted leader resolves the hold from
 // applied consensus state and the two flags must be supplied together. The
 // command never infers a drain from a timeout or clears one by name alone.
-// Because a follower forwards begin to the serving leader, --expect-node pins
-// the operator's intended member and refuses that silent retarget: the named
-// member must itself be the active leader and answer on one endpoint. Follower
-// serving drain is not implemented, so such a request fails before mutation.
+// --expect-node pins the operator's intended member and refuses a silent
+// retarget. An active leader is drained through its local Files owner barrier;
+// a healthy follower is recorded as a pre-serving exclusion, so it cannot
+// publish a Files generation if it later wins leadership. A follower request
+// under an active migration hold remains unsupported and fails closed.
 // Preflight is a separate read-only action: it probes every seed and emits a
 // go/no-go decision over leader uniqueness/stability, cluster identity,
 // expected engine and member set, and declared active drains.
@@ -206,13 +207,13 @@ func (c *servingDrainCommand) run(ctx context.Context, output io.Writer) error {
 	// refused instead of guessing. Status remains a local view of whichever
 	// process answers first.
 	//
-	// --expect-node pins the member the operator intends to drain. Because the
-	// forwarding lane drains the contacted leader rather than a follower, a
-	// request that merely names a follower endpoint would silently retarget the
-	// serving leader. With --expect-node the CLI refuses that retarget instead:
-	// the exact member must be the active leader and must answer on one unique
-	// endpoint. Follower serving drain is not implemented, so asking for one
-	// fails closed before any mutation is proposed.
+	// --expect-node pins the member the operator intends to drain; a request
+	// that merely names a follower endpoint must not silently retarget the
+	// serving leader. The exact member must answer on one unique endpoint.
+	// An active leader is drained through its Files owner barrier; a healthy
+	// follower is recorded as a pre-serving exclusion. A follower request
+	// under an active migration hold remains unsupported and fails closed
+	// before any mutation is proposed.
 	type drainView struct {
 		endpoint string
 		status   cm.Status
@@ -254,16 +255,33 @@ func (c *servingDrainCommand) run(ctx context.Context, output io.Writer) error {
 		if len(matched) == 0 {
 			return fmt.Errorf("%w: --expect-node %s was not observed; reported members: %s", cm.ErrServingDrainMismatch, c.expectNode, strings.Join(observed, ","))
 		}
+		targetFollower := false
 		for _, view := range matched {
-			if view.status.Role != cm.Leader || !view.status.Active || view.status.Pending {
-				return fmt.Errorf("%w: member %s reports role=%s active=%t pending=%t; only the serving leader can begin a drain and follower serving drain is not implemented", cm.ErrNotReady, c.expectNode, view.status.Role, view.status.Active, view.status.Pending)
+			switch view.status.Role {
+			case cm.Leader:
+				if !view.status.Active || view.status.Pending || view.status.Last != view.status.Committed || view.status.Committed != view.status.Applied {
+					return fmt.Errorf("%w: leader %s reports active=%t pending=%t last/committed/applied=%d/%d/%d", cm.ErrNotReady, c.expectNode, view.status.Active, view.status.Pending, view.status.Last, view.status.Committed, view.status.Applied)
+				}
+			case cm.Follower:
+				if !view.status.Ready || view.status.Active || view.status.Pending || !view.status.VotingReady || view.status.Term == 0 || view.status.LeaderID == "" || view.status.Last < view.status.Committed || view.status.Committed < view.status.Applied {
+					return fmt.Errorf("%w: follower %s reports ready=%t active=%t pending=%t voting_ready=%t term=%d leader=%q last/committed/applied=%d/%d/%d", cm.ErrNotReady, c.expectNode, view.status.Ready, view.status.Active, view.status.Pending, view.status.VotingReady, view.status.Term, view.status.LeaderID, view.status.Last, view.status.Committed, view.status.Applied)
+				}
+				targetFollower = true
+			default:
+				return fmt.Errorf("%w: member %s reports unknown role %q", cm.ErrNotReady, c.expectNode, view.status.Role)
 			}
+		}
+		if targetFollower && c.migrationID != "" {
+			return fmt.Errorf("%w: follower pre-serving drain under a migration hold is not implemented; drain the retired serving leader or stop the follower", cm.ErrNotReady)
 		}
 		endpoint = matched[0].endpoint
 		for _, view := range matched[1:] {
 			if view.endpoint != endpoint {
 				return fmt.Errorf("%w: member %s answered on more than one endpoint (%s, %s)", cm.ErrNotReady, c.expectNode, endpoint, view.endpoint)
 			}
+		}
+		if targetFollower {
+			request = cm.ServingDrainBeginRequest{Follower: true}
 		}
 	} else if c.action != "status" && c.server == "" {
 		leaders, _, probeErrors := probe(endpoints)
@@ -301,6 +319,9 @@ func (c *servingDrainCommand) run(ctx context.Context, output io.Writer) error {
 		}
 		if result.Drain.NodeID == "" || result.Drain.ID == "" || result.Drain.Epoch == 0 {
 			return fmt.Errorf("serving drain begin returned an incomplete record: %+v", result.Drain)
+		}
+		if c.expectNode != "" && result.Drain.NodeID != c.expectNode {
+			return fmt.Errorf("serving drain begin returned member %q instead of --expect-node %q", result.Drain.NodeID, c.expectNode)
 		}
 	}
 	if c.action == "end" {

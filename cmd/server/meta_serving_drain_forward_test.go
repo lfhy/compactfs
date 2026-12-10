@@ -91,6 +91,96 @@ func TestServingDrainFollowerForwardsExactLeaderMutation(t *testing.T) {
 	}
 }
 
+// TestServingDrainFollowerPreServingExclusion exercises the new target-member
+// forwarding path. The follower remains a follower, so it has no Files owner
+// barrier to sample; its exact applied status is sent to the leader, which is
+// responsible for proposing the per-member pre-serving exclusion.
+func TestServingDrainFollowerPreServingExclusion(t *testing.T) {
+	const secret = "ssssssssssssssssssssssssssssssss"
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	leader := openFreezeTestAuthority(t)
+	leaderStatus := leader.Status()
+	keys := map[string]cluster.Identity{
+		"admin-ak": {Principal: "operator", SecretAccessKey: secret, Roles: []string{"admin"}},
+		"meta-ak":  {Principal: "meta-0", SecretAccessKey: secret, Roles: []string{"meta"}},
+	}
+	followerStatus := cm.Status{
+		Version: 1, ClusterID: leaderStatus.ClusterID, NodeID: "follower",
+		Incarnation: "follower-inc", Epoch: leaderStatus.Epoch, Role: cm.Follower,
+		Last: leaderStatus.Applied, Committed: leaderStatus.Applied, Applied: leaderStatus.Applied,
+		HeadHash: leaderStatus.HeadHash, Ready: true, VotingReady: true, Term: leaderStatus.Term, LeaderID: leaderStatus.NodeID,
+	}
+	var forwarded cm.ServingDrainBeginMemberRequest
+	fakeBeginMember := func(_ context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
+		if method != cm.MethodServingDrainBeginMember || !principalHasRole(principal, "admin") {
+			return nil, cluster.Error(cluster.CodeInvalidArgument, "unexpected leader method")
+		}
+		if err := json.Unmarshal(raw, &forwarded); err != nil {
+			return nil, err
+		}
+		drain := cm.ServingDrain{
+			Format: "compactfs-authority-serving-drain", Version: 2, Phase: "preserving",
+			Epoch: 1, ID: "0123456789abcdef0123456789abcdef", NodeID: forwarded.Target.NodeID,
+			Started: time.Now().UTC(), Incarnation: forwarded.Target.Incarnation,
+			ConsensusEpoch: forwarded.Target.Epoch, Term: forwarded.Target.Term,
+			Applied: forwarded.Target.Applied, HeadHash: forwarded.Target.HeadHash,
+		}
+		return cm.ServingDrainAdminResult{Status: leaderStatus, Drain: &drain, Drains: []cm.ServingDrain{drain}}, nil
+	}
+	leaderRPC, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID: leaderStatus.ClusterID, NodeID: leaderStatus.NodeID, Keys: keys,
+		Handler: func(ctx context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
+			return handleServingDrainForward(ctx, principal, raw, leader, fakeBeginMember)
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = leaderRPC.Close(context.Background()) })
+	leaderHTTP := httptest.NewServer(leaderRPC)
+	t.Cleanup(leaderHTTP.Close)
+
+	followerRPC, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID: leaderStatus.ClusterID, NodeID: "meta-0", Keys: keys,
+		Handler: newMetaServingDrainForwarder(cluster.Config{
+			Version: cluster.ProtocolVersion, Role: "meta", ClusterID: leaderStatus.ClusterID,
+			Incarnation: "follower-inc", MetaNodeID: "meta-0", MetaServer: "http://127.0.0.1:1",
+			ReplicaAccessKeyID: "meta-ak", ReplicaSecretAccessKey: secret,
+			Consensus: &cluster.ConsensusConfig{Version: 1, GroupID: "drain-forward", Generation: 1, Members: []cluster.ConsensusMember{
+				{ID: "meta-0", Endpoint: "http://127.0.0.1:1", Weight: 1, Priority: 100},
+				{ID: leaderStatus.NodeID, Endpoint: leaderHTTP.URL, Weight: 1, Priority: 100},
+			}},
+		}, func() cm.Status { return followerStatus }, func(context.Context, cluster.Principal, string, json.RawMessage) (any, error) {
+			return nil, cluster.Error(cluster.CodeNotFound, "follower does not serve drain mutations locally")
+		}),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = followerRPC.Close(context.Background()) })
+	followerHTTP := httptest.NewServer(followerRPC)
+	t.Cleanup(followerHTTP.Close)
+
+	adminCfg := cluster.Config{
+		Version: cluster.ProtocolVersion, Role: "admin", ClusterID: leaderStatus.ClusterID,
+		Incarnation: "admin-inc", MetaNodeID: "meta-0", MetaServer: followerHTTP.URL,
+		AccessKeyID: "admin-ak", SecretAccessKey: secret,
+	}
+	var result cm.ServingDrainAdminResult
+	if err := servingDrainCall(ctx, adminCfg, followerHTTP.URL+"/v1/control", cm.MethodServingDrainBegin,
+		cm.ServingDrainBeginRequest{Follower: true}, &result); err != nil {
+		t.Fatalf("begin follower pre-serving exclusion: %v", err)
+	}
+	if result.Drain == nil || result.Drain.NodeID != followerStatus.NodeID || result.Drain.Phase != "preserving" {
+		t.Fatalf("follower pre-serving result=%+v", result)
+	}
+	if forwarded.Target.NodeID != followerStatus.NodeID || forwarded.Target.Incarnation != followerStatus.Incarnation ||
+		forwarded.Target.Term != followerStatus.Term || forwarded.Target.LeaderID != leaderStatus.NodeID {
+		t.Fatalf("leader received target=%+v want=%+v", forwarded.Target, followerStatus)
+	}
+}
+
 // TestServingDrainForwardRejectsStaleTermAndForeignRole proves the exact-term
 // guard on the receiving leader and that the internal forward method is not an
 // admin bypass: the request has to come from a Meta service identity.

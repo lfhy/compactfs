@@ -28,6 +28,7 @@ type servingDrainForwardRequest struct {
 	CallerID string          `json:"caller_id,omitempty"`
 	LeaderID string          `json:"leader_id"`
 	Term     uint64          `json:"term"`
+	Target   *cm.Status      `json:"target,omitempty"`
 }
 
 func servingDrainMutationMethod(method string) bool {
@@ -74,9 +75,24 @@ func newMetaServingDrainForwarder(cfg cluster.Config, status func() cm.Status, n
 		if !ok {
 			return nil, cluster.Error(cluster.CodeUnavailable, fmt.Sprintf("serving drain forward has no configured endpoint for leader %q", current.LeaderID))
 		}
+		var target *cm.Status
+		if method == cm.MethodServingDrainBegin {
+			var begin cm.ServingDrainBeginRequest
+			if err := decodeServingDrainForward(raw, &begin); err != nil {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid serving drain begin request")
+			}
+			if begin.Follower {
+				if current.Role != cm.Follower || !current.Ready || current.Active || current.NodeID == "" || !current.VotingReady || current.Pending ||
+					current.Term == 0 || current.LeaderID == "" || current.Last < current.Committed || current.Committed < current.Applied {
+					return nil, cluster.Error(cluster.CodeUnavailable, "follower serving drain requires a healthy applied follower")
+				}
+				copy := current
+				target = &copy
+			}
+		}
 		request := servingDrainForwardRequest{
 			Method: method, Payload: append(json.RawMessage(nil), raw...), CallerID: principal.ID,
-			LeaderID: current.LeaderID, Term: current.Term,
+			LeaderID: current.LeaderID, Term: current.Term, Target: target,
 		}
 		// The RPC server identity is the deployment's MetaNodeID, which is not
 		// necessarily the Authority member ID. The endpoint is selected from
@@ -121,6 +137,20 @@ func handleServingDrainForward(ctx context.Context, principal cluster.Principal,
 		return nil, cluster.Error(cluster.CodeUnavailable, "serving drain forward target is not the exact leader term")
 	}
 	forwarded := cluster.Principal{ID: "forwarded:" + request.CallerID, Roles: []string{"admin"}}
+	if request.Target != nil {
+		if request.Method != cm.MethodServingDrainBegin {
+			return nil, cluster.Error(cluster.CodeInvalidArgument, "serving drain target is only valid for begin")
+		}
+		var begin cm.ServingDrainBeginRequest
+		if err := decodeServingDrainForward(request.Payload, &begin); err != nil || !begin.Follower {
+			return nil, cluster.Error(cluster.CodeInvalidArgument, "follower serving drain forward requires the follower begin flag")
+		}
+		payload, err := json.Marshal(cm.ServingDrainBeginMemberRequest{Target: *request.Target})
+		if err != nil {
+			return nil, err
+		}
+		return servingDrain(ctx, forwarded, cm.MethodServingDrainBeginMember, payload)
+	}
 	return servingDrain(ctx, forwarded, request.Method, request.Payload)
 }
 

@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -127,23 +126,9 @@ func TestMetaHashiCorpServingDrainExternalProcessLifecycle(t *testing.T) {
 		}
 		metaProcesses[index].killNine(t)
 	}
-	reserved := map[string]struct{}{}
 	reserve := func() string {
 		t.Helper()
-		for {
-			listener, err := net.Listen("tcp", "127.0.0.1:0")
-			if err != nil {
-				t.Fatal(err)
-			}
-			address := listener.Addr().String()
-			if err := listener.Close(); err != nil {
-				t.Fatal(err)
-			}
-			if _, exists := reserved[address]; !exists {
-				reserved[address] = struct{}{}
-				return address
-			}
-		}
+		return backupFreeAddress(t)
 	}
 	metaInternal := []string{reserve(), reserve(), reserve()}
 	dataAddresses := []string{reserve(), reserve(), reserve()}
@@ -299,6 +284,47 @@ func TestMetaHashiCorpServingDrainExternalProcessLifecycle(t *testing.T) {
 			t.Fatalf("%s CLI output is not canonical JSON: %v\n%s", label, err, result.stdout)
 		}
 		return output
+	}
+
+	if os.Getenv("CPFS_HASHICORP_DRAIN_FOLLOWER_TARGET") == "1" {
+		// Exercise the follower pre-serving lane against real HashiCorp voter
+		// discovery before using the leader-self drain below. The target has no
+		// Files generation, so the leader must verify its applied status and
+		// current HashiCorp membership, record only that NodeID, and leave the
+		// serving leader writable.
+		followerTarget := (leader.index + 1) % len(metaAddresses)
+		leaderWant := leader.status
+		if current, err := readMetaRuntimeStatus(ctx, "http://"+metaAddresses[leader.index], clientHTTP); err == nil {
+			leaderWant = current
+		}
+		followerStatus := waitMetaRuntimeFollowerApplied(t, ctx, "http://"+metaAddresses[followerTarget], metaProcesses[followerTarget], leaderWant, clientHTTP)
+		followerBegin := runDrainCLI("drain-hashicorp-follower-begin", "begin", "http://"+metaAddresses[followerTarget],
+			"--expect-node", followerStatus.NodeID)
+		if followerBegin.Drain == nil {
+			t.Fatal("HashiCorp follower serving drain begin returned no record")
+		}
+		preserving := *followerBegin.Drain
+		if preserving.NodeID != followerStatus.NodeID || preserving.Phase != "preserving" || preserving.Version != 2 ||
+			preserving.ID == "" || preserving.Epoch == 0 || len(preserving.Evidence) != 0 {
+			t.Fatalf("unexpected HashiCorp follower drain: %+v target=%+v", preserving, followerStatus)
+		}
+		if drains := drainStatus("http://" + metaAddresses[leader.index]).Drains; len(drains) != 1 || drains[0].NodeID != followerStatus.NodeID {
+			t.Fatalf("HashiCorp leader view after follower drain: %+v", drains)
+		}
+		followerWrite := metaRestartPayload("hashicorp leader remains writable after follower drain", 64<<10)
+		client = dial("http://" + metaAddresses[leader.index])
+		writeMetaRestartFile(t, ctx, client, "drain-follower-writable.bin", followerWrite)
+		readMetaRestartFile(t, ctx, client, "drain-follower-writable.bin", followerWrite)
+		if err := client.Close(); err != nil {
+			t.Fatal(err)
+		}
+		clearFollower := runDrainCLI("drain-hashicorp-follower-end", "end", "http://"+metaAddresses[leader.index],
+			"--node-id", preserving.NodeID, "--id", preserving.ID, "--epoch", fmt.Sprint(preserving.Epoch))
+		if len(clearFollower.Drains) != 0 {
+			t.Fatalf("HashiCorp follower End left active drains: %+v", clearFollower.Drains)
+		}
+		t.Logf("HashiCorp follower meta-%d recorded and cleared pre-serving drain id=%s epoch=%d; leader meta-%d stayed writable",
+			followerTarget+1, preserving.ID, preserving.Epoch, leader.index+1)
 	}
 
 	// Send the mutation to a follower on purpose: server-side forwarding must

@@ -45,6 +45,11 @@ func TestAdminServingDrainHandlerRequiresAdminStrictJSONAndExactEnd(t *testing.T
 	} else {
 		adminDeletionFenceCode(t, err, cluster.CodeInvalidArgument)
 	}
+	if _, err := handler(ctx, admin, MethodServingDrainBegin, json.RawMessage(`{"follower":true}`)); err == nil {
+		t.Fatal("leader accepted a follower-target begin flag")
+	} else {
+		adminDeletionFenceCode(t, err, cluster.CodeInvalidArgument)
+	}
 
 	value, err := handler(ctx, admin, MethodServingDrainStatus, json.RawMessage(`{}`))
 	if err != nil {

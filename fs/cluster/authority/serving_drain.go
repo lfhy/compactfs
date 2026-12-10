@@ -3,6 +3,7 @@ package authority
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -28,8 +29,11 @@ import (
 // record. Until that assembly lands, this file is the replication-only control
 // record and every snapshot retains the exact set of active drains.
 const (
-	servingDrainFormat  = "compactfs-authority-serving-drain"
-	servingDrainVersion = uint32(1)
+	servingDrainFormat          = "compactfs-authority-serving-drain"
+	servingDrainVersionV1       = uint32(1)
+	servingDrainVersion         = uint32(2)
+	servingDrainPhaseServing    = "serving"
+	servingDrainPhasePreserving = "preserving"
 
 	servingDrainCommandBegin = "begin"
 	servingDrainCommandEnd   = "end"
@@ -49,16 +53,26 @@ var (
 	servingDrainIDPattern   = regexp.MustCompile(`^[A-Za-z0-9_-]{16,128}$`)
 	servingDrainActiveKey   = []byte("active/")
 	servingDrainLastKey     = []byte("last/")
+	// History keys retain a content digest of every applied begin. They are
+	// never consulted for active state; they only let a restart prove that a
+	// retained begin log below the FSM watermark was already applied. The
+	// exact content digest also rejects a forged begin that reuses an ID/epoch.
+	servingDrainHistoryKey = []byte("history/")
 )
 
-// ServingDrain binds one member's retiring serving generation to the Authority
-// cut that observed it. Evidence is the canonical owner-barrier proof sampled
-// at the same cut; it is optional only so a pure administrative stop of an
-// already-inactive member remains expressible. A product drain always supplies
-// it, and the supervisor proof must be built from the durable record.
+// ServingDrain binds one member's exclusion to the Authority cut that observed
+// it. A serving-phase record retires an active Files generation and carries
+// the canonical owner-barrier proof sampled at that cut. A preserving-phase
+// record excludes a healthy follower before it ever serves, so it deliberately
+// has no activation or Files evidence. The supervisor proof must be built from
+// the durable record rather than caller-supplied state.
 type ServingDrain struct {
 	Format  string `json:"format"`
 	Version uint32 `json:"version"`
+	// Phase distinguishes an active serving-generation drain from a durable
+	// pre-serving exclusion of a healthy follower. Version 1 records have no
+	// phase and remain readable as serving drains.
+	Phase string `json:"phase,omitempty"`
 	// Epoch is monotonically increasing per NodeID across begin/end cycles.
 	Epoch   uint64    `json:"epoch"`
 	ID      string    `json:"id"`
@@ -89,7 +103,34 @@ func validateServingDrainKey(value, name string) error {
 }
 
 func (d ServingDrain) validate() error {
-	if d.Format != servingDrainFormat || d.Version != servingDrainVersion {
+	if d.Format != servingDrainFormat {
+		return fmt.Errorf("%w: unsupported format or version", errServingDrainCommand)
+	}
+	switch d.Version {
+	case servingDrainVersionV1:
+		if d.Phase != "" {
+			return fmt.Errorf("%w: version 1 drain cannot carry a phase", errServingDrainCommand)
+		}
+		if d.Activation == 0 {
+			return fmt.Errorf("%w: drain requires a consensus epoch and serving activation", errServingDrainCommand)
+		}
+	case servingDrainVersion:
+		switch d.Phase {
+		case servingDrainPhaseServing:
+			if d.Activation == 0 {
+				return fmt.Errorf("%w: serving drain requires serving activation", errServingDrainCommand)
+			}
+		case servingDrainPhasePreserving:
+			if d.Term == 0 {
+				return fmt.Errorf("%w: preserving drain requires the observed leader term", errServingDrainCommand)
+			}
+			if len(d.Evidence) != 0 {
+				return fmt.Errorf("%w: preserving drain cannot carry serving evidence", errServingDrainCommand)
+			}
+		default:
+			return fmt.Errorf("%w: version 2 drain requires a known phase", errServingDrainCommand)
+		}
+	default:
 		return fmt.Errorf("%w: unsupported format or version", errServingDrainCommand)
 	}
 	if d.Epoch == 0 || !servingDrainIDPattern.MatchString(d.ID) {
@@ -101,8 +142,8 @@ func (d ServingDrain) validate() error {
 	if err := validateServingDrainKey(d.Incarnation, "incarnation"); err != nil {
 		return err
 	}
-	if d.ConsensusEpoch == 0 || d.Activation == 0 {
-		return fmt.Errorf("%w: drain requires a consensus epoch and serving activation", errServingDrainCommand)
+	if d.ConsensusEpoch == 0 {
+		return fmt.Errorf("%w: drain requires a consensus epoch", errServingDrainCommand)
 	}
 	if d.Started.IsZero() || d.Started.Location() != time.UTC {
 		return fmt.Errorf("%w: drain start must be recorded in UTC", errServingDrainCommand)
@@ -147,13 +188,17 @@ type servingDrainRecord struct {
 }
 
 func validateServingDrainCommand(command servingDrainCommand) error {
-	if command.Format != servingDrainFormat || command.Version != servingDrainVersion {
+	if command.Format != servingDrainFormat ||
+		(command.Version != servingDrainVersionV1 && command.Version != servingDrainVersion) {
 		return fmt.Errorf("%w: unsupported format or version", errServingDrainCommand)
 	}
 	switch command.Operation {
 	case servingDrainCommandBegin:
 		if command.Drain == nil || command.NodeID != "" || command.ID != "" || command.Epoch != 0 {
 			return fmt.Errorf("%w: begin requires only a drain", errServingDrainCommand)
+		}
+		if command.Drain.Version != command.Version {
+			return fmt.Errorf("%w: command and drain versions differ", errServingDrainCommand)
 		}
 		return command.Drain.validate()
 	case servingDrainCommandEnd:
@@ -301,6 +346,134 @@ func (a *Authority) BeginServingDrain(ctx context.Context, evidence json.RawMess
 	return a.beginServingDrain(ctx, nil, evidence)
 }
 
+// BeginServingDrainForMember records a durable pre-serving exclusion for a
+// healthy follower. The contacted leader validates the target's exact applied
+// identity and current voter membership before proposing the record. The
+// target does not need a Files owner barrier because it is not serving; the
+// record prevents that member from publishing a Files generation if it later
+// wins leadership. A current active drain is returned with ErrServingDrained
+// so a lost acknowledgement can be inspected without inventing a new epoch.
+func (a *Authority) BeginServingDrainForMember(ctx context.Context, target Status) (ServingDrain, error) {
+	var zero ServingDrain
+	if err := a.acquire(ctx); err != nil {
+		return zero, err
+	}
+	defer a.release()
+	status := a.Status()
+	if status.Role != Leader || !status.Active || status.Pending ||
+		status.Last != status.Committed || status.Committed != status.Applied {
+		return zero, fmt.Errorf("%w: follower serving drain requires an active stable leader cut", ErrNotReady)
+	}
+	if err := validatePreservingServingDrainTarget(status, target); err != nil {
+		return zero, err
+	}
+	voter, err := a.currentVoter(ctx, target.NodeID)
+	if err != nil {
+		return zero, err
+	}
+	if !voter {
+		return zero, fmt.Errorf("%w: target %q is not a current voter", ErrServingDrainMismatch, target.NodeID)
+	}
+	if current, ok := a.ServingDrain(target.NodeID); ok {
+		return current, ErrServingDrained
+	}
+	if _, err := consensusEngineFromStatus(status); err != nil {
+		return zero, err
+	}
+	last, err := a.lastServingDrainEpoch(target.NodeID)
+	if err != nil {
+		return zero, err
+	}
+	id, err := cluster.NewSecret()
+	if err != nil {
+		return zero, err
+	}
+	if !servingDrainIDPattern.MatchString(id) {
+		return zero, errors.New("generated serving drain id is not canonical")
+	}
+	drain := ServingDrain{
+		Format: servingDrainFormat, Version: servingDrainVersion, Phase: servingDrainPhasePreserving,
+		Epoch: last + 1, ID: id, NodeID: target.NodeID, Started: time.Now().UTC(),
+		Incarnation: target.Incarnation, ConsensusEpoch: target.Epoch, Term: target.Term,
+		Activation: target.Activation, Applied: target.Applied, HeadHash: target.HeadHash,
+	}
+	command := servingDrainCommand{Format: servingDrainFormat, Version: servingDrainVersion,
+		Operation: servingDrainCommandBegin, Drain: &drain}
+	if err := a.proposeServingDrainCommand(ctx, command, status.Applied, status.HeadHash); err != nil {
+		return zero, err
+	}
+	current, ok := a.ServingDrain(target.NodeID)
+	if !ok || current.ID != drain.ID || current.Epoch != drain.Epoch {
+		return zero, fmt.Errorf("%w: follower serving drain did not publish the requested epoch", ErrIndeterminate)
+	}
+	return current, nil
+}
+
+func validatePreservingServingDrainTarget(leader, target Status) error {
+	if target.NodeID == "" || target.NodeID == leader.NodeID {
+		return fmt.Errorf("%w: follower drain target must be a different nonempty member", ErrServingDrainMismatch)
+	}
+	if target.ClusterID == "" || target.ClusterID != leader.ClusterID {
+		return fmt.Errorf("%w: follower drain target cluster differs", ErrServingDrainMismatch)
+	}
+	if target.Consensus != leader.Consensus {
+		return fmt.Errorf("%w: follower drain target engine differs", ErrServingDrainMismatch)
+	}
+	if target.Epoch == 0 || target.Epoch != leader.Epoch {
+		return fmt.Errorf("%w: follower drain target consensus epoch differs", ErrServingDrainMismatch)
+	}
+	if target.Incarnation == "" {
+		return fmt.Errorf("%w: follower drain target has no incarnation", ErrServingDrainMismatch)
+	}
+	if target.Role != Follower || target.Pending || !target.VotingReady || !target.Ready || target.Active {
+		return fmt.Errorf("%w: follower drain target is not a healthy applied voter", ErrNotReady)
+	}
+	if target.Term == 0 || target.Term != leader.Term || target.LeaderID != leader.NodeID {
+		return fmt.Errorf("%w: follower drain target does not observe this exact leader term", ErrServingDrainMismatch)
+	}
+	if target.Last < target.Committed || target.Committed < target.Applied {
+		return fmt.Errorf("%w: follower drain target has an invalid applied prefix", ErrServingDrainMismatch)
+	}
+	if target.Applied > leader.Applied {
+		return fmt.Errorf("%w: follower drain target is ahead of the leader", ErrServingDrainMismatch)
+	}
+	return nil
+}
+
+func (a *Authority) currentVoter(ctx context.Context, nodeID string) (bool, error) {
+	if a.cfg.Weighted {
+		r, err := a.weightedRuntime()
+		if err != nil {
+			return false, err
+		}
+		for _, member := range r.engine.Members() {
+			if member.ID == nodeID && member.Weight > 0 {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+	if a.cfg.Hashicorp != nil {
+		r, err := a.hashicorpRuntime()
+		if err != nil {
+			return false, err
+		}
+		call, stop := context.WithTimeout(ctx, a.cfg.ReplicationTimeout)
+		defer stop()
+		members, err := r.node.Configuration(call)
+		if err != nil {
+			return false, err
+		}
+		for _, member := range members {
+			if member.ID == nodeID {
+				return true, nil
+			}
+		}
+		return false, nil
+	}
+	return false, fmt.Errorf("%w: follower drain requires a consensus runtime", ErrNotReady)
+}
+
 // BeginServingDrainUnderMigration records a drain for the contacted leader
 // after an operator-held migration fence has retired its serving generation.
 // The ordinary active-leader lane stays closed while a member is fenced; this
@@ -385,7 +558,7 @@ func (a *Authority) beginServingDrain(ctx context.Context, under *MigrationOpera
 		return zero, errors.New("generated serving drain id is not canonical")
 	}
 	drain := ServingDrain{
-		Format: servingDrainFormat, Version: servingDrainVersion,
+		Format: servingDrainFormat, Version: servingDrainVersion, Phase: servingDrainPhaseServing,
 		Epoch: last + 1, ID: id, NodeID: status.NodeID, Started: time.Now().UTC(),
 		Incarnation: status.Incarnation, ConsensusEpoch: status.Epoch, Term: status.Term,
 		Activation: status.Activation, Applied: status.Applied, HeadHash: status.HeadHash,
@@ -639,6 +812,9 @@ func (a *Authority) applyServingDrainCommand(ctx context.Context, command servin
 			if err := bucket.Put(servingDrainActiveNodeKey(node), raw); err != nil {
 				return err
 			}
+			if err := bucket.Put(servingDrainHistoryEntryKey(raw), []byte{1}); err != nil {
+				return err
+			}
 			copy := drain
 			next[node] = &copy
 		case servingDrainCommandEnd:
@@ -678,6 +854,28 @@ func commandNodeID(command servingDrainCommand) string {
 		return command.Drain.NodeID
 	}
 	return command.NodeID
+}
+
+func servingDrainHistoryEntryKey(canonicalDrain []byte) []byte {
+	sum := sha256.Sum256(canonicalDrain)
+	key := make([]byte, 0, len(servingDrainHistoryKey)+len(sum)*2)
+	key = append(key, servingDrainHistoryKey...)
+	return append(key, []byte(fmt.Sprintf("%x", sum[:]))...)
+}
+
+func (a *Authority) servingDrainHistoryContains(canonicalDrain []byte) (exact, any bool, err error) {
+	err = a.db.View(func(tx *bolt.Tx) error {
+		bucket := tx.Bucket(servingDrainBucket)
+		if bucket == nil {
+			return nil
+		}
+		exact = bucket.Get(servingDrainHistoryEntryKey(canonicalDrain)) != nil
+		cursor := bucket.Cursor()
+		key, _ := cursor.Seek(servingDrainHistoryKey)
+		any = key != nil && bytes.HasPrefix(key, servingDrainHistoryKey)
+		return nil
+	})
+	return exact, any, err
 }
 
 func cloneServingDrains(in map[string]*ServingDrain) map[string]*ServingDrain {
@@ -759,10 +957,33 @@ func (a *Authority) replayOlderServingDrainCommand(command servingDrainCommand) 
 	switch command.Operation {
 	case servingDrainCommandBegin:
 		current, ok := a.ServingDrain(node)
-		if !ok || command.Drain == nil || current.ID != command.Drain.ID || current.Epoch != command.Drain.Epoch {
-			return fmt.Errorf("%w: older serving drain begin is not durably present", ErrRaftFSMReplay)
+		if ok && command.Drain != nil && sameServingDrain(current, *command.Drain) {
+			return nil
 		}
-		return nil
+		if command.Drain != nil {
+			raw, err := json.Marshal(command.Drain)
+			if err != nil {
+				return fmt.Errorf("%w: %v", ErrRaftFSMReplay, err)
+			}
+			exact, any, err := a.servingDrainHistoryContains(raw)
+			if err != nil {
+				return fmt.Errorf("%w: %v", ErrRaftFSMReplay, err)
+			}
+			if exact {
+				return nil
+			}
+			if any {
+				return fmt.Errorf("%w: older serving drain begin differs from durable history", ErrRaftFSMReplay)
+			}
+		}
+		// Databases written before the content-addressed history retain only the
+		// last end identity. The random 128-bit ID plus per-node epoch still
+		// proves that this exact ended begin preceded the marker.
+		if command.Drain != nil && last.Operation == servingDrainCommandEnd && last.NodeID == node &&
+			last.ID == command.Drain.ID && last.Epoch == command.Drain.Epoch {
+			return nil
+		}
+		return fmt.Errorf("%w: older serving drain begin is not durably present", ErrRaftFSMReplay)
 	case servingDrainCommandEnd:
 		if _, ok := a.ServingDrain(node); ok {
 			return fmt.Errorf("%w: older serving drain end did not remain cleared", ErrRaftFSMReplay)

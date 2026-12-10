@@ -15,6 +15,11 @@ const (
 	// generation as drained. The product assembly supplies the owner barrier;
 	// Authority alone never invents quiesce evidence.
 	MethodServingDrainBegin = "authority.serving_drain.begin"
+	// MethodServingDrainBeginMember records a pre-serving exclusion for a
+	// healthy follower. It is reached only through the authenticated Meta-to-Meta
+	// forwarding path and binds the target's exact applied status before the
+	// leader proposes the per-member record.
+	MethodServingDrainBeginMember = "authority.serving_drain.begin_member"
 	// MethodServingDrainBeginUnderMigration records a drain for a member whose
 	// serving generation was already retired by an operator-held migration
 	// fence. The request names the exact applied hold; the contacted leader
@@ -44,6 +49,12 @@ type ServingDrainEndRequest struct {
 	Epoch  uint64 `json:"epoch"`
 }
 
+// ServingDrainBeginRequest distinguishes a direct leader-self drain from a
+// follower pre-serving exclusion. The zero value is the legacy empty request.
+type ServingDrainBeginRequest struct {
+	Follower bool `json:"follower,omitempty"`
+}
+
 // ServingDrainBeginUnderMigrationRequest names the applied migration hold that
 // retired the contacted member's serving generation. The server resolves the
 // immutable fence and operation from its applied state; it never accepts a
@@ -51,6 +62,14 @@ type ServingDrainEndRequest struct {
 type ServingDrainBeginUnderMigrationRequest struct {
 	MigrationID string `json:"migration_id"`
 	Token       string `json:"token"`
+}
+
+// ServingDrainBeginMemberRequest is the internal leader-side request used by
+// the follower forwarding path. It carries the target's applied status; the
+// Authority revalidates the exact leader term, cluster/engine/epoch, applied
+// prefix and current voter membership before proposing a record.
+type ServingDrainBeginMemberRequest struct {
+	Target Status `json:"target"`
 }
 
 // AdminServingDrainHandler exposes the authenticated per-member drain control
@@ -65,8 +84,12 @@ func AdminServingDrainHandler(a *Authority, begin func(context.Context) (Serving
 		}
 		switch method {
 		case MethodServingDrainBegin:
-			if err := requireEmptyObject(raw); err != nil {
-				return nil, cluster.Error(cluster.CodeInvalidArgument, "exactly one empty serving drain begin request required")
+			var request ServingDrainBeginRequest
+			if err := decodeMigrationObject(raw, &request); err != nil {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid serving drain begin request")
+			}
+			if request.Follower {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "follower serving drain begin must be sent to the target follower")
 			}
 			if begin == nil {
 				return nil, cluster.Error(cluster.CodeUnavailable, "serving drain owner barrier is unavailable")
@@ -77,6 +100,21 @@ func AdminServingDrainHandler(a *Authority, begin func(context.Context) (Serving
 				result.Status = a.Status()
 				result.Drains = activeServingDrainList(a.ServingDrains())
 			}
+			if err == nil {
+				copy := drain
+				result.Drain = &copy
+			}
+			return result, servingDrainAdminError(err)
+		case MethodServingDrainBeginMember:
+			if a == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "authority serving drain service is unavailable")
+			}
+			var request ServingDrainBeginMemberRequest
+			if err := decodeMigrationObject(raw, &request); err != nil || request.Target.NodeID == "" {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid follower serving drain begin request")
+			}
+			drain, err := a.BeginServingDrainForMember(ctx, request.Target)
+			result := ServingDrainAdminResult{Status: a.Status(), Drains: activeServingDrainList(a.ServingDrains())}
 			if err == nil {
 				copy := drain
 				result.Drain = &copy

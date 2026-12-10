@@ -1,3 +1,5 @@
+2026-12-10 CLOSED scoped / OPEN（follower serving drain）：健康 applied follower 的 pre-serving exclusion 已在 weighted 与 HashiCorp 三成员真实进程上通过，且 drained follower 当选后保持 Files 不发布；FSM history 修复使 exact End 后的较旧 begin 重放不再 poison。仍需明确禁止 mixed-version rolling upgrade：旧二进制无法解码 v2 控制记录，受控升级窗之外不得混跑。migration-hold follower drain、真实 `>3`/`>4`、跨机、掉电、24h、K8s/operator 与正式性能仍 OPEN。
+
 2026-12-10 FIXED scoped / OPEN（RAID/EC 长窗口上界）：duration/overwrite harness 改为 version-only 读回后，100k 矩阵不再占约 0.4GiB payload；但真实 2–4h 重建窗口在 1,000,000 操作/矩阵与当前 rebuild 速率下不可达，最大可行约 100k seed 的 8–13 分钟窗口（外加持续覆写）。下一步跑最大的可行矩阵并如实记录窗口长度；不得外推 2–4h。物理故障、跨机、掉电、24h 与正式性能仍 OPEN。
 
 2026-12-10 CLOSED scoped（started-rollback real lifecycle revalidation at HEAD）/ OPEN（>4 真实进程、跨机、掉电）：HEAD `6c96899d` 产品 ELF `bc4dac3a...` 上真实四成员链 `PASS 10.74s`，覆盖 AddVoter/cold restart、fence/begin、两次 SIGKILL、四 stop/proof、四控制根、control-only、quarantine、End closed、post-closed readback+write 与原 weighted source 字节不变/fenced。证据根 disk2 `sr-cutover-6c96899d.G6vhdi`。仅复跑，无代码变更；真实 5+ 成员进程、跨机、物理掉电、24h 与正式性能仍 OPEN。见 docs/started-rollback-revalidation-6c96899d-20261210.md。

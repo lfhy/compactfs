@@ -740,10 +740,11 @@ func sameDeletionFence(left, right DeletionFence) bool {
 }
 
 func sameServingDrain(left, right ServingDrain) bool {
-	return left.Format == right.Format && left.Version == right.Version && left.Epoch == right.Epoch &&
-		left.ID == right.ID && left.NodeID == right.NodeID && left.Started.Equal(right.Started) &&
-		left.Incarnation == right.Incarnation && left.ConsensusEpoch == right.ConsensusEpoch &&
-		left.Term == right.Term && left.Activation == right.Activation && left.Applied == right.Applied &&
+	return left.Format == right.Format && left.Version == right.Version && left.Phase == right.Phase &&
+		left.Epoch == right.Epoch && left.ID == right.ID && left.NodeID == right.NodeID &&
+		left.Started.Equal(right.Started) && left.Incarnation == right.Incarnation &&
+		left.ConsensusEpoch == right.ConsensusEpoch && left.Term == right.Term &&
+		left.Activation == right.Activation && left.Applied == right.Applied &&
 		left.HeadHash == right.HeadHash && bytes.Equal(left.Evidence, right.Evidence)
 }
 

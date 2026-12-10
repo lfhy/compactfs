@@ -1,3 +1,5 @@
+2026-12-10 Next（follower pre-serving drain 已闭 scoped）：下一步先把已完成的 RAID10/EC 各 100k seed、275,146/177,493 write ops、rebuild covered、Failed=0、100k 读回矩阵归档为独立提交，明确实际 write stage 约 4m35s/5m20s，不能外推 1h 或 2–4h。随后推进 started-rollback 真实 5+ 成员生命周期、写路径同一持久边界的 profile/A-B、RAID/EC 在线故障加重建期写、direct/session 有界长 soak。migration-hold follower drain、mixed-version rolling upgrade、跨机、物理掉电、24h、生产默认与正式性能仍 OPEN。
+
 2026-12-10 Next（started-rollback 在当前 HEAD 复验通过）：四成员真实链在 `6c96899d` 仍 PASS 10.74s；下一步不再重复四成员，真实 5+ 成员进程门禁与 >4 离线投影分开记录。direct/session 3000 轮 soak 收敛后归档，再做 direct/session 有界 churn、RAID/EC 最大可行 duration 矩阵（1M 操作上限内）与写路径 block/off-CPU 后的单一边界 A/B。跨机、物理掉电、24h、生产默认与正式性能仍 OPEN。
 
 2026-12-10 Next（>4 离线投影已闭，真实进程仍 OPEN）：先不重启 direct/session 3000 轮 soak；其收敛后再决定是否把 5+ 成员真实 Meta 进程 started-rollback 作为独立门禁，不要用六成员 unit test 冒充真实生命周期。随后按用户顺序做 direct/session 归档、RAID/EC 最大可行 duration 矩阵（注意 1M 操作上限与重建窗口实际长度）、写路径 block/off-CPU 后的单一持久边界 A/B、HashiCorp 生产默认外部阻塞记录。跨机/掉电/24h/正式性能仍 OPEN。

@@ -237,11 +237,11 @@ func TestServingDrainCLIFollowsReportedLeaderOnce(t *testing.T) {
 	}
 }
 
-// TestServingDrainCLIExpectNodeRefusesSilentLeaderRetarget pins the operator
-// safety guard: asking to drain a follower must not silently drain whichever
-// leader the follower happens to forward to. The exact member has to answer as
-// the active serving leader on one endpoint; otherwise no mutation is sent.
-func TestServingDrainCLIExpectNodeRefusesSilentLeaderRetarget(t *testing.T) {
+// TestServingDrainCLIExpectNodeTargetsExactMember pins the operator safety
+// guard: --expect-node must address the named member. A leader is drained
+// through its Files owner barrier; a healthy follower receives a pre-serving
+// exclusion and must never silently retarget the leader.
+func TestServingDrainCLIExpectNodeTargetsExactMember(t *testing.T) {
 	const secret = "ssssssssssssssssssssssssssssssss"
 	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
 	defer cancel()
@@ -264,12 +264,26 @@ func TestServingDrainCLIExpectNodeRefusesSilentLeaderRetarget(t *testing.T) {
 	t.Cleanup(leaderHTTP.Close)
 	followerRPC, err := cluster.NewRPCServer(cluster.RPCServerConfig{
 		ClusterID: leaderAuthority.Status().ClusterID, NodeID: "meta", Keys: keys,
-		Handler: func(_ context.Context, _ cluster.Principal, method string, _ json.RawMessage) (any, error) {
+		Handler: func(_ context.Context, _ cluster.Principal, method string, raw json.RawMessage) (any, error) {
 			if method == cm.MethodServingDrainStatus {
 				return cm.ServingDrainAdminResult{Status: cm.Status{
 					Version: 1, ClusterID: leaderAuthority.Status().ClusterID, NodeID: "meta-0",
-					Role: cm.Follower, LeaderID: leaderNode, Term: leaderAuthority.Status().Term,
+					Incarnation: "follower-inc", Role: cm.Follower, LeaderID: leaderNode, Term: leaderAuthority.Status().Term,
+					Ready: true, VotingReady: true,
 				}}, nil
+			}
+			if method == cm.MethodServingDrainBegin {
+				var request cm.ServingDrainBeginRequest
+				if err := json.Unmarshal(raw, &request); err != nil || !request.Follower {
+					return nil, cluster.Error(cluster.CodeInvalidArgument, "follower target flag missing")
+				}
+				drain := cm.ServingDrain{
+					Format: "compactfs-authority-serving-drain", Version: 2, Phase: "preserving",
+					Epoch: 1, ID: "0123456789abcdef0123456789abcdef", NodeID: "meta-0",
+					Started: time.Now().UTC(), Incarnation: "follower-inc", ConsensusEpoch: 1,
+					Term: leaderAuthority.Status().Term, Applied: 1,
+				}
+				return cm.ServingDrainAdminResult{Drain: &drain, Drains: []cm.ServingDrain{drain}}, nil
 			}
 			return nil, cluster.Error(cluster.CodeNotFound, "follower only serves discovery status in this fixture")
 		},
@@ -296,15 +310,23 @@ func TestServingDrainCLIExpectNodeRefusesSilentLeaderRetarget(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Asking for the follower must fail closed without proposing anything.
+	// Asking for the follower records only that follower; the leader remains
+	// untouched because the CLI sends the follower-target flag to the named
+	// endpoint rather than silently forwarding a leader drain.
 	var output strings.Builder
 	followerTarget := &servingDrainCommand{action: "begin", config: configPath, expectNode: "meta-0", timeout: 5 * time.Second}
-	err = followerTarget.run(ctx, &output)
-	if err == nil || !strings.Contains(err.Error(), "only the serving leader can begin a drain") {
-		t.Fatalf("follower --expect-node error=%v", err)
+	if err := followerTarget.run(ctx, &output); err != nil {
+		t.Fatalf("follower --expect-node begin: %v", err)
+	}
+	var followerResult cm.ServingDrainAdminResult
+	if err := json.Unmarshal([]byte(output.String()), &followerResult); err != nil || followerResult.Drain == nil {
+		t.Fatalf("follower begin output=%q result=%+v err=%v", output.String(), followerResult, err)
+	}
+	if followerResult.Drain.NodeID != "meta-0" || followerResult.Drain.Phase != "preserving" {
+		t.Fatalf("follower drain=%+v", followerResult.Drain)
 	}
 	if _, ok := leaderAuthority.ServingDrain(leaderNode); ok {
-		t.Fatal("refused follower drain still retired the leader serving generation")
+		t.Fatal("follower target silently retired the leader serving generation")
 	}
 
 	// An explicit follower --server with a leader --expect-node is a contradiction.

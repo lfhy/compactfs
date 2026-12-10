@@ -17,7 +17,7 @@ import (
 
 func testServingDrain(node, id string, epoch uint64) ServingDrain {
 	return ServingDrain{
-		Format: servingDrainFormat, Version: servingDrainVersion,
+		Format: servingDrainFormat, Version: servingDrainVersion, Phase: servingDrainPhaseServing,
 		Epoch: epoch, ID: id, NodeID: node, Started: time.Now().UTC().Truncate(time.Millisecond),
 		Incarnation: "incarnation-" + node, ConsensusEpoch: 3, Term: 4, Activation: 5,
 		Applied: 9, HeadHash: strings.Repeat("a", 64),
@@ -105,6 +105,34 @@ func TestServingDrainCommandCodecIsCanonicalAndStrict(t *testing.T) {
 		Operation: servingDrainCommandBegin, Drain: &badDrain}); err == nil {
 		t.Fatal("noncanonical evidence accepted")
 	}
+	legacy := drain
+	legacy.Version = servingDrainVersionV1
+	legacy.Phase = ""
+	legacyRaw, err := encodeServingDrainCommand(servingDrainCommand{Format: servingDrainFormat, Version: servingDrainVersionV1,
+		Operation: servingDrainCommandBegin, Drain: &legacy})
+	if err != nil {
+		t.Fatalf("version 1 compatibility encode: %v", err)
+	}
+	if decoded, recognized, err := decodeServingDrainCommand(legacyRaw); err != nil || !recognized || decoded.Drain == nil || !reflect.DeepEqual(*decoded.Drain, legacy) {
+		t.Fatalf("version 1 compatibility decode recognized=%t command=%+v err=%v", recognized, decoded, err)
+	}
+	badLegacy := legacy
+	badLegacy.Phase = servingDrainPhaseServing
+	if _, err := encodeServingDrainCommand(servingDrainCommand{Format: servingDrainFormat, Version: servingDrainVersionV1,
+		Operation: servingDrainCommandBegin, Drain: &badLegacy}); err == nil {
+		t.Fatal("version 1 drain with a phase was accepted")
+	}
+	preserving := drain
+	preserving.Phase = servingDrainPhasePreserving
+	preserving.Activation = 0
+	if _, err := encodeServingDrainCommand(servingDrainCommand{Format: servingDrainFormat, Version: servingDrainVersion,
+		Operation: servingDrainCommandBegin, Drain: &preserving}); err != nil {
+		t.Fatalf("preserving drain encode: %v", err)
+	}
+	if _, err := encodeServingDrainCommand(servingDrainCommand{Format: servingDrainFormat, Version: servingDrainVersionV1,
+		Operation: servingDrainCommandBegin, Drain: &preserving}); err == nil {
+		t.Fatal("command/drain version mismatch was accepted")
+	}
 }
 
 func applyTestServingDrain(t *testing.T, a *Authority, command servingDrainCommand, index uint64) error {
@@ -140,13 +168,16 @@ func TestServingDrainApplyStateMachineIsPerNode(t *testing.T) {
 		Operation: servingDrainCommandBegin, Drain: &other}, 3); !errors.Is(err, ErrServingDrained) {
 		t.Fatalf("second drain for one node error = %v", err)
 	}
-	// A different node may drain independently.
+	// A different node may drain independently. The follower pre-serving
+	// record uses version 2 with phase=preserving and no serving activation.
 	second := testServingDrain("meta-2", "11111111111111111111111111111111", 1)
+	second.Phase = servingDrainPhasePreserving
+	second.Activation = 0
 	if err := applyTestServingDrain(t, a, servingDrainCommand{Format: servingDrainFormat, Version: servingDrainVersion,
 		Operation: servingDrainCommandBegin, Drain: &second}, 4); err != nil {
 		t.Fatalf("independent node drain: %v", err)
 	}
-	if drains := a.ServingDrains(); len(drains) != 2 || drains["meta-2"].ID != second.ID {
+	if drains := a.ServingDrains(); len(drains) != 2 || drains["meta-2"].ID != second.ID || drains["meta-2"].Phase != servingDrainPhasePreserving {
 		t.Fatalf("independent drains = %+v", drains)
 	}
 	// A wrong end must not clear or advance anything.
@@ -169,6 +200,19 @@ func TestServingDrainApplyStateMachineIsPerNode(t *testing.T) {
 	if err := applyTestServingDrain(t, a, end, 7); err != nil {
 		t.Fatalf("idempotent exact end: %v", err)
 	}
+	// A retained begin log below the FSM watermark must remain provable after
+	// an exact end removed the active record. The end marker retains the full
+	// drain identity, so a changed begin with the same id/epoch still fails.
+	if err := a.replayOlderServingDrainCommand(begin); err != nil {
+		t.Fatalf("replay older ended begin: %v", err)
+	}
+	tampered := begin
+	changed := first
+	changed.HeadHash = strings.Repeat("b", 64)
+	tampered.Drain = &changed
+	if err := a.replayOlderServingDrainCommand(tampered); !errors.Is(err, ErrRaftFSMReplay) {
+		t.Fatalf("tampered older begin error = %v", err)
+	}
 	// A new begin must advance beyond the durable last epoch.
 	reused := first
 	reused.Epoch = first.Epoch
@@ -188,7 +232,7 @@ func TestServingDrainApplyStateMachineIsPerNode(t *testing.T) {
 	if _, ok := reopened.ServingDrain("meta-1"); ok {
 		t.Fatal("reopened cleared drain still active")
 	}
-	if current, ok := reopened.ServingDrain("meta-2"); !ok || current.ID != second.ID {
+	if current, ok := reopened.ServingDrain("meta-2"); !ok || current.ID != second.ID || current.Phase != servingDrainPhasePreserving {
 		t.Fatalf("reopened independent drain = %+v ok=%t", current, ok)
 	}
 	next := first
@@ -272,6 +316,44 @@ func TestServingDrainSnapshotImageRoundTripsAndVersions(t *testing.T) {
 	forged = append(forged, payload[12+headerLength:]...)
 	if _, err := DecodeAuthoritySnapshotImage(forged); err == nil || !strings.Contains(err.Error(), "lacks serving drain") {
 		t.Fatalf("v5 missing drain field error = %v", err)
+	}
+}
+
+func TestServingDrainSnapshotPreservingPhaseRoundTrips(t *testing.T) {
+	a, _, _ := deletionFenceApplyFixture(t)
+	image := servingDrainSnapshotImage(a)
+	drain := image.ServingDrains["meta-1"]
+	drain.Version = servingDrainVersion
+	drain.Phase = servingDrainPhasePreserving
+	drain.Activation = 0
+	if err := ValidateAuthoritySnapshotImage(image); err != nil {
+		t.Fatalf("validate preserving snapshot: %v", err)
+	}
+	payload, err := EncodeAuthoritySnapshotImage(image)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := DecodeAuthoritySnapshotImage(payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := decoded.ServingDrains["meta-1"]
+	if got == nil || got.Phase != servingDrainPhasePreserving || got.Activation != 0 || got.ID != drain.ID {
+		t.Fatalf("decoded preserving drain = %+v", got)
+	}
+}
+
+func TestServingDrainEqualityBindsPhase(t *testing.T) {
+	serving := testServingDrain("meta-1", "0123456789abcdef0123456789abcdef", 1)
+	preserving := serving
+	preserving.Phase = servingDrainPhasePreserving
+	preserving.Activation = 0
+	if sameServingDrain(serving, preserving) {
+		t.Fatal("serving and preserving drains compared equal")
+	}
+	clone := serving
+	if !sameServingDrain(serving, clone) {
+		t.Fatal("identical serving drains compared unequal")
 	}
 }
 
