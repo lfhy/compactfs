@@ -117,10 +117,42 @@ loopback relay 运行在 disk4 隔离根。
 这是同宿主真实多进程 + 真实 Raft/FSM/Data 的证据，不是 external supervisor、
 跨物理机、掉电、24h 保留或正式性能资格。
 
+## 迁移 hold 下的 follower drain（2026-12-10 补充）
+
+此前 follower drain 在 migration hold 下仍 fail closed。现在 `--expect-node` 指向
+健康 applied voter follower 时，同一 hold 也支持 begin/end：
+
+- follower 先在自身 applied state 上用 `MigrationFencedOperation` 验证 exact
+  migration id、operation token 与 canonical owner evidence，再把自身精确
+  `Authority.Status()` 经 Meta service identity 转发给稳定 leader。
+- leader 从自己的 applied hold 重新解析 operation，并再次校验 target 的
+  cluster/engine/epoch、exact leader term、`Ready/VotingReady`、非 active、
+  applied 前缀与当前 voter 集合；随后提交 v2 `phase=preserving`。
+- retired leader 必须是非 active、稳定、已应用且 `Activation!=0` 的 cut；这条路径
+  不接受 active leader 代替 hold-aware leader-self drain。
+- `server drain end ... --migration-id --token` 走
+  `authority.serving_drain.end_under_migration`。它要求同一 exact hold、ready
+  非 active 稳定 leader 与 exact node/id/epoch；只清除记录，保留 fence/token 和
+  `Active=false`。follower preserving 记录可没有 activation，End 不以 activation
+  代替 exact hold 检查。
+
+真实产品 ELF 的三 weighted Meta + 三 RF3 Data 生命周期现在在同一 hold 下分别
+记录 retired leader 与一个健康 follower，随后执行 leader SIGKILL、term 2
+replacement、原成员重启与追赶、term 3 drained 成员当选、两轮 exact End、
+all-voter hold End 负向门禁、rejoin、token-free hold End、fence clear、reactivation
+和写入/读回。`-count=3` PASS 15.177s；Authority 整包 152.492s、server 整包
+64.722s，focused race 240.975s/68.372s。产品 binary 在测试前从当前源码重建。
+
+新增的内部方法为 `authority.serving_drain.begin_member_under_migration`，新增 admin
+方法为 `authority.serving_drain.end_under_migration`。旧实现不认识的调用不会被
+当作普通 begin/end；旧持久记录仍可读取，卷格式不变。旧二进制不能安全混跑 v2
+preserving 记录，mixed-version rolling upgrade 仍须显式门禁。
+
 ## 仍 OPEN
 
 - external supervisor 编排（由独立管理器执行 stop/restart，而不是测试进程）。
-- started-rollback `>3` 成员编排、follower drain 转发、rollback 期间 target
-  quarantine/End 与 Meta drain 的统一协议。
+- started-rollback `>3` 成员编排、hold 下多于一个 follower 的逐成员演练、rollback
+  期间 target quarantine/End 与 Meta drain 的统一协议。
+- mixed-version rolling upgrade；旧二进制无法安全消费 v2 preserving 控制记录。
 - cross-host、物理掉电、24h 与正式性能。
 

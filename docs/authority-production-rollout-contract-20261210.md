@@ -37,7 +37,8 @@ compactfs server migration-authority-target-status \
 
 ## 2. 滚动 drain（当前能力边界）
 
-今天只有 **serving leader 自停** 被实现：
+当前支持 serving leader 自停，以及健康 follower 的 pre-serving exclusion。普通
+active 集群先按成员执行：
 
 ```bash
 compactfs server drain begin --cluster-config ... --expect-node meta-1
@@ -54,9 +55,21 @@ compactfs server drain end --cluster-config ... \
 - `--expect-node` 指向健康 applied voter follower 时，由其转发自身 Authority status，
   稳定 leader 复核 exact term/cluster/engine/epoch/applied/membership 后提交 v2
   `phase=preserving`；该成员仍投票/复制，但后续当选不得发布 Files，直到 exact End。
-  migration-hold 下的 follower drain 仍未实现。
-- under-migration（inactive + hold）走
-  `drain begin --migration-id <id> --token <token>`，与 preflight 的 active 前提不同。
+- migration-hold（`Active=false` + exact hold）下也可定向 follower。开始必须使用
+  `--expect-node`、`--migration-id` 与 `--token`；follower 先验证自己的 applied
+  hold，再由 leader 独立验证同一个 hold、非 active 稳定 cut、target voter 与
+  applied prefix。记录仍为 v2 `phase=preserving`，不会激活 serving。
+- hold-aware End 使用 `--migration-id` 与 `--token`：
+
+  ```bash
+  compactfs server drain end --cluster-config ... \
+    --node-id meta-2 --id <status id> --epoch <status epoch> \
+    --migration-id <id> --token <token>
+  ```
+
+  它只删除 exact record，不删除 fence/token，也不重新激活。释放 migration hold
+  不清除 drain；应在 hold End 前释放全部成员记录，或在精确重新激活后使用普通
+  exact End。transport 不确定时先查 `status`，不得盲目重放。
 
 ## 3. 引擎切换与 started-rollback
 
@@ -105,6 +118,8 @@ compactfs server drain end --cluster-config ... \
   [control record](authority-serving-drain-control-20261209.md)、
   [three-process](authority-serving-drain-three-process-20261209.md)、
   [HashiCorp three-process](authority-hashicorp-serving-drain-three-process-20261209.md)
+- migration-hold follower begin/end：
+  [implementation and real lifecycle](authority-serving-drain-under-migration-follower-20261210.md)
 - started-rollback 与 reverse：
   [single lifecycle](started-rollback-reverse-lifecycle-20261210.md)、
   [reverse CLI](authority-hashicorp-reverse-cli-20261210.md)、

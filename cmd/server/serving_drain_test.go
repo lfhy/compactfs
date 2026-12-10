@@ -400,6 +400,17 @@ func TestServingDrainCLIParsesStrictIdentity(t *testing.T) {
 			}
 		})
 	}
+	for name, extra := range map[string][]string{
+		"end id only":    {"--node-id", "meta-1", "--id", "0123456789abcdef0123456789abcdef", "--epoch", "7", "--migration-id", strings.Repeat("1", 32)},
+		"end token only": {"--node-id", "meta-1", "--id", "0123456789abcdef0123456789abcdef", "--epoch", "7", "--token", strings.Repeat("a", 64)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var command Command
+			if err := command.Init(append([]string{"drain", "end"}, withBase(extra...)...)...); err == nil {
+				t.Fatalf("args %q were accepted", extra)
+			}
+		})
+	}
 	var hold Command
 	if err := hold.Init(append([]string{"drain", "begin"}, withBase(
 		"--migration-id", strings.Repeat("1", 32), "--token", strings.Repeat("a", 64))...)...); err != nil {
@@ -408,6 +419,16 @@ func TestServingDrainCLIParsesStrictIdentity(t *testing.T) {
 	if hold.servingDrain == nil || hold.servingDrain.migrationID != strings.Repeat("1", 32) ||
 		hold.servingDrain.token != strings.Repeat("a", 64) {
 		t.Fatalf("unexpected begin-under-migration command: %+v", hold.servingDrain)
+	}
+	var holdEnd Command
+	if err := holdEnd.Init(append([]string{"drain", "end"}, withBase(
+		"--node-id", "meta-1", "--id", "0123456789abcdef0123456789abcdef", "--epoch", "7",
+		"--migration-id", strings.Repeat("1", 32), "--token", strings.Repeat("a", 64))...)...); err != nil {
+		t.Fatal(err)
+	}
+	if holdEnd.servingDrain == nil || holdEnd.servingDrain.migrationID != strings.Repeat("1", 32) ||
+		holdEnd.servingDrain.token != strings.Repeat("a", 64) || holdEnd.servingDrain.epoch != 7 {
+		t.Fatalf("unexpected end-under-migration command: %+v", holdEnd.servingDrain)
 	}
 }
 
@@ -498,7 +519,7 @@ func TestServingDrainCLIBeginUnderMigrationHoldThroughProductRoute(t *testing.T)
 	output.Reset()
 	begin := &servingDrainCommand{
 		action: "begin", config: configPath, timeout: 5 * time.Second,
-		migrationID: operation.MigrationID, token: token,
+		migrationID: operation.MigrationID, token: token, expectNode: fenced.NodeID,
 	}
 	if err := begin.run(ctx, &output); err != nil {
 		t.Fatalf("begin under applied hold: %v", err)
@@ -545,6 +566,7 @@ func TestServingDrainCLIBeginUnderMigrationHoldThroughProductRoute(t *testing.T)
 	exact := &servingDrainCommand{
 		action: "end", config: configPath, timeout: 5 * time.Second,
 		nodeID: drain.NodeID, id: drain.ID, epoch: drain.Epoch,
+		migrationID: operation.MigrationID, token: token,
 	}
 	if err := exact.run(ctx, &output); err != nil {
 		t.Fatalf("exact end under hold: %v", err)

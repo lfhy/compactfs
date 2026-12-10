@@ -354,15 +354,42 @@ func (a *Authority) BeginServingDrain(ctx context.Context, evidence json.RawMess
 // wins leadership. A current active drain is returned with ErrServingDrained
 // so a lost acknowledgement can be inspected without inventing a new epoch.
 func (a *Authority) BeginServingDrainForMember(ctx context.Context, target Status) (ServingDrain, error) {
+	return a.beginServingDrainForMember(ctx, target, nil)
+}
+
+// BeginServingDrainForMemberUnderMigration records the same durable
+// pre-serving exclusion while an exact operator-held migration fence has
+// retired serving. The contacted follower must have verified that it applied
+// the same hold before forwarding its status. This lane requires the leader to
+// be inactive but otherwise stable, and it never accepts an active leader as a
+// substitute for the hold-aware leader-self path.
+func (a *Authority) BeginServingDrainForMemberUnderMigration(ctx context.Context, operation MigrationOperation, target Status) (ServingDrain, error) {
+	return a.beginServingDrainForMember(ctx, target, &operation)
+}
+
+func (a *Authority) beginServingDrainForMember(ctx context.Context, target Status, under *MigrationOperation) (ServingDrain, error) {
 	var zero ServingDrain
 	if err := a.acquire(ctx); err != nil {
 		return zero, err
 	}
 	defer a.release()
 	status := a.Status()
-	if status.Role != Leader || !status.Active || status.Pending ||
-		status.Last != status.Committed || status.Committed != status.Applied {
-		return zero, fmt.Errorf("%w: follower serving drain requires an active stable leader cut", ErrNotReady)
+	if under == nil {
+		if status.Role != Leader || !status.Active || status.Pending ||
+			status.Last != status.Committed || status.Committed != status.Applied {
+			return zero, fmt.Errorf("%w: follower serving drain requires an active stable leader cut", ErrNotReady)
+		}
+	} else {
+		if err := a.requireAppliedMigrationHold(*under); err != nil {
+			return zero, fmt.Errorf("%w: follower serving drain under migration", err)
+		}
+		// The hold must have retired this stable leader generation. An active
+		// leader uses the owner-barrier lane instead; accepting it here would
+		// turn a hold-aware request into an activation bypass.
+		if status.Role != Leader || status.Active || status.Activation == 0 || status.Pending ||
+			status.Last != status.Committed || status.Committed != status.Applied {
+			return zero, fmt.Errorf("%w: follower serving drain under migration requires a retired stable leader cut", ErrNotReady)
+		}
 	}
 	if err := validatePreservingServingDrainTarget(status, target); err != nil {
 		return zero, err
@@ -401,6 +428,11 @@ func (a *Authority) BeginServingDrainForMember(ctx context.Context, target Statu
 		Operation: servingDrainCommandBegin, Drain: &drain}
 	if err := a.proposeServingDrainCommand(ctx, command, status.Applied, status.HeadHash); err != nil {
 		return zero, err
+	}
+	if under != nil {
+		if err := a.requireAppliedMigrationHold(*under); err != nil {
+			return zero, fmt.Errorf("%w: follower serving drain under migration changed during proposal", err)
+		}
 	}
 	current, ok := a.ServingDrain(target.NodeID)
 	if !ok || current.ID != drain.ID || current.Epoch != drain.Epoch {
@@ -580,6 +612,19 @@ func (a *Authority) beginServingDrain(ctx context.Context, under *MigrationOpera
 // be any current leader so an operator can release a drained member after its
 // process has stopped. Repeating the exact end is idempotent.
 func (a *Authority) EndServingDrain(ctx context.Context, nodeID, id string, epoch uint64) error {
+	return a.endServingDrain(ctx, nil, nodeID, id, epoch)
+}
+
+// EndServingDrainUnderMigration clears exactly one active drain while the
+// stable leader remains retired by the exact applied migration hold. This is a
+// control-record change only: the fence, token, activation and serving state
+// stay unchanged. It lets an operator release a follower exclusion recorded by
+// the hold-aware lane without pretending the retired leader is active.
+func (a *Authority) EndServingDrainUnderMigration(ctx context.Context, operation MigrationOperation, nodeID, id string, epoch uint64) error {
+	return a.endServingDrain(ctx, &operation, nodeID, id, epoch)
+}
+
+func (a *Authority) endServingDrain(ctx context.Context, under *MigrationOperation, nodeID, id string, epoch uint64) error {
 	if err := validateServingDrainKey(nodeID, "node id"); err != nil {
 		return err
 	}
@@ -590,6 +635,11 @@ func (a *Authority) EndServingDrain(ctx context.Context, nodeID, id string, epoc
 		return err
 	}
 	defer a.release()
+	if under != nil {
+		if err := a.requireAppliedMigrationHold(*under); err != nil {
+			return fmt.Errorf("%w: serving drain end under migration", err)
+		}
+	}
 	status := a.Status()
 	if status.Role != Leader {
 		return fmt.Errorf("%w: serving drain end requires the current leader", ErrNotLeader)
@@ -607,8 +657,12 @@ func (a *Authority) EndServingDrain(ctx context.Context, nodeID, id string, epoc
 	if current, ok := a.ServingDrain(nodeID); ok && nodeID == status.NodeID && current.ID == id && current.Epoch == epoch {
 		selfRelease = true
 	}
-	if !status.Active && !selfRelease {
-		return fmt.Errorf("%w: serving drain end requires an activated leader", ErrNotReady)
+	if under == nil {
+		if !status.Active && !selfRelease {
+			return fmt.Errorf("%w: serving drain end requires an activated leader", ErrNotReady)
+		}
+	} else if status.Active {
+		return fmt.Errorf("%w: serving drain end under migration requires a retired stable leader", ErrNotReady)
 	}
 	if status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
 		return fmt.Errorf("%w: serving drain end requires a stable applied cut", ErrUnstableCut)
@@ -634,6 +688,11 @@ func (a *Authority) EndServingDrain(ctx context.Context, nodeID, id string, epoc
 	}
 	if err := a.proposeServingDrainCommand(ctx, command, status.Applied, status.HeadHash); err != nil {
 		return err
+	}
+	if under != nil {
+		if err := a.requireAppliedMigrationHold(*under); err != nil {
+			return fmt.Errorf("%w: serving drain end under migration changed during proposal", err)
+		}
 	}
 	if current, ok := a.ServingDrain(nodeID); ok && current.ID == id && current.Epoch == epoch {
 		return fmt.Errorf("%w: serving drain end did not clear the record", ErrIndeterminate)

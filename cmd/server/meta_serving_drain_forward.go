@@ -33,7 +33,7 @@ type servingDrainForwardRequest struct {
 
 func servingDrainMutationMethod(method string) bool {
 	switch method {
-	case cm.MethodServingDrainBegin, cm.MethodServingDrainBeginUnderMigration, cm.MethodServingDrainEnd:
+	case cm.MethodServingDrainBegin, cm.MethodServingDrainBeginUnderMigration, cm.MethodServingDrainEnd, cm.MethodServingDrainEndUnderMigration:
 		return true
 	default:
 		return false
@@ -46,7 +46,7 @@ func servingDrainMutationMethod(method string) bool {
 // contacted process's applied view; non-drain methods pass through unchanged.
 // A transport failure is returned to the caller without replay, so an operator
 // must query status before deciding whether the mutation applied.
-func newMetaServingDrainForwarder(cfg cluster.Config, status func() cm.Status, next cluster.RPCHandler) cluster.RPCHandler {
+func newMetaServingDrainForwarder(cfg cluster.Config, status func() cm.Status, next cluster.RPCHandler, verifyHold ...func(migrationID, token string) error) cluster.RPCHandler {
 	endpoints := make(map[string]string)
 	if cfg.Consensus != nil {
 		for _, member := range cfg.Consensus.Members {
@@ -59,6 +59,10 @@ func newMetaServingDrainForwarder(cfg cluster.Config, status func() cm.Status, n
 			}
 			endpoints[member.ID] = endpoint
 		}
+	}
+	var verifyFollowerHold func(migrationID, token string) error
+	if len(verifyHold) != 0 {
+		verifyFollowerHold = verifyHold[0]
 	}
 	return func(ctx context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if !servingDrainMutationMethod(method) || status == nil {
@@ -82,9 +86,26 @@ func newMetaServingDrainForwarder(cfg cluster.Config, status func() cm.Status, n
 				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid serving drain begin request")
 			}
 			if begin.Follower {
-				if current.Role != cm.Follower || !current.Ready || current.Active || current.NodeID == "" || !current.VotingReady || current.Pending ||
-					current.Term == 0 || current.LeaderID == "" || current.Last < current.Committed || current.Committed < current.Applied {
+				if !servingDrainHealthyFollower(current) {
 					return nil, cluster.Error(cluster.CodeUnavailable, "follower serving drain requires a healthy applied follower")
+				}
+				copy := current
+				target = &copy
+			}
+		} else if method == cm.MethodServingDrainBeginUnderMigration {
+			var begin cm.ServingDrainBeginUnderMigrationRequest
+			if err := decodeServingDrainForward(raw, &begin); err != nil {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "invalid serving drain begin-under-migration request")
+			}
+			if begin.Follower {
+				if !servingDrainHealthyFollower(current) {
+					return nil, cluster.Error(cluster.CodeUnavailable, "follower serving drain under migration requires a healthy applied follower")
+				}
+				if verifyFollowerHold == nil {
+					return nil, cluster.Error(cluster.CodeUnavailable, "follower migration-hold verification is unavailable")
+				}
+				if err := verifyFollowerHold(begin.MigrationID, begin.Token); err != nil {
+					return nil, servingDrainForwardHoldError(err)
 				}
 				copy := current
 				target = &copy
@@ -116,6 +137,34 @@ func newMetaServingDrainForwarder(cfg cluster.Config, status func() cm.Status, n
 	}
 }
 
+func servingDrainHealthyFollower(status cm.Status) bool {
+	return status.Role == cm.Follower && status.Ready && !status.Active && status.NodeID != "" &&
+		status.VotingReady && !status.Pending && status.Term != 0 && status.LeaderID != "" &&
+		status.Last >= status.Committed && status.Committed >= status.Applied
+}
+
+func servingDrainHoldVerifier(authority *cm.Authority) func(migrationID, token string) error {
+	return func(migrationID, token string) error {
+		if authority == nil {
+			return cm.ErrNotReady
+		}
+		_, _, _, err := authority.MigrationFencedOperation(migrationID, token)
+		return err
+	}
+}
+
+func servingDrainForwardHoldError(err error) error {
+	switch {
+	case errors.Is(err, cm.ErrMigrationOperationNotFound), errors.Is(err, cm.ErrMigrationOperationHeld),
+		errors.Is(err, cm.ErrMigrationMismatch), errors.Is(err, cm.ErrMigrationEvidenceUnavailable):
+		return cluster.Error(cluster.CodeConflict, err.Error())
+	case errors.Is(err, cm.ErrNotReady), errors.Is(err, cm.ErrNotLeader), errors.Is(err, cm.ErrUnstableCut):
+		return cluster.Error(cluster.CodeUnavailable, err.Error())
+	default:
+		return cluster.Error(cluster.CodeInternal, fmt.Sprintf("verify follower migration hold: %v", err))
+	}
+}
+
 // handleServingDrainForward is installed on the leader-side migration admin
 // router. The request is accepted only from a "meta" service identity and only
 // after its named leader ID and term equal the local applied Authority status.
@@ -138,18 +187,37 @@ func handleServingDrainForward(ctx context.Context, principal cluster.Principal,
 	}
 	forwarded := cluster.Principal{ID: "forwarded:" + request.CallerID, Roles: []string{"admin"}}
 	if request.Target != nil {
-		if request.Method != cm.MethodServingDrainBegin {
+		switch request.Method {
+		case cm.MethodServingDrainBegin:
+			var begin cm.ServingDrainBeginRequest
+			if err := decodeServingDrainForward(request.Payload, &begin); err != nil || !begin.Follower {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "follower serving drain forward requires the follower begin flag")
+			}
+			payload, err := json.Marshal(cm.ServingDrainBeginMemberRequest{Target: *request.Target})
+			if err != nil {
+				return nil, err
+			}
+			return servingDrain(ctx, forwarded, cm.MethodServingDrainBeginMember, payload)
+		case cm.MethodServingDrainBeginUnderMigration:
+			var begin cm.ServingDrainBeginUnderMigrationRequest
+			if err := decodeServingDrainForward(request.Payload, &begin); err != nil || !begin.Follower || begin.MigrationID == "" || begin.Token == "" {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "follower drain under migration requires the exact hold and follower flag")
+			}
+			payload, err := json.Marshal(cm.ServingDrainBeginMemberUnderMigrationRequest{
+				MigrationID: begin.MigrationID, Token: begin.Token, Target: *request.Target,
+			})
+			if err != nil {
+				return nil, err
+			}
+			return servingDrain(ctx, forwarded, cm.MethodServingDrainBeginMemberUnderMigration, payload)
+		default:
 			return nil, cluster.Error(cluster.CodeInvalidArgument, "serving drain target is only valid for begin")
 		}
-		var begin cm.ServingDrainBeginRequest
-		if err := decodeServingDrainForward(request.Payload, &begin); err != nil || !begin.Follower {
-			return nil, cluster.Error(cluster.CodeInvalidArgument, "follower serving drain forward requires the follower begin flag")
+	} else if request.Method == cm.MethodServingDrainBeginUnderMigration {
+		var begin cm.ServingDrainBeginUnderMigrationRequest
+		if err := decodeServingDrainForward(request.Payload, &begin); err == nil && begin.Follower {
+			return nil, cluster.Error(cluster.CodeInvalidArgument, "follower drain under migration requires a target status")
 		}
-		payload, err := json.Marshal(cm.ServingDrainBeginMemberRequest{Target: *request.Target})
-		if err != nil {
-			return nil, err
-		}
-		return servingDrain(ctx, forwarded, cm.MethodServingDrainBeginMember, payload)
 	}
 	return servingDrain(ctx, forwarded, request.Method, request.Payload)
 }

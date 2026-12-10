@@ -319,7 +319,7 @@ func (c *Command) runPairedMeta(ctx context.Context, cfg cluster.Config) (result
 	gateClient := &http.Client{Transport: gateTransport, Timeout: 5 * time.Second}
 	registration := namespaceRegistry(cfg, registry.Handle)
 	migrationAdmin := newMetaMigrationAdminHandler(authority, active.Load)
-	migrationAdmin = newMetaServingDrainForwarder(cfg, authority.Status, migrationAdmin)
+	migrationAdmin = newMetaServingDrainForwarder(cfg, authority.Status, migrationAdmin, servingDrainHoldVerifier(authority))
 	other := func(ctx context.Context, p cluster.Principal, method string, raw json.RawMessage) (any, error) {
 		if isMigrationAdminMethod(method) {
 			return migrationAdmin(ctx, p, method, raw)

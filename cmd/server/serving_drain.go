@@ -80,6 +80,8 @@ func (c *servingDrainCommand) Init(args ...string) error {
 		f.StringConfigVar(&c.nodeID, "node-id", "serving_drain", "node_id", "", "exact drained member NodeID from status")
 		f.StringConfigVar(&c.id, "id", "serving_drain", "id", "", "exact active drain ID from status")
 		f.Uint64ConfigVar(&c.epoch, "epoch", "serving_drain", "epoch", 0, "exact active drain epoch from status")
+		f.StringConfigVar(&c.migrationID, "migration-id", "serving_drain", "migration_id", "", "exact applied migration hold that retired this member's serving generation")
+		f.StringConfigVar(&c.token, "token", "serving_drain", "token", "", "exact operation token of that applied migration hold")
 	}
 	if err := f.Parse(args); err != nil {
 		return err
@@ -95,8 +97,8 @@ func (c *servingDrainCommand) Init(args ...string) error {
 			return err
 		}
 	}
-	if c.action == "begin" && (c.migrationID == "") != (c.token == "") {
-		return errors.New("server drain begin requires both --migration-id and --token, or neither")
+	if (c.action == "begin" || c.action == "end") && (c.migrationID == "") != (c.token == "") {
+		return errors.New("server drain begin/end requires both --migration-id and --token, or neither")
 	}
 	if c.action == "end" && (c.nodeID == "" || c.id == "" || c.epoch == 0) {
 		return errors.New("server drain end requires --node-id, --id and --epoch from status")
@@ -194,8 +196,15 @@ func (c *servingDrainCommand) run(ctx context.Context, output io.Writer) error {
 	case "status":
 		method = cm.MethodServingDrainStatus
 	case "end":
-		method = cm.MethodServingDrainEnd
-		request = cm.ServingDrainEndRequest{NodeID: c.nodeID, ID: c.id, Epoch: c.epoch}
+		if c.migrationID != "" {
+			method = cm.MethodServingDrainEndUnderMigration
+			request = cm.ServingDrainEndUnderMigrationRequest{
+				MigrationID: c.migrationID, Token: c.token, NodeID: c.nodeID, ID: c.id, Epoch: c.epoch,
+			}
+		} else {
+			method = cm.MethodServingDrainEnd
+			request = cm.ServingDrainEndRequest{NodeID: c.nodeID, ID: c.id, Epoch: c.epoch}
+		}
 	}
 	// A follower cannot sample the serving leader's owner barrier or propose a
 	// drain mutation, but it can forward the exact request once to the leader
@@ -211,9 +220,9 @@ func (c *servingDrainCommand) run(ctx context.Context, output io.Writer) error {
 	// that merely names a follower endpoint must not silently retarget the
 	// serving leader. The exact member must answer on one unique endpoint.
 	// An active leader is drained through its Files owner barrier; a healthy
-	// follower is recorded as a pre-serving exclusion. A follower request
-	// under an active migration hold remains unsupported and fails closed
-	// before any mutation is proposed.
+	// follower is recorded as a pre-serving exclusion. Under an exact applied
+	// migration hold, the target follower proves that same hold locally before
+	// forwarding its status, while the leader requires a retired stable cut.
 	type drainView struct {
 		endpoint string
 		status   cm.Status
@@ -259,7 +268,8 @@ func (c *servingDrainCommand) run(ctx context.Context, output io.Writer) error {
 		for _, view := range matched {
 			switch view.status.Role {
 			case cm.Leader:
-				if !view.status.Active || view.status.Pending || view.status.Last != view.status.Committed || view.status.Committed != view.status.Applied {
+				activeRequired := c.migrationID == ""
+				if (activeRequired && !view.status.Active) || (!activeRequired && (view.status.Active || view.status.Activation == 0)) || view.status.Pending || view.status.Last != view.status.Committed || view.status.Committed != view.status.Applied {
 					return fmt.Errorf("%w: leader %s reports active=%t pending=%t last/committed/applied=%d/%d/%d", cm.ErrNotReady, c.expectNode, view.status.Active, view.status.Pending, view.status.Last, view.status.Committed, view.status.Applied)
 				}
 			case cm.Follower:
@@ -271,9 +281,6 @@ func (c *servingDrainCommand) run(ctx context.Context, output io.Writer) error {
 				return fmt.Errorf("%w: member %s reports unknown role %q", cm.ErrNotReady, c.expectNode, view.status.Role)
 			}
 		}
-		if targetFollower && c.migrationID != "" {
-			return fmt.Errorf("%w: follower pre-serving drain under a migration hold is not implemented; drain the retired serving leader or stop the follower", cm.ErrNotReady)
-		}
 		endpoint = matched[0].endpoint
 		for _, view := range matched[1:] {
 			if view.endpoint != endpoint {
@@ -281,7 +288,11 @@ func (c *servingDrainCommand) run(ctx context.Context, output io.Writer) error {
 			}
 		}
 		if targetFollower {
-			request = cm.ServingDrainBeginRequest{Follower: true}
+			if c.migrationID != "" {
+				request = cm.ServingDrainBeginUnderMigrationRequest{MigrationID: c.migrationID, Token: c.token, Follower: true}
+			} else {
+				request = cm.ServingDrainBeginRequest{Follower: true}
+			}
 		}
 	} else if c.action != "status" && c.server == "" {
 		leaders, _, probeErrors := probe(endpoints)

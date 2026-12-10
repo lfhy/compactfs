@@ -239,6 +239,39 @@ func TestMetaServingDrainUnderMigrationHoldExternalProcessLifecycle(t *testing.T
 		t.Fatalf("%s did not observe drain %s epoch %d: %+v ctx=%v", label, want.ID, want.Epoch, last.Drains, ctx.Err())
 		return cm.ServingDrainAdminResult{}
 	}
+	waitDrainAbsent := func(label, endpoint string, want cm.ServingDrain) cm.ServingDrainAdminResult {
+		t.Helper()
+		deadline := time.Now().Add(20 * time.Second)
+		var last cm.ServingDrainAdminResult
+		for time.Now().Before(deadline) && ctx.Err() == nil {
+			rpc, dialErr := cluster.DialRPC(ctx, endpoint+"/v1/control", admin.RPCConfig())
+			if dialErr != nil {
+				time.Sleep(20 * time.Millisecond)
+				continue
+			}
+			callCtx, stop := context.WithTimeout(ctx, 2*time.Second)
+			var result cm.ServingDrainAdminResult
+			err := rpc.Call(callCtx, cm.MethodServingDrainStatus, struct{}{}, &result)
+			stop()
+			_ = rpc.Close()
+			if err == nil {
+				last = result
+				present := false
+				for _, drain := range result.Drains {
+					if drain.NodeID == want.NodeID && drain.ID == want.ID && drain.Epoch == want.Epoch {
+						present = true
+						break
+					}
+				}
+				if !present {
+					return result
+				}
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("%s still observed drain %s epoch %d: %+v ctx=%v", label, want.ID, want.Epoch, last.Drains, ctx.Err())
+		return cm.ServingDrainAdminResult{}
+	}
 	runDrainCLI := func(label, action string, endpoint string, extra ...string) cm.ServingDrainAdminResult {
 		t.Helper()
 		args := []string{"server", "drain", action, "-c", emptyConfig, "--cluster-config", adminPath, "--server", endpoint, "--timeout", "30s"}
@@ -358,6 +391,39 @@ func TestMetaServingDrainUnderMigrationHoldExternalProcessLifecycle(t *testing.T
 	}
 	t.Logf("meta-%d recorded drain id=%s epoch=%d against hold %s", leader.index+1, drain.ID, drain.Epoch, operation.MigrationID)
 
+	// A healthy follower must prove the same applied hold locally before its
+	// exact status is forwarded to the retired leader. This exercises the
+	// migration-hold follower lane in the real product process/relay setup,
+	// rather than treating the leader-self record as a generic follower gate.
+	followerIndex := (leader.index + 1) % 3
+	followerStatus, err := readMetaRuntimeStatus(ctx, metaURLs[followerIndex], clientHTTP)
+	if err != nil {
+		t.Fatalf("follower status under the hold: %v", err)
+	}
+	if followerStatus.Role != cm.Follower || !followerStatus.Ready || followerStatus.Active || followerStatus.Pending ||
+		!followerStatus.VotingReady || followerStatus.LeaderID != retiredLeader.NodeID || followerStatus.Term != retiredLeader.Term {
+		t.Fatalf("target is not a healthy applied follower under the hold: %+v leader=%+v", followerStatus, retiredLeader)
+	}
+	followerBegin := runDrainCLI("hold-drain-follower-begin", "begin", metaURLs[followerIndex],
+		"--expect-node", followerStatus.NodeID, "--migration-id", operation.MigrationID, "--token", token)
+	if followerBegin.Drain == nil {
+		t.Fatal("follower drain begin under the hold returned no record")
+	}
+	followerDrain := *followerBegin.Drain
+	if followerDrain.NodeID != followerStatus.NodeID || followerDrain.ID == "" || followerDrain.Epoch == 0 ||
+		followerDrain.Phase != "preserving" || followerDrain.Version != 2 || len(followerDrain.Evidence) != 0 ||
+		followerDrain.Incarnation != followerStatus.Incarnation || followerDrain.ConsensusEpoch != followerStatus.Epoch ||
+		followerDrain.Term != followerStatus.Term || followerDrain.Applied != followerStatus.Applied ||
+		followerDrain.HeadHash != followerStatus.HeadHash {
+		t.Fatalf("unexpected follower drain under the hold: %+v target=%+v", followerDrain, followerStatus)
+	}
+	if len(followerBegin.Drains) != 2 {
+		t.Fatalf("follower drain active set=%+v, want leader and follower records", followerBegin.Drains)
+	}
+	waitDrain("follower target after begin", metaURLs[followerIndex], followerDrain)
+	waitDrain("leader view of follower drain", metaURLs[leader.index], followerDrain)
+	t.Logf("meta-%d follower drain id=%s epoch=%d committed against hold %s", followerIndex+1, followerDrain.ID, followerDrain.Epoch, operation.MigrationID)
+
 	blocked, err := clusterfs.Dial(ctx, clusterfs.ClientConfig{
 		Server: metaURLs[leader.index], DataRoute: "direct", HTTPClient: clientHTTP,
 		ClusterID: identity.ClusterID, NodeID: identity.MetaNodeID,
@@ -387,6 +453,7 @@ func TestMetaServingDrainUnderMigrationHoldExternalProcessLifecycle(t *testing.T
 	replacementIndex, replacement := waitFencedLeaderExcept("replacement after drain leader SIGKILL", old, oldTerm)
 	t.Logf("fenced replacement meta-%d term=%d while drained meta-%d is stopped", replacementIndex+1, replacement.Term, old+1)
 	waitDrain("replacement before restart", metaURLs[replacementIndex], drain)
+	waitDrain("replacement retains follower drain", metaURLs[replacementIndex], followerDrain)
 
 	metaProcesses[old] = start(fmt.Sprintf("meta-%d-hold-restarted", old+1), metaArgs[old]...)
 	waitDrain("restarted drained member", metaURLs[old], drain)
@@ -459,8 +526,8 @@ func TestMetaServingDrainUnderMigrationHoldExternalProcessLifecycle(t *testing.T
 
 	end := runDrainCLI("hold-drain-end", "end", metaURLs[old],
 		"--node-id", drain.NodeID, "--id", drain.ID, "--epoch", fmt.Sprint(drain.Epoch))
-	if len(end.Drains) != 0 {
-		t.Fatalf("exact End left active drains: %+v", end.Drains)
+	if len(end.Drains) != 1 || end.Drains[0].ID != followerDrain.ID {
+		t.Fatalf("leader exact End left unexpected active drains: %+v", end.Drains)
 	}
 	// Ending the drain must not clear the operator hold or reactivate serving.
 	statusRPC := clusterruntime.MigrationAuthorityOperationRPC{Endpoint: metaURLs[old] + "/v1/control", RPC: admin.RPCConfig()}
@@ -489,6 +556,12 @@ func TestMetaServingDrainUnderMigrationHoldExternalProcessLifecycle(t *testing.T
 		}
 	}
 	t.Logf("exact drain End released only the member record; fence %s and hold remain applied", operation.MigrationID)
+	followerEnd := runDrainCLI("hold-drain-follower-end", "end", metaURLs[old],
+		"--node-id", followerDrain.NodeID, "--id", followerDrain.ID, "--epoch", fmt.Sprint(followerDrain.Epoch),
+		"--migration-id", operation.MigrationID, "--token", token)
+	if len(followerEnd.Drains) != 0 {
+		t.Fatalf("follower exact End left active drains: %+v", followerEnd.Drains)
+	}
 
 	// Roll back the operator hold and clear the exact fence through the same
 	// authenticated control plane, then require the drained member to
@@ -540,6 +613,7 @@ func TestMetaServingDrainUnderMigrationHoldExternalProcessLifecycle(t *testing.T
 	}
 	t.Logf("restarted meta-%d rejoined at term=%d leader=%q last=%d applied=%d",
 		replacementIndex+1, rejoined.Term, rejoined.LeaderID, rejoined.Last, rejoined.Applied)
+	waitDrainAbsent("restarted follower replay after exact End", metaURLs[followerIndex], followerDrain)
 
 	ended, err := statusRPC.End(ctx, operation)
 	if err != nil {

@@ -113,7 +113,7 @@ func metaAuditMethod(method string) bool {
 		cm.MethodMigrationCaptureInitEffects, cm.MethodMigrationCaptureMember,
 		cm.MethodMigrationCaptureInitTransition, cm.MethodMigrationCaptureMemberInitTransition,
 		cm.MethodHashiCorpTargetStop, cm.MethodServingDrainBegin, cm.MethodServingDrainBeginUnderMigration,
-		cm.MethodServingDrainEnd, methodServingDrainForward, cm.MethodSnapshotCreate,
+		cm.MethodServingDrainEnd, cm.MethodServingDrainEndUnderMigration, methodServingDrainForward, cm.MethodSnapshotCreate,
 		cm.MethodRaftWALCompaction, "authority.maintenance", "backup.create", "backup.namespace.create":
 		return true
 	}
