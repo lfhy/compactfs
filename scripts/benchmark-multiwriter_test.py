@@ -103,6 +103,16 @@ class WritePathProfileTest(unittest.TestCase):
         self.assertEqual(default.plan_writepath()["meta_publish_close_coalesce"]["enabled"], False)
         self.assertEqual(default.writepath_meta_publish_close_coalesce_args(), [])
 
+    def test_publish_close_auto_is_explicit_and_argv_bound(self):
+        runner = self.runner("--meta-publish-close-coalesce-auto")
+        plan = runner.plan_writepath()["meta_publish_close_coalesce"]
+        self.assertEqual(plan["enabled"], True)
+        self.assertEqual(plan["mode"], "auto")
+        self.assertEqual(plan["window_us"], 0)
+        self.assertEqual(plan["auto_window_us"], 5000)
+        self.assertEqual(runner.writepath_meta_publish_close_coalesce_args(),
+                         ["--publish-close-coalesce-auto"])
+
     def test_rejects_unbounded_or_duplicate_matrix(self):
         for values in (("--writepath-files", "99"), ("--writepath-files", "100001"),
                        ("--writepath-writers", "0"), ("--writepath-writers", "65"),
@@ -117,6 +127,8 @@ class WritePathProfileTest(unittest.TestCase):
                      ["--meta-deferred-native-wal"], ["--meta-publish-close-coalesce-window-us", "250"]):
             with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 BENCHMARK.parse_args(["--profile", "smoke", *args])
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            BENCHMARK.parse_args(["--profile", "smoke", "--meta-publish-close-coalesce-auto"])
 
     def test_group_commit_bounds(self):
         for values in (("--meta-group-commit-window-us", "-1"), ("--meta-group-commit-window-us", "100001"),
@@ -128,6 +140,9 @@ class WritePathProfileTest(unittest.TestCase):
         for value in ("-1", "5001"):
             with self.subTest(value=value), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 BENCHMARK.parse_args(["--profile", "writepath", "--meta-publish-close-coalesce-window-us", value])
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            BENCHMARK.parse_args(["--profile", "writepath", "--meta-publish-close-coalesce-auto",
+                                  "--meta-publish-close-coalesce-window-us", "250"])
 
     def test_run_uses_one_process_per_declared_writer(self):
         runner = self.runner("--writepath-files", "1000")

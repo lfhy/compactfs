@@ -2549,11 +2549,17 @@ class Benchmark:
 
     def writepath_publish_close_coalesce(self):
         window_us = int(getattr(self.args, "meta_publish_close_coalesce_window_us", 0))
+        auto = bool(getattr(self.args, "meta_publish_close_coalesce_auto", False))
         if not 0 <= window_us <= 5_000:
             raise RuntimeError("Meta publish-close coalesce window must be 0..5000 microseconds")
+        if auto and window_us:
+            raise RuntimeError("Meta publish-close explicit window and auto mode are mutually exclusive")
         return {
-            "enabled": window_us > 0,
+            "enabled": window_us > 0 or auto,
+            "mode": "off" if window_us == 0 and not auto else ("auto" if auto else "window"),
+            "auto": auto,
             "window_us": window_us,
+            "auto_window_us": 5_000 if auto else 0,
             "max_items": 8,
             "scope": (
                 "server-side scheduling of independently authenticated scalar whole-file finals into "
@@ -2566,6 +2572,8 @@ class Benchmark:
         coalesce = self.writepath_publish_close_coalesce()
         if not coalesce["enabled"]:
             return []
+        if coalesce["auto"]:
+            return ["--publish-close-coalesce-auto"]
         return ["--publish-close-coalesce-window", f"{coalesce['window_us']}us"]
 
     def plan_writepath(self):
@@ -4005,6 +4013,8 @@ def parse_args(argv=None):
                         help="writepath profile: group-commit caller cap (2..32); only used when the window is nonzero")
     parser.add_argument("--meta-publish-close-coalesce-window-us", type=int, default=0,
                         help="writepath profile: server-side scalar whole-file final coalescing window in microseconds (0..5000)")
+    parser.add_argument("--meta-publish-close-coalesce-auto", action="store_true",
+                        help="writepath profile: adaptive scalar whole-file final scheduling; isolated callers do not wait")
     parser.add_argument("--stage-timeout", type=int, default=6 * 60 * 60, help="seconds per writer stage / snapshot command")
     parser.add_argument("--max-total-hours", type=float, default=12.0,
                         help="stop before a new stage after this wall-time budget")
@@ -4060,6 +4070,10 @@ def parse_args(argv=None):
         parser.error("--meta-publish-close-coalesce-window-us must be 0..5000")
     if args.profile != "writepath" and args.meta_publish_close_coalesce_window_us:
         parser.error("--meta-publish-close-coalesce-window-us is only for the writepath profile")
+    if args.profile != "writepath" and args.meta_publish_close_coalesce_auto:
+        parser.error("--meta-publish-close-coalesce-auto is only for the writepath profile")
+    if args.meta_publish_close_coalesce_auto and args.meta_publish_close_coalesce_window_us:
+        parser.error("--meta-publish-close-coalesce-auto and --meta-publish-close-coalesce-window-us are mutually exclusive")
     if args.profile == "oldcmp":
         if args.compare_scale is None:
             parser.error("--profile oldcmp requires one explicit --compare-scale")
