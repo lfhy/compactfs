@@ -1,3 +1,5 @@
+2026-12-11 Next（当前 HEAD 五条线复验已闭 scoped）：不要重跑本轮 8.69s/18.68s/0.83s/8.029s 矩阵。下一步只剩真正未闭合的外部或长时门禁：HashiCorp 生产默认切换与跨机/operator、started-rollback 外部 operator/跨机、RAID/EC 2–4h 物理/热插拔/torn write、direct/session 24h、写路径 direct+FUSE 混合 c32/长尾。任何新默认必须绑定 crash-prefix、全量校验和同 ELF A/B。
+
 2026-12-11 Next（soak ELF SHA 已接）：下一次 direct/session 长 soak 必须用 runner-built ELF、设置 `CPFS_SUPERVISOR_BINARY_SHA256` 并保留 `-v` 起始日志；不要重跑当前已闭的 3000 轮短门禁。继续按五条线复审顺序推进 HashiCorp 三 voter/leader SIGKILL、六成员 started-rollback、RAID/EC dm EIO 与 direct+FUSE 混合 c32。跨机、物理掉电、24h、K8s/HSM/远程审计与正式性能始终 OPEN。
 
 2026-12-11 Next（五条线复审 @ `466d05fd`）：先复验本 HEAD 的 HashiCorp 三 voter supervisor+leader SIGKILL 与六成员 started-rollback 单一链，不重跑已闭矩阵；同时复跑 RAID/EC 真实 dm EIO 叠加重建写。随后给 direct/session 长 soak fixture 增加启动 ELF SHA 记录与缺失 fail-fast，再考虑 direct+FUSE 混合 c32/长尾。生产默认仍 weighted；跨机、物理掉电、24h、K8s/HSM/远程审计与正式性能始终 OPEN。见 docs/multiwriter-five-track-review-466d05fd-20261211.md。
