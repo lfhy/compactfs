@@ -1103,6 +1103,64 @@ func (n *Node) AddVoter(ctx context.Context, id, address string) error {
 	return n.waitFuture(ctx, future, "add voter")
 }
 
+// TransferLeadership moves active leadership to another voter named by the
+// live plan. It is the safe first step for decommissioning the current leader:
+// the caller then waits for the returned observation, installs the successor
+// plan on the survivors and submits RemoveServer through the new leader. This
+// method never changes membership by itself.
+func (n *Node) TransferLeadership(ctx context.Context, id string) error {
+	if n == nil {
+		return ErrClosed
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	n.membershipMu.Lock()
+	defer n.membershipMu.Unlock()
+	plan := n.membership.Load()
+	if plan == nil {
+		return ErrMembershipPlanRequired
+	}
+	target, ok := plan.EffectiveMember(id)
+	if !ok || strings.TrimSpace(target.Address) == "" {
+		return fmt.Errorf("%w: %q", ErrMemberNotPlanned, id)
+	}
+	if id == n.opts.NodeID {
+		return fmt.Errorf("%w: cannot transfer leadership to local node %q", ErrMembershipPlan, id)
+	}
+	engine, err := n.running()
+	if err != nil {
+		return err
+	}
+	futureErr := n.waitFuture(ctx, engine.LeadershipTransferToServer(
+		raft.ServerID(id), raft.ServerAddress(target.Address)), "transfer leadership")
+	timeout := n.opts.Timeout
+	if timeout <= 0 {
+		timeout = defaultCallTimeout
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		status := n.Status()
+		if status.LeaderID == id && status.State != "Leader" {
+			return nil
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		if time.Now().After(deadline) {
+			if futureErr != nil {
+				return futureErr
+			}
+			return fmt.Errorf("hashicorpraft: leadership transfer to %q was acknowledged but not observed within %s", id, timeout)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+}
+
 // RemoveServer submits one planned voter removal. Only a current member that
 // the plan deliberately omits can be removed; removing a member still named by
 // the plan requires publishing a new plan first. This prevents an accidental

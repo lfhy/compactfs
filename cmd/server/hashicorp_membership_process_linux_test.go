@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -89,15 +88,12 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 
 	reserve := func() string {
 		t.Helper()
-		listener, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		address := listener.Addr().String()
-		if err := listener.Close(); err != nil {
-			t.Fatal(err)
-		}
-		return address
+		// Port zero hands out addresses from the ephemeral range. Another
+		// loopback connection in this fixture can claim the probe-close gap and
+		// make a later Raft listener fail with EADDRINUSE. Keep every child
+		// endpoint in the owned non-ephemeral range and hold the claim until the
+		// process cleanup has run.
+		return backupFreeAddress(t)
 	}
 	const metaCount = 4
 	metaAddresses := make([]string, metaCount)
@@ -231,19 +227,27 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	if leader.index == 3 {
 		t.Fatalf("unexpected leader from join-only meta-4 before AddVoter: %+v", leader.status)
 	}
-	membership := func(index int, method string, request any) metaAuthorityMembershipResult {
+	membershipCall := func(index int, method string, request any) (metaAuthorityMembershipResult, error) {
 		t.Helper()
 		endpoint, err := clusterruntime.ControlEndpoint("http://" + metaAddresses[index])
 		if err != nil {
-			t.Fatal(err)
+			return metaAuthorityMembershipResult{}, err
 		}
 		rpc, err := cluster.DialRPC(ctx, endpoint, adminConfig.RPCConfig())
 		if err != nil {
-			t.Fatalf("dial membership control: %v", err)
+			return metaAuthorityMembershipResult{}, fmt.Errorf("dial membership control: %w", err)
 		}
 		defer rpc.Close()
 		var result metaAuthorityMembershipResult
 		if err := rpc.Call(ctx, method, request, &result); err != nil {
+			return metaAuthorityMembershipResult{}, err
+		}
+		return result, nil
+	}
+	membership := func(index int, method string, request any) metaAuthorityMembershipResult {
+		t.Helper()
+		result, err := membershipCall(index, method, request)
+		if err != nil {
 			t.Fatalf("%s: %v", method, err)
 		}
 		return result
@@ -389,6 +393,22 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	// authenticated admin RPC. meta-3 keeps running on revision 1 until the Raft
 	// configuration log removes it, which proves the plan is authorization rather
 	// than membership truth.
+	leader = waitMetaRuntimeLeader(t, ctx, metaAddresses, metaProcesses, clientHTTP)
+	if leader.index != 2 {
+		transferRequest := metaAuthorityMembershipRequest{ID: ids[2]}
+		transferRequest.ApprovalToken = approve(leader.index, metaApprovalActionTransfer, "", ids[2], "")
+		if _, err := membershipCall(leader.index, "authority.membership.transfer", transferRequest); err != nil {
+			// A leader handoff may close the initiating RPC connection after the
+			// upstream transfer future has already armed TimeoutNow. The next
+			// census is the outcome proof; do not infer success from this error.
+			t.Logf("leadership transfer RPC ended during handoff: %v", err)
+		}
+		leader = waitMetaRuntimeLeader(t, ctx, metaAddresses, metaProcesses, clientHTTP)
+		if leader.index != 2 {
+			t.Fatalf("leadership transfer selected meta-%d, want meta-3 for the self-removal drill", leader.index+1)
+		}
+		t.Logf("meta-3 became leader through the authenticated transfer RPC before self-removal")
+	}
 	for _, index := range []int{0, 1, 3} {
 		installed := installPlan(index, plan2)
 		if installed.PlanRevision != 2 || installed.PlanDigest != plan2.Digest || installed.PlanMemberCount != 3 {
@@ -396,14 +416,21 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 		}
 	}
 	leader = waitMetaRuntimeLeader(t, ctx, metaAddresses, metaProcesses, clientHTTP)
-	if leader.index == 2 {
-		// A leader cannot reliably remove itself in this fixture; stop meta-3
-		// first so a survivor that has already installed plan revision 2 can
-		// commit the configuration change. Every survivor still proves the
-		// online plan install above.
-		metaProcesses[2].terminate(t)
-		metaProcesses[2] = nil
-		leader = waitMetaRuntimeLeaderExcept(t, ctx, metaAddresses, metaProcesses, clientHTTP, 2)
+	if leader.index != 2 {
+		t.Fatalf("removal target meta-3 is not the live leader before its own removal: meta-%d", leader.index+1)
+	}
+	// Decommission the live leader through the operator sequence: transfer
+	// leadership away first, then let the newly elected survivor commit
+	// RemoveServer. The old process keeps its revision-1 plan until it is
+	// stopped, but it must not retain leadership or advance the removed config.
+	transferRequest := metaAuthorityMembershipRequest{ID: ids[0]}
+	transferRequest.ApprovalToken = approve(2, metaApprovalActionTransfer, "", ids[0], "")
+	if _, err := membershipCall(2, "authority.membership.transfer", transferRequest); err != nil {
+		t.Logf("live leader self-removal transfer RPC ended during handoff: %v", err)
+	}
+	leader = waitMetaRuntimeLeaderExcept(t, ctx, metaAddresses, metaProcesses, clientHTTP, 2)
+	if oldStatus, err := readMetaRuntimeStatus(ctx, "http://"+metaAddresses[2], clientHTTP); err != nil || oldStatus.LeaderID == ids[2] {
+		t.Fatalf("former live leader meta-3 retained leadership after transfer: status=%+v err=%v", oldStatus, err)
 	}
 	removeRequest := metaAuthorityMembershipRequest{ID: ids[2]}
 	removeRequest.ApprovalToken = approve(leader.index, metaApprovalActionRemove, "", ids[2], "")
@@ -579,7 +606,7 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	}
 	for _, method := range []string{
 		"authority.membership.approve", "authority.membership.plan", "authority.membership.add",
-		"authority.membership.remove", "authority.membership.certificate",
+		"authority.membership.remove", "authority.membership.transfer", "authority.membership.certificate",
 	} {
 		if audited[method] == 0 {
 			t.Fatalf("missing successful %s audit event across Meta processes: %+v", method, audited)

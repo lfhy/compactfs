@@ -158,6 +158,25 @@ func newMetaAuthorityMembershipHandler(authority *cm.Authority, approvals *metaA
 			}
 			result.CertificateFingerprint = fingerprint
 			return result, nil
+		case "authority.membership.transfer":
+			var request metaAuthorityMembershipRequest
+			decoder := json.NewDecoder(bytes.NewReader(raw))
+			decoder.DisallowUnknownFields()
+			if err := decoder.Decode(&request); err != nil {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, err.Error())
+			}
+			request.ID = strings.TrimSpace(request.ID)
+			if request.ID == "" || request.Address != "" {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "transfer requires only a member id")
+			}
+			binding, bindingErr := normalizeMetaApprovalBinding(metaApprovalActionTransfer, "", request.ID, "")
+			if err := consume(request.ApprovalToken, binding, bindingErr); err != nil {
+				return nil, err
+			}
+			if err := authority.TransferHashiCorpLeadership(ctx, request.ID); err != nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, err.Error())
+			}
+			return metaAuthorityMembershipState(ctx, authority)
 		case "authority.membership.add", "authority.membership.remove":
 			var request metaAuthorityMembershipRequest
 			decoder := json.NewDecoder(bytes.NewReader(raw))

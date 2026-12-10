@@ -16,6 +16,7 @@ const (
 	metaApprovalActionCertificate = "certificate"
 	metaApprovalActionAdd         = "add"
 	metaApprovalActionRemove      = "remove"
+	metaApprovalActionTransfer    = "transfer"
 	maxMetaApprovalEntries        = 1024
 )
 
@@ -120,12 +121,12 @@ func normalizeMetaApprovalBinding(action, planDigest, target, evidenceDigest str
 		if binding.EvidenceDigest != "" {
 			return metaApprovalBinding{}, errors.New("add approval does not take certificate evidence")
 		}
-	case metaApprovalActionRemove:
+	case metaApprovalActionRemove, metaApprovalActionTransfer:
 		if binding.Target == "" || strings.Contains(binding.Target, "@") {
-			return metaApprovalBinding{}, errors.New("remove approval target must be a member id")
+			return metaApprovalBinding{}, fmt.Errorf("%s approval target must be a member id", binding.Action)
 		}
 		if binding.EvidenceDigest != "" {
-			return metaApprovalBinding{}, errors.New("remove approval does not take certificate evidence")
+			return metaApprovalBinding{}, fmt.Errorf("%s approval does not take certificate evidence", binding.Action)
 		}
 	default:
 		return metaApprovalBinding{}, fmt.Errorf("unknown approval action %q", binding.Action)

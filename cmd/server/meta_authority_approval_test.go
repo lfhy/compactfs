@@ -125,6 +125,8 @@ func TestMetaAuthorityApprovalBindingValidation(t *testing.T) {
 		{"add-bad-shape", metaApprovalActionAdd, "", "meta-4", "", true},
 		{"remove", metaApprovalActionRemove, "", "meta-4", "", false},
 		{"remove-address", metaApprovalActionRemove, "", "meta-4@127.0.0.1:9444", "", true},
+		{"transfer", metaApprovalActionTransfer, "", "meta-4", "", false},
+		{"transfer-address", metaApprovalActionTransfer, "", "meta-4@127.0.0.1:9444", "", true},
 		{"unknown", "rotate", valid, "", "", true},
 	}
 	for _, tc := range cases {

@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -56,29 +57,89 @@ func (s *backupService) stop(t *testing.T) {
 	}
 }
 
+const (
+	backupAddressFirst = 20000
+	backupAddressLast  = 29999
+)
+
 var backupTestAddresses = struct {
 	sync.Mutex
+	next int
 	used map[string]bool
 }{used: map[string]bool{}}
 
+// backupFreeAddress chooses below Linux's ephemeral range. Probing port zero
+// and closing it before a child process binds leaves a race with unrelated
+// outbound connections; a long serial soak hit that race and then blocked in
+// the kernel listen syscall. Claims are released by t.Cleanup after the owned
+// service/listener cleanups (LIFO), so a bounded serial -count run can reuse
+// the scan range.
 func backupFreeAddress(t *testing.T) string {
 	t.Helper()
-	for {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		address := l.Addr().String()
-		// A previously launched goroutine may not have bound its listener
-		// yet. Do not hand the same address to another owned test service.
+	const span = backupAddressLast - backupAddressFirst + 1
+	listenConfig := net.ListenConfig{}
+	listenConfig.SetMultipathTCP(false)
+	for attempt := 0; attempt < span; attempt++ {
 		backupTestAddresses.Lock()
-		duplicate := backupTestAddresses.used[address]
+		port := backupAddressFirst + backupTestAddresses.next%span
+		backupTestAddresses.next++
+		address := fmt.Sprintf("127.0.0.1:%d", port)
+		if backupTestAddresses.used[address] {
+			backupTestAddresses.Unlock()
+			continue
+		}
 		backupTestAddresses.used[address] = true
 		backupTestAddresses.Unlock()
-		_ = l.Close()
-		if !duplicate {
-			return address
+
+		listener, err := listenConfig.Listen(context.Background(), "tcp", address)
+		if err != nil {
+			backupTestAddresses.Lock()
+			delete(backupTestAddresses.used, address)
+			backupTestAddresses.Unlock()
+			continue
 		}
+		_ = listener.Close()
+		t.Cleanup(func() {
+			backupTestAddresses.Lock()
+			delete(backupTestAddresses.used, address)
+			backupTestAddresses.Unlock()
+		})
+		return address
+	}
+	t.Fatalf("no free owned test address in %d..%d", backupAddressFirst, backupAddressLast)
+	return ""
+}
+
+var backupProbeClient = &http.Client{
+	Timeout: 2 * time.Second,
+	Transport: &http.Transport{
+		DisableKeepAlives: true,
+	},
+}
+
+func TestBackupFreeAddressesUseOwnedRange(t *testing.T) {
+	seen := make(map[string]bool)
+	listenConfig := net.ListenConfig{}
+	listenConfig.SetMultipathTCP(false)
+	for i := 0; i < 64; i++ {
+		address := backupFreeAddress(t)
+		if seen[address] {
+			t.Fatalf("duplicate claimed address %s", address)
+		}
+		seen[address] = true
+		host, portText, err := net.SplitHostPort(address)
+		if err != nil {
+			t.Fatalf("split %q: %v", address, err)
+		}
+		port, err := strconv.Atoi(portText)
+		if err != nil || host != "127.0.0.1" || port < backupAddressFirst || port > backupAddressLast {
+			t.Fatalf("address %q is outside owned range", address)
+		}
+		listener, err := listenConfig.Listen(context.Background(), "tcp", address)
+		if err != nil {
+			t.Fatalf("claimed address %q is not bindable: %v", address, err)
+		}
+		_ = listener.Close()
 	}
 }
 
@@ -86,7 +147,7 @@ func backupWaitReady(t *testing.T, endpoint string) {
 	t.Helper()
 	deadline := time.Now().Add(8 * time.Second)
 	for {
-		response, err := http.Get(endpoint + "/healthz")
+		response, err := backupProbeClient.Get(endpoint + "/healthz")
 		if err == nil {
 			status := response.StatusCode
 			_ = response.Body.Close()

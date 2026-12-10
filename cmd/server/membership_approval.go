@@ -36,9 +36,9 @@ func (c *membershipApproveCommand) Init(args ...string) error {
 	f.ConfigFiles(configPath).Name("config").Alias("c")
 	f.StringConfigVar(&c.config, "cluster-config", "membership_approve", "credentials", "", "admin role JSON")
 	f.StringConfigVar(&c.server, "server", "membership_approve", "server", "", "exact Meta control URL")
-	f.StringConfigVar(&c.action, "action", "membership_approve", "action", "", "plan|certificate|add|remove")
+	f.StringConfigVar(&c.action, "action", "membership_approve", "action", "", "plan|certificate|add|remove|transfer")
 	f.StringConfigVar(&c.planDigest, "plan-digest", "membership_approve", "plan_digest", "", "lowercase SHA-256 plan digest")
-	f.StringConfigVar(&c.target, "target", "membership_approve", "target", "", "id@address for add, member id for remove")
+	f.StringConfigVar(&c.target, "target", "membership_approve", "target", "", "id@address for add, member id for remove/transfer")
 	f.StringConfigVar(&c.evidence, "evidence", "membership_approve", "evidence", "", "certificate leaf SHA-256 for certificate")
 	f.DurationConfigVar(&c.timeout, "timeout", "membership_approve", "timeout", 2*time.Minute, "whole RPC deadline")
 	if err := f.Parse(args); err != nil {

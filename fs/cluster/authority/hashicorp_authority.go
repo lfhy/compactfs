@@ -1029,6 +1029,18 @@ func (a *Authority) AddHashiCorpVoter(ctx context.Context, id, address string) e
 	return r.node.AddVoter(ctx, id, address)
 }
 
+// TransferHashiCorpLeadership moves active leadership to another planned
+// voter. Operators use it before removing the current leader: the next plan
+// omits that node, survivors install it, and the newly elected leader commits
+// RemoveServer. It does not alter membership or the acknowledgement boundary.
+func (a *Authority) TransferHashiCorpLeadership(ctx context.Context, id string) error {
+	r, err := a.hashicorpRuntime()
+	if err != nil {
+		return err
+	}
+	return r.node.TransferLeadership(ctx, id)
+}
+
 // RemoveHashiCorpServer commits one planned voter removal.
 func (a *Authority) RemoveHashiCorpServer(ctx context.Context, id string) error {
 	r, err := a.hashicorpRuntime()

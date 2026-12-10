@@ -197,6 +197,74 @@ func TestMembershipPlanGatesEngineMembershipCalls(t *testing.T) {
 	}
 }
 
+func TestLeadershipTransferToPlannedVoter(t *testing.T) {
+	root := t.TempDir()
+	ids := []string{"node-1", "node-2", "node-3"}
+	addrs := []string{testTCPAddr(t), testTCPAddr(t), testTCPAddr(t)}
+	bootstrap := make([]Member, len(ids))
+	for i := range ids {
+		bootstrap[i] = Member{ID: ids[i], Address: addrs[i]}
+	}
+	plan := membershipPlanForTest(t, 1, "", nil, bootstrap, bootstrap)
+	nodes := make([]*Node, len(ids))
+	for i := range ids {
+		dir := root + "/" + ids[i]
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := PublishMembershipPlan(dir, plan); err != nil {
+			t.Fatal(err)
+		}
+		nodes[i], _ = openMembershipTestNode(t, dir, ids[i], addrs[i], bootstrap, plan, false)
+	}
+	t.Cleanup(func() {
+		for _, node := range nodes {
+			if node != nil {
+				_ = node.Close()
+			}
+		}
+	})
+	leader := waitMembershipLeader(t, nodes)
+	localID := leader.Status().NodeID
+	if err := leader.TransferLeadership(context.Background(), localID); !errors.Is(err, ErrMembershipPlan) {
+		t.Fatalf("local leadership transfer err=%v", err)
+	}
+	if err := leader.TransferLeadership(context.Background(), "node-missing"); !errors.Is(err, ErrMemberNotPlanned) {
+		t.Fatalf("unplanned leadership transfer err=%v", err)
+	}
+	targetID := ""
+	for _, id := range ids {
+		if id != localID {
+			targetID = id
+			break
+		}
+	}
+	var target *Node
+	for _, node := range nodes {
+		if node.Status().NodeID == targetID {
+			target = node
+		}
+	}
+	if target == nil {
+		t.Fatalf("target %s node not found", targetID)
+	}
+	if err := leader.TransferLeadership(context.Background(), targetID); err != nil {
+		t.Fatalf("transfer leadership to %s: %v", targetID, err)
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for time.Now().Before(deadline) {
+		status := target.Status()
+		if status.State == "Leader" && status.LeaderID == targetID {
+			if _, err := target.Propose(context.Background(), []byte("after-transfer")); err != nil {
+				t.Fatalf("propose after leadership transfer: %v", err)
+			}
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("target %s did not become leader: %+v", targetID, target.Status())
+}
+
 type membershipTestFSM struct {
 	mu    sync.Mutex
 	state map[string]string

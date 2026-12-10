@@ -106,7 +106,7 @@ func metaAuditMethod(method string) bool {
 	switch method {
 	case "authority.membership.plan", "authority.membership.certificate",
 		"authority.membership.approve",
-		"authority.membership.add", "authority.membership.remove",
+		"authority.membership.add", "authority.membership.remove", "authority.membership.transfer",
 		cm.MethodMigrationFence, cm.MethodMigrationFenceBegin, cm.MethodMigrationClear,
 		cm.MethodDeletionFenceEnd, cm.MethodMigrationOperationBegin, cm.MethodMigrationOperationEnd,
 		cm.MethodMigrationOperationProof, cm.MethodMigrationCaptureSource, cm.MethodMigrationCaptureInit,
