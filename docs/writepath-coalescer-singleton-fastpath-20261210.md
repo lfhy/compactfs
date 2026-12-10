@@ -70,9 +70,35 @@ runs 均为顺序 fresh cluster，并非交错；只作方向性诊断。
 快约 11.5% 与 27.8%。c=2 仍比关闭慢约 7.6%，是 batch-of-two 固定成本，当前保留
 默认关闭并记为 OPEN；不能把本表当作正式性能、跨机或掉电资格。
 
+## 3.1 Clean commit `af7999c4` 复验
+
+提交后从 clean source 重新 build，同一 ELF SHA-256
+`4eeffd7c4a31149073610598e40a752618b2fbc87bc0cb7e71abac5a344a79e1`
+分别运行 on25 与 off；两者仍是顺序 fresh cluster，不是交错。
+
+- on25：`/srv/compactfs-xfs/disk4/coalesce-fastpath-clean-on25-af7999c4-20261210.json`
+  SHA-256 `3f8b2a7901e091258dbb14b3dc9d3ad2d0a96429c234a7c84e1659bd767310d8`
+- off：`/srv/compactfs-xfs/disk4/coalesce-fastpath-clean-off-af7999c4-20261210.json`
+  SHA-256 `09a9fd33ac5985d5bf61791f8bfdefc7b265306bf35296554fa253fc53bc1006`
+
+| c | off wall s | on25 wall s | on/off | off p50 µs | on p50 µs | off p99 µs | on p99 µs |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 129.216 | 130.323 | +0.86% | 9,039 | 9,039 | 12,408 | 12,165 |
+| 2 | 91.159 | 99.667 | +9.33% | 13,167 | 15,125 | 20,356 | 19,566 |
+| 4 | 82.145 | 74.084 | -9.81% | 24,327 | 21,179 | 40,710 | 39,129 |
+| 8 | 78.592 | 58.870 | -25.09% | 48,652 | 31,470 | 93,519 | 54,790 |
+
+每 cell 仍是 10,000/10,000 `durable_closed`、0 failures、full readback；off 的 c2/c4
+分别有 5/1 个 `create_lease_fallback`，on 全部为 combined，都不是被当作成功的
+unknown/indeterminate。报告仍是 `rf3_verification=not_run`。
+
+clean 结果与 dirty 方向一致：c1 已回到 off 的约 0.9% 范围；c4 约 9.8%、
+c8 约 25.1% 快于 off；c2 仍慢约 9.3%。因此默认继续关闭，c2 的 batch-of-two
+固定成本仍是 OPEN。
+
 ## 4. 未闭合
 
-- clean source、同一 ELF 的交错/多轮复验尚未完成；
+- 同一 ELF 只做了顺序 on→off，不是交错多轮；不能量化宿主漂移；
 - c=2 低频形态仍负收益；需要不同批次策略或服务端两调用路径的证据；
 - 跨 Client/进程聚合、32+ writer 尾延迟、真实 FUSE/Afero/NBD 形态；
 - 跨物理机、物理掉电、24h、正式性能资格。
