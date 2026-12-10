@@ -51,13 +51,19 @@ compactfs server drain end --cluster-config ... \
 - `--expect-node` 防止把 follower 目标静默改道成 leader。
 - `status` 是 contacted 进程的 applied 视图；不确定是否已 apply 时查 status，
   不得盲目重放 begin。
-- follower 的提前排除（让尚未服务的成员当选后也不发布）**尚未实现**；需要维护的
-  follower 应通过成员变更或停进程处理，不能声称已支持。
+- `--expect-node` 指向健康 applied voter follower 时，由其转发自身 Authority status，
+  稳定 leader 复核 exact term/cluster/engine/epoch/applied/membership 后提交 v2
+  `phase=preserving`；该成员仍投票/复制，但后续当选不得发布 Files，直到 exact End。
+  migration-hold 下的 follower drain 仍未实现。
 - under-migration（inactive + hold）走
   `drain begin --migration-id <id> --token <token>`，与 preflight 的 active 前提不同。
 
 ## 3. 引擎切换与 started-rollback
 
+- fresh root-set 的 `prepare` 若在部分 destination 已发布后中断，可用同一 source、
+  target 和 destination map 重试。实现只采纳 source cut/target digest 精确匹配且无
+  `authority.db` 的 destination 或 deterministic staging root，并补齐缺失成员；
+  destination 与 staging 同时存在、stage 漂移或 source 变化必须保留现场并停止。
 - 使用 `server migration-rollout step` 的显式 destination engine/version、完整性
   evidence 与 quarantine 根；任何缺字段、digest 漂移或 phase 不匹配都在外部 stop/fence
   之前 fail closed。
@@ -85,6 +91,9 @@ compactfs server drain end --cluster-config ... \
 - drain 后重启仍 503：不要清 fence、不要手工删 drain 记录；按 exact End 或保留现场。
 - migration/reverse 的 digest、cut、domain watermark 任一不一致：fail closed，保留
   quarantine 与原始 source。
+- root-set `prepare` 被 SIGKILL 后先检查 destination/staging；同一命令可补齐 exact
+  partial set，但 destination 与 staging 并存、stage 内容漂移或 source cut 改变时不得
+  删除任一侧，必须保留现场。该重试只闭合单目录发布前缀，不是跨目录事务。
 - 生产默认切换、跨机、物理掉电与 24h 结论不在本契约内；缺少这些证据时不得宣称
   Multi-Writer 生产完成。
 

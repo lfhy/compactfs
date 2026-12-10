@@ -73,6 +73,124 @@ func TestPrepareHashiCorpAuthorityRootSetStagesFreshRootsAndRollsBack(t *testing
 	}
 }
 
+func TestPrepareHashiCorpAuthorityRootSetResumesInterruptedPublication(t *testing.T) {
+	root, source, authorityManifest, target := hashicorpAuthorityRootSetFixture(t)
+	destinations := make(map[string]string, len(target.Members))
+	for _, member := range target.Members {
+		destinations[member.NodeID] = filepath.Join(root, "dest", member.NodeID)
+	}
+	quarantine := filepath.Join(root, "quarantine")
+	if err := PrepareHashiCorpAuthorityRootSet(source, target, destinations, quarantine); err != nil {
+		t.Fatal(err)
+	}
+
+	first := target.Members[0].NodeID
+	second := target.Members[1].NodeID
+	third := target.Members[2].NodeID
+	firstMigration := readAuthorityRootSetTestFile(t, filepath.Join(destinations[first], authorityMigrationFile))
+	firstTarget := readAuthorityRootSetTestFile(t, filepath.Join(destinations[first], hashicorpTargetManifestFile))
+	sourceDatabase := readAuthorityRootSetTestFile(t, filepath.Join(source, authorityDatabaseFileName))
+	stage := hashicorpAuthorityRootStagePath(destinations[second], authorityManifest.MigrationID, second)
+	if err := os.Rename(destinations[second], stage); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(destinations[third]); err != nil {
+		t.Fatal(err)
+	}
+
+	// This state models a process stopped after publishing member-a and member-b
+	// to their deterministic staging path, before member-c was staged or either
+	// remaining destination was published. Retry must preserve the completed root
+	// and adopt only the exact manifest-only staging evidence.
+	if err := PrepareHashiCorpAuthorityRootSet(source, target, destinations, quarantine); err != nil {
+		t.Fatalf("resume interrupted root-set publication: %v", err)
+	}
+	if got := readAuthorityRootSetTestFile(t, filepath.Join(destinations[first], authorityMigrationFile)); string(got) != string(firstMigration) {
+		t.Fatal("resume rewrote the already published migration manifest")
+	}
+	if got := readAuthorityRootSetTestFile(t, filepath.Join(destinations[first], hashicorpTargetManifestFile)); string(got) != string(firstTarget) {
+		t.Fatal("resume rewrote the already published target manifest")
+	}
+	if got := readAuthorityRootSetTestFile(t, filepath.Join(source, authorityDatabaseFileName)); string(got) != string(sourceDatabase) {
+		t.Fatal("resume changed the stopped source database")
+	}
+	if _, err := os.Lstat(stage); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("adopted staging root remains after publication: %v", err)
+	}
+	for _, member := range target.Members {
+		if err := validateHashiCorpAuthorityRoot(destinations[member.NodeID], authorityManifest, target); err != nil {
+			t.Fatalf("resumed root %q is invalid: %v", member.NodeID, err)
+		}
+	}
+	if err := ValidateHashiCorpAuthorityRootSet(target, authorityManifest, destinations); err != nil {
+		t.Fatalf("resumed root set is invalid: %v", err)
+	}
+}
+
+func TestPrepareHashiCorpAuthorityRootSetRejectsAmbiguousOrDriftedStaging(t *testing.T) {
+	root, source, authorityManifest, target := hashicorpAuthorityRootSetFixture(t)
+	destinations := make(map[string]string, len(target.Members))
+	for _, member := range target.Members {
+		destinations[member.NodeID] = filepath.Join(root, "dest", member.NodeID)
+	}
+	quarantine := filepath.Join(root, "quarantine")
+	if err := PrepareHashiCorpAuthorityRootSet(source, target, destinations, quarantine); err != nil {
+		t.Fatal(err)
+	}
+	first := target.Members[0].NodeID
+	second := target.Members[1].NodeID
+	third := target.Members[2].NodeID
+	firstMigration := readAuthorityRootSetTestFile(t, filepath.Join(destinations[first], authorityMigrationFile))
+	sourceDatabase := readAuthorityRootSetTestFile(t, filepath.Join(source, authorityDatabaseFileName))
+	stage := hashicorpAuthorityRootStagePath(destinations[second], authorityManifest.MigrationID, second)
+	if err := os.Rename(destinations[second], stage); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(destinations[third]); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(HashiCorpTargetManifestPath(stage), []byte("{\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := PrepareHashiCorpAuthorityRootSet(source, target, destinations, quarantine); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("drifted staging root err=%v, want ErrMigrationMismatch", err)
+	}
+	if got := readAuthorityRootSetTestFile(t, filepath.Join(destinations[first], authorityMigrationFile)); string(got) != string(firstMigration) {
+		t.Fatal("failed resume rewrote the completed root")
+	}
+	if got := readAuthorityRootSetTestFile(t, filepath.Join(source, authorityDatabaseFileName)); string(got) != string(sourceDatabase) {
+		t.Fatal("failed resume changed the stopped source")
+	}
+	if _, err := os.Lstat(destinations[third]); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("failed resume created the missing destination: %v", err)
+	}
+	if _, err := os.Lstat(stage); err != nil {
+		t.Fatalf("failed resume removed drifted staging evidence: %v", err)
+	}
+
+	// A destination plus its deterministic staging entry is ambiguous even when
+	// both individually contain valid evidence. Do not guess which publication
+	// won or delete either copy.
+	if err := os.RemoveAll(stage); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(stage, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := PrepareHashiCorpAuthorityRootSet(source, target, destinations, quarantine); !errors.Is(err, ErrMigrationMismatch) {
+		t.Fatalf("ambiguous destination/staging pair err=%v, want ErrMigrationMismatch", err)
+	}
+}
+
+func readAuthorityRootSetTestFile(t *testing.T, path string) []byte {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
 func TestPrepareHashiCorpAuthorityRootSetRejectsUnsafeMapsAndDrift(t *testing.T) {
 	root, source, _, target := hashicorpAuthorityRootSetFixture(t)
 	base := func() map[string]string {

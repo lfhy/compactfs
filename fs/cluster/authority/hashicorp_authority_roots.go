@@ -21,9 +21,11 @@ import (
 
 // PrepareHashiCorpAuthorityRootSet publishes one fresh first-start root per
 // target member. The source is locked and reread before any destination is
-// touched. Existing complete roots are accepted idempotently; a partial set
-// or a changed source fails closed. Publication is per-directory and therefore
-// does not claim a cross-directory transaction.
+// touched. Existing complete roots and deterministic, validated staging roots
+// left by an interrupted publication are accepted as resumable evidence; an
+// ambiguous destination/staging pair, malformed staging root or changed source
+// fails closed. Publication remains per-directory and therefore does not claim
+// a cross-directory transaction.
 //
 // The roots contain no authority.db, authority-engine.json, or HashiCorp WAL.
 // The target process creates its local empty Authority state and restores the
@@ -86,45 +88,66 @@ func PrepareHashiCorpAuthorityRootSet(sourceDirectory string, target HashiCorpTa
 		return fmt.Errorf("%w: source database cut differs from migration manifest", ErrMigrationMismatch)
 	}
 
-	memberIDs := targetMemberIDs(target)
-	present := 0
-	for _, nodeID := range memberIDs {
-		path := destinations[nodeID]
-		info, statErr := os.Lstat(path)
-		if statErr == nil {
-			if !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-				return fmt.Errorf("%w: Authority root for %q is not a regular directory", ErrMigrationMismatch, nodeID)
-			}
-			present++
-		} else if !errors.Is(statErr, os.ErrNotExist) {
-			return fmt.Errorf("%w: inspect Authority root for %q: %v", ErrMigrationMismatch, nodeID, statErr)
-		}
-	}
-	if present == len(memberIDs) {
-		for _, nodeID := range memberIDs {
-			if err := validateHashiCorpAuthorityRoot(destinations[nodeID], authorityManifest, target); err != nil {
-				return fmt.Errorf("%w: existing Authority root %q: %v", ErrMigrationMismatch, nodeID, err)
-			}
-		}
-		return nil
-	}
-	if present != 0 {
-		return fmt.Errorf("%w: Authority root set is partial (%d/%d members)", ErrMigrationMismatch, present, len(memberIDs))
-	}
-
 	type stagedRoot struct {
 		node, stage, destination string
+		ready                    bool
 	}
-	staged := make([]stagedRoot, 0, len(memberIDs))
+	memberIDs := targetMemberIDs(target)
+	pending := make([]stagedRoot, 0, len(memberIDs))
+	published := 0
+	for _, nodeID := range memberIDs {
+		destination := destinations[nodeID]
+		stage := hashicorpAuthorityRootStagePath(destination, authorityManifest.MigrationID, nodeID)
+		destinationInfo, destinationErr := os.Lstat(destination)
+		stageInfo, stageErr := os.Lstat(stage)
+		if destinationErr != nil && !errors.Is(destinationErr, os.ErrNotExist) {
+			return fmt.Errorf("%w: inspect Authority root for %q: %v", ErrMigrationMismatch, nodeID, destinationErr)
+		}
+		if stageErr != nil && !errors.Is(stageErr, os.ErrNotExist) {
+			return fmt.Errorf("%w: inspect staged Authority root for %q: %v", ErrMigrationMismatch, nodeID, stageErr)
+		}
+		destinationExists := destinationErr == nil
+		stageExists := stageErr == nil
+		if destinationExists && stageExists {
+			return fmt.Errorf("%w: Authority root %q has both destination and staged evidence", ErrMigrationMismatch, nodeID)
+		}
+		if destinationExists {
+			if !destinationInfo.IsDir() || destinationInfo.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("%w: Authority root for %q is not a regular directory", ErrMigrationMismatch, nodeID)
+			}
+			if err := validateHashiCorpAuthorityRoot(destination, authorityManifest, target); err != nil {
+				return fmt.Errorf("%w: existing Authority root %q: %v", ErrMigrationMismatch, nodeID, err)
+			}
+			published++
+			continue
+		}
+		if stageExists {
+			if !stageInfo.IsDir() || stageInfo.Mode()&os.ModeSymlink != 0 {
+				return fmt.Errorf("%w: staged Authority root for %q is not a regular directory", ErrMigrationMismatch, nodeID)
+			}
+			if err := validateHashiCorpAuthorityRoot(stage, authorityManifest, target); err != nil {
+				return fmt.Errorf("%w: staged Authority root %q: %v", ErrMigrationMismatch, nodeID, err)
+			}
+		}
+		pending = append(pending, stagedRoot{node: nodeID, stage: stage, destination: destination, ready: stageExists})
+	}
+	if published == len(memberIDs) {
+		return nil
+	}
+
+	// Only artifacts created by this call are quarantined on failure. A valid
+	// destination or staging root adopted from an interrupted earlier call is
+	// retained so an operator can retry with the same operation identity.
+	created := make([]stagedRoot, 0, len(pending))
 	quarantinePublished := func() error {
-		if len(staged) == 0 {
+		if len(created) == 0 {
 			return nil
 		}
 		if err := utils.MkdirAll(quarantineDirectory, 0700); err != nil {
 			return err
 		}
 		var joined error
-		for _, item := range staged {
+		for _, item := range created {
 			for _, path := range []string{item.stage, item.destination} {
 				info, statErr := os.Lstat(path)
 				if errors.Is(statErr, os.ErrNotExist) {
@@ -158,32 +181,30 @@ func PrepareHashiCorpAuthorityRootSet(sourceDirectory string, target HashiCorpTa
 		return joined
 	}
 	fail := func(cause error) error { return errors.Join(cause, quarantinePublished()) }
-	for _, nodeID := range memberIDs {
-		destination := destinations[nodeID]
-		if err := utils.MkdirAll(filepath.Dir(destination), 0700); err != nil {
+	for _, item := range pending {
+		if err := utils.MkdirAll(filepath.Dir(item.destination), 0700); err != nil {
 			return fail(err)
 		}
-		stage := destination + ".compactfs-authority-root-" + authorityManifest.MigrationID + "-" + hashicorpStateNodeSuffix(nodeID)
-		if _, statErr := os.Lstat(stage); statErr == nil {
-			return fail(fmt.Errorf("%w: Authority root staging directory already exists for %q", ErrMigrationMismatch, nodeID))
-		} else if !errors.Is(statErr, os.ErrNotExist) {
-			return fail(statErr)
+		if !item.ready {
+			if err := os.Mkdir(item.stage, 0700); err != nil {
+				return fail(fmt.Errorf("%w: create Authority root staging directory for %q: %v", ErrMigrationMismatch, item.node, err))
+			}
+			created = append(created, item)
+			if err := publishAuthorityMigration(item.stage, authorityManifest, nil); err != nil {
+				return fail(err)
+			}
+			if err := PublishHashiCorpTargetManifest(HashiCorpTargetManifestPath(item.stage), target); err != nil {
+				return fail(err)
+			}
+			if err := utils.SyncDir(item.stage); err != nil {
+				return fail(err)
+			}
 		}
-		if err := os.Mkdir(stage, 0700); err != nil {
-			return fail(fmt.Errorf("%w: create Authority root staging directory for %q: %v", ErrMigrationMismatch, nodeID, err))
-		}
-		staged = append(staged, stagedRoot{node: nodeID, stage: stage, destination: destination})
-		if err := publishAuthorityMigration(stage, authorityManifest, nil); err != nil {
-			return fail(err)
-		}
-		if err := PublishHashiCorpTargetManifest(HashiCorpTargetManifestPath(stage), target); err != nil {
-			return fail(err)
-		}
-		if err := utils.SyncDir(stage); err != nil {
-			return fail(err)
+		if err := validateHashiCorpAuthorityRoot(item.stage, authorityManifest, target); err != nil {
+			return fail(fmt.Errorf("%w: staged Authority root %q: %v", ErrMigrationMismatch, item.node, err))
 		}
 	}
-	for _, item := range staged {
+	for _, item := range pending {
 		if err := publishHashiCorpDirectoryNoReplace(item.stage, item.destination); err != nil {
 			return fail(fmt.Errorf("%w: publish Authority root %q: %v", ErrMigrationMismatch, item.node, err))
 		}
@@ -192,6 +213,10 @@ func PrepareHashiCorpAuthorityRootSet(sourceDirectory string, target HashiCorpTa
 		}
 	}
 	return nil
+}
+
+func hashicorpAuthorityRootStagePath(destination, migrationID, nodeID string) string {
+	return destination + ".compactfs-authority-root-" + migrationID + "-" + hashicorpStateNodeSuffix(nodeID)
 }
 
 // RollbackHashiCorpAuthorityRootSet validates and quarantines every present
