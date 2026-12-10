@@ -446,7 +446,9 @@ func authorityHCHandle(a *Authority, domains map[string]*authorityHCDomain, requ
 			err = statusErr
 			break
 		}
-		wanted := append(append([]hashicorpraft.Capability(nil), hashicorpCrossEngineFenceCapabilities...), hashicorpraft.Capability{Name: "compactfs.authority.migration-operation-hold", Version: 1})
+		wanted := append(append(append([]hashicorpraft.Capability(nil), hashicorpCrossEngineFenceCapabilities...),
+			hashicorpraft.Capability{Name: "compactfs.authority.migration-operation-hold", Version: 1}),
+			hashicorpServingDrainV2Capability)
 		err = r.node.AllVoterCapabilityBarrier(ctx, hashicorpStatus.Term, wanted)
 	case "view":
 		err = a.ViewBarrier(ctx, func(status Status) error {

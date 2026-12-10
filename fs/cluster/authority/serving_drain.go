@@ -404,6 +404,9 @@ func (a *Authority) beginServingDrainForMember(ctx context.Context, target Statu
 	if current, ok := a.ServingDrain(target.NodeID); ok {
 		return current, ErrServingDrained
 	}
+	if err := a.servingDrainV2CapabilityBarrier(ctx, status); err != nil {
+		return zero, err
+	}
 	if _, err := consensusEngineFromStatus(status); err != nil {
 		return zero, err
 	}
@@ -575,6 +578,9 @@ func (a *Authority) beginServingDrain(ctx context.Context, under *MigrationOpera
 	if current, ok := a.ServingDrain(status.NodeID); ok {
 		return current, ErrServingDrained
 	}
+	if err := a.servingDrainV2CapabilityBarrier(ctx, status); err != nil {
+		return zero, err
+	}
 	if _, err := consensusEngineFromStatus(status); err != nil {
 		return zero, err
 	}
@@ -667,16 +673,8 @@ func (a *Authority) endServingDrain(ctx context.Context, under *MigrationOperati
 	if status.Pending || status.Last != status.Committed || status.Committed != status.Applied {
 		return fmt.Errorf("%w: serving drain end requires a stable applied cut", ErrUnstableCut)
 	}
-	command := servingDrainCommand{Format: servingDrainFormat, Version: servingDrainVersion,
-		Operation: servingDrainCommandEnd, NodeID: nodeID, ID: id, Epoch: epoch}
-	if err := validateServingDrainCommand(command); err != nil {
-		return err
-	}
-	if current, ok := a.ServingDrain(nodeID); ok {
-		if current.ID != id || current.Epoch != epoch {
-			return fmt.Errorf("%w: active epoch %d id differs for %q", ErrServingDrainMismatch, current.Epoch, nodeID)
-		}
-	} else {
+	current, active := a.ServingDrain(nodeID)
+	if !active {
 		last, err := a.lastServingDrainRecord(nodeID)
 		if err != nil {
 			return err
@@ -685,6 +683,22 @@ func (a *Authority) endServingDrain(ctx context.Context, under *MigrationOperati
 			return ErrServingDrainNotFound
 		}
 		return nil
+	}
+	if current.ID != id || current.Epoch != epoch {
+		return fmt.Errorf("%w: active epoch %d id differs for %q", ErrServingDrainMismatch, current.Epoch, nodeID)
+	}
+	// Preserve the command version of a legacy active record. In particular, a
+	// v1 end remains decodable by an old voter that cannot consume v2 commands;
+	// only the new v2 record needs the all-voter protocol gate below.
+	command := servingDrainCommand{Format: servingDrainFormat, Version: current.Version,
+		Operation: servingDrainCommandEnd, NodeID: nodeID, ID: id, Epoch: epoch}
+	if err := validateServingDrainCommand(command); err != nil {
+		return err
+	}
+	if current.Version >= servingDrainVersion {
+		if err := a.servingDrainV2CapabilityBarrier(ctx, status); err != nil {
+			return err
+		}
 	}
 	if err := a.proposeServingDrainCommand(ctx, command, status.Applied, status.HeadHash); err != nil {
 		return err

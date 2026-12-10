@@ -197,3 +197,144 @@ func TestWeightedAuthorityFollowerServingDrainReplicatesAndClears(t *testing.T) 
 		return !ok
 	})
 }
+
+// TestWeightedAuthorityServingDrainV2RequiresEveryVoter covers the rolling
+// upgrade boundary for the v2 preserving record. A new begin and the clear of
+// an active v2 record must fail before proposal while any voter does not
+// advertise the independent serving-drain-v2 capability. Neither refusal may
+// append a control record or advance any member's application cut.
+func TestWeightedAuthorityServingDrainV2RequiresEveryVoter(t *testing.T) {
+	f := newWeightedAuthorityCluster(t, true)
+	leader := f.leader("a", "b", "c")
+
+	var target, blocker *weightedAuthorityNode
+	var targetStatus cm.Status
+	leaderStatus := leader.authority.Status()
+	awaitWeightedAuthority(t, func() bool {
+		var followers []*weightedAuthorityNode
+		for _, member := range f.members {
+			f.mu.Lock()
+			node := f.nodes[member.ID]
+			f.mu.Unlock()
+			if node == nil || node == leader {
+				continue
+			}
+			status := node.authority.Status()
+			if status.Role == cm.Follower && status.VotingReady && !status.Pending &&
+				status.LeaderID == leaderStatus.NodeID && status.Term == leaderStatus.Term &&
+				status.Last >= status.Committed && status.Committed >= status.Applied {
+				followers = append(followers, node)
+			}
+		}
+		if len(followers) < 2 {
+			return false
+		}
+		target, blocker = followers[0], followers[1]
+		targetStatus = target.authority.Status()
+		return true
+	})
+
+	type appliedCut struct {
+		last      uint64
+		committed uint64
+		applied   uint64
+	}
+	cuts := func() map[string]appliedCut {
+		out := make(map[string]appliedCut, len(f.members))
+		for _, member := range f.members {
+			f.mu.Lock()
+			node := f.nodes[member.ID]
+			f.mu.Unlock()
+			if node == nil {
+				continue
+			}
+			status := node.authority.Status()
+			out[member.ID] = appliedCut{last: status.Last, committed: status.Committed, applied: status.Applied}
+		}
+		return out
+	}
+	requireUnchanged := func(before, after map[string]appliedCut) {
+		t.Helper()
+		if len(before) != len(after) {
+			t.Fatalf("member cut set changed: before=%v after=%v", before, after)
+		}
+		for id, want := range before {
+			if got := after[id]; got != want {
+				t.Fatalf("capability refusal advanced %s: before=%+v after=%+v", id, want, got)
+			}
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	blocker.hideServingDrainV2Capability.Store(true)
+	beforeBegin := cuts()
+	if _, err := leader.authority.BeginServingDrainForMember(ctx, targetStatus); !errors.Is(err, cm.ErrNotReady) {
+		t.Fatalf("begin without serving-drain-v2 on one voter err=%v, want ErrNotReady", err)
+	}
+	requireUnchanged(beforeBegin, cuts())
+	for _, member := range f.members {
+		f.mu.Lock()
+		node := f.nodes[member.ID]
+		f.mu.Unlock()
+		if node == nil {
+			continue
+		}
+		if _, ok := node.authority.ServingDrain(targetStatus.NodeID); ok {
+			t.Fatalf("%s applied a drain after a definite capability refusal", member.ID)
+		}
+	}
+
+	blocker.hideServingDrainV2Capability.Store(false)
+	drain, err := leader.authority.BeginServingDrainForMember(ctx, targetStatus)
+	if err != nil {
+		t.Fatalf("begin after capability restoration: %v", err)
+	}
+	awaitWeightedAuthority(t, func() bool {
+		for _, member := range f.members {
+			f.mu.Lock()
+			node := f.nodes[member.ID]
+			f.mu.Unlock()
+			got, ok := node.authority.ServingDrain(targetStatus.NodeID)
+			if !ok || got.ID != drain.ID || got.Epoch != drain.Epoch {
+				return false
+			}
+		}
+		return true
+	})
+
+	blocker.hideServingDrainV2Capability.Store(true)
+	beforeEnd := cuts()
+	if err := leader.authority.EndServingDrain(ctx, targetStatus.NodeID, drain.ID, drain.Epoch); !errors.Is(err, cm.ErrNotReady) {
+		t.Fatalf("active v2 end without one voter capability err=%v, want ErrNotReady", err)
+	}
+	requireUnchanged(beforeEnd, cuts())
+	for _, member := range f.members {
+		f.mu.Lock()
+		node := f.nodes[member.ID]
+		f.mu.Unlock()
+		if node == nil {
+			continue
+		}
+		got, ok := node.authority.ServingDrain(targetStatus.NodeID)
+		if !ok || got.ID != drain.ID || got.Epoch != drain.Epoch {
+			t.Fatalf("%s lost the active drain after a definite capability refusal: %+v ok=%t", member.ID, got, ok)
+		}
+	}
+
+	blocker.hideServingDrainV2Capability.Store(false)
+	if err := leader.authority.EndServingDrain(ctx, targetStatus.NodeID, drain.ID, drain.Epoch); err != nil {
+		t.Fatalf("end after capability restoration: %v", err)
+	}
+	awaitWeightedAuthority(t, func() bool {
+		for _, member := range f.members {
+			f.mu.Lock()
+			node := f.nodes[member.ID]
+			f.mu.Unlock()
+			if _, ok := node.authority.ServingDrain(targetStatus.NodeID); ok {
+				return false
+			}
+		}
+		return true
+	})
+}

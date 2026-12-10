@@ -24,6 +24,7 @@ import (
 
 const relocatableReleaseCapabilityName = "compactfs.writerlease.relocatable-release"
 const relocatableReleaseBatchCapabilityName = "compactfs.writerlease.relocatable-release-batch"
+const servingDrainV2CapabilityName = "compactfs.authority.serving-drain-v2"
 
 type weightedFaultEngine struct {
 	meta.Engine
@@ -63,16 +64,17 @@ func (e *weightedFaultEngine) Sync(ctx context.Context) error {
 }
 
 type weightedAuthorityNode struct {
-	authority                  *cm.Authority
-	base                       *weightedFaultEngine
-	engine                     *replica.Engine
-	placement                  *clusterstore.Store
-	data                       *clusterdata.Client
-	allow                      atomic.Bool
-	activations                atomic.Uint64
-	hideCrossEngineCapability  atomic.Bool
-	hideRelocatableCapability  atomic.Bool
-	hideReleaseBatchCapability atomic.Bool
+	authority                    *cm.Authority
+	base                         *weightedFaultEngine
+	engine                       *replica.Engine
+	placement                    *clusterstore.Store
+	data                         *clusterdata.Client
+	allow                        atomic.Bool
+	activations                  atomic.Uint64
+	hideCrossEngineCapability    atomic.Bool
+	hideRelocatableCapability    atomic.Bool
+	hideReleaseBatchCapability   atomic.Bool
+	hideServingDrainV2Capability atomic.Bool
 }
 type weightedAuthorityPeer struct {
 	mu     sync.Mutex
@@ -139,6 +141,16 @@ func newWeightedAuthorityCluster(t *testing.T, allow bool) *weightedAuthorityClu
 				var capabilities []raft.Capability
 				for _, capability := range response.Capabilities {
 					if capability.Name != relocatableReleaseBatchCapabilityName {
+						capabilities = append(capabilities, capability)
+					}
+				}
+				response.Capabilities = capabilities
+				result = response
+			}
+			if response, ok := result.(raft.Response); err == nil && ok && n.hideServingDrainV2Capability.Load() {
+				var capabilities []raft.Capability
+				for _, capability := range response.Capabilities {
+					if capability.Name != servingDrainV2CapabilityName {
 						capabilities = append(capabilities, capability)
 					}
 				}

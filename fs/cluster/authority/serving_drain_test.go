@@ -514,3 +514,34 @@ func TestServingDrainEndReleasesInactiveSelfLeader(t *testing.T) {
 		t.Fatalf("self end disturbed the foreign record: %+v ok=%t", current, ok)
 	}
 }
+
+func TestServingDrainEndPreservesLegacyCommandVersion(t *testing.T) {
+	ctx := context.Background()
+	node := openLocalSnapshotNode(t, ctx, t.TempDir(), true, false)
+	defer node.authority.Close()
+	a := node.authority
+
+	legacy := testServingDrain("meta-2", "fedcba9876543210fedcba9876543210", 1)
+	legacy.Version = servingDrainVersionV1
+	legacy.Phase = ""
+	begin := servingDrainCommand{Format: servingDrainFormat, Version: servingDrainVersionV1,
+		Operation: servingDrainCommandBegin, Drain: &legacy}
+	status := a.Status()
+	if err := a.proposeServingDrainCommand(ctx, begin, status.Applied, status.HeadHash); err != nil {
+		t.Fatalf("begin legacy drain: %v", err)
+	}
+	if current, ok := a.ServingDrain(legacy.NodeID); !ok || current.Version != servingDrainVersionV1 {
+		t.Fatalf("legacy drain was not applied: %+v ok=%t", current, ok)
+	}
+	if err := a.EndServingDrain(ctx, legacy.NodeID, legacy.ID, legacy.Epoch); err != nil {
+		t.Fatalf("end legacy drain: %v", err)
+	}
+	last, err := a.lastServingDrainRecord(legacy.NodeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last.Version != servingDrainVersionV1 || last.Operation != servingDrainCommandEnd ||
+		last.NodeID != legacy.NodeID || last.ID != legacy.ID || last.Epoch != legacy.Epoch {
+		t.Fatalf("legacy end did not preserve its command version: %+v", last)
+	}
+}

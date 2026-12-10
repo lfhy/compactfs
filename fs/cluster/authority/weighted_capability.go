@@ -69,5 +69,18 @@ func addWeightedAuthorityCapabilities(cfg raft.Config) raft.Config {
 	if !releaseBatchFound {
 		cfg.Capabilities = append(cfg.Capabilities, weightedRelocatableReleaseBatchCapability)
 	}
+	// Serving-drain v2 is advertised independently of migration fences. A
+	// drain is valid without a migration, and requiring the fence capability
+	// here would turn a rolling upgrade into an unnecessary serving outage.
+	servingDrainV2Found := false
+	for _, advertised := range cfg.Capabilities {
+		if advertised.Name == weightedServingDrainV2Capability.Name {
+			servingDrainV2Found = true
+			break
+		}
+	}
+	if !servingDrainV2Found {
+		cfg.Capabilities = append(cfg.Capabilities, weightedServingDrainV2Capability)
+	}
 	return cfg
 }
