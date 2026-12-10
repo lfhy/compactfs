@@ -794,6 +794,8 @@ def benchmark_command(args, evidence_dir):
         command.extend(["--binary", str(Path(args.binary).expanduser())])
     if args.build_binary:
         command.append("--build-binary")
+    if args.pprof_runtime:
+        command.append("--pprof-runtime")
     return command
 
 
@@ -848,7 +850,7 @@ def _go_version(env):
 
 def _profile_tool_record(env):
     return {
-        "wrapper": "profile-multiwriter.py/2",
+        "wrapper": "profile-multiwriter.py/3",
         "profile_format": "Go net/http/pprof gzip protobuf",
         "python": sys.version.split()[0],
         "go": _go_version(env),
@@ -994,6 +996,7 @@ def build_manifest(evidence_dir, args, command, started_utc, finished_utc,
             "target_mode": args.targets,
             "targets": targets,
             "cpu_seconds": args.cpu_seconds,
+            "runtime_block_mutex": bool(args.pprof_runtime),
             "cpu_schedule": cpu_schedule,
             "capture_started": capture_started,
             "captures": items,
@@ -1020,6 +1023,7 @@ def build_manifest(evidence_dir, args, command, started_utc, finished_utc,
                 "Deferred CPU capture waits for the benchmark's structured stage-start marker; no fixed sleep is used to guess workload timing.",
                 "The stage marker contains only key, action, data_io and stage UTC; it cannot provide a host, port, credential or workload payload to the wrapper.",
                 "The wrapper does not enable block or mutex runtime sampling rates; the server exposes those profiles, so availability depends on the server runtime and workload.",
+                "With --pprof-runtime the wrapper forwards the benchmark's opt-in all-event block/mutex sampling; zero samples remain possible and are never fabricated.",
                 "Leader identity is the startup leader from the benchmark's cluster ready line; a later election is not inferred.",
             ],
         },
@@ -1077,6 +1081,8 @@ def parse_args(argv=None):
     parser.add_argument("--source-root", help="clean benchmark source root; forwarded if supplied")
     parser.add_argument("--binary", help="existing product binary; forwarded if supplied")
     parser.add_argument("--build-binary", action="store_true", help="forward benchmark binary build")
+    parser.add_argument("--pprof-runtime", action="store_true",
+                        help="forward benchmark all-event block/mutex runtime sampling")
     parser.add_argument("--min-free-gib", type=float, default=100.0, help="forward benchmark free-space floor")
     parser.add_argument("--max-total-hours", type=float, default=12.0, help="forward benchmark stage budget")
     parser.add_argument("--stage-timeout", type=int, default=6 * 60 * 60, help="forward benchmark stage timeout")

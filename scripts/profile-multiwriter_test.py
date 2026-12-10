@@ -304,11 +304,13 @@ class EvidenceTest(unittest.TestCase):
         ).cpu_trigger, "ready")
         mixed = PROFILE.parse_args([
             "--profile", "mixed", "--cpu-trigger", "first-mixed-write",
+            "--pprof-runtime",
             "--evidence-dir", "/tmp/unused-profile-evidence",
         ])
         mixed_command = PROFILE.benchmark_command(mixed, Path("/tmp/unused-profile-evidence"))
         self.assertEqual(mixed_command[mixed_command.index("--profile") + 1], "mixed")
         self.assertEqual(mixed.cpu_trigger, "first-mixed-write")
+        self.assertIn("--pprof-runtime", mixed_command)
 
 
 class CollectorTest(unittest.TestCase):
@@ -498,7 +500,7 @@ class WrapperProcessTest(unittest.TestCase):
                 manifest = json.loads((evidence / "manifest.json").read_text())
                 self.assertTrue(manifest["complete"])
                 self.assertEqual(manifest["version"], 2)
-                self.assertEqual(manifest["profile_tool"]["wrapper"], "profile-multiwriter.py/2")
+                self.assertEqual(manifest["profile_tool"]["wrapper"], "profile-multiwriter.py/3")
                 self.assertTrue(manifest["benchmark"]["success"])
                 self.assertEqual(manifest["pprof"]["leader"], "meta-2")
                 self.assertEqual(len(manifest["pprof"]["captures"]), 12)
@@ -639,12 +641,13 @@ class WrapperProcessTest(unittest.TestCase):
                         "FAKE_STAGE_EVENTS": "lookup,write,mixed_write",
                         "FAKE_SLEEP": "0.5",
                     },
-                    extra_args=("--cpu-trigger", "first-mixed-write"),
+                    extra_args=("--cpu-trigger", "first-mixed-write", "--pprof-runtime"),
                 )
                 self.assertEqual(result.returncode, 0, result.stderr)
                 manifest = json.loads((evidence / "manifest.json").read_text())
                 schedule = manifest["pprof"]["cpu_schedule"]
                 self.assertTrue(manifest["complete"])
+                self.assertTrue(manifest["pprof"]["runtime_block_mutex"])
                 self.assertEqual(schedule["mode"], "first-mixed-write")
                 self.assertEqual(schedule["state"], "released_after_first_mixed_write_stage")
                 self.assertEqual(schedule["stage_markers_observed"], 3)
