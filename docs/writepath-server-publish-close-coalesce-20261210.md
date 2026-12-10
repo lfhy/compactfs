@@ -89,3 +89,8 @@ product processes and cannot establish cross-host performance, physical power
 loss, 24-hour retention, FUSE/Afero/NBD benefits, or formal multi-writer
 qualification. A separate same-ELF A/B and crash-prefix matrix is required before
 recommending a non-zero default.
+
+The first same-host A/B at `16bfd2c3` is recorded in
+[writepath-publish-close-coalesce-ab-20261211.md](writepath-publish-close-coalesce-ab-20261211.md).
+It shows a c8 benefit but a c1 regression when a nonzero window is enabled, so
+the default stays `0`.
