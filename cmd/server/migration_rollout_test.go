@@ -59,6 +59,22 @@ func TestMigrationRolloutCLIParsesExplicitOperatorInputs(t *testing.T) {
 	}
 }
 
+func TestMigrationRolloutCLIParsesPreflight(t *testing.T) {
+	command, err := json.Marshal([]string{os.Args[0], "-test.run=^TestMigrationRolloutCommandHelper$"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := migrationRolloutCLIArgs(t, string(command))
+	args[1] = "preflight"
+	var c Command
+	if err := c.Init(args...); err != nil {
+		t.Fatal(err)
+	}
+	if c.migrationRollout == nil || c.migrationRollout.action != "preflight" {
+		t.Fatalf("unexpected migration rollout preflight command: %+v", c.migrationRollout)
+	}
+}
+
 func TestMigrationRolloutCLIParsesConversionReceipt(t *testing.T) {
 	receipt := filepath.Join(t.TempDir(), "receipt.json")
 	args := migrationRolloutCLIArgs(t, `["/bin/true"]`)

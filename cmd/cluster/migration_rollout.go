@@ -585,33 +585,7 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 	if err := r.validateInitializationTransitionStatus(context.Background(), state); err != nil {
 		return MigrationRolloutStatus{}, false, err
 	}
-	return MigrationRolloutStatus{
-		HashiCorpInitializationTransition: state.HashiCorpInitializationTransition,
-		AuthorityService:                  state.AuthorityService,
-		MigrationID:                       state.MigrationID, Phase: state.Phase,
-		AuthorityMigrationID: state.AuthorityMigrationID, NativeMigrationID: state.NativeMigrationID,
-		HashiCorpTargetID: state.HashiCorpTargetID, HashiCorpTargetDigest: state.HashiCorpTargetDigest,
-		HashiCorpSourceDigest:                    state.HashiCorpSourceDigest,
-		HashiCorpSourceCaptureSHA256:             state.HashiCorpSourceCaptureSHA256,
-		HashiCorpPreStartPlanPath:                state.HashiCorpPreStartPlanPath,
-		HashiCorpPreStartCheckpointPath:          state.HashiCorpPreStartCheckpointPath,
-		HashiCorpPreStartPlanSHA256:              state.HashiCorpPreStartPlanSHA256,
-		HashiCorpMaterializationCheckpointPath:   state.HashiCorpMaterializationCheckpointPath,
-		HashiCorpMaterializationCheckpointSHA256: state.HashiCorpMaterializationCheckpointSHA256,
-		HashiCorpTargetTransferStarted:           state.HashiCorpTargetTransferStarted,
-		HashiCorpConversionReceiptRequired:       state.HashiCorpConversionReceiptRequired,
-		HashiCorpConversionReceiptSHA256:         state.HashiCorpConversionReceiptSHA256,
-		HashiCorpFirstStartBundleSHA256:          state.HashiCorpFirstStartBundleSHA256,
-		HashiCorpFirstStartSeedSHA256:            state.HashiCorpFirstStartSeedSHA256,
-		HashiCorpFirstStartServingHold:           state.HashiCorpFirstStartServingHold,
-		HashiCorpFirstStartServingHistory:        state.HashiCorpFirstStartServingHistory,
-		HashiCorpAuthorityDestinationSHA256:      state.HashiCorpAuthorityDestinationSHA256,
-		HashiCorpAuthorityQuarantineSHA256:       state.HashiCorpAuthorityQuarantineSHA256,
-		StartAttempted:                           state.StartAttempted,
-		RollbackOriginPhase:                      state.RollbackOriginPhase,
-		StartedRollbackIntent:                    cloneStartedRollbackIntent(state.StartedRollbackIntent),
-		Destination:                              state.Destination, ProofSHA256: state.ProofSHA256, UpdatedAt: state.UpdatedAt,
-	}, true, nil
+	return migrationRolloutStatusFromState(state), true, nil
 }
 
 // Step performs one durable rollout transition. A false result means the

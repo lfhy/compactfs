@@ -309,9 +309,76 @@ func (r *metaInitializationTransitionRollout) productStep(t *testing.T, want str
 	return result.Status
 }
 
+func (r *metaInitializationTransitionRollout) productPreflight(t *testing.T, stateExists bool) cr.MigrationRolloutPreflight {
+	t.Helper()
+	args := append([]string(nil), r.productStepArgs(t)...)
+	if len(args) < 3 || args[2] != "step" {
+		t.Fatalf("unexpected product rollout argv prefix: %v", args)
+	}
+	args[2] = "preflight"
+	logPath := filepath.Join(filepath.Dir(r.cfg.StatePath), fmt.Sprintf("product-cli-%02d-preflight.log", len(r.coordinatorProcesses)+1))
+	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer log.Close()
+	callContext, cancel := context.WithTimeout(t.Context(), 75*time.Second)
+	defer cancel()
+	command := exec.CommandContext(callContext, r.productBinary, args...)
+	command.Env = append(os.Environ(), "HOME="+filepath.Join(filepath.Dir(r.cfg.StatePath), "home"), "GOMAXPROCS=2")
+	var stdout bytes.Buffer
+	command.Stdout, command.Stderr = &stdout, log
+	if err := command.Run(); err != nil {
+		t.Fatalf("product CLI preflight failed: %v; log=%s", err, logPath)
+	}
+	var result struct {
+		Action    string                       `json:"action"`
+		Preflight cr.MigrationRolloutPreflight `json:"preflight"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(stdout.Bytes()))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&result); err != nil {
+		t.Fatalf("decode product CLI preflight: %v; stdout=%s; log=%s", err, stdout.String(), logPath)
+	}
+	if result.Action != "preflight" || result.Preflight.Format != cr.MigrationRolloutPreflightFormat ||
+		result.Preflight.FormatVersion != cr.MigrationRolloutPreflightVersion ||
+		result.Preflight.StateExists != stateExists {
+		t.Fatalf("unexpected product CLI preflight: %+v; log=%s", result, logPath)
+	}
+	if stateExists {
+		if result.Preflight.Status == nil || result.Preflight.Phase == "" ||
+			(result.Preflight.NextAction != "step" && result.Preflight.NextAction != "rollback" && result.Preflight.NextAction != "none") {
+			t.Fatalf("invalid product CLI prepared preflight: %+v; log=%s", result.Preflight, logPath)
+		}
+		rollbackAllowed := map[string]bool{
+			"prepared": true, "stopping": true,
+			"fencing": true, "starting": true,
+			"target_confirming": false, "release_pending": false,
+			"serving": false, "rollback_in_progress": true,
+			"rolled_back": false,
+		}
+		wantRollback, known := rollbackAllowed[result.Preflight.Phase]
+		if !known || result.Preflight.RollbackAllowed != wantRollback {
+			t.Fatalf("invalid rollback preflight for phase %q: allowed=%t want=%t; log=%s",
+				result.Preflight.Phase, result.Preflight.RollbackAllowed, wantRollback, logPath)
+		}
+	} else if result.Preflight.Status != nil || result.Preflight.NextAction != "step" {
+		t.Fatalf("invalid product CLI initial preflight: %+v; log=%s", result.Preflight, logPath)
+	}
+	t.Logf("product CLI preflight state_exists=%t phase=%q next=%s rollback_allowed=%t log=%s",
+		result.Preflight.StateExists, result.Preflight.Phase, result.Preflight.NextAction,
+		result.Preflight.RollbackAllowed, logPath)
+	return result.Preflight
+}
+
 func (r *metaInitializationTransitionRollout) stepProcess(t *testing.T, want string, done bool) cr.MigrationRolloutStatus {
 	t.Helper()
 	if r.productBinary != "" {
+		_, stateErr := os.Lstat(r.cfg.StatePath)
+		if stateErr != nil && !errors.Is(stateErr, os.ErrNotExist) {
+			t.Fatal(stateErr)
+		}
+		r.productPreflight(t, stateErr == nil)
 		return r.productStep(t, want, done)
 	}
 	if r.cfg.HashiCorpInitializationTransition == nil {

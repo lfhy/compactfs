@@ -62,8 +62,8 @@ type migrationRolloutCommand struct {
 }
 
 func (c *migrationRolloutCommand) Init(args ...string) error {
-	if len(args) == 0 || (args[0] != "step" && args[0] != "rollback" && args[0] != "started-rollback" && args[0] != "started-rollback-prepare" && args[0] != "started-rollback-owner-proof" && args[0] != "started-rollback-target-proof" && args[0] != "started-rollback-control" && args[0] != "started-rollback-quarantine" && args[0] != "started-rollback-end") {
-		return errors.New("server migration-rollout requires step, rollback, started-rollback, started-rollback-prepare, started-rollback-owner-proof, started-rollback-target-proof, started-rollback-control, started-rollback-quarantine or started-rollback-end")
+	if len(args) == 0 || (args[0] != "preflight" && args[0] != "step" && args[0] != "rollback" && args[0] != "started-rollback" && args[0] != "started-rollback-prepare" && args[0] != "started-rollback-owner-proof" && args[0] != "started-rollback-target-proof" && args[0] != "started-rollback-control" && args[0] != "started-rollback-quarantine" && args[0] != "started-rollback-end") {
+		return errors.New("server migration-rollout requires preflight, step, rollback, started-rollback, started-rollback-prepare, started-rollback-owner-proof, started-rollback-target-proof, started-rollback-control, started-rollback-quarantine or started-rollback-end")
 	}
 	c.action, args = args[0], args[1:]
 	configPath, err := conf.DefaultPath()
@@ -221,7 +221,16 @@ func (c *migrationRolloutCommand) run(ctx context.Context, out io.Writer) error 
 		return err
 	}
 	done := false
-	if c.action == "started-rollback-prepare" {
+	if c.action == "preflight" {
+		preflight, err := rollout.Preflight(ctx)
+		if err != nil {
+			return err
+		}
+		return json.NewEncoder(out).Encode(struct {
+			Action    string                                   `json:"action"`
+			Preflight clusterruntime.MigrationRolloutPreflight `json:"preflight"`
+		}{Action: c.action, Preflight: preflight})
+	} else if c.action == "started-rollback-prepare" {
 		if err := c.prepareStartedRollback(ctx, rollout); err != nil {
 			return err
 		}
