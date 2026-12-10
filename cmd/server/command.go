@@ -38,6 +38,7 @@ type Command struct {
 	backup                                                                                                       *clusterBackupCommand
 	backupProtection                                                                                             *backupProtectionCommand
 	supervisor                                                                                                   *metaSupervisorCommand
+	hashicorpSupervisor                                                                                          *hashicorpMetaSupervisorCommand
 	maintenance                                                                                                  *maintainCommand
 	namespaceBackup                                                                                              *namespaceBackupCommand
 	writerlease                                                                                                  *writerleaseCommand
@@ -97,11 +98,11 @@ type Command struct {
 
 func (*Command) Name() string { return "server" }
 func (*Command) Help() string {
-	return "集群服务：init、meta/data/compress、supervise/promote、migration-rollout、migration-authority、migration-authority-set、migration-authority-reverse、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-native、migration-authority-evidence、migration-fence、deletion-fence、drain、migration-serving-release、maintain、backup/namespace-backup、writerlease、snapshot、raft compact-wal"
+	return "集群服务：init、meta/data/compress、supervise/supervise-hashicorp/promote、migration-rollout、migration-authority、migration-authority-set、migration-authority-reverse、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-native、migration-authority-evidence、migration-fence、deletion-fence、drain、migration-serving-release、maintain、backup/namespace-backup、writerlease、snapshot、raft compact-wal"
 }
 func (c *Command) Init(args ...string) error {
 	if len(args) == 0 {
-		return errors.New("server 需要 init、raft-init、meta、data、compress、gateway、supervise、promote、migration-rollout、migration-authority、migration-authority-set、migration-authority-reverse、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-native、migration-authority-evidence、migration-fence、deletion-fence、drain、migration-serving-release、maintain、backup、namespace-backup、writerlease、snapshot 或 raft 子命令")
+		return errors.New("server 需要 init、raft-init、meta、data、compress、gateway、supervise、supervise-hashicorp、promote、migration-rollout、migration-authority、migration-authority-set、migration-authority-reverse、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-native、migration-authority-evidence、migration-fence、deletion-fence、drain、migration-serving-release、maintain、backup、namespace-backup、writerlease、snapshot 或 raft 子命令")
 	}
 	c.action, args = args[0], args[1:]
 	if c.action == "raft-init" {
@@ -131,6 +132,10 @@ func (c *Command) Init(args ...string) error {
 	if c.action == "supervise" {
 		c.supervisor = &metaSupervisorCommand{gatewayOptions: c.gatewayOptions}
 		return c.supervisor.Init(args...)
+	}
+	if c.action == "supervise-hashicorp" {
+		c.hashicorpSupervisor = &hashicorpMetaSupervisorCommand{gatewayOptions: c.gatewayOptions}
+		return c.hashicorpSupervisor.Init(args...)
 	}
 	if c.action == "backup" {
 		if len(args) > 0 && (args[0] == "protect" || args[0] == "reconcile") {
@@ -376,6 +381,9 @@ func (c *Command) Run(...string) (result error) {
 	}
 	if c.supervisor != nil {
 		return c.supervisor.Run()
+	}
+	if c.hashicorpSupervisor != nil {
+		return c.hashicorpSupervisor.Run()
 	}
 	if c.writerlease != nil {
 		return c.writerlease.Run()

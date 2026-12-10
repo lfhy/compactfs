@@ -373,6 +373,15 @@ func (p *ownedMetaChild) exited() (bool, error) {
 		return false, nil
 	}
 }
+
+func (p *ownedMetaChild) pid() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.command == nil || p.command.Process == nil {
+		return 0
+	}
+	return p.command.Process.Pid
+}
 func (p *ownedMetaChild) stop(ctx context.Context) error {
 	p.mu.Lock()
 	command, done := p.command, p.done
