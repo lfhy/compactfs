@@ -99,7 +99,11 @@ compactfs server drain end --cluster-config ... \
 - 原 weighted source 不能直接恢复：target cut 之后的写会静默丢失。若要显式 resume，
   必须先证明 cut 后零写并有叶子放置断言；当前没有该证明。
 - prepare 失败或进程 SIGKILL 时 destination 必须保持未发布，blind retry 必须失败关闭；
-  需要先归档 residue 再重试。
+  先运行产品 `server migration-authority recover-staging --staging-quarantine <absent-path>`
+  把 incomplete 或 exact-validation-failing 的 deterministic staging 归档，再重试同一 prepare。
+  有效 complete staging 必须交给正常 prepare，不能被归档；重叠路径、symlink、已存在 archive
+  或 destination 已存在都停止现场处理。该动作只重命名并同步父目录，不删除 residue、
+  不发布 destination，也不授权 serving。
 
 ## 5. 失败关闭规则
 

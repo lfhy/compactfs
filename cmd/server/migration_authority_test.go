@@ -31,6 +31,16 @@ func TestMigrationAuthorityCLIParsesStrictPrepareAndRollback(t *testing.T) {
 	if rollback.migrationAuthority == nil || rollback.migrationAuthority.action != "rollback" {
 		t.Fatalf("unexpected rollback command: %+v", rollback.migrationAuthority)
 	}
+	var recover Command
+	if err := recover.Init("migration-authority", "recover-staging", "--config=",
+		"--source", filepath.Join(root, "source"), "--destination", filepath.Join(root, "destination"),
+		"--destination-engine", string(authority.EngineHashiCorpRaft), "--destination-version", "1",
+		"--staging-quarantine", filepath.Join(root, "staging-interrupted")); err != nil {
+		t.Fatal(err)
+	}
+	if recover.migrationAuthority == nil || recover.migrationAuthority.action != "recover-staging" || recover.migrationAuthority.stagingQuarantine == "" {
+		t.Fatalf("unexpected recover-staging command: %+v", recover.migrationAuthority)
+	}
 }
 
 func TestMigrationAuthorityCLIRejectsMixedOrMissingArguments(t *testing.T) {
@@ -53,6 +63,19 @@ func TestMigrationAuthorityCLIRejectsMixedOrMissingArguments(t *testing.T) {
 	}
 	if err := command.Init("migration-authority", "rollback", "--config=", "--destination", filepath.Join(root, "destination")); err == nil {
 		t.Fatal("rollback without quarantine was accepted")
+	}
+	recoverArgs := []string{"--config=", "--source", filepath.Join(root, "source"), "--destination", filepath.Join(root, "destination"), "--destination-engine", string(authority.EngineHashiCorpRaft), "--destination-version", "1"}
+	if err := command.Init(append([]string{"migration-authority", "recover-staging"}, recoverArgs...)...); err == nil {
+		t.Fatal("recover-staging without staging-quarantine was accepted")
+	}
+	if err := command.Init(append(append([]string{"migration-authority", "recover-staging"}, recoverArgs...), "--staging-quarantine", filepath.Join(root, "staging-interrupted"), "--quarantine", filepath.Join(root, "rollback-quarantine"))...); err == nil {
+		t.Fatal("recover-staging accepted rollback quarantine")
+	}
+	if err := command.Init(append(append([]string{"migration-authority", "prepare"}, args...), "--staging-quarantine", filepath.Join(root, "staging-interrupted"))...); err == nil {
+		t.Fatal("prepare accepted staging-quarantine")
+	}
+	if err := command.Init("migration-authority", "rollback", "--config=", "--destination", filepath.Join(root, "destination"), "--quarantine", filepath.Join(root, "quarantine"), "--staging-quarantine", filepath.Join(root, "staging-interrupted")); err == nil {
+		t.Fatal("rollback accepted staging-quarantine")
 	}
 }
 
@@ -268,4 +291,84 @@ func TestMigrationAuthorityCLIPrepareIdempotentManifestDigestAndRollback(t *test
 	}
 
 	// No process was started and no WAL conversion was claimed by the CLI.
+}
+
+func TestMigrationAuthorityCLIRecoverIncompleteStaging(t *testing.T) {
+	root := t.TempDir()
+	source := filepath.Join(root, "source")
+	destination := filepath.Join(root, "destination")
+	stagingQuarantine := filepath.Join(root, "staging-interrupted")
+	a, err := authority.Open(authority.Config{
+		Directory: source, ClusterID: "migration-cli-recover-cluster", NodeID: "source", PeerNodeID: "peer-source",
+		Incarnation: "incarnation-recover", Epoch: 8, Role: authority.Leader,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Close(); err != nil {
+		t.Fatal(err)
+	}
+	manifest, err := authority.PlanAuthorityMigrationTo(source, authority.EngineHashiCorpRaft, time.Date(2026, 12, 10, 8, 9, 10, 0, time.UTC))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sourceDB := filepath.Join(source, "authority.db")
+	sourceBefore, err := os.ReadFile(sourceDB)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staging := destination + ".compactfs-migration-" + manifest.MigrationID
+	if err := os.MkdirAll(staging, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(staging, ".authority-db-migration-residue"), bytes.Repeat([]byte{0x42}, 4096), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command := &migrationAuthorityCommand{
+		action:            "recover-staging",
+		source:            source,
+		destination:       destination,
+		stagingQuarantine: stagingQuarantine,
+		engine:            string(authority.EngineHashiCorpRaft),
+		version:           uint64(authority.EngineVersionV1),
+	}
+	var recoveredOutput bytes.Buffer
+	if err := command.run(&recoveredOutput); err != nil {
+		t.Fatal(err)
+	}
+	var recovered migrationAuthorityResult
+	if err := json.Unmarshal(recoveredOutput.Bytes(), &recovered); err != nil {
+		t.Fatal(err)
+	}
+	if recovered.Action != "recover-staging" || !recovered.StagingRecovered || recovered.StagingQuarantine != stagingQuarantine ||
+		recovered.MigrationID != manifest.MigrationID || recovered.ManifestSHA256 == "" {
+		t.Fatalf("unexpected recover-staging CLI result: %+v", recovered)
+	}
+	if _, err := os.Lstat(staging); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("recover-staging CLI retained staging path: %v", err)
+	}
+	if _, err := os.Lstat(destination); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("recover-staging CLI published destination: %v", err)
+	}
+	if got, err := os.ReadFile(filepath.Join(stagingQuarantine, ".authority-db-migration-residue")); err != nil || !bytes.Equal(got, bytes.Repeat([]byte{0x42}, 4096)) {
+		t.Fatalf("recover-staging CLI changed residue: len=%d err=%v", len(got), err)
+	}
+	if got, err := os.ReadFile(sourceDB); err != nil || !bytes.Equal(got, sourceBefore) {
+		t.Fatalf("recover-staging CLI changed source: err=%v equal=%t", err, bytes.Equal(got, sourceBefore))
+	}
+	prepare := &migrationAuthorityCommand{
+		action: "prepare", source: source, destination: destination,
+		engine: string(authority.EngineHashiCorpRaft), version: uint64(authority.EngineVersionV1),
+	}
+	var preparedOutput bytes.Buffer
+	if err := prepare.run(&preparedOutput); err != nil {
+		t.Fatalf("prepare after recover-staging CLI: %v", err)
+	}
+	var prepared migrationAuthorityResult
+	if err := json.Unmarshal(preparedOutput.Bytes(), &prepared); err != nil {
+		t.Fatal(err)
+	}
+	if prepared.Manifest.MigrationID != manifest.MigrationID || prepared.ManifestSHA256 != recovered.ManifestSHA256 {
+		t.Fatalf("prepare after recovery drifted: recovered=%+v prepared=%+v", recovered, prepared)
+	}
 }

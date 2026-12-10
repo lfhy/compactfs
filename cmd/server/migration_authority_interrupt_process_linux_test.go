@@ -33,10 +33,12 @@ const metaAuthorityInterruptEnv = "COMPACTFS_MIGRATION_AUTHORITY_INTERRUPT"
 // database rather than a published authority.db or manifest.
 //
 // A blind retry must fail closed without consuming that staging directory.
-// After the operator archives the incomplete staging directory, the same
-// product command must complete, validate the destination and roll it back
-// with the exact manifest digest. The test also repeats the rollback to prove
-// that an already-quarantined destination is not moved twice.
+// The product `migration-authority recover-staging` action must then preserve
+// the incomplete residue under an explicit absent path without publishing the
+// destination; a repeated recovery must fail without changing the archive.
+// After that, the same prepare command must complete, validate the destination
+// and roll it back with the exact manifest digest. The test also repeats the
+// rollback to prove that an already-quarantined destination is not moved twice.
 //
 // This is a same-host real-process failure injection. It does not start a
 // HashiCorp target, cannot interrupt the single atomic rollback rename and is
@@ -268,15 +270,49 @@ killed:
 		t.Fatalf("failed retry changed source database: before=%x after=%x err=%v", beforeSHA, got, err)
 	}
 
-	// This is the operator recovery action: preserve the incomplete staging
-	// directory under a distinct name, then rerun the same product command.
+	// The product recovery action preserves the incomplete staging directory
+	// under an explicit, previously absent name. It never deletes the residue or
+	// publishes the destination.
 	archive := stage + ".interrupted-" + time.Now().UTC().Format("20060102T150405.000000000Z")
-	if err := os.Rename(stage, archive); err != nil {
-		t.Fatalf("archive incomplete staging: %v", err)
+	recoveryResult := runMetaRestartCLI(t, ctx, root, temp, "recover-incomplete-staging", binary,
+		"server", "migration-authority", "recover-staging", "-c", emptyConfig,
+		"--source", source, "--destination", destination,
+		"--destination-engine", string(clusterauthority.EngineHashiCorpRaft),
+		"--destination-version", fmt.Sprint(clusterauthority.EngineVersionV1),
+		"--staging-quarantine", archive)
+	var recovered migrationAuthorityResult
+	if err := json.Unmarshal(bytes.TrimSpace(recoveryResult.stdout), &recovered); err != nil {
+		t.Fatalf("decode recover-staging result %q: %v", recoveryResult.stdout, err)
+	}
+	if recovered.Action != "recover-staging" || !recovered.StagingRecovered ||
+		recovered.StagingQuarantine != archive || recovered.MigrationID != manifest.MigrationID ||
+		recovered.ManifestSHA256 == "" {
+		t.Fatalf("unexpected recover-staging result: %+v", recovered)
+	}
+	if _, err := os.Lstat(stage); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("recover-staging retained the staging path: %v", err)
+	}
+	if _, err := os.Stat(destination); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("recover-staging published destination: %v", err)
 	}
 	archived := migrationInterruptTree(t, archive)
 	if archived.digest != stageBefore.digest {
-		t.Fatalf("archiving incomplete staging changed its bytes: before=%s archived=%s", stageBefore.describe(), archived.describe())
+		t.Fatalf("recover-staging changed residue bytes: before=%s archived=%s", stageBefore.describe(), archived.describe())
+	}
+	if got, err := fileSHA256(sourceDB); err != nil || got != beforeSHA {
+		t.Fatalf("recover-staging changed source database: before=%x after=%x err=%v", beforeSHA, got, err)
+	}
+	if _, stderr, err := runMetaRestartCLIExpectFailure(t, ctx, root, temp, "recover-incomplete-staging-repeat", binary,
+		"server", "migration-authority", "recover-staging", "-c", emptyConfig,
+		"--source", source, "--destination", destination,
+		"--destination-engine", string(clusterauthority.EngineHashiCorpRaft),
+		"--destination-version", fmt.Sprint(clusterauthority.EngineVersionV1),
+		"--staging-quarantine", archive); err == nil {
+		t.Fatalf("repeated recover-staging succeeded: %s", stderr)
+	}
+	archiveAfterRepeat := migrationInterruptTree(t, archive)
+	if archiveAfterRepeat.digest != archived.digest {
+		t.Fatalf("repeated recover-staging changed archived residue: before=%s after=%s", archived.describe(), archiveAfterRepeat.describe())
 	}
 
 	result := runMetaRestartCLI(t, ctx, root, temp, "prepare-after-interrupt-archive", binary, prepareArgs...)
