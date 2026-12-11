@@ -1,4 +1,6 @@
 2026-12-11 Next（group-commit current-HEAD screening negative）：不要重跑 `615aa1fc` 的同两格。写路径下一步审计共享-domain caller 是否可在进入 collector 前绕开会等待完整窗口；若实现，必须证明 disjoint-domain 合并、同-domain 确定性顺序、取消/关闭释放预留、crash-prefix 和同 ELF A/B。只有收益可重复才考虑 opt-in/default；否则 group commit 保持 off。随后按用户优先级推进当前 HEAD direct/session 长时门禁、RAID/EC 有界在线故障和 HashiCorp/started-rollback 外部生命周期；跨机、掉电、100k/1M、24h、正式性能与生产默认仍 OPEN。
+2026-12-11 Next（source quorum preflight 已提交）：不要重跑同一 netns/iptables gate。下一步把生产 rollout 的静态 target address/TLS + live source quorum 串成一次真实产品 CLI 命令链，明确静态检查不能证明跨主机可达；之后继续 current-HEAD direct/session 24h、RAID/EC 2–4h 稳态与 HashiCorp 跨机/外部 operator。生产默认仍 weighted；跨机、物理掉电、24h、K8s/HSM/远程审计与正式性能仍 OPEN。见 docs/migration-rollout-source-quorum-preflight-20261211.md。
+
 
 2026-12-11 Next（transfer typed error 已修）：先完成 focused normal/race、`cmd/server`、整仓 test/vet/pure build 并单独提交。随后按 review 计划做写路径同 ELF group-commit 持久边界小矩阵；不要重复已闭 transfer 四 Meta normal/approval 矩阵。之后当前 HEAD immutable ELF direct/session 3000 轮预热+24h 墙钟门禁，再 RAID/EC 2–4h 有界稳态。生产默认仍 weighted；跨机、物理掉电、K8s/HSM/远程审计与正式性能 OPEN。
 
