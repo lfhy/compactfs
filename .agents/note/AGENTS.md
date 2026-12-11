@@ -1,3 +1,5 @@
+2026-12-11 Current-HEAD HashiCorp/started-rollback evidence must bind exact product/test SHAs, current leader/term/applied values, six-member control and reverse cuts, and all residual distributed OPEN items. See [record](../../docs/hashicorp-started-rollback-current-head-3679f31d-20261211.md).
+
 2026-12-04 网络交接区分 Meta iptables 与 Auth weighted live-stale veth 两个真实多进程门禁；均不替代跨机/掉电。见[记录](../../docs/auth-weighted-live-stale-netns-20261204.md)。
 
 2026-12-04 网络证据须区分真实 Meta iptables/netns 与 weighted Auth 尚缺的 live-stale veth 窗口，均不替代跨机/掉电。见[记录](../../docs/meta-iptables-network-isolation-20261204.md)。
