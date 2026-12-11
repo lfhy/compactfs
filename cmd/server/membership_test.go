@@ -4,10 +4,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -220,6 +223,82 @@ func TestMembershipCommandRPCAndPlanResponseBinding(t *testing.T) {
 	defer cancel()
 	if _, err := recoverMembershipTransfer(shortCtx, httpServer.URL, adminConfig, &removePlan, "meta-9"); err == nil {
 		t.Fatal("recovery accepted a different leader")
+	}
+}
+
+func TestMembershipTransferOutcomeClassification(t *testing.T) {
+	if membershipTransferOutcomeAmbiguous(context.Background(), cluster.Error(cluster.CodeConflict, "refused")) {
+		t.Fatal("typed RPC error was classified as an ambiguous transfer outcome")
+	}
+	if !membershipTransferOutcomeAmbiguous(context.Background(), io.ErrUnexpectedEOF) {
+		t.Fatal("live-context transport loss was not classified as ambiguous")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if membershipTransferOutcomeAmbiguous(ctx, io.ErrUnexpectedEOF) {
+		t.Fatal("canceled caller was retried through leader observation")
+	}
+}
+
+func TestMembershipTransferTypedRPCErrorDoesNotEnterObservation(t *testing.T) {
+	secret, err := cluster.NewSecret()
+	if err != nil {
+		t.Fatal(err)
+	}
+	members := []hashicorpraft.Member{{ID: "meta-1", Address: "127.0.0.1:9001"}, {ID: "meta-2", Address: "127.0.0.1:9002"}}
+	plan, err := hashicorpraft.BuildMembershipPlan("typed-transfer", "group", 1, nil, members, members, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	directory := t.TempDir()
+	planPath := filepath.Join(directory, "plan.json")
+	if err := hashicorpraft.PublishMembershipPlanFile(planPath, plan); err != nil {
+		t.Fatal(err)
+	}
+	var observations atomic.Int32
+	rpcServer, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID: "typed-transfer", NodeID: "meta-1",
+		Keys: map[string]cluster.Identity{"admin": {Principal: "admin", Roles: []string{"admin"}, SecretAccessKey: secret}},
+		Handler: func(_ context.Context, _ cluster.Principal, method string, _ json.RawMessage) (any, error) {
+			switch method {
+			case "authority.membership.transfer":
+				return nil, cluster.Error(cluster.CodeConflict, "transfer refused by leader gate")
+			case "authority.membership.observe":
+				observations.Add(1)
+				return metaAuthorityMembershipResult{LeaderID: "meta-2"}, nil
+			default:
+				return nil, fmt.Errorf("unexpected method %s", method)
+			}
+		},
+		PingInterval: time.Hour,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpServer := httptest.NewServer(rpcServer)
+	defer httpServer.Close()
+	configPath := filepath.Join(directory, "admin.json")
+	configRaw, err := json.Marshal(cluster.Config{
+		Version: cluster.ProtocolVersion, Role: "admin", ClusterID: "typed-transfer", Incarnation: "inc",
+		MetaNodeID: "meta-1", MetaServer: httpServer.URL, AccessKeyID: "admin", SecretAccessKey: secret,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(configPath, configRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	command := &membershipCommand{action: "transfer", config: configPath, server: httpServer.URL, id: "meta-2", plan: planPath, timeout: 2 * time.Second}
+	started := time.Now()
+	err = command.run(t.Context(), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "conflict: transfer refused by leader gate") {
+		t.Fatalf("typed transfer error = %v", err)
+	}
+	if got := observations.Load(); got != 0 {
+		t.Fatalf("typed transfer error entered leader observation %d times", got)
+	}
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Fatalf("typed transfer error was delayed by %s", elapsed)
 	}
 }
 

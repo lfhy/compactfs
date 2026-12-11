@@ -168,7 +168,7 @@ func (c *membershipCommand) run(ctx context.Context, output io.Writer) error {
 	defer rpc.Close()
 	var result metaAuthorityMembershipResult
 	if err := rpc.Call(ctx, method, request, &result); err != nil {
-		if c.action != "transfer" {
+		if c.action != "transfer" || !membershipTransferOutcomeAmbiguous(ctx, err) {
 			return err
 		}
 		fmt.Fprintf(os.Stderr, "membership transfer RPC ended before a response: %v; observing target leader\n", err)
@@ -184,6 +184,20 @@ func (c *membershipCommand) run(ctx context.Context, output io.Writer) error {
 	encoder := json.NewEncoder(output)
 	encoder.SetIndent("", "  ")
 	return encoder.Encode(result)
+}
+
+// membershipTransferOutcomeAmbiguous separates a definite server result from a
+// lost response. Once the server returns a typed RPCError, it evaluated the
+// transfer and refused it; observing for a new leader would hide that result and
+// turn an immediate admission/permission error into a ten-second timeout. A
+// malformed or missing response remains ambiguous, but only while the caller's
+// own context is still live.
+func membershipTransferOutcomeAmbiguous(ctx context.Context, err error) bool {
+	var remote *cluster.RPCError
+	if errors.As(err, &remote) {
+		return false
+	}
+	return ctx.Err() == nil
 }
 
 // A successful leadership transfer can close the old leader's response stream
