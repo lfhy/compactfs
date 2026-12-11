@@ -263,6 +263,9 @@ func evaluateServingDrainPreflight(ctx context.Context, cfg cluster.Config, endp
 
 	if !opts.IgnoreDrainPolicy {
 		// Every active drain must be declared; every declared drain must be active.
+		// When the source-readiness caller opts out, drains remain in result.Drains
+		// as evidence but do not decide the gate: a planned cutover may already
+		// have drained a source member before Stop is invoked.
 		allowed := make(map[string]struct{}, len(opts.AllowedDrained))
 		for _, node := range opts.AllowedDrained {
 			allowed[node] = struct{}{}
