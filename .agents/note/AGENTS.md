@@ -1,3 +1,5 @@
+2026-12-11 RPC read-buffer handoff must preserve the two clean commits/trees, runner-built ELF hashes, rejected no-build preflight, eight-cell order and per-arm four-cell median, all correctness/readback/`durable_closed`/lane-overlap/RF3/cleanup gates, load drift, the small 1.5–1.6% wall/throughput effect, and the same-host/non-formal boundary. See [record](../../docs/writepath-rpc-reader-buffer-ab-20261211.md).
+
 2026-12-11 Mixed auto profile handoff must preserve that the wrapper only forwards the existing default-off scheduler switch for `--profile mixed`, records the actual offset in the plan, and does not imply a product default or measured result.
 
 2026-12-11 Mixed c32 A/B handoff must preserve the clean source and single ELF, four-cell order, exact matrix, per-cell full-readback/durable-closed/lane-overlap/RF3/cleanup gates, per-lane percentiles, paired medians, load windows, evidence hashes, default-off decision and the non-randomized/non-cross-host boundary. See [record](../../docs/writepath-mixed-c32-current-head-b1faa1e3-20261211.md).
