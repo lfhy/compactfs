@@ -268,6 +268,15 @@ func TestHashiCorpTargetRuntimePreflightAcceptsExactProductIdentities(t *testing
 	}
 }
 
+func TestHashiCorpTargetRuntimeProductionPreflightRejectsLoopback(t *testing.T) {
+	fixture := newTargetRuntimeFixture(t, false)
+	err := validateHashiCorpTargetRuntimeConfigSetWithProduction(
+		fixture.target, fixture.destinations, fixture.planPath, fixture.configPaths, "meta", true)
+	if err == nil || !strings.Contains(err.Error(), "production consensus") {
+		t.Fatalf("loopback target production preflight error = %v", err)
+	}
+}
+
 func TestHashiCorpTargetRuntimePreflightRejectsIncompleteMaps(t *testing.T) {
 	fixture := newTargetRuntimeFixture(t, false)
 	missingConfig := cloneTargetRuntimeMap(fixture.configPaths)
@@ -575,6 +584,26 @@ func TestHashiCorpTargetRuntimeConfigBindingIsDurable(t *testing.T) {
 	if err := weakened.bindHashiCorpTargetRuntimeState(&state); err == nil {
 		t.Fatal("runtime config required policy weakening accepted")
 	}
+
+	production := &MigrationRollout{cfg: MigrationRolloutConfig{
+		HashiCorpTargetRuntimeConfigPaths:     paths,
+		HashiCorpTargetRuntimeConfigsRequired: true,
+		HashiCorpTargetProductionPreflight:    true,
+	}}
+	var productionState migrationRolloutState
+	if err := production.bindHashiCorpTargetRuntimeState(&productionState); err != nil {
+		t.Fatal(err)
+	}
+	if productionState.FormatVersion != migrationRolloutTargetProductionVersion || !productionState.HashiCorpTargetProductionPreflight {
+		t.Fatalf("target production preflight was not bound as state version 13: %+v", productionState)
+	}
+	productionWeakened := &MigrationRollout{cfg: MigrationRolloutConfig{
+		HashiCorpTargetRuntimeConfigPaths:     paths,
+		HashiCorpTargetRuntimeConfigsRequired: true,
+	}}
+	if err := productionWeakened.bindHashiCorpTargetRuntimeState(&productionState); err == nil {
+		t.Fatal("target production preflight policy weakening accepted")
+	}
 }
 
 func TestHashiCorpTargetRuntimeBindingUpgradesLegacyV11OnNextWrite(t *testing.T) {
@@ -628,6 +657,16 @@ func TestHashiCorpTargetRuntimeV12DoesNotImplyInitializationTransition(t *testin
 	}
 	if err := validateMigrationRolloutState(state); err != nil {
 		t.Fatalf("independent v12 runtime binding was mistaken for a transition state: %v", err)
+	}
+	productionState := state
+	productionState.FormatVersion = migrationRolloutTargetProductionVersion
+	productionState.HashiCorpTargetProductionPreflight = true
+	if err := validateMigrationRolloutState(productionState); err != nil {
+		t.Fatalf("v13 target production binding rejected: %v", err)
+	}
+	productionState.FormatVersion = migrationRolloutTargetRuntimeConfigVersion
+	if err := validateMigrationRolloutState(productionState); !errors.Is(err, ErrMigrationRolloutState) {
+		t.Fatalf("v12 target production binding accepted: %v", err)
 	}
 	stateWithLegacyPolicy := state
 	stateWithLegacyPolicy.HashiCorpFirstStartServingHold = true

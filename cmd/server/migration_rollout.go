@@ -48,6 +48,7 @@ type migrationRolloutCommand struct {
 	hashicorpAuthorityQuarantineDirs                                                                                        string
 	hashicorpTargetRuntimeConfigs                                                                                           string
 	hashicorpTargetRuntimeConfigsRequired                                                                                   bool
+	hashicorpTargetProductionPreflight                                                                                      bool
 	hashicorpConversionReceipt                                                                                              string
 	hashicorpFirstStartRestoreBundle, hashicorpFirstStartSeedInventory                                                      string
 	hashicorpTargetSourceInventory, hashicorpTargetSourceStateDirs, hashicorpSourceMembership, hashicorpTargetQuarantine    string
@@ -96,6 +97,7 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.hashicorpAuthorityQuarantineDirs, "hashicorp-authority-quarantine-dirs", group, "hashicorp_authority_quarantine_dirs", "", "JSON map of HashiCorp member IDs to Authority runtime quarantine directories")
 	f.StringConfigVar(&c.hashicorpTargetRuntimeConfigs, "hashicorp-target-runtime-configs", group, "hashicorp_target_runtime_configs", "", "canonical JSON map of effective HashiCorp member IDs to product cluster config files")
 	f.BoolConfigVar(&c.hashicorpTargetRuntimeConfigsRequired, "hashicorp-target-runtime-configs-required", group, "hashicorp_target_runtime_configs_required", false, "require an exact product runtime-config gate before Stop, Fence or Start")
+	f.BoolConfigVar(&c.hashicorpTargetProductionPreflight, "hashicorp-target-production-preflight", group, "hashicorp_target_production_preflight", false, "require every target runtime config to pass the non-loopback production address gate before Stop, Fence or Start")
 	f.StringConfigVar(&c.hashicorpTargetSourceInventory, "hashicorp-target-source-inventory", group, "hashicorp_target_source_inventory", "", "canonical source HashiCorp state inventory JSON for transfer")
 	f.StringConfigVar(&c.hashicorpFirstStartRestoreBundle, "hashicorp-first-start-restore-bundle", group, "hashicorp_first_start_restore_bundle", "", "offline HashiCorp first-start restore bundle JSON")
 	f.StringConfigVar(&c.hashicorpFirstStartSeedInventory, "hashicorp-first-start-seed-inventory", group, "hashicorp_first_start_seed_inventory", "", "offline HashiCorp first-start seed inventory JSON")
@@ -192,6 +194,9 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	}
 	if c.destinationEngine != string(clusterauthority.EngineHashiCorpRaft) && (c.hashicorpConversionReceipt != "" || c.hashicorpFirstStartRestoreBundle != "" || c.hashicorpFirstStartSeedInventory != "" || c.hashicorpAuthorityDestinationDirs != "" || c.hashicorpAuthorityQuarantineDirs != "") {
 		return errors.New("hashicorp conversion evidence requires hashicorp-raft destination")
+	}
+	if c.hashicorpTargetProductionPreflight && (c.hashicorpTargetRuntimeConfigs == "" || !c.hashicorpTargetRuntimeConfigsRequired) {
+		return errors.New("hashicorp-target-production-preflight requires hashicorp-target-runtime-configs and hashicorp-target-runtime-configs-required")
 	}
 	if c.hashicorpSourceCapture != "" {
 		if c.destinationEngine != string(clusterauthority.EngineHashiCorpRaft) {
@@ -377,6 +382,7 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		HashiCorpAuthorityQuarantineDirectories:  authorityQuarantineDirs,
 		HashiCorpTargetRuntimeConfigPaths:        targetRuntimeConfigs,
 		HashiCorpTargetRuntimeConfigsRequired:    c.hashicorpTargetRuntimeConfigsRequired,
+		HashiCorpTargetProductionPreflight:       c.hashicorpTargetProductionPreflight,
 		HashiCorpTargetSourceInventoryPath:       conf.ExpandUser(c.hashicorpTargetSourceInventory), HashiCorpTargetSourceStateDirectories: targetSourceStateDirs,
 		HashiCorpSourceMembershipEvidencePath: conf.ExpandUser(c.hashicorpSourceMembership),
 		HashiCorpSourceCapturePath:            conf.ExpandUser(c.hashicorpSourceCapture),

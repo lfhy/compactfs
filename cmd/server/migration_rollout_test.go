@@ -223,13 +223,19 @@ func TestMigrationRolloutCLIParsesRequiredTargetRuntimeConfigs(t *testing.T) {
 	root := t.TempDir()
 	mapPath := filepath.Join(root, "runtime-configs.json")
 	args := migrationRolloutCLIArgs(t, `["/bin/true"]`)
-	args = append(args, "--hashicorp-target-runtime-configs", mapPath, "--hashicorp-target-runtime-configs-required")
+	args = append(args, "--hashicorp-target-runtime-configs", mapPath, "--hashicorp-target-runtime-configs-required", "--hashicorp-target-production-preflight")
 	var c Command
 	if err := c.Init(args...); err != nil {
 		t.Fatal(err)
 	}
-	if c.migrationRollout == nil || c.migrationRollout.hashicorpTargetRuntimeConfigs != mapPath || !c.migrationRollout.hashicorpTargetRuntimeConfigsRequired {
+	if c.migrationRollout == nil || c.migrationRollout.hashicorpTargetRuntimeConfigs != mapPath || !c.migrationRollout.hashicorpTargetRuntimeConfigsRequired || !c.migrationRollout.hashicorpTargetProductionPreflight {
 		t.Fatalf("target runtime config flags were not parsed: %+v", c.migrationRollout)
+	}
+	var missingRequired Command
+	badArgs := migrationRolloutCLIArgs(t, `["/bin/true"]`)
+	badArgs = append(badArgs, "--hashicorp-target-runtime-configs", mapPath, "--hashicorp-target-production-preflight")
+	if err := missingRequired.Init(badArgs...); err == nil {
+		t.Fatal("target production preflight without required runtime configs was accepted")
 	}
 }
 
@@ -253,6 +259,7 @@ func TestMigrationRolloutCLIReadsTOML(t *testing.T) {
 		"hashicorp_source_capture = %s\n"+
 		"hashicorp_target_runtime_configs = %s\n"+
 		"hashicorp_target_runtime_configs_required = true\n"+
+		"hashicorp_target_production_preflight = true\n"+
 		"authority_quarantine = %s\n"+
 		"meta_quiesce_evidence = %s\n"+
 		"auth_quiesce_evidence = %s\n"+
@@ -283,7 +290,7 @@ func TestMigrationRolloutCLIReadsTOML(t *testing.T) {
 	if err := c.Init("migration-rollout", "step", "--config", configPath); err != nil {
 		t.Fatal(err)
 	}
-	if c.migrationRollout == nil || c.migrationRollout.timeout != 2*time.Second || c.migrationRollout.destinationEngine != "hashicorp-raft" || c.migrationRollout.hashicorpSourceCapture != filepath.Join(root, "source-capture.json") || c.migrationRollout.hashicorpTargetRuntimeConfigs != filepath.Join(root, "target-runtime-configs.json") || !c.migrationRollout.hashicorpTargetRuntimeConfigsRequired {
+	if c.migrationRollout == nil || c.migrationRollout.timeout != 2*time.Second || c.migrationRollout.destinationEngine != "hashicorp-raft" || c.migrationRollout.hashicorpSourceCapture != filepath.Join(root, "source-capture.json") || c.migrationRollout.hashicorpTargetRuntimeConfigs != filepath.Join(root, "target-runtime-configs.json") || !c.migrationRollout.hashicorpTargetRuntimeConfigsRequired || !c.migrationRollout.hashicorpTargetProductionPreflight {
 		t.Fatalf("TOML values were not applied: %+v", c.migrationRollout)
 	}
 }

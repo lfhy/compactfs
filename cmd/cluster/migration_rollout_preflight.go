@@ -189,6 +189,7 @@ func migrationRolloutStatusFromState(state migrationRolloutState) MigrationRollo
 		HashiCorpAuthorityQuarantineSHA256:       state.HashiCorpAuthorityQuarantineSHA256,
 		HashiCorpTargetRuntimeConfigSHA256:       state.HashiCorpTargetRuntimeConfigSHA256,
 		HashiCorpTargetRuntimeConfigsRequired:    state.HashiCorpTargetRuntimeConfigsRequired,
+		HashiCorpTargetProductionPreflight:       state.HashiCorpTargetProductionPreflight,
 		StartAttempted:                           state.StartAttempted,
 		RollbackOriginPhase:                      state.RollbackOriginPhase,
 		StartedRollbackIntent:                    cloneStartedRollbackIntent(state.StartedRollbackIntent),

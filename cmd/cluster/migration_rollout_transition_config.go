@@ -453,12 +453,12 @@ func validateMigrationInitializationTransitionState(state migrationRolloutState)
 		}
 		return nil
 	}
-	if state.FormatVersion == migrationRolloutTargetRuntimeConfigVersion && tr == nil {
-		// v12 is also the opt-in state version for HashiCorp deployments that
+	if (state.FormatVersion == migrationRolloutTargetRuntimeConfigVersion || state.FormatVersion == migrationRolloutTargetProductionVersion) && tr == nil {
+		// v12/v13 are also the opt-in state versions for HashiCorp deployments that
 		// predate the authenticated first-start transition. It must still bind
 		// the exact target runtime-config map; otherwise use v7/v11 unchanged.
 		if state.HashiCorpTargetRuntimeConfigSHA256 == "" {
-			return fmt.Errorf("%w: v12 state requires target runtime config binding", ErrMigrationRolloutState)
+			return fmt.Errorf("%w: v12/v13 state requires target runtime config binding", ErrMigrationRolloutState)
 		}
 		return nil
 	}

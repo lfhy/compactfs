@@ -34,20 +34,20 @@ func (r *MigrationRollout) validateHashiCorpTargetRuntimePreflight(target cm.Has
 
 func (r *MigrationRollout) validateHashiCorpTargetRuntimePreflightWithDestinations(target cm.HashiCorpTargetManifest, destinations map[string]string) error {
 	if r.cfg.Destination.Engine != cm.EngineHashiCorpRaft {
-		if len(r.cfg.HashiCorpTargetRuntimeConfigPaths) != 0 || r.cfg.HashiCorpTargetRuntimeConfigsRequired {
+		if len(r.cfg.HashiCorpTargetRuntimeConfigPaths) != 0 || r.cfg.HashiCorpTargetRuntimeConfigsRequired || r.cfg.HashiCorpTargetProductionPreflight {
 			return fmt.Errorf("%w: target runtime configs require a HashiCorp destination", ErrMigrationRollout)
 		}
 		return nil
 	}
 	paths := r.cfg.HashiCorpTargetRuntimeConfigPaths
 	if len(paths) == 0 {
-		if r.cfg.HashiCorpTargetRuntimeConfigsRequired {
+		if r.cfg.HashiCorpTargetRuntimeConfigsRequired || r.cfg.HashiCorpTargetProductionPreflight {
 			return fmt.Errorf("%w: HashiCorp target runtime configs are required", ErrMigrationRollout)
 		}
 		return nil
 	}
-	if err := validateHashiCorpTargetRuntimeConfigSet(target, destinations,
-		r.cfg.HashiCorpMembershipPlanPath, paths, r.cfg.AuthorityService); err != nil {
+	if err := validateHashiCorpTargetRuntimeConfigSetWithProduction(target, destinations,
+		r.cfg.HashiCorpMembershipPlanPath, paths, r.cfg.AuthorityService, r.cfg.HashiCorpTargetProductionPreflight); err != nil {
 		return fmt.Errorf("%w: validate target runtime configs: %v", ErrMigrationRollout, err)
 	}
 	return nil
@@ -57,7 +57,7 @@ func (r *MigrationRollout) validateHashiCorpTargetRuntimePreflightForAuthority(a
 	if r.cfg.Destination.Engine != cm.EngineHashiCorpRaft {
 		return r.validateHashiCorpTargetRuntimePreflight(cm.HashiCorpTargetManifest{})
 	}
-	if len(r.cfg.HashiCorpTargetRuntimeConfigPaths) == 0 && !r.cfg.HashiCorpTargetRuntimeConfigsRequired {
+	if len(r.cfg.HashiCorpTargetRuntimeConfigPaths) == 0 && !r.cfg.HashiCorpTargetRuntimeConfigsRequired && !r.cfg.HashiCorpTargetProductionPreflight {
 		return nil
 	}
 	target, err := r.loadHashiCorpTargetManifest(authorityManifest)
@@ -70,8 +70,11 @@ func (r *MigrationRollout) validateHashiCorpTargetRuntimePreflightForAuthority(a
 func (r *MigrationRollout) bindHashiCorpTargetRuntimeState(state *migrationRolloutState) error {
 	paths := r.cfg.HashiCorpTargetRuntimeConfigPaths
 	if state.HashiCorpTargetRuntimeConfigSHA256 == "" {
-		if !r.cfg.HashiCorpTargetRuntimeConfigsRequired && len(paths) == 0 {
+		if !r.cfg.HashiCorpTargetRuntimeConfigsRequired && !r.cfg.HashiCorpTargetProductionPreflight && len(paths) == 0 {
 			return nil
+		}
+		if r.cfg.HashiCorpTargetProductionPreflight && (!r.cfg.HashiCorpTargetRuntimeConfigsRequired || len(paths) == 0) {
+			return fmt.Errorf("%w: target production preflight requires required target runtime configs", ErrMigrationRolloutState)
 		}
 		digest, err := hashicorpTargetRuntimeConfigPathsDigest(paths)
 		if err != nil {
@@ -79,7 +82,11 @@ func (r *MigrationRollout) bindHashiCorpTargetRuntimeState(state *migrationRollo
 		}
 		state.HashiCorpTargetRuntimeConfigSHA256 = digest
 		state.HashiCorpTargetRuntimeConfigsRequired = r.cfg.HashiCorpTargetRuntimeConfigsRequired
+		state.HashiCorpTargetProductionPreflight = r.cfg.HashiCorpTargetProductionPreflight
 		state.FormatVersion = migrationRolloutTargetRuntimeConfigVersion
+		if state.HashiCorpTargetProductionPreflight {
+			state.FormatVersion = migrationRolloutTargetProductionVersion
+		}
 		return nil
 	}
 	if len(paths) == 0 {
@@ -87,6 +94,12 @@ func (r *MigrationRollout) bindHashiCorpTargetRuntimeState(state *migrationRollo
 	}
 	if r.cfg.HashiCorpTargetRuntimeConfigsRequired != state.HashiCorpTargetRuntimeConfigsRequired {
 		return fmt.Errorf("%w: target runtime config required policy changed", ErrMigrationRolloutState)
+	}
+	if r.cfg.HashiCorpTargetProductionPreflight != state.HashiCorpTargetProductionPreflight {
+		return fmt.Errorf("%w: target production preflight policy changed", ErrMigrationRolloutState)
+	}
+	if state.HashiCorpTargetProductionPreflight && state.FormatVersion != migrationRolloutTargetProductionVersion {
+		return fmt.Errorf("%w: target production preflight requires state version 13", ErrMigrationRolloutState)
 	}
 	digest, err := hashicorpTargetRuntimeConfigPathsDigest(paths)
 	if err != nil {
@@ -108,6 +121,10 @@ func hashicorpTargetRuntimeConfigPathsDigest(paths map[string]string) (string, e
 }
 
 func validateHashiCorpTargetRuntimeConfigSet(target cm.HashiCorpTargetManifest, destinations map[string]string, livePlanPath string, configPaths map[string]string, service string) error {
+	return validateHashiCorpTargetRuntimeConfigSetWithProduction(target, destinations, livePlanPath, configPaths, service, false)
+}
+
+func validateHashiCorpTargetRuntimeConfigSetWithProduction(target cm.HashiCorpTargetManifest, destinations map[string]string, livePlanPath string, configPaths map[string]string, service string, productionPreflight bool) error {
 	if err := cm.ValidateHashiCorpTargetManifest(target); err != nil {
 		return err
 	}
@@ -172,7 +189,7 @@ func validateHashiCorpTargetRuntimeConfigSet(target cm.HashiCorpTargetManifest, 
 		if err := validateMigrationRolloutPath("HashiCorp Authority destination "+nodeID, destination); err != nil {
 			return err
 		}
-		if err := validateTargetRuntimeConfig(nodeID, path, destination, livePlanPath, livePlan, service, target); err != nil {
+		if err := validateTargetRuntimeConfig(nodeID, path, destination, livePlanPath, livePlan, service, target, productionPreflight); err != nil {
 			return fmt.Errorf("member %s: %w", nodeID, err)
 		}
 	}
@@ -220,7 +237,7 @@ func sortedTargetRuntimeIDs(members map[string]string) []string {
 	return ids
 }
 
-func validateTargetRuntimeConfig(nodeID, path, destination, livePlanPath string, livePlan *hashicorpraft.MembershipPlan, service string, target cm.HashiCorpTargetManifest) error {
+func validateTargetRuntimeConfig(nodeID, path, destination, livePlanPath string, livePlan *hashicorpraft.MembershipPlan, service string, target cm.HashiCorpTargetManifest, productionPreflight bool) error {
 	cfg, err := cluster.LoadConfig(path)
 	if err != nil {
 		return fmt.Errorf("load cluster config: %w", err)
@@ -272,6 +289,11 @@ func validateTargetRuntimeConfig(nodeID, path, destination, livePlanPath string,
 	}
 	if err := validateHashicorpTLSIdentity(cfg, livePlan); err != nil {
 		return fmt.Errorf("validate production mutual-TLS material: %w", err)
+	}
+	if productionPreflight {
+		if err := validateHashicorpProductionConsensus(cfg, livePlan); err != nil {
+			return fmt.Errorf("validate target production consensus addresses: %w", err)
+		}
 	}
 	return nil
 }
