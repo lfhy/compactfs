@@ -1,3 +1,5 @@
+2026-12-11 Started-rollback failover handoff must preserve the exact `quarantine_partial` checkpoint state, old/replacement leader and term, five-voter transition, same-root restart, exact six-member applied-cut convergence gate, full lifecycle/reverse continuation, three-round and race outcomes, log/record SHAs, and same-host-only boundary. See [record](../../docs/started-rollback-control-leader-failover-20261211.md).
+
 2026-12-11 Exact-ELF soak handoff must preserve source/ELF SHA, PASS/FAIL counts, elapsed wall, cleanup and the explicit non-current-HEAD boundary. See [record](../../docs/direct-session-3000-soak-exact-elf-1f76fdbb-20261211.md).
 
 2026-12-11 Current-HEAD HashiCorp/started-rollback evidence must bind exact product/test SHAs, current leader/term/applied values, six-member control and reverse cuts, and all residual distributed OPEN items. See [record](../../docs/hashicorp-started-rollback-current-head-3679f31d-20261211.md).

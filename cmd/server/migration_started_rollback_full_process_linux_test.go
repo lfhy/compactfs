@@ -425,6 +425,7 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	}
 	controlSpecs := make([]metaFirstStartServingSpec, len(ids))
 	controlProcesses := make([]*metaRestartProcess, len(ids))
+	controlStartArgs := make([][]string, len(ids))
 	for i, id := range ids {
 		cfgRaw, err := json.Marshal(specs[i].Config)
 		if err != nil {
@@ -451,6 +452,7 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		controlSpecs[i] = specs[i]
 		controlSpecs[i].Ports = []string{controlHTTP, specs[i].Ports[1]}
 		controlSpecs[i].Advertise = controlAdvertise
+		controlStartArgs[i] = args
 		controlProcesses[i] = startMetaRestartProcess(t, root, temp, "started-rollback-control-"+id, rollout.productBinary, args)
 	}
 	t.Cleanup(func() {
@@ -487,6 +489,94 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		t.Fatalf("control-bound quarantine checkpoint drift: %+v err=%v", quarantined, err)
 	}
 	t.Logf("control-bound quarantine moved all %d stopped roots to their quarantine paths", len(ids))
+
+	// Fail the active control leader between the durable quarantine checkpoint
+	// and exact End. Five copied voters must elect a replacement before the
+	// stopped member is restarted as a follower. End then runs against the
+	// recovered six-member control topology, not the pre-crash leader process.
+	oldControlLeader := controlLeader
+	oldControlTerm := controlStatuses[ids[controlLeader]].Term
+	controlProcesses[oldControlLeader].killNine(t)
+	replacementDeadline := time.Now().Add(120 * time.Second)
+	replacementLeader := -1
+	replacementStatuses := map[string]cm.Status(nil)
+	for time.Now().Before(replacementDeadline) {
+		statuses := make(map[string]cm.Status, len(ids)-1)
+		leaders := make([]int, 0, 1)
+		for i, id := range ids {
+			if i == oldControlLeader {
+				continue
+			}
+			response, err := httpClient.Get(strings.TrimRight(controlSpecs[i].Advertise, "/") + "/replicaz")
+			if err != nil {
+				statuses = nil
+				break
+			}
+			var status cm.Status
+			decodeErr := json.NewDecoder(response.Body).Decode(&status)
+			_ = response.Body.Close()
+			if decodeErr != nil || response.StatusCode != http.StatusOK {
+				statuses = nil
+				break
+			}
+			statuses[id] = status
+			if status.Role == cm.Leader {
+				leaders = append(leaders, i)
+			}
+		}
+		if len(statuses) == len(ids)-1 && len(leaders) == 1 && leaders[0] != oldControlLeader {
+			replacementLeader = leaders[0]
+			replacementStatuses = statuses
+			break
+		}
+		select {
+		case <-t.Context().Done():
+			t.Fatal("control-only survivors did not elect a replacement after leader SIGKILL")
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	if replacementLeader < 0 || replacementStatuses == nil {
+		t.Fatal("control-only survivors did not elect a replacement before the deadline")
+	}
+	replacementTerm := replacementStatuses[ids[replacementLeader]].Term
+	if replacementTerm <= oldControlTerm {
+		t.Fatalf("control leader SIGKILL did not advance the term: old=%s term=%d replacement=%s term=%d",
+			ids[oldControlLeader], oldControlTerm, ids[replacementLeader], replacementTerm)
+	}
+	stillQuarantined, err := clusterruntime.LoadMigrationStartedRollbackCheckpoint(checkpointPath)
+	if err != nil || stillQuarantined.Stage != "quarantine_partial" || len(stillQuarantined.CompletedMemberIDs) != len(ids) {
+		t.Fatalf("control leader failover changed the durable quarantine checkpoint: %+v err=%v", stillQuarantined, err)
+	}
+	controlProcesses[oldControlLeader] = startMetaRestartProcess(t, root, temp,
+		"started-rollback-control-"+ids[oldControlLeader]+"-restart", rollout.productBinary, controlStartArgs[oldControlLeader])
+	controlLeader, controlStatuses = waitStartedRollbackRestartedControlLeader(t, httpClient, controlSpecs, ids)
+	if controlStatuses[ids[controlLeader]].Term <= oldControlTerm {
+		t.Fatalf("restarted control topology regressed behind the killed leader term: old=%d current=%d",
+			oldControlTerm, controlStatuses[ids[controlLeader]].Term)
+	}
+	if err := waitStartedRollbackControlAppliedCut(t, httpClient, controlSpecs, ids, controlLeader, controlStatuses); err != nil {
+		t.Fatalf("restarted control topology did not converge after leader SIGKILL: %v", err)
+	}
+	controlLeaderFailover := map[string]any{
+		"scope":                 "SIGKILL active control-only leader after quarantine_partial, require five-voter replacement and same-root follower restart before exact End",
+		"old_leader":            ids[oldControlLeader],
+		"old_term":              oldControlTerm,
+		"replacement_leader":    ids[replacementLeader],
+		"replacement_term":      replacementTerm,
+		"final_leader":          ids[controlLeader],
+		"final_term":            controlStatuses[ids[controlLeader]].Term,
+		"checkpoint_after_kill": stillQuarantined.Stage,
+		"completed_members":     len(stillQuarantined.CompletedMemberIDs),
+	}
+	failoverRaw, err := json.Marshal(controlLeaderFailover)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "started-rollback-control-leader-failover.json"), failoverRaw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("SIGKILLed control leader %s term=%d after quarantine; %s elected term=%d, stopped root restarted, final leader=%s term=%d",
+		ids[oldControlLeader], oldControlTerm, ids[replacementLeader], replacementTerm, ids[controlLeader], controlStatuses[ids[controlLeader]].Term)
 
 	endArgs := append(append(append(append([]string{}, common...), "started-rollback-end"), base...), append(ownerArgs, "--started-rollback-control-manifest="+controlManifestPath)...)
 	runStartedRollbackProductCLI(t, rollout.productBinary, root, "started-rollback-end", endArgs, 120*time.Second)
@@ -549,6 +639,7 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		"control_manifest":         controlManifestPath,
 		"control_leader":           ids[controlLeader],
 		"control_term":             controlStatuses[ids[controlLeader]].Term,
+		"control_leader_failover":  controlLeaderFailover,
 		"checkpoint_stage":         final.Stage,
 		"quarantine_digests":       originalDigests,
 		"post_closed_serving":      postClosed.Record,

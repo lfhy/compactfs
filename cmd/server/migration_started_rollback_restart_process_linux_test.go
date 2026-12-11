@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -183,6 +184,67 @@ func waitStartedRollbackRestartedControlLeader(t *testing.T, httpClient *http.Cl
 	}
 	t.Fatalf("restarted fenced Meta cluster did not elect exactly one leader: %v", errors.New("deadline"))
 	return 0, nil
+}
+
+// waitStartedRollbackControlAppliedCut requires the restarted control-only
+// topology to converge on one leader and one fully applied application cut
+// before the operator proceeds from quarantine_partial to exact End.
+func waitStartedRollbackControlAppliedCut(t *testing.T, httpClient *http.Client,
+	specs []metaFirstStartServingSpec, ids []string, leader int,
+	initial map[string]cm.Status) error {
+	t.Helper()
+	if leader < 0 || leader >= len(ids) || len(initial) != len(ids) {
+		return errors.New("control applied-cut wait has incomplete leader/status input")
+	}
+	minimumCut := initial[ids[leader]].Applied
+	deadline := time.Now().Add(120 * time.Second)
+	var lastErr error
+	for time.Now().Before(deadline) {
+		statuses := make(map[string]cm.Status, len(specs))
+		leaders := make([]int, 0, 1)
+		for i, spec := range specs {
+			response, err := httpClient.Get(strings.TrimRight(spec.Advertise, "/") + "/replicaz")
+			if err != nil {
+				lastErr = err
+				statuses = nil
+				break
+			}
+			var status cm.Status
+			decodeErr := json.NewDecoder(response.Body).Decode(&status)
+			_ = response.Body.Close()
+			if decodeErr != nil || response.StatusCode != http.StatusOK {
+				lastErr = fmt.Errorf("%s status HTTP %d: %w", ids[i], response.StatusCode, decodeErr)
+				statuses = nil
+				break
+			}
+			statuses[ids[i]] = status
+			if status.Role == cm.Leader {
+				leaders = append(leaders, i)
+			}
+		}
+		if len(statuses) == len(specs) && len(leaders) == 1 {
+			leaderStatus := statuses[ids[leaders[0]]]
+			converged := leaderStatus.Ready && !leaderStatus.Active && !leaderStatus.Pending &&
+				leaderStatus.Last == leaderStatus.Committed && leaderStatus.Committed == leaderStatus.Applied &&
+				leaderStatus.Applied >= minimumCut
+			for _, status := range statuses {
+				converged = converged && status.Ready && !status.Active && !status.Pending &&
+					status.Term == leaderStatus.Term && status.LeaderID == leaderStatus.NodeID &&
+					status.Last == leaderStatus.Last && status.Committed == leaderStatus.Last &&
+					status.Applied == leaderStatus.Applied
+			}
+			if converged {
+				return nil
+			}
+			lastErr = fmt.Errorf("statuses not yet converged at term=%d cut=%d", leaderStatus.Term, leaderStatus.Applied)
+		}
+		select {
+		case <-t.Context().Done():
+			return t.Context().Err()
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	return fmt.Errorf("control-only applied cut did not converge before deadline: %w", lastErr)
 }
 
 func metaStartedRollbackRestartEnabled() bool {

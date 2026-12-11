@@ -379,6 +379,7 @@ bash scripts/build-fpga-worker.sh /path/to/fpga-gzip /path/to/compactfs-fpga-wor
 - WithHistory 默认关闭；Mode 默认 backend，逐次远端确认；显式 journal 配合持久 Staging 追加有界增量日志，Write 与 fsync/backend sync 边界分明。未处理 epoch 绑定原缓存，禁止绕过恢复；后台上传前不得丢日志。关闭不影响默认异步路径，恢复须停止所有导出和句柄。
 
 - 分布式 Multi-Writer 工作先读 [.agents/note/CURRENT.md](.agents/note/CURRENT.md)、[NEXT](.agents/note/NEXT.md)、[ISSUES](.agents/note/ISSUES.md)、最近提交、[验收总表](docs/multiwriter-acceptance-matrix.md)和[实际验证环境](docs/multiwriter-environment.md)。每个独立提交更新交接笔记；测试凭据、原始带身份的日志和本地 `.env` 留在隔离目录。
+- Started-rollback 配额后的控制面领导故障必须从 `quarantine_partial` 实测到五-voter 接替、同根重启、全成员 applied-cut 收敛和 End `closed`；三轮回合与 focused race 分别留日志/记录 SHA。该门禁仍是同宿主 loopback/SIGKILL 证据，不替代跨机、掉电、外部 operator 或 24h。[记录](docs/started-rollback-control-leader-failover-20261211.md)。
 
 2026-12-03 MigrationRollout 首启 HashiCorp 路径在显式多成员 fresh-root map
 下使用 source-only Authority cut 校验，并逐成员复核 manifest-only root；旧

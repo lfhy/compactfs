@@ -126,3 +126,18 @@ CGO_ENABLED=1 GOWORK=off go test -race <affected-packages> -count=1
 - 实际验证环境：`docs/multiwriter-environment.md`
 - 交接笔记：`.agents/note/CURRENT.md`、`NEXT.md`、`ISSUES.md`
 - 本轮 quorum preflight：`docs/serving-drain-quorum-preflight-20261211.md`
+
+## 7. 执行状态更新（2026-12-11）
+
+- P0 已闭合 scoped：source `1f76fdbb` 的 exact product ELF
+  `e85036ae...` 完成 3000/3000 direct/session rounds，`7678.222s`，0 FAIL；
+  结论只绑定该 ELF，当前 HEAD、24h、跨机与物理掉电仍 OPEN。
+- P1 已用 `3679f31d` exact product/test ELF 复验三-voter supervised leader
+  SIGKILL 和六成员 started-rollback→reverse；结果见
+  `docs/hashicorp-started-rollback-current-head-3679f31d-20261211.md`。
+- P2 已新增 control-only leader 在 `quarantine_partial` 与 End 之间的真实
+  SIGKILL、五-voter 接替、同根重启和全成员 applied-cut 收敛门禁；同宿主边界
+  不变。`-count=3` 为 3/3 PASS（package 66.065s），focused race 为 57.25s，
+  均继续到 End `closed` 和 reverse，见
+  `docs/started-rollback-control-leader-failover-20261211.md`。
+- P3/P4/P5 的正式性能、2–4h RAID/EC、24h 和跨机仍待执行或外部资源。

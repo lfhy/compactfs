@@ -1,3 +1,5 @@
+2026-12-11 Next（control-leader failover 已闭合 scoped）：先以 clean HEAD 跑受影响包/focused race 后的整仓 test/vet/pure build，并只提交本测试/组合与证据记录；不要重跑同一三轮回合。随后按用户五条线继续：HashiCorp 生产切换只补真实 engine 生产接线/离线迁移 executor 与外部跨机边界；started-rollback 已覆盖 target/control/quarantine/End 及 control leader SIGKILL，后续只补外部 operator、跨机、掉电和 24h；写路径下一步做 direct+FUSE 同 ELF A/B/profile；RAID/EC 只评估 2–4h 有界窗口与物理故障；direct/session 只补 24h/跨机。每独立矩阵仍最多 1,000,000 文件对象/操作记录。
+
 2026-12-11 Next（3000 轮 exact-ELF soak 已 PASS）：下一步在当前无 soak 占用窗口，用 clean HEAD 的单 ELF 跑 direct+FUSE c32 off/auto/auto/off 与 stage-finish 对齐 profile；之后评估启动 24h direct/session soak 和 RAID/EC 更长有界稳态。性能矩阵仍每独立矩阵最多 1,000,000 文件对象/操作记录；跨机、物理掉电、K8s/operator、HSM/KMS、远程审计和正式性能保持 OPEN。
 
 2026-12-11 Next（current-HEAD HashiCorp/started-rollback 已复验）：先只读等待 exact-SHA direct/session soak 到 3000/3000，核对 ELF `e85036ae...`、0 FAIL、进程/端口/temp；随后以 `3679f31d` exact 产品 ELF 做 direct+FUSE c32 同 ELF off/auto/auto/off 与 stage-finish 对齐 profile，只有 crash-prefix、完整读回和同 ELF 收益同时成立才进入默认化评审。started-rollback 下一步补 control-only 集群在 quarantine 与 End 之间的 leader SIGKILL/接替/重启窗口，并继续将 K8s/operator、跨机、物理掉电和 24h 标为外部 OPEN。
