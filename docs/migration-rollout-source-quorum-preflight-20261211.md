@@ -117,3 +117,7 @@ loss, torn writes, 24-hour retention, Kubernetes/operator behavior, HSM/KMS,
 remote audit, or formal performance. The production default consensus engine
 remains `weighted-raft`; HashiCorp remains explicit opt-in.
 
+## In-process CLI chain guard
+
+`TestMigrationRolloutProductionPreflightChainRejectsLoopbackTarget` parses the actual `migration-rollout` CLI flags, loads a live source-quorum response from the admin RPC, retains the canonical target runtime config map, and invokes `Preflight` on the constructed rollout. A loopback target is rejected before rollout state or any external lifecycle command is created. This is a product-assembly test fixture only; it is neither a built-binary operator rehearsal nor cross-host evidence.
+
