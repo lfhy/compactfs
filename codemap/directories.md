@@ -4,6 +4,7 @@
 
 2026-12-11 Optional mount diagnostics add `utils/pprofserver` as a standard-library-only subpackage and wire it from `cmd/mount`; `cmd/storage` owns the `mount.pprof_*` schema. `scripts/benchmark-multiwriter.py` emits the mount locator after readiness and `scripts/profile-multiwriter.py` owns the separate capture set/manifest v3. No storage/core, wire, RPC or volume dependency was added. See [record](../docs/writepath-mount-pprof-tooling-20261211.md).
 
+2026-12-11 HashiCorp production address preflight adds no directory: the shared flag and read-only validation remain in `cmd/cluster/consensus_override.go`, with Meta/Auth TOML parsing already owned by `cmd/server` and `cmd/auth`. No RPC, wire or volume format was added. See [record](../docs/hashicorp-production-preflight-20261211.md).
 2026-12-11 HashiCorp Meta process supervision stays inside `cmd/server`: `hashicorp_supervisor.go` owns the `supervise-hashicorp` CLI, one `server meta` child, configuration preflight and bounded restart policy; `command.go` only registers and dispatches it. No package, directory, RPC, wire or volume format was added. See [record](../docs/hashicorp-meta-supervisor-20261211.md).
 
 2026-12-10 Direct/session process fixtures keep shared owned-port allocation and readiness-client lifecycle in existing `cmd/server` test helpers (`backup_e2e_test.go`); no package, directory, product listener, dependency or wire format changed. See [record](../docs/direct-session-port-claim-500-20261210.md).

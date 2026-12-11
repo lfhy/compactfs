@@ -36,6 +36,13 @@ func completeConsensusOverride() ConsensusOverrideOptions {
 	}
 }
 
+func productionConsensusOverride() ConsensusOverrideOptions {
+	options := completeConsensusOverride()
+	options.HashicorpBind = "192.0.2.10:17410"
+	options.ProductionPreflight = true
+	return options
+}
+
 func TestApplyConsensusOverrideBuildsHashicorpIdentity(t *testing.T) {
 	cfg := consensusOverrideConfig()
 	if err := ApplyConsensusOverride(&cfg, completeConsensusOverride()); err != nil {
@@ -53,6 +60,132 @@ func TestApplyConsensusOverrideDefaultKeepsWeighted(t *testing.T) {
 	}
 	if cfg.Consensus.Engine != "" || cfg.Consensus.Hashicorp != nil {
 		t.Fatalf("default changed identity: %+v", cfg.Consensus)
+	}
+}
+
+func TestApplyConsensusOverrideProductionPreflight(t *testing.T) {
+	cfg := consensusOverrideConfig()
+	if err := ApplyConsensusOverride(&cfg, productionConsensusOverride()); err != nil {
+		t.Fatalf("concrete non-loopback identity rejected: %v", err)
+	}
+
+	weighted := consensusOverrideConfig()
+	if err := ApplyConsensusOverride(&weighted, ConsensusOverrideOptions{ProductionPreflight: true}); err == nil || !strings.Contains(err.Error(), "requires --consensus-engine=hashicorp-raft") {
+		t.Fatalf("weighted production preflight error = %v", err)
+	}
+}
+
+func TestApplyConsensusOverrideProductionPreflightRejectsUnsafeAddresses(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(*cluster.Config, *ConsensusOverrideOptions)
+		want   string
+	}{
+		{
+			name: "loopback MetaServer",
+			change: func(cfg *cluster.Config, _ *ConsensusOverrideOptions) {
+				cfg.MetaServer = "https://127.0.0.1:7410"
+			},
+			want: "loopback",
+		},
+		{
+			name: "loopback MetaServers",
+			change: func(cfg *cluster.Config, _ *ConsensusOverrideOptions) {
+				cfg.MetaServers = []string{"https://[::1]:7410"}
+			},
+			want: "loopback",
+		},
+		{
+			name: "localhost consensus endpoint",
+			change: func(cfg *cluster.Config, _ *ConsensusOverrideOptions) {
+				cfg.Consensus.Members[0].Endpoint = "https://LOCALHOST.:7410"
+			},
+			want: "loopback",
+		},
+		{
+			name: "loopback bind",
+			change: func(_ *cluster.Config, options *ConsensusOverrideOptions) {
+				options.HashicorpBind = "[::1]:17410"
+			},
+			want: "loopback",
+		},
+		{
+			name: "unspecified advertise",
+			change: func(_ *cluster.Config, options *ConsensusOverrideOptions) {
+				options.HashicorpAdvertise = "0.0.0.0:17410"
+				options.HashicorpMembers = "meta-a@0.0.0.0:17410"
+			},
+			want: "unspecified",
+		},
+		{
+			name: "malformed transport host",
+			change: func(_ *cluster.Config, options *ConsensusOverrideOptions) {
+				options.HashicorpAdvertise = "bad_host:17410"
+				options.HashicorpMembers = "meta-a@bad_host:17410"
+			},
+			want: "malformed DNS",
+		},
+		{
+			name: "ambiguous numeric host",
+			change: func(_ *cluster.Config, options *ConsensusOverrideOptions) {
+				options.HashicorpBind = "127.1:17410"
+			},
+			want: "ambiguous numeric",
+		},
+		{
+			name: "service endpoint without port",
+			change: func(cfg *cluster.Config, _ *ConsensusOverrideOptions) {
+				cfg.MetaServer = "https://meta-a"
+			},
+			want: "host:port",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := consensusOverrideConfig()
+			options := productionConsensusOverride()
+			test.change(&cfg, &options)
+			err := ApplyConsensusOverride(&cfg, options)
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("production preflight error = %v, want substring %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestApplyConsensusOverrideProductionPreflightChecksPlannedVoters(t *testing.T) {
+	bootstrap := []hashicorpraft.Member{{ID: "meta-a", Address: "meta-a:17410"}}
+	planned := []hashicorpraft.Member{
+		{ID: "meta-a", Address: "meta-a:17410"},
+		{ID: "meta-b", Address: "127.0.0.1:17411"},
+	}
+	cfg := consensusOverrideConfig()
+	options := productionConsensusOverride()
+	options.HashicorpMembers = "meta-a@meta-a:17410"
+	options.HashicorpMembershipPlan = publishConsensusOverridePlan(t, bootstrap, planned)
+	err := ApplyConsensusOverride(&cfg, options)
+	if err == nil || !strings.Contains(err.Error(), "planned member meta-b") || !strings.Contains(err.Error(), "loopback") {
+		t.Fatalf("planned loopback voter error = %v", err)
+	}
+}
+
+func TestProductionHostPortValidation(t *testing.T) {
+	for _, address := range []string{
+		"127.0.0.1:17410", "[::1]:17410", "localhost:17410", "LOCALHOST.:17410",
+		"0.0.0.0:17410", "[::]:17410", "[::ffff:127.0.0.1]:17410",
+		"127.1:17410", "0x7f000001:17410", "bad_host:17410", "meta-a",
+		"meta-a:0", "meta-a:+80", "meta-a:65536", "meta-a:not-a-port", "[fe80::1]:17410",
+	} {
+		if err := validateProductionHostPort("test", address); err == nil {
+			t.Errorf("unsafe address %q accepted", address)
+		}
+	}
+	for _, address := range []string{
+		"meta-a:17410", "meta.cluster.example:17410", "192.0.2.10:17410", "[2001:db8::1]:17410",
+	} {
+		if err := validateProductionHostPort("test", address); err != nil {
+			t.Errorf("concrete address %q rejected: %v", address, err)
+		}
 	}
 }
 

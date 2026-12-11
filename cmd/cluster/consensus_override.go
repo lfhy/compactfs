@@ -3,6 +3,10 @@ package clusterruntime
 import (
 	"errors"
 	"fmt"
+	"net"
+	"net/netip"
+	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/lfhy/compactfs/conf"
@@ -27,6 +31,7 @@ type ConsensusOverrideOptions struct {
 	HashicorpPeerCertificates string
 	HashicorpMembershipPlan   string
 	HashicorpJoinExisting     bool
+	ProductionPreflight       bool
 }
 
 // BindConsensusOverrideFlags adds the shared engine flags to a real command
@@ -43,12 +48,14 @@ func BindConsensusOverrideFlags(flags *lfhflag.FlagSet, section string, options 
 	flags.StringConfigVar(&options.HashicorpPeerCertificates, "hashicorp-peer-certificates", section+".consensus", "hashicorp_peer_certificates", "", "成员证书 pin，逗号分隔 ID=sha256")
 	flags.StringConfigVar(&options.HashicorpMembershipPlan, "hashicorp-membership-plan", section+".consensus", "hashicorp_membership_plan", "", "canonical HashiCorp 成员计划 JSON 文件")
 	flags.BoolConfigVar(&options.HashicorpJoinExisting, "hashicorp-join-existing", section+".consensus", "hashicorp_join_existing", false, "新目录加入现有 HashiCorp 集群，不引导新集群")
+	flags.BoolConfigVar(&options.ProductionPreflight, "consensus-production-preflight", section+".consensus", "production_preflight", false, "生产预检：HashiCorp 显式拒绝回环、未指定和歧义监听/成员地址；不证明跨物理机部署")
 }
 
 func (o ConsensusOverrideOptions) hasDetails() bool {
 	return o.HashicorpBind != "" || o.HashicorpAdvertise != "" || o.HashicorpCAFile != "" ||
 		o.HashicorpCertificateFile != "" || o.HashicorpPrivateKeyFile != "" || o.HashicorpServerName != "" ||
-		o.HashicorpMembers != "" || o.HashicorpPeerCertificates != "" || o.HashicorpMembershipPlan != "" || o.HashicorpJoinExisting
+		o.HashicorpMembers != "" || o.HashicorpPeerCertificates != "" || o.HashicorpMembershipPlan != "" || o.HashicorpJoinExisting ||
+		o.ProductionPreflight
 }
 
 // ApplyConsensusOverride applies a command-level engine selection and
@@ -81,6 +88,9 @@ func ApplyConsensusOverride(cfg *cluster.Config, options ConsensusOverrideOption
 		return errors.New("consensus engine override cannot downgrade HashiCorp Raft")
 	}
 	if engine != "hashicorp-raft" {
+		if options.ProductionPreflight {
+			return errors.New("production preflight requires --consensus-engine=hashicorp-raft")
+		}
 		if options.hasDetails() {
 			return errors.New("HashiCorp consensus fields require --consensus-engine=hashicorp-raft")
 		}
@@ -135,8 +145,14 @@ func ApplyConsensusOverride(cfg *cluster.Config, options ConsensusOverrideOption
 	if err := cfg.Validate(); err != nil {
 		return fmt.Errorf("validate consensus engine override: %w", err)
 	}
-	if err := validateHashicorpOverrideBootstrap(cfg, h); err != nil {
+	plan, err := validateHashicorpOverrideBootstrap(cfg, h)
+	if err != nil {
 		return fmt.Errorf("validate HashiCorp consensus bootstrap: %w", err)
+	}
+	if options.ProductionPreflight {
+		if err := validateHashicorpProductionConsensus(*cfg, plan); err != nil {
+			return fmt.Errorf("validate HashiCorp production consensus: %w", err)
+		}
 	}
 	return nil
 }
@@ -147,34 +163,171 @@ func ApplyConsensusOverride(cfg *cluster.Config, options ConsensusOverrideOption
 // bootstrap set; accepting a join flag without that set would defer a definite
 // configuration error until process startup. The runtime repeats these checks
 // when it opens the engine.
-func validateHashicorpOverrideBootstrap(cfg *cluster.Config, h *cluster.HashicorpConsensusConfig) error {
+func validateHashicorpOverrideBootstrap(cfg *cluster.Config, h *cluster.HashicorpConsensusConfig) (*hashicorpraft.MembershipPlan, error) {
 	if cfg == nil || cfg.Consensus == nil || h == nil {
-		return errors.New("missing HashiCorp consensus configuration")
+		return nil, errors.New("missing HashiCorp consensus configuration")
 	}
 	if h.JoinExisting && h.MembershipPlanFile == "" {
-		return errors.New("join-existing requires a membership plan")
+		return nil, errors.New("join-existing requires a membership plan")
 	}
 	if h.MembershipPlanFile == "" {
-		return nil
+		return nil, nil
 	}
 	if len(h.Members) == 0 {
-		return errors.New("membership plan requires an explicit static bootstrap set")
+		return nil, errors.New("membership plan requires an explicit static bootstrap set")
 	}
 	plan, err := hashicorpraft.LoadMembershipPlanFile(conf.ExpandUser(h.MembershipPlanFile))
 	if err != nil {
-		return fmt.Errorf("load membership plan: %w", err)
+		return nil, fmt.Errorf("load membership plan: %w", err)
 	}
 	if plan == nil {
-		return fmt.Errorf("membership plan %q does not exist", h.MembershipPlanFile)
+		return nil, fmt.Errorf("membership plan %q does not exist", h.MembershipPlanFile)
 	}
 	bootstrap := make([]hashicorpraft.Member, len(h.Members))
 	for i, member := range h.Members {
 		bootstrap[i] = hashicorpraft.Member{ID: member.ID, Address: member.Address}
 	}
 	if err := hashicorpraft.ValidateMembershipPlanForBootstrap(*plan, cfg.ClusterID, h.GroupID, cfg.ReplicaID, h.Advertise, bootstrap, h.JoinExisting); err != nil {
+		return nil, err
+	}
+	return plan, nil
+}
+
+// validateHashicorpProductionConsensus is an explicit operator opt-in. It
+// rejects addresses that can only be local test plumbing or cannot name one
+// concrete listener/member. DNS names remain symbolic and are deliberately not
+// resolved, so acceptance never claims that separate physical hosts exist.
+func validateHashicorpProductionConsensus(cfg cluster.Config, plan *hashicorpraft.MembershipPlan) error {
+	if cfg.Consensus == nil || cfg.Consensus.Engine != "hashicorp-raft" || cfg.Consensus.Hashicorp == nil {
+		return errors.New("production preflight requires a hashicorp-raft consensus identity")
+	}
+	if err := validateProductionServiceEndpoint("MetaServer", cfg.MetaServer); err != nil {
+		return err
+	}
+	for index, endpoint := range cfg.MetaServers {
+		if err := validateProductionServiceEndpoint(fmt.Sprintf("MetaServers[%d]", index), endpoint); err != nil {
+			return err
+		}
+	}
+	for _, member := range cfg.Consensus.Members {
+		if err := validateProductionServiceEndpoint("consensus member "+member.ID, member.Endpoint); err != nil {
+			return err
+		}
+	}
+	h := cfg.Consensus.Hashicorp
+	if err := validateProductionHostPort("HashiCorp bind", h.Bind); err != nil {
+		return err
+	}
+	if err := validateProductionHostPort("HashiCorp advertise", h.Advertise); err != nil {
+		return err
+	}
+	for _, member := range h.Members {
+		if err := validateProductionHostPort("HashiCorp bootstrap member "+member.ID, member.Address); err != nil {
+			return err
+		}
+	}
+	if plan != nil {
+		for _, member := range plan.Members {
+			if err := validateProductionHostPort("HashiCorp planned member "+member.ID, member.Address); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func validateProductionServiceEndpoint(label, endpoint string) error {
+	u, err := url.Parse(endpoint)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.User != nil || u.Host == "" || u.RawQuery != "" || u.Fragment != "" {
+		return fmt.Errorf("%s must be one concrete HTTP(S) service address", label)
+	}
+	if err := validateProductionHostPort(label, u.Host); err != nil {
 		return err
 	}
 	return nil
+}
+
+func validateProductionHostPort(label, address string) error {
+	if address == "" || strings.TrimSpace(address) != address {
+		return fmt.Errorf("%s requires an explicit host and port", label)
+	}
+	host, port, err := net.SplitHostPort(address)
+	if err != nil || host == "" || port == "" {
+		return fmt.Errorf("%s must be one concrete host:port address", label)
+	}
+	for _, r := range port {
+		if r < '0' || r > '9' {
+			return fmt.Errorf("%s port must be an explicit decimal 1..65535", label)
+		}
+	}
+	portNumber, err := strconv.Atoi(port)
+	if err != nil || portNumber < 1 || portNumber > 65535 {
+		return fmt.Errorf("%s port must be an explicit decimal 1..65535", label)
+	}
+	return validateProductionHost(label, host)
+}
+
+func validateProductionHost(label, host string) error {
+	host = strings.TrimSpace(host)
+	if host == "" || strings.Contains(host, "%") {
+		return fmt.Errorf("%s requires a concrete host without a zone", label)
+	}
+	if addr, err := netip.ParseAddr(host); err == nil {
+		addr = addr.Unmap()
+		if addr.IsLoopback() {
+			return fmt.Errorf("%s rejects loopback host %q", label, host)
+		}
+		if addr.IsUnspecified() {
+			return fmt.Errorf("%s rejects unspecified host %q", label, host)
+		}
+		if addr.IsMulticast() || addr.IsLinkLocalUnicast() || addr.IsLinkLocalMulticast() {
+			return fmt.Errorf("%s rejects non-unicast host %q", label, host)
+		}
+		return nil
+	}
+	if looksNumericHost(host) {
+		return fmt.Errorf("%s rejects ambiguous numeric host %q", label, host)
+	}
+	canonical := strings.TrimSuffix(strings.ToLower(host), ".")
+	if canonical == "localhost" || strings.HasSuffix(canonical, ".localhost") {
+		return fmt.Errorf("%s rejects loopback host %q", label, host)
+	}
+	if !validDNSName(canonical) {
+		return fmt.Errorf("%s rejects malformed DNS host %q", label, host)
+	}
+	return nil
+}
+
+func looksNumericHost(host string) bool {
+	if host == "" {
+		return false
+	}
+	if strings.HasPrefix(strings.ToLower(host), "0x") || strings.Contains(host, ":") {
+		return true
+	}
+	for _, r := range host {
+		if (r < '0' || r > '9') && r != '.' {
+			return false
+		}
+	}
+	return true
+}
+
+func validDNSName(name string) bool {
+	if name == "" || len(name) > 253 {
+		return false
+	}
+	for _, label := range strings.Split(name, ".") {
+		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func cloneHashicorpConfig(source *cluster.HashicorpConsensusConfig) *cluster.HashicorpConsensusConfig {
