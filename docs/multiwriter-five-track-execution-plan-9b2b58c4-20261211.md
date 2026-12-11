@@ -24,7 +24,7 @@ systemd、SIGKILL、dm EIO 和缩短 TTL 都不能替代跨物理机、物理掉
 | HashiCorp 生产切换 | engine identity、FSM/snapshot、mTLS peer pin、真实三 voter 选主、leader SIGKILL、生产 supervisor/systemd、审批/审计、证书轮换、serving-drain、netns/iptables 成员变更、离线 migration/reverse 均有真实多进程证据；生产地址和本地 TLS 已有 default-off preflight | 生产默认仍 weighted；跨物理机、物理掉电、K8s/operator、HSM/KMS、远程审计、24h | 先用当前产品 ELF 复验三 voter+RF3 Data、leader SIGKILL 与完整 migration→HashiCorp→started-rollback→reverse 链；再补一个可执行的 production switch 审计包，不凭 loopback 改默认 |
 | started-rollback 真实生命周期 | 四/五/六成员 target-stop/proof、control-root 复制、control-only、quarantine、exact End `closed`、post-closed 读写；单条 migration→serving→started-rollback→reverse→weighted 链 | 外部 K8s/operator、跨物理机、物理掉电、24h；原 weighted source 不得隐式恢复 | 复验六成员链与 reverse；新增外部 operator/长时间窗口之前，不重复已闭 loopback 组合 |
 | 写路径性能 | adaptive publish-close coalescing 有 K=8 SIGKILL 前缀、reservation ownership 回归和同 ELF off/auto/auto/off A/B；mixed direct+FUSE 有真实 c32 全量读回与 profile；100k 重建另有证据 | cross-Client/FUSE 默认化条件、32+ writer 长尾、100k/1M 写路径矩阵、跨机、掉电、torn write、24h、正式性能 | exact-SHA soak 结束后，先做 direct+FUSE c32 同 ELF off/auto/auto/off 与 profile 对齐；只有具备 crash-prefix、完整回读和同 ELF 收益的候选才可进入默认化评审 |
-| RAID/EC 在线故障 | 八布局功能；loop+dm+ext4 单/双成员 EIO、dm-flakey、ENOSPC、重建期真实并发写、清障续跑、100k 重建和逐字节读回 | 2–4h 有界长稳态、物理热插拔、短写/撕裂写、控制器或盘缓存掉电、跨机、24h、正式性能 | 增加有界持续写 harness：在线介质故障后重建期间周期性写入并抽样读回，保留失败现场；先跑短窗口，再决定是否值得 2–4h |
+| RAID/EC 在线故障 | 八布局功能；loop+dm+ext4 单/双成员 EIO、dm-flakey、ENOSPC、重建期真实并发写、清障续跑、100k 重建和逐字节读回；真实 dm-error 下有界 30s selected/independent 持续写与全量读回 | 2–4h 有界长稳态、物理热插拔、短写/撕裂写、控制器或盘缓存掉电、跨机、24h、正式性能 | 有界持续写 harness 已闭 scoped；保留失败现场，下一步只评估 2–4h 窗口是否值得跑，不重复短窗口 |
 | direct/session 门禁 | supervisor/fence/provision 换主、重认证、ESTALE、reconnect handover、pending publish leader change、orphan 清空、3000 轮真实进程 soak | exact-SHA 本轮 3000 轮尚未完成；24h、跨机、物理掉电、正式性能 | 只读等待当前 3000/3000；完成后核对 SHA、0 失败、进程/端口/temp cleanup。之后评估 24h 与跨机，不能用另一轮缩短 TTL 代替 |
 
 ## 3. 执行顺序
@@ -74,8 +74,10 @@ systemd、SIGKILL、dm EIO 和缩短 TTL 都不能替代跨物理机、物理掉
 1. 基于现有真实 loop+dm+ext4 EIO harness，保留 single/dual member fault 和清障续跑。
 2. 在线故障后启动有界持续写：周期性 selected/independent 写与抽样读回，重建期间
    记录失败关闭、成功提交和无孤儿 record。
-3. 先跑短窗口证明 harness 和时序；通过后再评估 2–4h 有界窗口。
-4. 物理热插拔、短写/撕裂写、缓存掉电、跨机和 24h 仍为 OPEN。
+3. `TestArrayRebuildDMErrorSustainedOnlineWrites` 已用 exact binary 跑完 raid10/EC
+   30s 窗口并恢复同一 state directory 到 complete；短窗口 harness 和时序闭 scoped。
+4. 下一步只评估 2–4h 有界窗口是否值得跑，不重复 5s/30s 短窗口。物理热插拔、
+   短写/撕裂写、缓存掉电、跨机和 24h 仍为 OPEN。
 
 ### P5：direct/session 24h/跨机
 
