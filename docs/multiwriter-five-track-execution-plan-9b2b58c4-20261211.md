@@ -140,4 +140,10 @@ CGO_ENABLED=1 GOWORK=off go test -race <affected-packages> -count=1
   不变。`-count=3` 为 3/3 PASS（package 66.065s），focused race 为 57.25s，
   均继续到 End `closed` 和 reverse，见
   `docs/started-rollback-control-leader-failover-20261211.md`。
-- P3/P4/P5 的正式性能、2–4h RAID/EC、24h 和跨机仍待执行或外部资源。
+- P3 的 direct+FUSE c32 current-HEAD A/B 已闭合 scoped：clean `b1faa1e3` 单
+  ELF 四格 off/auto/auto/off 全部 0 failure、全量读回、direct 全
+  `durable_closed`、lane overlap、RF3 20k 与 clean teardown；paired wall
+  `-16.411%`、stage `+19.634%`。默认仍 off，stage-finish profile、
+  100k/1M、跨机与正式性能仍 OPEN。见
+  `docs/writepath-mixed-c32-current-head-b1faa1e3-20261211.md`。
+- P4/P5 的正式性能、2–4h RAID/EC、24h 和跨机仍待执行或外部资源。
