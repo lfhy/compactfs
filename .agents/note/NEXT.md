@@ -1,3 +1,5 @@
+2026-12-11 Next（RPC canonical-frame 快路径已实现）：先提交 micro 与代码/测试；随后用旧 HEAD 与新 HEAD 各构建单一 ELF，在 fresh 三 Meta+三 RF3 Data 上按 off/on/on/off 跑 mixed d24/f8 10,000×4KiB，要求 0 failure、全量读回、direct `durable_closed`、RF3 关联、lane overlap 与 clean teardown。只有同 ELF/同配置的 wall、effective、direct/FUSE 延迟和崩溃前缀同时成立才保留该快路径；否则修或回退。跨机、掉电、24h 和正式性能仍 OPEN。
+
 2026-12-11 Next（capture 夹具抖动已关闭）：不要重跑同一 focused 组。继续完成当前 RPC canonical-frame 快路径的整仓验证；通过后单独提交，随后构建旧/新 ELF 做 mixed c32 交错 A/B。捕获夹具的 3s election 只服务单 owner 协议测试，不替代专用 leader failover 或跨机证据。
 
 2026-12-11 Next（mixed auto all-target profile 已闭合）：不要重跑 `cb022d93` 的单轮 profile。下一步只做 RPC writer/readFrame 与 Authority apply/bbolt 的源码级重复工作审计；若选 RPC frame，需证明 wire 字节、HMAC、大小预检、payload 校验、顺序 ack 和错误/超限路径完全不变，并先做固定 micro 与旧/新 ELF mixed c32 交错 A/B，再考虑实际收益。分块 block 累计、GC 或采样扰动不能单独作为 wall 结论。之后仍按五条线推进 HashiCorp 生产切换、started-rollback 外部 operator、RAID/EC 2–4h/物理故障、direct/session 24h/跨机；跨机、掉电、24h 与正式性能不得由 loopback/SIGKILL/dm EIO 代替。见 docs/writepath-auto-all-target-profile-cb022d93-20261211.md。

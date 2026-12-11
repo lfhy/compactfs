@@ -385,6 +385,19 @@ func newRPCFrameWriter() *rpcFrameWriter {
 }
 
 func (w *rpcFrameWriter) encode(f rpcFrame) ([]byte, error) {
+	return w.encodeValidated(f, false)
+}
+
+// encodeValidated uses the exact canonical JSON layout for frames whose string
+// fields need no escaping and whose payload is already canonical JSON. The
+// connection writer obtains that guarantee from the private outbound queue: a
+// payload prepared successfully by json.Marshal is compact and already has the
+// encoding/json escaping contract applied. Any other frame falls back to the
+// existing encoder, so protocol compatibility does not depend on this fast path.
+func (w *rpcFrameWriter) encodeValidated(f rpcFrame, payloadValidated bool) ([]byte, error) {
+	if data, ok := w.encodeFast(f, payloadValidated); ok {
+		return data, nil
+	}
 	w.buffer.Reset()
 	if err := w.encoder.Encode(f); err != nil {
 		return nil, err
@@ -398,6 +411,81 @@ func (w *rpcFrameWriter) encode(f rpcFrame) ([]byte, error) {
 	return data, nil
 }
 
+func (w *rpcFrameWriter) encodeFast(f rpcFrame, payloadValidated bool) ([]byte, bool) {
+	size, ok := fastFrameSizeForPayload(f, payloadValidated)
+	if !ok {
+		return nil, false
+	}
+	w.buffer.Reset()
+	w.buffer.Grow(size)
+	data := w.buffer.AvailableBuffer()
+	data = append(data, `{"version":`...)
+	data = strconv.AppendInt(data, int64(f.Version), 10)
+	data = append(data, `,"type":"`...)
+	data = append(data, f.Type...)
+	data = append(data, '"')
+	if f.ClusterID != "" {
+		data = append(data, `,"cluster_id":"`...)
+		data = append(data, f.ClusterID...)
+		data = append(data, '"')
+	}
+	if f.NodeID != "" {
+		data = append(data, `,"node_id":"`...)
+		data = append(data, f.NodeID...)
+		data = append(data, '"')
+	}
+	if f.ConnID != "" {
+		data = append(data, `,"conn_id":"`...)
+		data = append(data, f.ConnID...)
+		data = append(data, '"')
+	}
+	if f.AccessKeyID != "" {
+		data = append(data, `,"access_key_id":"`...)
+		data = append(data, f.AccessKeyID...)
+		data = append(data, '"')
+	}
+	if f.SecurityToken != "" {
+		data = append(data, `,"security_token":"`...)
+		data = append(data, f.SecurityToken...)
+		data = append(data, '"')
+	}
+	data = append(data, `,"seq":`...)
+	data = strconv.AppendUint(data, f.Sequence, 10)
+	if f.RequestID != "" {
+		data = append(data, `,"request_id":"`...)
+		data = append(data, f.RequestID...)
+		data = append(data, '"')
+	}
+	if f.Method != "" {
+		data = append(data, `,"method":"`...)
+		data = append(data, f.Method...)
+		data = append(data, '"')
+	}
+	if f.Deadline != 0 {
+		data = append(data, `,"deadline":`...)
+		data = strconv.AppendInt(data, f.Deadline, 10)
+	}
+	if len(f.Payload) != 0 {
+		data = append(data, `,"payload":`...)
+		data = append(data, f.Payload...)
+	}
+	if f.Error != nil {
+		data = append(data, `,"error":{"code":"`...)
+		data = append(data, f.Error.Code...)
+		data = append(data, `","message":"`...)
+		data = append(data, f.Error.Message...)
+		data = append(data, `"}`...)
+	}
+	if f.Signature != "" {
+		data = append(data, `,"signature":"`...)
+		data = append(data, f.Signature...)
+		data = append(data, '"')
+	}
+	data = append(data, '}')
+	w.buffer.Write(data)
+	return w.buffer.Bytes(), true
+}
+
 func (w *rpcFrameWriter) trim() {
 	if w.buffer.Cap() <= rpcFrameWriterRetainedLimit {
 		return
@@ -406,9 +494,9 @@ func (w *rpcFrameWriter) trim() {
 	w.encoder = json.NewEncoder(&w.buffer)
 }
 
-func writeFrameBuffered(ctx context.Context, conn *websocket.Conn, max int64, f rpcFrame, writer *rpcFrameWriter) error {
+func writeFrameBuffered(ctx context.Context, conn *websocket.Conn, max int64, f rpcFrame, payloadValidated bool, writer *rpcFrameWriter) error {
 	defer writer.trim()
-	data, err := writer.encode(f)
+	data, err := writer.encodeValidated(f, payloadValidated)
 	if err != nil {
 		return err
 	}
@@ -779,7 +867,7 @@ func runWriter(ctx context.Context, cancel context.CancelFunc, conn *websocket.C
 			if item.beforeWrite != nil {
 				item.beforeWrite()
 			}
-			err := writeFrameBuffered(writeCtx, conn, max, f, frameWriter)
+			err := writeFrameBuffered(writeCtx, conn, max, f, item.payloadValidated, frameWriter)
 			stop()
 			if item.afterWrite != nil {
 				item.afterWrite()

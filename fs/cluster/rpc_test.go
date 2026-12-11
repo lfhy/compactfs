@@ -61,6 +61,110 @@ func TestRPCFrameWriterTrimsOversizedRetainedBuffer(t *testing.T) {
 	}
 }
 
+func TestRPCFrameWriterFastPathMatchesMarshal(t *testing.T) {
+	payload, err := json.Marshal(map[string]any{
+		"name": "value", "count": 17, "ok": true, "items": []string{"a", "b"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frames := []struct {
+		name             string
+		frame            rpcFrame
+		payloadValidated bool
+	}{
+		{
+			name: "request with all fields",
+			frame: rpcFrame{
+				Version: ProtocolVersion, Type: "request", ClusterID: "cluster", NodeID: "meta",
+				ConnID: "connection", AccessKeyID: "access", SecurityToken: "token", Sequence: 17,
+				RequestID: "request", Method: "namespace.lookup", Deadline: -9,
+				Payload: payload, Signature: strings.Repeat("a", 64),
+			},
+			payloadValidated: true,
+		},
+		{
+			name:  "response with simple error",
+			frame: rpcFrame{Version: ProtocolVersion, Type: "response", Sequence: 18, RequestID: "request", Error: &RPCError{Code: "denied", Message: "retry"}, Signature: strings.Repeat("b", 64)},
+		},
+		{
+			name:  "hello with omitted fields",
+			frame: rpcFrame{Version: ProtocolVersion, Type: "hello", ClusterID: "cluster", NodeID: "meta", ConnID: "connection"},
+		},
+		{
+			name:  "validated null payload",
+			frame: rpcFrame{Version: ProtocolVersion, Type: "response", RequestID: "request", Payload: json.RawMessage(`null`)},
+		},
+		{
+			name:  "empty payload omitted",
+			frame: rpcFrame{Version: ProtocolVersion, Type: "response", RequestID: "request"},
+		},
+	}
+	writer := newRPCFrameWriter()
+	for _, test := range frames {
+		t.Run(test.name, func(t *testing.T) {
+			want, err := json.Marshal(test.frame)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, ok := writer.encodeFast(test.frame, test.payloadValidated)
+			if !ok {
+				t.Fatal("canonical frame did not use the fast encoder")
+			}
+			if !bytes.Equal(got, want) {
+				t.Fatalf("fast frame differs from encoding/json:\n got %s\nwant %s", got, want)
+			}
+			got, err = writer.encodeValidated(test.frame, test.payloadValidated)
+			if err != nil || !bytes.Equal(got, want) {
+				t.Fatalf("public encoding differs: got %s want %s err=%v", got, want, err)
+			}
+		})
+	}
+}
+
+func TestRPCFrameWriterFastPathFallsBackWithoutChangingBytes(t *testing.T) {
+	base := rpcFrame{
+		Version: ProtocolVersion, Type: "request", ClusterID: "cluster", NodeID: "meta",
+		ConnID: "connection", Sequence: 17, RequestID: "request", Method: "lookup",
+		Payload: json.RawMessage(`{"name":"value"}`), Signature: strings.Repeat("a", 64),
+	}
+	cases := []struct {
+		name  string
+		frame rpcFrame
+	}{
+		{"escaped string", func() rpcFrame { f := base; f.Method = "lookup<value>"; return f }()},
+		{"unicode string", func() rpcFrame { f := base; f.NodeID = "节点"; return f }()},
+		{"escaped error", func() rpcFrame { f := base; f.Error = &RPCError{Code: "denied", Message: "拒绝<now>"}; return f }()},
+		{"padded payload", func() rpcFrame { f := base; f.Payload = json.RawMessage(` { "name" : "value" } `); return f }()},
+		{"html payload", func() rpcFrame { f := base; f.Payload = json.RawMessage(`{"name":"<value>"}`); return f }()},
+		{"unicode payload", func() rpcFrame { f := base; f.Payload = json.RawMessage(`{"name":"é"}`); return f }()},
+	}
+	writer := newRPCFrameWriter()
+	for _, test := range cases {
+		t.Run(test.name, func(t *testing.T) {
+			if _, ok := writer.encodeFast(test.frame, false); ok {
+				t.Fatal("non-canonical frame unexpectedly used the fast encoder")
+			}
+			want, err := json.Marshal(test.frame)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := writer.encode(test.frame)
+			if err != nil || !bytes.Equal(got, want) {
+				t.Fatalf("fallback bytes differ: got %s want %s err=%v", got, want, err)
+			}
+		})
+	}
+	invalid := base
+	invalid.Payload = json.RawMessage(`{"name":`)
+	if _, ok := writer.encodeFast(invalid, false); ok {
+		t.Fatal("invalid payload unexpectedly used the fast encoder")
+	}
+	if _, err := writer.encode(invalid); err == nil {
+		t.Fatal("invalid payload did not fail through the standard encoder")
+	}
+}
+
 func TestRPCFrameSizeAdmissionReservesMaximumSequence(t *testing.T) {
 	frame := rpcFrame{Version: ProtocolVersion, Type: "request", ClusterID: "cluster", NodeID: "meta", ConnID: "connection", Sequence: 1, RequestID: "request", Method: "lookup", Payload: json.RawMessage(`{"name":"value"}`)}
 	lowSequence := frame
@@ -106,6 +210,19 @@ func BenchmarkRPCFrameEncoding(b *testing.B) {
 		b.ReportAllocs()
 		for i := 0; i < b.N; i++ {
 			data, err := writer.encode(frame)
+			if err != nil {
+				b.Fatal(err)
+			}
+			if len(data) == 0 {
+				b.Fatal("empty frame")
+			}
+		}
+	})
+	b.Run("validated", func(b *testing.B) {
+		writer := newRPCFrameWriter()
+		b.ReportAllocs()
+		for i := 0; i < b.N; i++ {
+			data, err := writer.encodeValidated(frame, true)
 			if err != nil {
 				b.Fatal(err)
 			}
