@@ -1,4 +1,4 @@
-2026-12-11 Next（RPC canonical-frame 快路径已实现）：先提交 micro 与代码/测试；随后用旧 HEAD 与新 HEAD 各构建单一 ELF，在 fresh 三 Meta+三 RF3 Data 上按 off/on/on/off 跑 mixed d24/f8 10,000×4KiB，要求 0 failure、全量读回、direct `durable_closed`、RF3 关联、lane overlap 与 clean teardown。只有同 ELF/同配置的 wall、effective、direct/FUSE 延迟和崩溃前缀同时成立才保留该快路径；否则修或回退。跨机、掉电、24h 和正式性能仍 OPEN。
+2026-12-11 Next（RPC fast-path A/B 已闭 scoped）：不要重跑 `364770c0`/`9748bac5` 四格。下一步先用真实外部 process manager 收紧 started-rollback target cancel/wait：当前产品已执行显式 argv 并绑定 executable SHA，但完整生命周期测试仍用无状态 sleep hooks；新门禁必须让 cancel/wait 观察真实 owned target 的退出，覆盖已停止 marker、重复 cancel、wait 失败和 coordinator SIGKILL 恢复，再继续 end-to-end。随后回到 HashiCorp production switch 的 engine open/snapshot/membership 与 offline executor/rollback 组合。写路径下一步只审计共享 Meta apply/bbolt/native 提交聚合；RAID/EC 评估 2–4h 有界窗口，direct/session 评估 24h/跨机。每独立矩阵仍最多 1,000,000 文件对象/操作记录；跨机、掉电和正式性能始终 OPEN。
 
 2026-12-11 Next（capture 夹具抖动已关闭）：不要重跑同一 focused 组。继续完成当前 RPC canonical-frame 快路径的整仓验证；通过后单独提交，随后构建旧/新 ELF 做 mixed c32 交错 A/B。捕获夹具的 3s election 只服务单 owner 协议测试，不替代专用 leader failover 或跨机证据。
 
