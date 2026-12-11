@@ -25,6 +25,13 @@ compactfs server drain preflight \
 
 必须得到 `decision=go`。HashiCorp 目标侧另跑：
 
+Preflight 的 `go` 现在必须包含唯一候选 leader 上的 fresh quorum read：产品通过
+`authority.serving_drain.status_quorum` 在 `ViewBarrier` 内复核 NodeID、ClusterID、
+incarnation、epoch、engine、term、Ready/Active、无 Pending 和 stable applied cut。
+RPC 失败、旧 member 不支持该 method、候选 leader 不唯一或身份/term 漂移都是
+`no-go`，不得退回 contacted process 的本地 `status`。该检查仍不证明跨物理机可达性、
+真实分区或掉电。见 [record](serving-drain-quorum-preflight-20261211.md)。
+
 ```bash
 compactfs server migration-authority-target-status \
   --target-manifest /srv/.../target.json \
