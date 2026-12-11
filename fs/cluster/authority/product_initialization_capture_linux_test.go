@@ -31,7 +31,13 @@ func productCaptureFixture(t *testing.T, service string) (*nativeVerificationFix
 
 func productCaptureFixtureWithDomains(t *testing.T, service string, domainNames []string) (*nativeVerificationFixture, *Authority, ProductInitializationCaptureRequest, ProductInitializationOwner) {
 	t.Helper()
-	f, a, source := newNativeVerificationFixtureWithDomains(t, 3, domainNames, func(cfg *Config) { cfg.PeerNodeID = "capture-" + cfg.NodeID })
+	f, a, source := newNativeVerificationFixtureWithDomains(t, 3, domainNames, func(cfg *Config) {
+		cfg.PeerNodeID = "capture-" + cfg.NodeID
+		// Capture validates one durable owner/generation across a real quorum
+		// barrier and two observer calls. Keep election churn out of this
+		// single-owner protocol test; leader replacement has dedicated fixtures.
+		cfg.Hashicorp.Election = 3 * time.Second
+	})
 	image, err := DecodeAuthoritySnapshotImage(source)
 	if err != nil {
 		t.Fatal(err)

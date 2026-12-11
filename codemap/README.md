@@ -1272,6 +1272,8 @@ Writer Lease 的 Acquire/Renew/List/Revoke/Validate 共用一个 leader 进程�
 地图与实现应在同一步 commit 保持一致，不用后续“大整理”补账。历史基准的 JSON
 保留实际版本与测量数据，当前地图引用其报告，不能把实验结果写成通用性能承诺。
 
+2026-12-11 `fs/cluster/authority` 的 product-initialization capture 单 owner 夹具采用 3s HashiCorp election，避免并行测试调度误触发 leader churn；真实 leader 替换测试保留 100ms 级夹具。该测试设置不进入产品配置或 FSM。见[记录](../docs/authority-capture-fixture-election-stability-20261211.md)。
+
 核对目录与生产包可使用：
 
 ```bash
