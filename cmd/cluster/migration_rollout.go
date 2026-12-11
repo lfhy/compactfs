@@ -157,7 +157,13 @@ type MigrationRolloutConfig struct {
 	// member to pass the same non-loopback address gate as the target process.
 	// It is bound into rollout state so a later invocation cannot silently
 	// weaken the policy after the source has been stopped or fenced.
-	HashiCorpTargetProductionPreflight    bool
+	HashiCorpTargetProductionPreflight bool
+	// SourceQuorumPreflight is a read-only live check of the source Authority
+	// cluster before the first destructive Stop. It is process-local because it
+	// carries credentials; the durable production policy is already bound by
+	// HashiCorpTargetProductionPreflight. A configured callback is also useful
+	// for explicit opt-in tests and non-production rehearsals.
+	SourceQuorumPreflight                 func(context.Context, clusterauthority.AuthorityMigrationManifest) error `json:"-"`
 	HashiCorpTargetSourceInventoryPath    string
 	HashiCorpTargetSourceStateDirectories map[string]string
 	HashiCorpSourceMembershipEvidencePath string
@@ -629,6 +635,26 @@ func (r *MigrationRollout) Status() (MigrationRolloutStatus, bool, error) {
 	return migrationRolloutStatusFromState(state), true, nil
 }
 
+// validateSourceQuorumPreflight is the last read-only boundary before the
+// rollout creates or advances durable intent toward the first StopCommand. The
+// callback owns the live RPC read and must bind the observed cluster identity
+// to the prepared migration manifest; the coordinator rejects a production
+// rollout that omitted it. Once the source has been stopped, resume paths do
+// not require a live callback because the fencing evidence remains the
+// authority for recovery.
+func (r *MigrationRollout) validateSourceQuorumPreflight(ctx context.Context, authorityManifest clusterauthority.AuthorityMigrationManifest) error {
+	if r.cfg.SourceQuorumPreflight == nil {
+		if r.cfg.HashiCorpTargetProductionPreflight {
+			return fmt.Errorf("%w: production source quorum preflight is not configured", ErrMigrationRollout)
+		}
+		return nil
+	}
+	if err := r.cfg.SourceQuorumPreflight(ctx, authorityManifest); err != nil {
+		return fmt.Errorf("%w: source Authority quorum preflight: %v", ErrMigrationRollout, err)
+	}
+	return nil
+}
+
 // Step performs one durable rollout transition. A false result means the
 // next phase remains to be performed; true means serving or terminal rollback.
 // A rollback_in_progress state is resumed through the same idempotent proof
@@ -665,6 +691,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			return false, err
 		}
 		if err := r.validateHashiCorpTargetRuntimePreflightForAuthority(bundle.Authority); err != nil {
+			return false, err
+		}
+		if err := r.validateSourceQuorumPreflight(ctx, bundle.Authority); err != nil {
 			return false, err
 		}
 		var migrationIDBytes [16]byte
@@ -841,6 +870,9 @@ func (r *MigrationRollout) Step(ctx context.Context) (bool, error) {
 			return false, err
 		}
 		if err := r.validateExternalCommandPreflight(bundle.Authority); err != nil {
+			return false, err
+		}
+		if err := r.validateSourceQuorumPreflight(ctx, bundle.Authority); err != nil {
 			return false, err
 		}
 		if state.HashiCorpConversionReceiptRequired {

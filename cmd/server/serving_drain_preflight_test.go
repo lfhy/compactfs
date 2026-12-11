@@ -121,6 +121,34 @@ func TestServingDrainCLIPreflightGoAndRefusals(t *testing.T) {
 	if quorumReads.Load() == 0 {
 		t.Fatal("clean preflight did not perform a quorum-backed leader read")
 	}
+	cfg, err := cluster.LoadConfig(configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoints := []string{followerHTTP.URL, leaderHTTP.URL}
+	pinned := evaluateServingDrainPreflight(ctx, cfg, endpoints, servingDrainPreflightOptions{
+		ExpectedClusterID: leaderStatus.ClusterID,
+		ExpectedEngine:    leaderStatus.Consensus,
+	})
+	if pinned.Decision != "go" {
+		t.Fatalf("expected-cluster source preflight = %+v", pinned)
+	}
+	wrongCluster := evaluateServingDrainPreflight(ctx, cfg, endpoints, servingDrainPreflightOptions{
+		ExpectedClusterID: "other-cluster",
+		ExpectedEngine:    leaderStatus.Consensus,
+	})
+	if wrongCluster.Decision != "no-go" {
+		t.Fatalf("wrong-cluster source preflight = %+v", wrongCluster)
+	}
+	wrongClusterCheck := false
+	for _, current := range wrongCluster.Checks {
+		if current.Name == "expected_cluster" && !current.OK {
+			wrongClusterCheck = true
+		}
+	}
+	if !wrongClusterCheck {
+		t.Fatalf("wrong-cluster preflight lacks failing expected_cluster check: %+v", wrongCluster.Checks)
+	}
 
 	encodedResult, err = run("hashicorp-raft", "")
 	if err == nil {
@@ -136,6 +164,14 @@ func TestServingDrainCLIPreflightGoAndRefusals(t *testing.T) {
 
 	drain = &cm.ServingDrain{Format: servingDrainFormatFixture, Version: 1,
 		ID: "0123456789abcdef0123456789abcdef", NodeID: follower.NodeID, Epoch: 1}
+	sourceDuringDrain := evaluateServingDrainPreflight(ctx, cfg, endpoints, servingDrainPreflightOptions{
+		ExpectedClusterID: leaderStatus.ClusterID,
+		ExpectedEngine:    leaderStatus.Consensus,
+		IgnoreDrainPolicy: true,
+	})
+	if sourceDuringDrain.Decision != "go" || len(sourceDuringDrain.Drains) != 1 {
+		t.Fatalf("source quorum gate rejected an expected active drain: %+v", sourceDuringDrain)
+	}
 	if _, err := run(leaderStatus.Consensus, ""); err == nil {
 		t.Fatal("undeclared drain was accepted")
 	}

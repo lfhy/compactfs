@@ -49,6 +49,7 @@ type migrationRolloutCommand struct {
 	hashicorpTargetRuntimeConfigs                                                                                           string
 	hashicorpTargetRuntimeConfigsRequired                                                                                   bool
 	hashicorpTargetProductionPreflight                                                                                      bool
+	sourceAuthorityConfig                                                                                                   string
 	hashicorpConversionReceipt                                                                                              string
 	hashicorpFirstStartRestoreBundle, hashicorpFirstStartSeedInventory                                                      string
 	hashicorpTargetSourceInventory, hashicorpTargetSourceStateDirs, hashicorpSourceMembership, hashicorpTargetQuarantine    string
@@ -98,6 +99,7 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	f.StringConfigVar(&c.hashicorpTargetRuntimeConfigs, "hashicorp-target-runtime-configs", group, "hashicorp_target_runtime_configs", "", "canonical JSON map of effective HashiCorp member IDs to product cluster config files")
 	f.BoolConfigVar(&c.hashicorpTargetRuntimeConfigsRequired, "hashicorp-target-runtime-configs-required", group, "hashicorp_target_runtime_configs_required", false, "require an exact product runtime-config gate before Stop, Fence or Start")
 	f.BoolConfigVar(&c.hashicorpTargetProductionPreflight, "hashicorp-target-production-preflight", group, "hashicorp_target_production_preflight", false, "require every target runtime config to pass the non-loopback production address gate before Stop, Fence or Start")
+	f.StringConfigVar(&c.sourceAuthorityConfig, "source-authority-config", group, "source_authority_config", "", "admin cluster identity used for a read-only source quorum preflight before the first Stop")
 	f.StringConfigVar(&c.hashicorpTargetSourceInventory, "hashicorp-target-source-inventory", group, "hashicorp_target_source_inventory", "", "canonical source HashiCorp state inventory JSON for transfer")
 	f.StringConfigVar(&c.hashicorpFirstStartRestoreBundle, "hashicorp-first-start-restore-bundle", group, "hashicorp_first_start_restore_bundle", "", "offline HashiCorp first-start restore bundle JSON")
 	f.StringConfigVar(&c.hashicorpFirstStartSeedInventory, "hashicorp-first-start-seed-inventory", group, "hashicorp_first_start_seed_inventory", "", "offline HashiCorp first-start seed inventory JSON")
@@ -197,6 +199,9 @@ func (c *migrationRolloutCommand) Init(args ...string) error {
 	}
 	if c.hashicorpTargetProductionPreflight && (c.hashicorpTargetRuntimeConfigs == "" || !c.hashicorpTargetRuntimeConfigsRequired) {
 		return errors.New("hashicorp-target-production-preflight requires hashicorp-target-runtime-configs and hashicorp-target-runtime-configs-required")
+	}
+	if (c.action == "preflight" || c.action == "step") && c.hashicorpTargetProductionPreflight && c.sourceAuthorityConfig == "" {
+		return errors.New("hashicorp-target-production-preflight requires source-authority-config for preflight and step")
 	}
 	if c.hashicorpSourceCapture != "" {
 		if c.destinationEngine != string(clusterauthority.EngineHashiCorpRaft) {
@@ -361,6 +366,10 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 			}
 		}
 	}
+	var sourceQuorumPreflight func(context.Context, clusterauthority.AuthorityMigrationManifest) error
+	if c.sourceAuthorityConfig != "" {
+		sourceQuorumPreflight = c.checkSourceAuthorityQuorum
+	}
 	return clusterruntime.NewMigrationRollout(clusterruntime.MigrationRolloutConfig{
 		AuthorityService: c.authorityService,
 		StatePath:        conf.ExpandUser(c.statePath), AuthoritySourceDirectory: conf.ExpandUser(c.authoritySource),
@@ -383,6 +392,7 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		HashiCorpTargetRuntimeConfigPaths:        targetRuntimeConfigs,
 		HashiCorpTargetRuntimeConfigsRequired:    c.hashicorpTargetRuntimeConfigsRequired,
 		HashiCorpTargetProductionPreflight:       c.hashicorpTargetProductionPreflight,
+		SourceQuorumPreflight:                    sourceQuorumPreflight,
 		HashiCorpTargetSourceInventoryPath:       conf.ExpandUser(c.hashicorpTargetSourceInventory), HashiCorpTargetSourceStateDirectories: targetSourceStateDirs,
 		HashiCorpSourceMembershipEvidencePath: conf.ExpandUser(c.hashicorpSourceMembership),
 		HashiCorpSourceCapturePath:            conf.ExpandUser(c.hashicorpSourceCapture),
@@ -391,6 +401,42 @@ func (c *migrationRolloutCommand) newRollout() (*clusterruntime.MigrationRollout
 		StopCommand:                           stop, FenceCommand: fence, StartCommand: start, ConfirmCommand: confirm,
 		RollbackCommand: rollback, OperationTimeout: c.timeout, StartedRollbackRuntime: c.action == "started-rollback" || c.action == "started-rollback-prepare" || c.action == "started-rollback-owner-proof" || c.action == "started-rollback-target-proof" || c.action == "started-rollback-control" || c.action == "started-rollback-quarantine" || c.action == "started-rollback-end",
 	})
+}
+
+// checkSourceAuthorityQuorum is a read-only source gate used by the rollout
+// coordinator before the first StopCommand. It reuses the serving-drain
+// preflight probes and quorum-backed leader read, but pins every answer to the
+// source cluster and consensus engine recorded in the migration manifest. No
+// drain, migration or serving mutation is issued.
+func (c *migrationRolloutCommand) checkSourceAuthorityQuorum(ctx context.Context, manifest clusterauthority.AuthorityMigrationManifest) error {
+	if c.sourceAuthorityConfig == "" {
+		return errors.New("source Authority quorum preflight requires --source-authority-config")
+	}
+	if manifest.Source.ClusterID == "" || manifest.Source.Engine == "" {
+		return errors.New("source Authority quorum preflight requires a complete migration source identity")
+	}
+	configPath := conf.ExpandUser(c.sourceAuthorityConfig)
+	cfg, err := cluster.LoadConfig(configPath)
+	if err != nil {
+		return fmt.Errorf("load source Authority admin config: %w", err)
+	}
+	if cfg.Role != "admin" {
+		return errors.New("source Authority quorum preflight requires admin credentials")
+	}
+	command := &servingDrainCommand{config: configPath}
+	endpoints, err := command.endpoints(cfg)
+	if err != nil {
+		return fmt.Errorf("resolve source Authority endpoints: %w", err)
+	}
+	result := evaluateServingDrainPreflight(ctx, cfg, endpoints, servingDrainPreflightOptions{
+		ExpectedClusterID: manifest.Source.ClusterID,
+		ExpectedEngine:    string(manifest.Source.Engine),
+		IgnoreDrainPolicy: true,
+	})
+	if failed := servingDrainPreflightFailedChecks(result); len(failed) != 0 {
+		return fmt.Errorf("source Authority quorum preflight refused: %v", failed)
+	}
+	return nil
 }
 
 func loadHashiCorpTargetStateDirectories(path string) (map[string]string, error) {

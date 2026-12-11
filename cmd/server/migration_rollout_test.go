@@ -222,20 +222,27 @@ func TestMigrationRolloutCLIRejectsShellCommand(t *testing.T) {
 func TestMigrationRolloutCLIParsesRequiredTargetRuntimeConfigs(t *testing.T) {
 	root := t.TempDir()
 	mapPath := filepath.Join(root, "runtime-configs.json")
+	sourceConfig := filepath.Join(root, "source-admin.json")
 	args := migrationRolloutCLIArgs(t, `["/bin/true"]`)
-	args = append(args, "--hashicorp-target-runtime-configs", mapPath, "--hashicorp-target-runtime-configs-required", "--hashicorp-target-production-preflight")
+	args = append(args, "--hashicorp-target-runtime-configs", mapPath, "--hashicorp-target-runtime-configs-required", "--hashicorp-target-production-preflight", "--source-authority-config", sourceConfig)
 	var c Command
 	if err := c.Init(args...); err != nil {
 		t.Fatal(err)
 	}
-	if c.migrationRollout == nil || c.migrationRollout.hashicorpTargetRuntimeConfigs != mapPath || !c.migrationRollout.hashicorpTargetRuntimeConfigsRequired || !c.migrationRollout.hashicorpTargetProductionPreflight {
+	if c.migrationRollout == nil || c.migrationRollout.hashicorpTargetRuntimeConfigs != mapPath || !c.migrationRollout.hashicorpTargetRuntimeConfigsRequired || !c.migrationRollout.hashicorpTargetProductionPreflight || c.migrationRollout.sourceAuthorityConfig != sourceConfig {
 		t.Fatalf("target runtime config flags were not parsed: %+v", c.migrationRollout)
 	}
 	var missingRequired Command
 	badArgs := migrationRolloutCLIArgs(t, `["/bin/true"]`)
-	badArgs = append(badArgs, "--hashicorp-target-runtime-configs", mapPath, "--hashicorp-target-production-preflight")
+	badArgs = append(badArgs, "--hashicorp-target-runtime-configs", mapPath, "--hashicorp-target-production-preflight", "--source-authority-config", sourceConfig)
 	if err := missingRequired.Init(badArgs...); err == nil {
 		t.Fatal("target production preflight without required runtime configs was accepted")
+	}
+	var missingSource Command
+	noSource := migrationRolloutCLIArgs(t, `["/bin/true"]`)
+	noSource = append(noSource, "--hashicorp-target-runtime-configs", mapPath, "--hashicorp-target-runtime-configs-required", "--hashicorp-target-production-preflight")
+	if err := missingSource.Init(noSource...); err == nil {
+		t.Fatal("target production preflight without source quorum config was accepted")
 	}
 }
 
@@ -260,6 +267,7 @@ func TestMigrationRolloutCLIReadsTOML(t *testing.T) {
 		"hashicorp_target_runtime_configs = %s\n"+
 		"hashicorp_target_runtime_configs_required = true\n"+
 		"hashicorp_target_production_preflight = true\n"+
+		"source_authority_config = %s\n"+
 		"authority_quarantine = %s\n"+
 		"meta_quiesce_evidence = %s\n"+
 		"auth_quiesce_evidence = %s\n"+
@@ -278,7 +286,7 @@ func TestMigrationRolloutCLIReadsTOML(t *testing.T) {
 		quote(filepath.Join(root, "native-destination")),
 		quote(filepath.Join(root, "hashicorp-target.json")), quote(filepath.Join(root, "hashicorp-inventory.json")),
 		quote(filepath.Join(root, "hashicorp-state-dirs.json")), quote(filepath.Join(root, "hashicorp-target-quarantine")), quote(filepath.Join(root, "source-capture.json")),
-		quote(filepath.Join(root, "target-runtime-configs.json")), quote(filepath.Join(root, "authority-quarantine")),
+		quote(filepath.Join(root, "target-runtime-configs.json")), quote(filepath.Join(root, "source-admin.json")), quote(filepath.Join(root, "authority-quarantine")),
 		quote(filepath.Join(root, "meta-quiesce-evidence")), quote(filepath.Join(root, "auth-quiesce-evidence")), quote(filepath.Join(root, "native-drain-evidence")),
 		quote(filepath.Join(root, "native-quarantine")), quote("hashicorp-raft"),
 		quote(string(command)), quote(string(command)), quote(string(command)), quote(string(command)), quote(string(command)), quote("2s"))
@@ -290,7 +298,7 @@ func TestMigrationRolloutCLIReadsTOML(t *testing.T) {
 	if err := c.Init("migration-rollout", "step", "--config", configPath); err != nil {
 		t.Fatal(err)
 	}
-	if c.migrationRollout == nil || c.migrationRollout.timeout != 2*time.Second || c.migrationRollout.destinationEngine != "hashicorp-raft" || c.migrationRollout.hashicorpSourceCapture != filepath.Join(root, "source-capture.json") || c.migrationRollout.hashicorpTargetRuntimeConfigs != filepath.Join(root, "target-runtime-configs.json") || !c.migrationRollout.hashicorpTargetRuntimeConfigsRequired || !c.migrationRollout.hashicorpTargetProductionPreflight {
+	if c.migrationRollout == nil || c.migrationRollout.timeout != 2*time.Second || c.migrationRollout.destinationEngine != "hashicorp-raft" || c.migrationRollout.hashicorpSourceCapture != filepath.Join(root, "source-capture.json") || c.migrationRollout.hashicorpTargetRuntimeConfigs != filepath.Join(root, "target-runtime-configs.json") || !c.migrationRollout.hashicorpTargetRuntimeConfigsRequired || !c.migrationRollout.hashicorpTargetProductionPreflight || c.migrationRollout.sourceAuthorityConfig != filepath.Join(root, "source-admin.json") {
 		t.Fatalf("TOML values were not applied: %+v", c.migrationRollout)
 	}
 }

@@ -75,6 +75,9 @@ func (r *MigrationRollout) Preflight(ctx context.Context) (MigrationRolloutPrefl
 		if err := r.validateHashiCorpTargetRuntimePreflightForAuthority(bundle.Authority); err != nil {
 			return result, err
 		}
+		if err := r.validateSourceQuorumPreflight(ctx, bundle.Authority); err != nil {
+			return result, err
+		}
 		if r.cfg.HashiCorpInitializationTransition != nil {
 			if _, _, _, _, err := loadMigrationInitializationTransitionSource(ctx, r.cfg); err != nil {
 				return result, err
@@ -98,6 +101,11 @@ func (r *MigrationRollout) Preflight(ctx context.Context) (MigrationRolloutPrefl
 		}
 		if err := r.validateExternalCommandPreflight(bundle.Authority); err != nil {
 			return result, err
+		}
+		if state.Phase == migrationRolloutPhaseReady {
+			if err := r.validateSourceQuorumPreflight(ctx, bundle.Authority); err != nil {
+				return result, err
+			}
 		}
 	case migrationRolloutPhaseStart, migrationRolloutPhaseTarget:
 		bundle, err := r.validateBundleForState(state)

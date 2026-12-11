@@ -68,25 +68,26 @@ func parseServingDrainNodeSet(raw string) ([]string, error) {
 	return nodes, nil
 }
 
-// runPreflight is a read-only operator gate before a rolling drain or an
-// engine cutover. It probes every configured endpoint with the existing
-// serving-drain status method (which also carries the local applied Authority
-// Status), then reports a canonical go/no-go decision. It never begins, ends
-// or forwards a mutation, and a no-go is returned as an error after the JSON
-// decision is written so shell automation stops.
-func (c *servingDrainCommand) runPreflight(ctx context.Context, cfg cluster.Config, endpoints []string, output io.Writer) error {
-	expectMembers, err := parseServingDrainNodeSet(c.expectMembers)
-	if err != nil {
-		return fmt.Errorf("--expect-members: %w", err)
-	}
-	allowDrained, err := parseServingDrainNodeSet(c.allowDrained)
-	if err != nil {
-		return fmt.Errorf("--allow-drained: %w", err)
-	}
-	allowed := make(map[string]struct{}, len(allowDrained))
-	for _, node := range allowDrained {
-		allowed[node] = struct{}{}
-	}
+// servingDrainPreflightOptions is the read-only policy passed to the shared
+// evaluator. The operator-facing drain preflight and the migration rollout
+// source gate use the same probes, leader/quorum checks and canonical result.
+type servingDrainPreflightOptions struct {
+	ExpectedClusterID  string
+	ExpectedEngine     string
+	ExpectedMembers    []string
+	ExpectedMembersSet bool
+	AllowedDrained     []string
+	// IgnoreDrainPolicy is used by read-only callers that only need the
+	// leader/quorum identity gate. Active drains are still returned for
+	// evidence, but an expected pre-migration drain is not a quorum failure.
+	IgnoreDrainPolicy bool
+}
+
+// evaluateServingDrainPreflight probes every configured endpoint with the
+// existing serving-drain status method, then confirms the unique candidate
+// leader through a fresh quorum barrier. It performs no mutation and writes no
+// output; callers decide whether the no-go result is printed or returned.
+func evaluateServingDrainPreflight(ctx context.Context, cfg cluster.Config, endpoints []string, opts servingDrainPreflightOptions) servingDrainPreflightResult {
 	result := servingDrainPreflightResult{
 		Format: servingDrainPreflightFormat, FormatVersion: servingDrainPreflightFormatVersion,
 		Checks: []servingDrainPreflightCheck{}, Statuses: []cm.Status{}, Drains: []cm.ServingDrain{},
@@ -109,7 +110,8 @@ func (c *servingDrainCommand) runPreflight(ctx context.Context, cfg cluster.Conf
 		drains = append(drains, observed.Drains...)
 		observations = append(observations, servingDrainPreflightObservation{Endpoint: endpoint, Result: observed})
 	}
-	check("endpoints_answered", len(probeErrors) == 0 && len(statuses) == len(endpoints),
+	answered := len(endpoints) != 0 && len(probeErrors) == 0 && len(statuses) == len(endpoints)
+	check("endpoints_answered", answered,
 		fmt.Sprintf("%d/%d endpoints answered; errors=%v", len(statuses), len(endpoints), probeErrors))
 
 	if len(statuses) != 0 {
@@ -194,7 +196,8 @@ func (c *servingDrainCommand) runPreflight(ctx context.Context, cfg cluster.Conf
 	}
 	check("leader_quorum_read", quorumOK, quorumDetail)
 
-	// All answering processes must belong to one cluster.
+	// All answering processes must belong to one cluster, and when the caller
+	// supplies a source cut identity, every answer must match it.
 	clusterID := ""
 	sameCluster := len(statuses) != 0
 	for _, status := range statuses {
@@ -211,11 +214,20 @@ func (c *servingDrainCommand) runPreflight(ctx context.Context, cfg cluster.Conf
 		}
 	}
 	check("cluster_identity", sameCluster, fmt.Sprintf("cluster_id=%q", clusterID))
+	if opts.ExpectedClusterID != "" {
+		expected := len(statuses) != 0
+		for _, status := range statuses {
+			if status.ClusterID != opts.ExpectedClusterID {
+				expected = false
+			}
+		}
+		check("expected_cluster", expected, fmt.Sprintf("want=%q observed=%q", opts.ExpectedClusterID, clusterID))
+	}
 
 	engineOK := true
-	if c.expectEngine != "" {
+	if opts.ExpectedEngine != "" {
 		for _, status := range statuses {
-			if status.Consensus != c.expectEngine {
+			if status.Consensus != opts.ExpectedEngine {
 				engineOK = false
 			}
 		}
@@ -225,11 +237,11 @@ func (c *servingDrainCommand) runPreflight(ctx context.Context, cfg cluster.Conf
 		engines = append(engines, status.NodeID+"="+status.Consensus)
 	}
 	sort.Strings(engines)
-	check("expected_engine", engineOK, fmt.Sprintf("want=%q observed=%v", c.expectEngine, engines))
+	check("expected_engine", engineOK, fmt.Sprintf("want=%q observed=%v", opts.ExpectedEngine, engines))
 
 	memberOK := true
 	detail := ""
-	if len(expectMembers) != 0 || c.expectMembers != "" {
+	if opts.ExpectedMembersSet {
 		seen := make(map[string]struct{}, len(statuses))
 		var observed []string
 		for _, status := range statuses {
@@ -244,45 +256,80 @@ func (c *servingDrainCommand) runPreflight(ctx context.Context, cfg cluster.Conf
 			observed = append(observed, status.NodeID)
 		}
 		sort.Strings(observed)
-		memberOK = memberOK && strings.Join(observed, ",") == strings.Join(expectMembers, ",")
-		detail = fmt.Sprintf("want=%v observed=%v", expectMembers, observed)
+		memberOK = memberOK && strings.Join(observed, ",") == strings.Join(opts.ExpectedMembers, ",")
+		detail = fmt.Sprintf("want=%v observed=%v", opts.ExpectedMembers, observed)
 	}
 	check("expected_members", memberOK, detail)
 
-	// Every active drain must be declared; every declared drain must be active.
-	active := make(map[string]struct{})
-	for _, drain := range drains {
-		active[drain.NodeID] = struct{}{}
-	}
-	drainOK := true
-	var drainDetail []string
-	for node := range active {
-		if _, ok := allowed[node]; !ok {
-			drainOK = false
-			drainDetail = append(drainDetail, "unexpected:"+node)
+	if !opts.IgnoreDrainPolicy {
+		// Every active drain must be declared; every declared drain must be active.
+		allowed := make(map[string]struct{}, len(opts.AllowedDrained))
+		for _, node := range opts.AllowedDrained {
+			allowed[node] = struct{}{}
 		}
-	}
-	for _, node := range allowDrained {
-		if _, ok := active[node]; !ok {
-			drainOK = false
-			drainDetail = append(drainDetail, "missing:"+node)
+		active := make(map[string]struct{})
+		for _, drain := range drains {
+			active[drain.NodeID] = struct{}{}
 		}
+		drainOK := true
+		var drainDetail []string
+		for node := range active {
+			if _, ok := allowed[node]; !ok {
+				drainOK = false
+				drainDetail = append(drainDetail, "unexpected:"+node)
+			}
+		}
+		for _, node := range opts.AllowedDrained {
+			if _, ok := active[node]; !ok {
+				drainOK = false
+				drainDetail = append(drainDetail, "missing:"+node)
+			}
+		}
+		sort.Strings(drainDetail)
+		check("drains_declared", drainOK, fmt.Sprintf("allowed=%v %s", opts.AllowedDrained, strings.Join(drainDetail, " ")))
 	}
-	sort.Strings(drainDetail)
-	check("drains_declared", drainOK, fmt.Sprintf("allowed=%v %s", allowDrained, strings.Join(drainDetail, " ")))
 
 	result.Drains = append(result.Drains, drains...)
 	sort.Slice(result.Drains, func(i, j int) bool { return result.Drains[i].NodeID < result.Drains[j].NodeID })
 	result.Decision = "go"
+	for _, current := range result.Checks {
+		if !current.OK {
+			result.Decision = "no-go"
+			break
+		}
+	}
+	return result
+}
+
+func servingDrainPreflightFailedChecks(result servingDrainPreflightResult) []string {
 	var failed []string
 	for _, current := range result.Checks {
 		if !current.OK {
 			failed = append(failed, current.Name)
 		}
 	}
-	if len(failed) != 0 {
-		result.Decision = "no-go"
+	return failed
+}
+
+// runPreflight is a read-only operator gate before a rolling drain or an
+// engine cutover. It probes every configured endpoint with the existing
+// serving-drain status method (which also carries the local applied Authority
+// Status), then reports a canonical go/no-go decision. It never begins, ends
+// or forwards a mutation, and a no-go is returned as an error after the JSON
+// decision is written so shell automation stops.
+func (c *servingDrainCommand) runPreflight(ctx context.Context, cfg cluster.Config, endpoints []string, output io.Writer) error {
+	expectMembers, err := parseServingDrainNodeSet(c.expectMembers)
+	if err != nil {
+		return fmt.Errorf("--expect-members: %w", err)
 	}
+	allowDrained, err := parseServingDrainNodeSet(c.allowDrained)
+	if err != nil {
+		return fmt.Errorf("--allow-drained: %w", err)
+	}
+	result := evaluateServingDrainPreflight(ctx, cfg, endpoints, servingDrainPreflightOptions{
+		ExpectedEngine: c.expectEngine, ExpectedMembers: expectMembers, ExpectedMembersSet: c.expectMembers != "",
+		AllowedDrained: allowDrained,
+	})
 	raw, err := json.Marshal(result)
 	if err != nil {
 		return err
@@ -290,7 +337,7 @@ func (c *servingDrainCommand) runPreflight(ctx context.Context, cfg cluster.Conf
 	if _, err := fmt.Fprintf(output, "%s\n", raw); err != nil {
 		return err
 	}
-	if len(failed) != 0 {
+	if failed := servingDrainPreflightFailedChecks(result); len(failed) != 0 {
 		return fmt.Errorf("%w: serving drain preflight refused: %s", cm.ErrNotReady, strings.Join(failed, ","))
 	}
 	return nil

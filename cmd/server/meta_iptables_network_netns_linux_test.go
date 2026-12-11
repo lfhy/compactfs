@@ -318,11 +318,24 @@ func TestMetaHashiCorpIptablesNetworkIsolationNetNS(t *testing.T) {
 	if leaderCutAfter.Last != leaderCutBefore.Last || leaderCutAfter.Committed != leaderCutBefore.Committed || leaderCutAfter.Applied != leaderCutBefore.Applied || leaderCutAfter.HeadHash != leaderCutBefore.HeadHash {
 		t.Fatalf("no-majority write changed leader cut: before=%+v after=%+v err=%v", leaderCutBefore, leaderCutAfter, minorityErr)
 	}
+	// The production rollout must not stop a serving source merely because its
+	// HTTP endpoints are still reachable. Bind a synthetic migration source to
+	// this exact cluster/engine and require the same fresh quorum-backed status
+	// that a production preflight consumes. With both followers partitioned, the
+	// live leader is inactive and this read-only gate must be no-go.
+	sourceCut := clustermeta.MigrationCut{ClusterID: identity.ClusterID, Engine: clustermeta.EngineHashiCorpRaft}
+	rolloutProbe := &migrationRolloutCommand{sourceAuthorityConfig: filepath.Join(credentials, "admin.json")}
+	if err := rolloutProbe.checkSourceAuthorityQuorum(ctx, clustermeta.AuthorityMigrationManifest{Source: sourceCut}); err == nil || !strings.Contains(err.Error(), "source Authority quorum preflight refused") {
+		t.Fatalf("production rollout source quorum gate did not fail closed on a no-majority cluster: %v", err)
+	}
 	for i := range metaProcesses {
 		firewall.allow(i)
 	}
 	leader = waitMetaRuntimeLeader(t, ctx, addresses, metaProcesses, clientHTTP)
 	waitMetaRestartProcessHealth(t, ctx, "http://"+addresses[leader.index], metaProcesses[leader.index])
+	if err := rolloutProbe.checkSourceAuthorityQuorum(ctx, clustermeta.AuthorityMigrationManifest{Source: sourceCut}); err != nil {
+		t.Fatalf("production rollout source quorum gate rejected restored majority: %v", err)
+	}
 	paused := prepareHashiCorpPausedWriter(t, ctx, "http://"+addresses[leader.index], credentials, root, clientHTTP)
 	oldLeader := leader.index
 	// Keep the old service alive while its HashiCorp Raft port is blocked. Its process must
