@@ -2,7 +2,8 @@
 
 本记录绑定源代码父提交 `723fe636`（本测试与文档在其后单独提交）。这是同宿主
 loop+device-mapper+ext4 内核故障测试，不修改生产写入路径、卷格式、Sync/RF3、
-Lease/Fencing 或 CAS 语义。
+Lease/Fencing 或 CAS 语义。harness 允许的最大五分钟窗口另见
+[five-minute exact-binary record](array-rebuild-dm-error-sustained-5m-20261211.md)。
 
 ## 测试目标
 
