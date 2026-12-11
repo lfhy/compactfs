@@ -1,3 +1,5 @@
+2026-12-11 Current-HEAD group-commit screening handoff must preserve clean `615aa1fc`, identical product/client/harness SHAs, separate fresh clusters, off→on order, exact 10k/c8 workload, wall/percentile/throughput deltas, zero-failure/full-readback/RF3/cleanup gates, 1M-per-matrix scope, shared-domain explanation, default-off decision and all non-formal/non-cross-host boundaries. See [record](../../docs/writepath-group-commit-current-head-615aa1fc-20261211.md).
+
 2026-12-11 RPC read-buffer handoff must preserve the two clean commits/trees, runner-built ELF hashes, rejected no-build preflight, eight-cell order and per-arm four-cell median, all correctness/readback/`durable_closed`/lane-overlap/RF3/cleanup gates, load drift, the small 1.5–1.6% wall/throughput effect, and the same-host/non-formal boundary. See [record](../../docs/writepath-rpc-reader-buffer-ab-20261211.md).
 
 2026-12-11 Mixed auto profile handoff must preserve that the wrapper only forwards the existing default-off scheduler switch for `--profile mixed`, records the actual offset in the plan, and does not imply a product default or measured result.
