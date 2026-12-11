@@ -188,14 +188,18 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	targetIdentity := "meta-target"
 
 	// Publish one canonical stop intent per exact target member and bind the
-	// product stop supervisor to it. The hook scripts only observe the real
-	// process exit; the RPC itself is what asks the target to stop.
+	// product stop supervisor to external hooks that observe the owned target
+	// pid/start time. The RPC itself asks the target to stop; the hooks never
+	// synthesize the stop or accept a timer in place of process exit.
 	adminIdentity := identity.Identities["admin-ak"].Principal
 	if adminIdentity == "" {
 		t.Fatal("started-rollback admin identity has no principal")
 	}
+	t.Setenv(startedRollbackTargetHookHelperEnv, "1")
 	intentDirectories := make(map[string]string, len(ids))
 	completionDirectories := make(map[string]string, len(ids))
+	hookEvidencePaths := make(map[string]string, len(ids))
+	cancelCommands := make(map[string][]string, len(ids))
 	members := make(map[string]startedRollbackMemberDescriptor, len(ids))
 	for i, id := range ids {
 		// The product target handler binds the stop route to the intent file at
@@ -207,6 +211,11 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		if err := os.MkdirAll(completionDirectory, 0o700); err != nil {
 			t.Fatal(err)
 		}
+		hookEvidenceDirectory := filepath.Join(root, "started-rollback-hooks")
+		if err := os.MkdirAll(hookEvidenceDirectory, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		hookEvidencePath := filepath.Join(hookEvidenceDirectory, id+".jsonl")
 		intent, err := cm.BuildHashiCorpTargetStopIntent(target, operation.MigrationID, operation.FenceSHA256, id, time.Now().UTC())
 		if err != nil {
 			t.Fatalf("build target stop intent for %s: %v", id, err)
@@ -224,17 +233,21 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		}
 		intentDirectories[id] = intentDirectory
 		completionDirectories[id] = completionDirectory
+		hookEvidencePaths[id] = hookEvidencePath
+		markerPath := cm.HashiCorpTargetStopStoppedMarkerPath(intentDirectory)
+		cancelCommand := startedRollbackTargetHookCommand(t, nodes[i], "cancel", markerPath, hookEvidencePath, 0)
+		cancelCommands[id] = cancelCommand
 		members[id] = startedRollbackMemberDescriptor{
 			Endpoint:            "http://" + specs[i].Ports[0] + "/v1/control",
 			AdminConfig:         adminPath,
 			Request:             request,
 			CompletionDirectory: completionDirectory,
-			CancelCommand:       []string{"/usr/bin/sleep", "0.05"},
-			// The five-second independent wait leaves a deterministic window
-			// after every target publishes its stopped marker but before the
-			// coordinator can publish target proof. The process is SIGKILLed
-			// in that window and must resume from target-owned evidence.
-			WaitCommand: []string{"/usr/bin/sleep", "5"},
+			CancelCommand:       cancelCommand,
+			// The helper first observes the exact owned target exit and its
+			// target-owned stopped marker, then holds for five seconds. That
+			// preserves the deterministic pre-proof crash window without
+			// substituting a timer for process-exit evidence.
+			WaitCommand: startedRollbackTargetHookCommand(t, nodes[i], "wait", markerPath, hookEvidencePath, 5*time.Second),
 		}
 	}
 	runtime := startedRollbackRuntimeDescriptor{
@@ -291,6 +304,16 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	victimMarkerPath := cm.HashiCorpTargetStopStoppedMarkerPath(intentDirectories[ids[partialVictim]])
 	waitStartedRollbackRegularFile(t, victimMarkerPath, 10*time.Second)
 	victimMarkerSHA := startedRollbackFileSHA256(t, victimMarkerPath)
+	waitStartedRollbackTargetHookEvidence(t, hookEvidencePaths[ids[partialVictim]], "cancel", 1, 10*time.Second)
+	waitStartedRollbackTargetHookEvidence(t, hookEvidencePaths[ids[partialVictim]], "wait", 1, 10*time.Second)
+	// A duplicate cancel after the target-owned marker exists must remain
+	// idempotent. This exercises the external helper twice without sending a
+	// second signal or manufacturing another stopped observation.
+	if err := runStartedRollbackCancel(t.Context(), cancelCommands[ids[partialVictim]]); err != nil {
+		t.Fatalf("duplicate cancel for already stopped target %s: %v", ids[partialVictim], err)
+	}
+	waitStartedRollbackTargetHookEvidence(t, hookEvidencePaths[ids[partialVictim]], "cancel", 2, 10*time.Second)
+	victimHookEvidenceSHA := startedRollbackFileSHA256(t, hookEvidencePaths[ids[partialVictim]])
 	for _, index := range partialHeld {
 		nodes[index].assertAlive(t)
 		if _, err := os.Lstat(cm.HashiCorpTargetStopStoppedMarkerPath(intentDirectories[ids[index]])); !errors.Is(err, os.ErrNotExist) {
@@ -308,8 +331,8 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	t.Logf("SIGKILL with only target %s stopped (%d held targets still serving), checkpoint owner_drained", ids[partialVictim], len(partialHeld))
 
 	// Window 2: the resumed coordinator must not redial the member that already
-	// owns a stopped marker. Restore the two held endpoints and give their real
-	// stop waits a five-second observation window before the second SIGKILL.
+	// owns a stopped marker. Restore the two held endpoints and let their real
+	// process-exit observers enter the post-observation hold before SIGKILL.
 	hold.close()
 	for _, index := range partialHeld {
 		descriptor := members[ids[index]]
@@ -323,6 +346,15 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	}
 	for _, id := range ids {
 		waitStartedRollbackRegularFile(t, cm.HashiCorpTargetStopStoppedMarkerPath(intentDirectories[id]), 10*time.Second)
+		waitStartedRollbackTargetHookEvidence(t, hookEvidencePaths[id], "cancel", 1, 10*time.Second)
+		waitStartedRollbackTargetHookEvidence(t, hookEvidencePaths[id], "wait", 1, 10*time.Second)
+	}
+	if got := startedRollbackFileSHA256(t, hookEvidencePaths[ids[partialVictim]]); got != victimHookEvidenceSHA {
+		t.Fatalf("resumed coordinator reran lifecycle hooks for already stopped target %s: %s != %s", ids[partialVictim], got, victimHookEvidenceSHA)
+	}
+	hookEvidenceHashes := make(map[string]string, len(ids))
+	for _, id := range ids {
+		hookEvidenceHashes[id] = startedRollbackFileSHA256(t, hookEvidencePaths[id])
 	}
 	killStartedRollbackProductCommand(t, resumeRun, "all-stopped pre-proof window")
 	if crashed, err := clusterruntime.LoadMigrationStartedRollbackCheckpoint(checkpointPath); err != nil || crashed.Stage != "owner_drained" {
@@ -340,6 +372,11 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 	// product must rebuild completions, post-stop inventory and target proof
 	// offline from the durable stopped state.
 	runStartedRollbackProductCLI(t, rollout.productBinary, root, "started-rollback-target-proof", targetArgs, 120*time.Second)
+	for _, id := range ids {
+		if got := startedRollbackFileSHA256(t, hookEvidencePaths[id]); got != hookEvidenceHashes[id] {
+			t.Fatalf("offline target proof reran lifecycle hooks for stopped target %s: %s != %s", id, got, hookEvidenceHashes[id])
+		}
+	}
 	targetProof, err := clusterruntime.LoadMigrationStartedRollbackProof(targetProofPath)
 	if err != nil {
 		t.Fatalf("product target-proof artifact: %v", err)
@@ -369,6 +406,39 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 			t.Fatalf("target %s did not exit after the accepted stop RPC", ids[i])
 		}
 	}
+	targetHookEvidence := make(map[string][]startedRollbackTargetHookEvidence, len(ids))
+	allTargetHookEvidence := make([]startedRollbackTargetHookEvidence, 0, 2*len(ids))
+	for i, id := range ids {
+		records := loadStartedRollbackTargetHookEvidence(t, hookEvidencePaths[id])
+		cancelCount, waitCount := 0, 0
+		markerSHA := startedRollbackFileSHA256(t, cm.HashiCorpTargetStopStoppedMarkerPath(intentDirectories[id]))
+		for _, record := range records {
+			if record.TargetPID != nodes[i].processPID() || record.TargetStartTime == "" {
+				t.Fatalf("target hook %s for %s lost owned pid/start-time binding: %+v", record.Mode, id, record)
+			}
+			switch record.Mode {
+			case "cancel":
+				cancelCount++
+			case "wait":
+				waitCount++
+				if record.TargetObservation != "exited" || !record.MarkerPresent || record.MarkerExitStatus != 0 || record.StoppedMarkerSHA256 != markerSHA {
+					t.Fatalf("wait helper for %s did not observe the clean exited target/marker: %+v", id, record)
+				}
+			default:
+				t.Fatalf("unknown target hook mode for %s: %+v", id, record)
+			}
+		}
+		if cancelCount < 1 || waitCount != 1 {
+			t.Fatalf("target hook counts for %s: cancel=%d wait=%d", id, cancelCount, waitCount)
+		}
+		if id == ids[partialVictim] && cancelCount != 2 {
+			t.Fatalf("already stopped target %s did not receive exactly one duplicate cancel: %d", id, cancelCount)
+		}
+		targetHookEvidence[id] = records
+		allTargetHookEvidence = append(allTargetHookEvidence, records...)
+	}
+	assertStartedRollbackTargetHookProcessesExited(t, allTargetHookEvidence)
+	t.Logf("external cancel/wait hooks observed all %d owned target exits; victim duplicate cancel stayed idempotent", len(ids))
 	for i := range dataNodes {
 		dataNodes[i].stop(t)
 	}
@@ -636,6 +706,8 @@ func runMetaStartedRollbackFullLifecycle(t *testing.T, root string, rollout *met
 		"target_identity":          targetIdentity,
 		"pre_stop_frontier":        frontier,
 		"target_proof_inventory":   targetProof.Target.PostStopInventorySHA256,
+		"target_hook_evidence":     targetHookEvidence,
+		"target_hook_paths":        hookEvidencePaths,
 		"control_manifest":         controlManifestPath,
 		"control_leader":           ids[controlLeader],
 		"control_term":             controlStatuses[ids[controlLeader]].Term,

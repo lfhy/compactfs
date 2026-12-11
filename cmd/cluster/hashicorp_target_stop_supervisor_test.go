@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -322,6 +323,59 @@ func TestHashiCorpTargetStopSupervisorAcceptsAlreadyStoppingCancel(t *testing.T)
 	completion, err := supervisor.Run(context.Background())
 	if err != nil || !waited || completion.ExitStatus != 0 {
 		t.Fatalf("already-stopping cancellation completion=%+v waited=%t err=%v", completion, waited, err)
+	}
+}
+
+func TestHashiCorpTargetStopSupervisorRejectsNonzeroWaitExitAgainstCleanStoppedMarker(t *testing.T) {
+	dir := newHashiCorpTargetStopSupervisorCompletionDir(t)
+	request, err := cm.NewHashiCorpTargetStopRequest(cm.HashiCorpTargetStopIntentPath(dir), strings.Repeat("a", 64), "node-a", "operator-a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server, err := cluster.NewRPCServer(cluster.RPCServerConfig{
+		ClusterID: "target-stop-supervisor", NodeID: "target-a", PingInterval: time.Hour,
+		Keys: map[string]cluster.Identity{"operator-ak": {Principal: request.CallerID, SecretAccessKey: strings.Repeat("s", 32), Roles: []string{"admin"}}},
+		Handler: func(_ context.Context, _ cluster.Principal, method string, raw json.RawMessage) (any, error) {
+			if method != cm.MethodHashiCorpTargetStop {
+				return nil, errors.New("unexpected method")
+			}
+			var got cm.HashiCorpTargetStopRequest
+			if err := json.Unmarshal(raw, &got); err != nil {
+				return nil, err
+			}
+			accepted := cm.HashiCorpTargetStopAcceptedMarker{
+				Format: "compactfs-hashicorp-target-stop-accepted-marker", FormatVersion: 1, Phase: "accepted",
+				IntentPath: got.IntentPath, IntentSHA256: got.IntentSHA256, MemberID: got.MemberID,
+				CallerID: got.CallerID, AcceptedAt: time.Date(2026, 12, 11, 16, 0, 0, 0, time.UTC).Format(time.RFC3339),
+			}
+			if err := cm.PublishHashiCorpTargetStopAcceptedMarker(filepath.Dir(got.IntentPath), accepted); err != nil {
+				return nil, err
+			}
+			return accepted.Accepted(), nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	httpServer := httptest.NewServer(server)
+	t.Cleanup(func() { httpServer.Close(); _ = server.Close(context.Background()) })
+	client := HashiCorpTargetStopRPC{Endpoint: httpServer.URL, RPC: cluster.RPCClientConfig{
+		ClusterID: "target-stop-supervisor", NodeID: "target-a", AccessKeyID: "operator-ak", SecretAccessKey: strings.Repeat("s", 32), PingInterval: time.Hour,
+	}}
+	supervisor := HashiCorpTargetStopSupervisor{Client: client, Request: request, CompletionDirectory: dir,
+		CancelTarget: func(context.Context) error { return nil },
+		WaitTarget: func(context.Context) (int, error) {
+			if err := cm.PublishHashiCorpTargetStopStoppedMarker(dir, request, time.Now().UTC(), nil); err != nil {
+				return 0, err
+			}
+			return 7, nil
+		},
+	}
+	if _, _, err := supervisor.Stop(context.Background()); !errors.Is(err, ErrMigrationRolloutProof) {
+		t.Fatalf("nonzero wait exit against clean stopped marker was accepted: %v", err)
+	}
+	if _, err := cm.LoadHashiCorpTargetStopCompletion(cm.HashiCorpTargetStopCompletionPath(dir)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("nonzero wait exit published a completion: %v", err)
 	}
 }
 

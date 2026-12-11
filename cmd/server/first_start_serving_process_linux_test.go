@@ -2360,7 +2360,7 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 	if err != nil || !sameMetaFirstStartServingApplicationCut(minorityBefore, minorityAfter) {
 		t.Fatalf("minority accepted application suffix: before=%+v after=%+v err=%v", minorityBefore, minorityAfter, err)
 	}
-	nodes[oldLeader] = startMetaFirstStartServingProcess(t, root, specs[oldLeader])
+	nodes[oldLeader] = startMetaFirstStartServingRuntimeProcess(t, root, specs[oldLeader])
 	leader, recoveredStatus := waitMetaFirstStartServingHealth(t, httpClient, nodes, stable.Last, oldTerm)
 	client = dial(leader)
 	readMetaRestartFile(t, t.Context(), client, "authorized-first-start.bin", baseline)
@@ -2374,7 +2374,7 @@ func runMetaFirstStartServingWeightedToHashiCorpProcesses(t *testing.T, useCoord
 	if err := client.Close(); err != nil {
 		t.Fatal(err)
 	}
-	nodes[minorityFollower] = startMetaFirstStartServingProcess(t, root, specs[minorityFollower])
+	nodes[minorityFollower] = startMetaFirstStartServingRuntimeProcess(t, root, specs[minorityFollower])
 	waitMetaFirstStartServingLeader(t, httpClient, nodes, recoveredStatus.Last, true, oldTerm)
 	resumeServingRelease()
 	resumeActivationTransition("cold")
