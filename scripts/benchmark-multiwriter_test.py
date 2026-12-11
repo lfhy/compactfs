@@ -107,11 +107,11 @@ class WritePathProfileTest(unittest.TestCase):
         runner = self.runner("--meta-publish-close-coalesce-window-us", "3000")
         self.assertEqual(runner.plan_writepath()["meta_publish_close_coalesce"]["enabled"], True)
         self.assertEqual(runner.plan_writepath()["meta_publish_close_coalesce"]["window_us"], 3000)
-        self.assertEqual(runner.writepath_meta_publish_close_coalesce_args(),
+        self.assertEqual(runner.meta_publish_close_coalesce_args(),
                          ["--publish-close-coalesce-window", "3000us"])
         default = self.runner()
         self.assertEqual(default.plan_writepath()["meta_publish_close_coalesce"]["enabled"], False)
-        self.assertEqual(default.writepath_meta_publish_close_coalesce_args(), [])
+        self.assertEqual(default.meta_publish_close_coalesce_args(), [])
 
     def test_publish_close_auto_is_explicit_and_argv_bound(self):
         runner = self.runner("--meta-publish-close-coalesce-auto")
@@ -120,7 +120,7 @@ class WritePathProfileTest(unittest.TestCase):
         self.assertEqual(plan["mode"], "auto")
         self.assertEqual(plan["window_us"], 0)
         self.assertEqual(plan["auto_window_us"], 5000)
-        self.assertEqual(runner.writepath_meta_publish_close_coalesce_args(),
+        self.assertEqual(runner.meta_publish_close_coalesce_args(),
                          ["--publish-close-coalesce-auto"])
 
     def test_rejects_unbounded_or_duplicate_matrix(self):
@@ -188,6 +188,48 @@ class MixedProfileTest(unittest.TestCase):
         self.assertEqual(plan["mount_processes"], 1)
         self.assertIn("same measured window", plan["purpose"])
         self.assertIn("different client paths", plan["scope"])
+
+    def test_publish_close_defaults_off_and_is_recorded_for_mixed(self):
+        runner = self.runner()
+        plan = runner.plan_mixed()
+        coalesce = plan["meta_publish_close_coalesce"]
+        self.assertEqual(plan["whole_file_coalescing"],
+                         "off; direct and FUSE clients retain their separate write paths")
+        self.assertEqual(coalesce["enabled"], False)
+        self.assertEqual(coalesce["mode"], "off")
+        self.assertEqual(coalesce["window_us"], 0)
+        self.assertEqual(runner.meta_publish_close_coalesce_args(), [])
+
+    def test_mixed_publish_close_auto_and_window_bind_meta_arguments(self):
+        auto = self.runner("--meta-publish-close-coalesce-auto")
+        auto_plan = auto.plan_mixed()["meta_publish_close_coalesce"]
+        self.assertEqual(auto_plan["enabled"], True)
+        self.assertEqual(auto_plan["mode"], "auto")
+        self.assertEqual(auto_plan["auto_window_us"], 5000)
+        self.assertEqual(auto.meta_publish_close_coalesce_args(),
+                         ["--publish-close-coalesce-auto"])
+        window = self.runner("--meta-publish-close-coalesce-window-us", "2500")
+        window_plan = window.plan_mixed()["meta_publish_close_coalesce"]
+        self.assertEqual(window_plan["enabled"], True)
+        self.assertEqual(window_plan["mode"], "window")
+        self.assertEqual(window_plan["window_us"], 2500)
+        self.assertEqual(window.meta_publish_close_coalesce_args(),
+                         ["--publish-close-coalesce-window", "2500us"])
+
+    def test_mixed_publish_close_options_are_scoped_and_mutually_exclusive(self):
+        for profile in ("smoke", "fuse"):
+            for option in (
+                ["--meta-publish-close-coalesce-auto"],
+                ["--meta-publish-close-coalesce-window-us", "250"],
+            ):
+                with self.subTest(profile=profile, option=option), \
+                        contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    BENCHMARK.parse_args(["--profile", profile, *option])
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            BENCHMARK.parse_args([
+                "--profile", "mixed", "--meta-publish-close-coalesce-auto",
+                "--meta-publish-close-coalesce-window-us", "250",
+            ])
 
     def test_custom_split_preserves_both_lane_minimums(self):
         runner = self.runner("--mixed-files", "101", "--mixed-direct-writers", "40", "--mixed-fuse-writers", "24")

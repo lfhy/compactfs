@@ -442,6 +442,7 @@ MIXED_MATRIX = {
     "fuse_writers": 8,
     "payload_bytes": 4_096,
 }
+PUBLISH_CLOSE_PROFILES = ("writepath", "mixed")
 EVIDENCE_MATRIX = {
     "all_concurrency": [1, 2, 4, 8, 16, 32],
     "metadata_scales_all_concurrency": [1_000, 10_000],
@@ -1450,7 +1451,8 @@ class Benchmark:
             if self.args.profile == "writepath":
                 argv.extend(self.writepath_meta_group_commit_args())
                 argv.extend(self.writepath_meta_deferred_native_wal_args())
-                argv.extend(self.writepath_meta_publish_close_coalesce_args())
+            if self.args.profile in PUBLISH_CLOSE_PROFILES:
+                argv.extend(self.meta_publish_close_coalesce_args())
             process = self.start(f"meta-{i+1}", argv, role="meta")
             self.metas.append(process)
         self.data_ports = [self.port() for _ in range(3)]
@@ -2569,6 +2571,7 @@ class Benchmark:
         files = self.mixed_file_count()
         direct, fuse = self.mixed_writer_counts()
         direct_files, fuse_files = self.mixed_lane_split(files, direct, fuse)
+        publish_close_coalesce = self.meta_publish_close_coalesce()
         return {
             "name": "mixed",
             "matrix": dict(MIXED_MATRIX, files_per_cell=files,
@@ -2578,7 +2581,8 @@ class Benchmark:
             "direct_client_processes": direct,
             "fuse_application_processes": fuse,
             "shared_start": "one marker aliased into both lane barrier directories",
-            "whole_file_coalescing": "off; independent SDK writers retain their scalar protocol lane",
+            "whole_file_coalescing": "off; direct and FUSE clients retain their separate write paths",
+            "meta_publish_close_coalesce": publish_close_coalesce,
             "latency": (
                 "exact per-file completion samples from every direct SDK and FUSE POSIX worker; lane percentiles "
                 "remain separate and the combined value is a heterogeneous cross-lane file-tail diagnostic"
@@ -2650,7 +2654,7 @@ class Benchmark:
             return []
         return ["--authority-deferred-native-wal"]
 
-    def writepath_publish_close_coalesce(self):
+    def meta_publish_close_coalesce(self):
         window_us = int(getattr(self.args, "meta_publish_close_coalesce_window_us", 0))
         auto = bool(getattr(self.args, "meta_publish_close_coalesce_auto", False))
         if not 0 <= window_us <= 5_000:
@@ -2671,8 +2675,8 @@ class Benchmark:
             ),
         }
 
-    def writepath_meta_publish_close_coalesce_args(self):
-        coalesce = self.writepath_publish_close_coalesce()
+    def meta_publish_close_coalesce_args(self):
+        coalesce = self.meta_publish_close_coalesce()
         if not coalesce["enabled"]:
             return []
         if coalesce["auto"]:
@@ -2683,7 +2687,7 @@ class Benchmark:
         files = self.writepath_file_count()
         writers = self.writepath_writer_counts()
         group_commit = self.writepath_group_commit()
-        publish_close_coalesce = self.writepath_publish_close_coalesce()
+        publish_close_coalesce = self.meta_publish_close_coalesce()
         return {
             "name": "writepath",
             "matrix": dict(WRITEPATH_MATRIX, files_per_cell=files, writers=writers),
@@ -4488,9 +4492,9 @@ def parse_args(argv=None):
     parser.add_argument("--meta-group-commit-callers", type=int, default=8,
                         help="writepath profile: group-commit caller cap (2..32); only used when the window is nonzero")
     parser.add_argument("--meta-publish-close-coalesce-window-us", type=int, default=0,
-                        help="writepath profile: server-side scalar whole-file final coalescing window in microseconds (0..5000)")
+                        help="writepath/mixed profile: server-side scalar whole-file final coalescing window in microseconds (0..5000)")
     parser.add_argument("--meta-publish-close-coalesce-auto", action="store_true",
-                        help="writepath profile: adaptive scalar whole-file final scheduling; isolated callers do not wait")
+                        help="writepath/mixed profile: adaptive scalar whole-file final scheduling; isolated callers do not wait")
     parser.add_argument("--stage-timeout", type=int, default=6 * 60 * 60, help="seconds per writer stage / snapshot command")
     parser.add_argument("--max-total-hours", type=float, default=12.0,
                         help="stop before a new stage after this wall-time budget")
@@ -4581,10 +4585,10 @@ def parse_args(argv=None):
         parser.error("--meta-deferred-native-wal is only for the writepath profile")
     if not 0 <= args.meta_publish_close_coalesce_window_us <= 5_000:
         parser.error("--meta-publish-close-coalesce-window-us must be 0..5000")
-    if args.profile != "writepath" and args.meta_publish_close_coalesce_window_us:
-        parser.error("--meta-publish-close-coalesce-window-us is only for the writepath profile")
-    if args.profile != "writepath" and args.meta_publish_close_coalesce_auto:
-        parser.error("--meta-publish-close-coalesce-auto is only for the writepath profile")
+    if args.profile not in PUBLISH_CLOSE_PROFILES and args.meta_publish_close_coalesce_window_us:
+        parser.error("--meta-publish-close-coalesce-window-us is only for the writepath/mixed profiles")
+    if args.profile not in PUBLISH_CLOSE_PROFILES and args.meta_publish_close_coalesce_auto:
+        parser.error("--meta-publish-close-coalesce-auto is only for the writepath/mixed profiles")
     if args.meta_publish_close_coalesce_auto and args.meta_publish_close_coalesce_window_us:
         parser.error("--meta-publish-close-coalesce-auto and --meta-publish-close-coalesce-window-us are mutually exclusive")
     if args.profile == "oldcmp":
