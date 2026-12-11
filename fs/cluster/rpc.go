@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math"
 	"net/http"
 	"strconv"
@@ -338,22 +339,9 @@ func (s *RPCServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func readFrame(ctx context.Context, conn *websocket.Conn, max int64) (rpcFrame, error) {
-	var f rpcFrame
-	typ, data, err := conn.Read(ctx)
-	if err != nil {
-		return f, err
-	}
-	if typ != websocket.MessageText || int64(len(data)) > max {
-		return f, errors.New("invalid RPC message")
-	}
-	if err := json.Unmarshal(data, &f); err != nil {
-		return f, err
-	}
-	if f.Version != ProtocolVersion {
-		return f, errors.New("unsupported RPC protocol")
-	}
-	return f, nil
+	return newRPCFrameReader().read(ctx, conn, max)
 }
+
 func writeFrame(ctx context.Context, conn *websocket.Conn, max int64, f rpcFrame) error {
 	data, err := json.Marshal(f)
 	if err != nil {
@@ -363,6 +351,59 @@ func writeFrame(ctx context.Context, conn *websocket.Conn, max int64, f rpcFrame
 		return Error(CodeResourceExhausted, "RPC message exceeds size limit")
 	}
 	return conn.Write(ctx, websocket.MessageText, data)
+}
+
+// rpcFrameReader owns one read buffer for one connection loop. websocket.Read
+// allocates by calling io.ReadAll, while wsjson's reusable pool is internal to
+// the dependency. Reading through Conn.Reader preserves the dependency's
+// message framing and read limit while letting rpcFrame reuse the exact buffer
+// that json.Unmarshal consumes. The buffer is trimmed after an abnormally large
+// frame so a temporary payload does not remain pinned for the connection's life.
+type rpcFrameReader struct {
+	buffer bytes.Buffer
+}
+
+const rpcFrameReaderRetainedLimit = 64 << 10
+
+func newRPCFrameReader() *rpcFrameReader { return &rpcFrameReader{} }
+
+func (r *rpcFrameReader) read(ctx context.Context, conn *websocket.Conn, max int64) (f rpcFrame, err error) {
+	defer r.trim()
+	typ, reader, err := conn.Reader(ctx)
+	if err != nil {
+		return f, err
+	}
+	if typ != websocket.MessageText {
+		// Conn.Read consumed the complete message before rejecting a non-text
+		// frame. Keep that framing behavior when reading through Conn.Reader so
+		// the next frame remains addressable until the caller closes the
+		// connection.
+		if _, err = io.Copy(io.Discard, reader); err != nil {
+			return f, err
+		}
+		return f, errors.New("invalid RPC message")
+	}
+	r.buffer.Reset()
+	if _, err = r.buffer.ReadFrom(reader); err != nil {
+		return f, err
+	}
+	data := r.buffer.Bytes()
+	if int64(len(data)) > max {
+		return f, errors.New("invalid RPC message")
+	}
+	if err = json.Unmarshal(data, &f); err != nil {
+		return f, err
+	}
+	if f.Version != ProtocolVersion {
+		return f, errors.New("unsupported RPC protocol")
+	}
+	return f, nil
+}
+
+func (r *rpcFrameReader) trim() {
+	if r.buffer.Cap() > rpcFrameReaderRetainedLimit {
+		r.buffer = bytes.Buffer{}
+	}
 }
 
 // rpcFrameWriter owns one encoder and its backing buffer for one connection
@@ -719,8 +760,9 @@ func (s *RPCServer) serveConnection(ctx context.Context, cancel context.CancelFu
 	}
 	lastSeq := uint64(1)
 	verifier := newFrameAuthenticator(identity.SecretAccessKey, "client")
+	reader := newRPCFrameReader()
 	for {
-		f, err := readFrame(ctx, conn, s.cfg.MaxMessageBytes)
+		f, err := reader.read(ctx, conn, s.cfg.MaxMessageBytes)
 		if err != nil {
 			return
 		}
@@ -1018,8 +1060,9 @@ func (c *RPCClient) fail(err error) {
 func (c *RPCClient) readLoop() {
 	lastSeq := uint64(1)
 	verifier := newFrameAuthenticator(c.cfg.SecretAccessKey, "server")
+	reader := newRPCFrameReader()
 	for {
-		f, err := readFrame(c.ctx, c.conn, c.cfg.MaxMessageBytes)
+		f, err := reader.read(c.ctx, c.conn, c.cfg.MaxMessageBytes)
 		if err != nil {
 			c.fail(fmt.Errorf("RPC transport: %w", err))
 			return

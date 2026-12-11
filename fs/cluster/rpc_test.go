@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
@@ -58,6 +59,177 @@ func TestRPCFrameWriterTrimsOversizedRetainedBuffer(t *testing.T) {
 	want, err := json.Marshal(small)
 	if err != nil || !bytes.Equal(got, want) {
 		t.Fatalf("trimmed writer changed small frame: got %s want %s err=%v", got, want, err)
+	}
+}
+
+type rpcReaderTestMessage struct {
+	typ  websocket.MessageType
+	data []byte
+}
+
+func rpcReaderTestWebSocket(t *testing.T, messages ...rpcReaderTestMessage) *websocket.Conn {
+	t.Helper()
+	ctx, cancel := context.WithCancel(context.Background())
+	served := make(chan error, 1)
+	httpServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
+		if err != nil {
+			served <- err
+			return
+		}
+		defer conn.CloseNow()
+		for _, message := range messages {
+			if err := conn.Write(ctx, message.typ, message.data); err != nil {
+				served <- err
+				return
+			}
+		}
+		<-ctx.Done()
+		served <- nil
+	}))
+	dialCtx, stopDial := context.WithTimeout(ctx, 5*time.Second)
+	conn, _, err := websocket.Dial(dialCtx, "ws"+strings.TrimPrefix(httpServer.URL, "http"), nil)
+	stopDial()
+	if err != nil {
+		cancel()
+		httpServer.Close()
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		cancel()
+		_ = conn.CloseNow()
+		httpServer.Close()
+		select {
+		case err := <-served:
+			if err != nil && !t.Failed() {
+				t.Error(err)
+			}
+		case <-time.After(time.Second):
+			t.Error("test WebSocket server did not stop")
+		}
+	})
+	return conn
+}
+
+func rpcReaderTestFrame(t *testing.T, frame rpcFrame) rpcReaderTestMessage {
+	t.Helper()
+	data, err := json.Marshal(frame)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rpcReaderTestMessage{typ: websocket.MessageText, data: data}
+}
+
+func TestRPCFrameReaderReusesBufferAcrossFrames(t *testing.T) {
+	frames := []rpcFrame{
+		{
+			Version: ProtocolVersion, Type: "request", ClusterID: "集群", NodeID: "meta", ConnID: "conn",
+			Sequence: 2, RequestID: "first", Method: "namespace.lookup", Deadline: 17,
+			Payload: json.RawMessage(`{"name":"` + strings.Repeat("x", 4096) + `"}`), Signature: strings.Repeat("a", 64),
+		},
+		{
+			Version: ProtocolVersion, Type: "response", ClusterID: "cluster", NodeID: "meta", ConnID: "conn",
+			Sequence: 3, RequestID: "second", Payload: json.RawMessage(`null`), Signature: strings.Repeat("b", 64),
+		},
+	}
+	messages := make([]rpcReaderTestMessage, len(frames))
+	for i := range frames {
+		messages[i] = rpcReaderTestFrame(t, frames[i])
+	}
+	conn := rpcReaderTestWebSocket(t, messages...)
+	conn.SetReadLimit(1 << 20)
+	reader := newRPCFrameReader()
+	reader.buffer.Grow(16 << 10)
+	capacity := reader.buffer.Cap()
+	for i, want := range frames {
+		got, err := reader.read(context.Background(), conn, 1<<20)
+		if err != nil {
+			t.Fatalf("frame %d: %v", i, err)
+		}
+		gotJSON, _ := json.Marshal(got)
+		wantJSON, _ := json.Marshal(want)
+		if !bytes.Equal(gotJSON, wantJSON) {
+			t.Fatalf("frame %d differs: got %s want %s", i, gotJSON, wantJSON)
+		}
+		if reader.buffer.Cap() != capacity {
+			t.Fatalf("frame %d reallocated reader buffer: got %d want %d", i, reader.buffer.Cap(), capacity)
+		}
+	}
+}
+
+func TestRPCFrameReaderRejectsInvalidJSONAndProtocolThenContinues(t *testing.T) {
+	valid := rpcFrame{Version: ProtocolVersion, Type: "response", RequestID: "valid", Payload: json.RawMessage(`null`)}
+	wrongVersion := rpcFrame{Version: ProtocolVersion + 1, Type: "response", RequestID: "wrong-version"}
+	conn := rpcReaderTestWebSocket(t,
+		rpcReaderTestMessage{typ: websocket.MessageText, data: []byte(`{"version":`)},
+		rpcReaderTestFrame(t, valid),
+		rpcReaderTestFrame(t, wrongVersion),
+		rpcReaderTestFrame(t, valid),
+	)
+	conn.SetReadLimit(1 << 20)
+	reader := newRPCFrameReader()
+	if _, err := reader.read(context.Background(), conn, 1<<20); err == nil {
+		t.Fatal("invalid JSON frame was accepted")
+	}
+	if got, err := reader.read(context.Background(), conn, 1<<20); err != nil || got.RequestID != "valid" {
+		t.Fatalf("reader did not recover after invalid JSON: frame=%+v err=%v", got, err)
+	}
+	if _, err := reader.read(context.Background(), conn, 1<<20); err == nil || err.Error() != "unsupported RPC protocol" {
+		t.Fatalf("wrong protocol error=%v", err)
+	}
+	if got, err := reader.read(context.Background(), conn, 1<<20); err != nil || got.RequestID != "valid" {
+		t.Fatalf("reader did not recover after wrong protocol: frame=%+v err=%v", got, err)
+	}
+}
+
+func TestRPCFrameReaderRejectsBinaryAndOversizeThenContinues(t *testing.T) {
+	valid := rpcFrame{Version: ProtocolVersion, Type: "response", RequestID: "valid", Payload: json.RawMessage(`null`)}
+	oversize := rpcFrame{Version: ProtocolVersion, Type: "response", RequestID: "oversize", Payload: json.RawMessage(`"` + strings.Repeat("x", 4096) + `"`)}
+	conn := rpcReaderTestWebSocket(t,
+		rpcReaderTestMessage{typ: websocket.MessageBinary, data: []byte(`{"version":1}`)},
+		rpcReaderTestFrame(t, valid),
+		rpcReaderTestFrame(t, oversize),
+		rpcReaderTestFrame(t, valid),
+	)
+	conn.SetReadLimit(1 << 20)
+	reader := newRPCFrameReader()
+	if _, err := reader.read(context.Background(), conn, 1<<20); err == nil || err.Error() != "invalid RPC message" {
+		t.Fatalf("binary frame error=%v", err)
+	}
+	if got, err := reader.read(context.Background(), conn, 1<<20); err != nil || got.RequestID != "valid" {
+		t.Fatalf("reader did not recover after binary frame: frame=%+v err=%v", got, err)
+	}
+	if _, err := reader.read(context.Background(), conn, 1024); err == nil || err.Error() != "invalid RPC message" {
+		t.Fatalf("oversize frame error=%v", err)
+	}
+	if got, err := reader.read(context.Background(), conn, 1<<20); err != nil || got.RequestID != "valid" {
+		t.Fatalf("reader did not recover after oversize frame: frame=%+v err=%v", got, err)
+	}
+}
+
+func TestRPCFrameReaderTrimsLargeBufferAndKeepsSmallFramesWorking(t *testing.T) {
+	large := rpcFrame{Version: ProtocolVersion, Type: "response", RequestID: "large", Payload: json.RawMessage(`"` + strings.Repeat("x", 128<<10) + `"`)}
+	small := rpcFrame{Version: ProtocolVersion, Type: "response", RequestID: "small", Payload: json.RawMessage(`null`)}
+	conn := rpcReaderTestWebSocket(t, rpcReaderTestFrame(t, large), rpcReaderTestFrame(t, small))
+	conn.SetReadLimit(1 << 20)
+	reader := newRPCFrameReader()
+	if _, err := reader.read(context.Background(), conn, 1<<20); err != nil {
+		t.Fatal(err)
+	}
+	if reader.buffer.Cap() != 0 {
+		t.Fatalf("large frame retained %d bytes", reader.buffer.Cap())
+	}
+	if got, err := reader.read(context.Background(), conn, 1<<20); err != nil || got.RequestID != "small" {
+		t.Fatalf("small frame after trim: frame=%+v err=%v", got, err)
+	}
+}
+
+func TestRPCFrameReaderPreservesWebSocketReadLimit(t *testing.T) {
+	frame := rpcFrame{Version: ProtocolVersion, Type: "response", RequestID: "limit", Payload: json.RawMessage(`"` + strings.Repeat("x", 256) + `"`)}
+	conn := rpcReaderTestWebSocket(t, rpcReaderTestFrame(t, frame))
+	conn.SetReadLimit(128)
+	if _, err := newRPCFrameReader().read(context.Background(), conn, 1<<20); err == nil {
+		t.Fatal("frame larger than the WebSocket read limit was accepted")
 	}
 }
 
