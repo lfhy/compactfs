@@ -157,7 +157,7 @@ func TestMetaAuditHandlerSkipsNonAuditedMethodsAndRecordsDeniedAttempts(t *testi
 	if len(events) != 2 || events[1].Outcome != "error" || events[1].Code != cluster.CodePermissionDenied || events[1].Principal != "reader" {
 		t.Fatalf("denied attempt events=%+v", events)
 	}
-	for _, method := range []string{"authority.membership.config", "authority.serving_drain.status", "node.register"} {
+	for _, method := range []string{"authority.membership.config", "authority.serving_drain.status", cm.MethodServingDrainStatusQuorum, "node.register"} {
 		if metaAuditMethod(method) {
 			t.Fatalf("read-only method %s unexpectedly audited", method)
 		}

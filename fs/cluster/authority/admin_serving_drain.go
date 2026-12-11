@@ -33,6 +33,11 @@ const (
 	// MethodServingDrainStatus reads the local applied active-drain set. It is
 	// a diagnostic view on the contacted process, not a linearized quorum read.
 	MethodServingDrainStatus = "authority.serving_drain.status"
+	// MethodServingDrainStatusQuorum runs the same read through
+	// Authority.ViewBarrier. The callback therefore observes a fresh quorum
+	// barrier and one stable applied cut from the contacted leader; this method
+	// remains read-only with respect to serving/migration state.
+	MethodServingDrainStatusQuorum = "authority.serving_drain.status_quorum"
 	// MethodServingDrainEnd clears exactly one named member/id/epoch pair.
 	MethodServingDrainEnd = "authority.serving_drain.end"
 	// MethodServingDrainEndUnderMigration clears exactly one named
@@ -210,6 +215,22 @@ func AdminServingDrainHandler(a *Authority, begin func(context.Context) (Serving
 				Status: a.Status(),
 				Drains: activeServingDrainList(a.ServingDrains()),
 			}, nil
+		case MethodServingDrainStatusQuorum:
+			if a == nil {
+				return nil, cluster.Error(cluster.CodeUnavailable, "authority serving drain service is unavailable")
+			}
+			if err := requireEmptyObject(raw); err != nil {
+				return nil, cluster.Error(cluster.CodeInvalidArgument, "exactly one empty quorum serving drain status request required")
+			}
+			var result ServingDrainAdminResult
+			err := a.ViewBarrier(ctx, func(status Status) error {
+				// ViewBarrier serializes this callback with FSM apply and retains
+				// the fresh quorum read. The drain set is read in that same window.
+				result.Status = status
+				result.Drains = activeServingDrainList(a.ServingDrains())
+				return nil
+			})
+			return result, servingDrainAdminError(err)
 		case MethodServingDrainEnd:
 			if a == nil {
 				return nil, cluster.Error(cluster.CodeUnavailable, "authority serving drain service is unavailable")

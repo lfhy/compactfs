@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,9 +30,20 @@ func TestServingDrainCLIPreflightGoAndRefusals(t *testing.T) {
 	}
 	_, files := newMetaServingDrainCLIService(t, leaderAuthority)
 	keys := map[string]cluster.Identity{"admin-ak": {Principal: "operator", SecretAccessKey: secret, Roles: []string{"admin"}}}
+	leaderHandler := newMetaMigrationAdminHandlerWithOwnerDrain(leaderAuthority, files, nil)
+	var quorumReads atomic.Int64
+	var quorumDown atomic.Bool
 	leaderRPC, err := cluster.NewRPCServer(cluster.RPCServerConfig{
 		ClusterID: leaderStatus.ClusterID, NodeID: "meta",
-		Keys: keys, Handler: newMetaMigrationAdminHandlerWithOwnerDrain(leaderAuthority, files, nil),
+		Keys: keys, Handler: func(ctx context.Context, principal cluster.Principal, method string, raw json.RawMessage) (any, error) {
+			if method == cm.MethodServingDrainStatusQuorum {
+				quorumReads.Add(1)
+				if quorumDown.Load() {
+					return nil, cluster.Error(cluster.CodeUnavailable, "quorum status is unavailable")
+				}
+			}
+			return leaderHandler(ctx, principal, method, raw)
+		},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -106,6 +118,9 @@ func TestServingDrainCLIPreflightGoAndRefusals(t *testing.T) {
 	if goResult.Decision != "go" || goResult.Format != servingDrainPreflightFormat {
 		t.Fatalf("clean preflight result=%+v", goResult)
 	}
+	if quorumReads.Load() == 0 {
+		t.Fatal("clean preflight did not perform a quorum-backed leader read")
+	}
 
 	encodedResult, err = run("hashicorp-raft", "")
 	if err == nil {
@@ -128,6 +143,25 @@ func TestServingDrainCLIPreflightGoAndRefusals(t *testing.T) {
 		t.Fatalf("declared drain rejected: %v", err)
 	}
 	drain = nil
+	quorumDown.Store(true)
+	encodedResult, err = run(leaderStatus.Consensus, "")
+	if err == nil {
+		t.Fatal("unavailable quorum status was accepted")
+	}
+	noGo = servingDrainPreflightResult{}
+	if err := json.Unmarshal([]byte(encodedResult), &noGo); err != nil {
+		t.Fatal(err)
+	}
+	quorumFailed := false
+	for _, current := range noGo.Checks {
+		if current.Name == "leader_quorum_read" && !current.OK {
+			quorumFailed = true
+		}
+	}
+	if noGo.Decision != "no-go" || !quorumFailed {
+		t.Fatalf("quorum failure decision=%q checks=%+v", noGo.Decision, noGo.Checks)
+	}
+	quorumDown.Store(false)
 
 	followerDown = true
 	if _, err := run(leaderStatus.Consensus, ""); err == nil {

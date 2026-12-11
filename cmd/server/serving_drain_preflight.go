@@ -36,6 +36,11 @@ type servingDrainPreflightResult struct {
 	Drains        []cm.ServingDrain            `json:"drains"`
 }
 
+type servingDrainPreflightObservation struct {
+	Endpoint string
+	Result   cm.ServingDrainAdminResult
+}
+
 // parseServingDrainNodeSet parses a comma-separated NodeID set. Order is not
 // significant, values must be trimmed and non-empty, and duplicates are
 // rejected instead of silently collapsing an operator typo.
@@ -92,6 +97,7 @@ func (c *servingDrainCommand) runPreflight(ctx context.Context, cfg cluster.Conf
 
 	var statuses []cm.Status
 	var drains []cm.ServingDrain
+	var observations []servingDrainPreflightObservation
 	var probeErrors []error
 	for _, endpoint := range endpoints {
 		var observed cm.ServingDrainAdminResult
@@ -101,6 +107,7 @@ func (c *servingDrainCommand) runPreflight(ctx context.Context, cfg cluster.Conf
 		}
 		statuses = append(statuses, observed.Status)
 		drains = append(drains, observed.Drains...)
+		observations = append(observations, servingDrainPreflightObservation{Endpoint: endpoint, Result: observed})
 	}
 	check("endpoints_answered", len(probeErrors) == 0 && len(statuses) == len(endpoints),
 		fmt.Sprintf("%d/%d endpoints answered; errors=%v", len(statuses), len(endpoints), probeErrors))
@@ -144,6 +151,48 @@ func (c *servingDrainCommand) runPreflight(ctx context.Context, cfg cluster.Conf
 		leader.Last == leader.Committed && leader.Committed == leader.Applied
 	check("leader_stable", stable, fmt.Sprintf("active=%t pending=%t last/committed/applied=%d/%d/%d",
 		leader.Active, leader.Pending, leader.Last, leader.Committed, leader.Applied))
+
+	// A local status is only a hint. Confirm the candidate leader through a
+	// fresh quorum barrier, then require the same identity/term and a stable
+	// applied prefix before the operator mutates any serving generation. This
+	// deliberately allows Last/Applied to advance beyond the earlier probe: the
+	// cluster may serve legitimate writes during preflight, but the identity and
+	// term may not change underneath the decision.
+	leaderEndpoint := ""
+	leaderEndpoints := 0
+	if uniqueLeader {
+		for _, observation := range observations {
+			status := observation.Result.Status
+			if status.NodeID == leader.NodeID && status.ClusterID == leader.ClusterID &&
+				status.Term == leader.Term && status.Role == cm.Leader {
+				leaderEndpoints++
+				leaderEndpoint = observation.Endpoint
+			}
+		}
+	}
+	quorumOK := false
+	var quorumDetail string
+	if leaderEndpoints != 1 || leaderEndpoint == "" {
+		quorumDetail = fmt.Sprintf("candidate leader endpoints=%d", leaderEndpoints)
+	} else {
+		var quorum cm.ServingDrainAdminResult
+		if err := servingDrainCall(ctx, cfg, leaderEndpoint, cm.MethodServingDrainStatusQuorum, struct{}{}, &quorum); err != nil {
+			quorumDetail = fmt.Sprintf("leader=%s quorum read failed: %v", leaderEndpoint, err)
+		} else {
+			observed := quorum.Status
+			quorumOK = observed.NodeID == leader.NodeID && observed.ClusterID == leader.ClusterID &&
+				observed.Incarnation == leader.Incarnation && observed.Epoch == leader.Epoch &&
+				observed.Consensus == leader.Consensus && observed.Term == leader.Term &&
+				observed.Role == cm.Leader && observed.LeaderID == observed.NodeID &&
+				observed.Ready && observed.Active && !observed.Pending &&
+				observed.Last == observed.Committed && observed.Committed == observed.Applied &&
+				observed.Last >= leader.Last && observed.Applied >= leader.Applied
+			quorumDetail = fmt.Sprintf("leader=%s term=%d active=%t ready=%t pending=%t last/committed/applied=%d/%d/%d",
+				leaderEndpoint, observed.Term, observed.Active, observed.Ready, observed.Pending,
+				observed.Last, observed.Committed, observed.Applied)
+		}
+	}
+	check("leader_quorum_read", quorumOK, quorumDetail)
 
 	// All answering processes must belong to one cluster.
 	clusterID := ""

@@ -35,8 +35,18 @@ func TestAdminServingDrainHandlerRequiresAdminStrictJSONAndExactEnd(t *testing.T
 	} else {
 		adminDeletionFenceCode(t, err, cluster.CodePermissionDenied)
 	}
+	if _, err := handler(ctx, writer, MethodServingDrainStatusQuorum, json.RawMessage(`{}`)); err == nil {
+		t.Fatal("non-admin quorum drain status was accepted")
+	} else {
+		adminDeletionFenceCode(t, err, cluster.CodePermissionDenied)
+	}
 	if _, err := handler(ctx, admin, MethodServingDrainStatus, json.RawMessage(`{"extra":1}`)); err == nil {
 		t.Fatal("non-empty drain status was accepted")
+	} else {
+		adminDeletionFenceCode(t, err, cluster.CodeInvalidArgument)
+	}
+	if _, err := handler(ctx, admin, MethodServingDrainStatusQuorum, json.RawMessage(`{"extra":1}`)); err == nil {
+		t.Fatal("non-empty quorum drain status was accepted")
 	} else {
 		adminDeletionFenceCode(t, err, cluster.CodeInvalidArgument)
 	}
@@ -58,6 +68,17 @@ func TestAdminServingDrainHandlerRequiresAdminStrictJSONAndExactEnd(t *testing.T
 	status := value.(ServingDrainAdminResult)
 	if len(status.Drains) != 0 || status.Drain != nil {
 		t.Fatalf("status before begin=%+v", status)
+	}
+	quorumValue, err := handler(ctx, admin, MethodServingDrainStatusQuorum, json.RawMessage(`{}`))
+	if err != nil {
+		t.Fatalf("quorum status: %v", err)
+	}
+	quorum := quorumValue.(ServingDrainAdminResult)
+	if quorum.Status.NodeID != a.Status().NodeID || quorum.Status.Role != Leader ||
+		!quorum.Status.Active || !quorum.Status.Ready || quorum.Status.Pending ||
+		quorum.Status.Last != quorum.Status.Committed || quorum.Status.Committed != quorum.Status.Applied ||
+		len(quorum.Drains) != 0 || quorum.Drain != nil {
+		t.Fatalf("quorum status did not observe the stable leader cut: %+v", quorum)
 	}
 
 	value, err = handler(ctx, admin, MethodServingDrainBegin, json.RawMessage(`{}`))
@@ -139,6 +160,11 @@ func TestAdminServingDrainHandlerFailsClosedWithoutOwnerOrAuthority(t *testing.T
 	// Status is also unavailable rather than returning an empty fabricated set.
 	if _, err := handler(t.Context(), admin, MethodServingDrainStatus, json.RawMessage(`{}`)); err == nil {
 		t.Fatal("status without an Authority was accepted")
+	} else {
+		adminDeletionFenceCode(t, err, cluster.CodeUnavailable)
+	}
+	if _, err := handler(t.Context(), admin, MethodServingDrainStatusQuorum, json.RawMessage(`{}`)); err == nil {
+		t.Fatal("quorum status without an Authority was accepted")
 	} else {
 		adminDeletionFenceCode(t, err, cluster.CodeUnavailable)
 	}
