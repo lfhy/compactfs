@@ -1,11 +1,16 @@
 package clusterruntime
 
 import (
+	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
 	"net/netip"
 	"net/url"
+	"os"
 	"strconv"
 	"strings"
 
@@ -233,7 +238,90 @@ func validateHashicorpProductionConsensus(cfg cluster.Config, plan *hashicorpraf
 			}
 		}
 	}
+	if err := validateHashicorpProductionTLS(cfg, plan); err != nil {
+		return err
+	}
 	return nil
+}
+
+// validateHashicorpProductionTLS proves the configured local identity is
+// usable before any listener, metadata file or Authority marker exists. It
+// deliberately verifies only local material: the peer chain and pinned
+// certificates are authenticated by the transport handshake. DNS resolution,
+// reachability and quorum placement remain outside this static gate.
+func validateHashicorpProductionTLS(cfg cluster.Config, plan *hashicorpraft.MembershipPlan) error {
+	h := cfg.Consensus.Hashicorp
+	if h == nil {
+		return errors.New("production preflight requires a HashiCorp consensus identity")
+	}
+	if err := validateProductionHost("HashiCorp server name", h.ServerName); err != nil {
+		return err
+	}
+	caPEM, err := os.ReadFile(conf.ExpandUser(h.CAFile))
+	if err != nil {
+		return fmt.Errorf("read HashiCorp production CA: %w", err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(caPEM) {
+		return errors.New("HashiCorp production CA file contains no certificates")
+	}
+	certPEM, err := os.ReadFile(conf.ExpandUser(h.CertificateFile))
+	if err != nil {
+		return fmt.Errorf("read HashiCorp production certificate: %w", err)
+	}
+	keyPEM, err := os.ReadFile(conf.ExpandUser(h.PrivateKeyFile))
+	if err != nil {
+		return fmt.Errorf("read HashiCorp production private key: %w", err)
+	}
+	certificate, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		return fmt.Errorf("parse HashiCorp production certificate: %w", err)
+	}
+	if len(certificate.Certificate) == 0 {
+		return errors.New("HashiCorp production certificate has no leaf")
+	}
+	leaf, err := x509.ParseCertificate(certificate.Certificate[0])
+	if err != nil {
+		return fmt.Errorf("parse HashiCorp production leaf certificate: %w", err)
+	}
+	if _, err := leaf.Verify(x509.VerifyOptions{Roots: roots, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}}); err != nil {
+		return fmt.Errorf("HashiCorp production certificate does not chain to the configured CA: %w", err)
+	}
+	if err := leaf.VerifyHostname(h.ServerName); err != nil {
+		return fmt.Errorf("HashiCorp production certificate does not cover server name %q: %w", h.ServerName, err)
+	}
+	if !certificateAllowsUsage(leaf, x509.ExtKeyUsageServerAuth) || !certificateAllowsUsage(leaf, x509.ExtKeyUsageClientAuth) {
+		return errors.New("HashiCorp production certificate must allow both server and client authentication")
+	}
+	var pinSet []string
+	if plan != nil {
+		pinSet = plan.PeerCertificateSet(cfg.ReplicaID)
+		if len(pinSet) == 0 {
+			return fmt.Errorf("HashiCorp production membership plan has no certificate pin for local member %q", cfg.ReplicaID)
+		}
+	} else if pin := h.PeerCertificates[cfg.ReplicaID]; pin != "" {
+		pinSet = []string{pin}
+	}
+	if len(pinSet) == 0 {
+		return fmt.Errorf("HashiCorp production preflight has no certificate pin for local member %q", cfg.ReplicaID)
+	}
+	fingerprint := sha256.Sum256(leaf.Raw)
+	got := hex.EncodeToString(fingerprint[:])
+	for _, pin := range pinSet {
+		if strings.EqualFold(strings.TrimSpace(pin), got) {
+			return nil
+		}
+	}
+	return fmt.Errorf("HashiCorp production certificate does not match the pinned certificate for %q", cfg.ReplicaID)
+}
+
+func certificateAllowsUsage(leaf *x509.Certificate, want x509.ExtKeyUsage) bool {
+	for _, usage := range leaf.ExtKeyUsage {
+		if usage == x509.ExtKeyUsageAny || usage == want {
+			return true
+		}
+	}
+	return false
 }
 
 func validateProductionServiceEndpoint(label, endpoint string) error {

@@ -1,8 +1,20 @@
 package clusterruntime
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/hex"
+	"encoding/pem"
+	"math/big"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/utils/hashicorpraft"
@@ -65,7 +77,13 @@ func TestApplyConsensusOverrideDefaultKeepsWeighted(t *testing.T) {
 
 func TestApplyConsensusOverrideProductionPreflight(t *testing.T) {
 	cfg := consensusOverrideConfig()
-	if err := ApplyConsensusOverride(&cfg, productionConsensusOverride()); err != nil {
+	options := productionConsensusOverride()
+	caFile, certFile, keyFile, pin := writeProductionConsensusTLS(t, t.TempDir(), options.HashicorpServerName, time.Now().Add(24*time.Hour))
+	options.HashicorpCAFile = caFile
+	options.HashicorpCertificateFile = certFile
+	options.HashicorpPrivateKeyFile = keyFile
+	options.HashicorpPeerCertificates = "meta-a=" + pin
+	if err := ApplyConsensusOverride(&cfg, options); err != nil {
 		t.Fatalf("concrete non-loopback identity rejected: %v", err)
 	}
 
@@ -73,6 +91,92 @@ func TestApplyConsensusOverrideProductionPreflight(t *testing.T) {
 	if err := ApplyConsensusOverride(&weighted, ConsensusOverrideOptions{ProductionPreflight: true}); err == nil || !strings.Contains(err.Error(), "requires --consensus-engine=hashicorp-raft") {
 		t.Fatalf("weighted production preflight error = %v", err)
 	}
+}
+
+func TestApplyConsensusOverrideProductionPreflightValidatesTLS(t *testing.T) {
+	tests := []struct {
+		name        string
+		serverName  string
+		notAfter    time.Time
+		pinOverride string
+		want        string
+	}{
+		{name: "wrong certificate pin", serverName: "compactfs-raft", notAfter: time.Now().Add(24 * time.Hour), pinOverride: strings.Repeat("b", 64), want: "does not match the pinned certificate"},
+		{name: "certificate misses server name", serverName: "other.example", notAfter: time.Now().Add(24 * time.Hour), want: "does not cover server name"},
+		{name: "expired certificate", serverName: "compactfs-raft", notAfter: time.Now().Add(-time.Hour), want: "does not chain"},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			cfg := consensusOverrideConfig()
+			options := productionConsensusOverride()
+			caFile, certFile, keyFile, pin := writeProductionConsensusTLS(t, t.TempDir(), test.serverName, test.notAfter)
+			options.HashicorpCAFile = caFile
+			options.HashicorpCertificateFile = certFile
+			options.HashicorpPrivateKeyFile = keyFile
+			options.HashicorpPeerCertificates = "meta-a=" + pin
+			if test.pinOverride != "" {
+				options.HashicorpPeerCertificates = "meta-a=" + test.pinOverride
+			}
+			err := ApplyConsensusOverride(&cfg, options)
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("production TLS preflight error = %v, want substring %q", err, test.want)
+			}
+		})
+	}
+}
+
+func writeProductionConsensusTLS(t *testing.T, dir, serverName string, notAfter time.Time) (string, string, string, string) {
+	t.Helper()
+	caKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caTemplate := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "compactfs-production-preflight-ca"},
+		NotBefore: time.Now().Add(-2 * time.Hour), NotAfter: time.Now().Add(48 * time.Hour),
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+	}
+	caDER, err := x509.CreateCertificate(rand.Reader, caTemplate, caTemplate, &caKey.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caCert, err := x509.ParseCertificate(caDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafTemplate := &x509.Certificate{
+		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "meta-a"},
+		NotBefore: time.Now().Add(-2 * time.Hour), NotAfter: notAfter,
+		KeyUsage:    x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
+		DNSNames:    []string{serverName},
+	}
+	leafDER, err := x509.CreateCertificate(rand.Reader, leafTemplate, caCert, &key.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	caFile := filepath.Join(dir, "ca.pem")
+	certFile := filepath.Join(dir, "meta-a.pem")
+	keyFile := filepath.Join(dir, "meta-a.key")
+	if err := os.WriteFile(caFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(certFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leafDER}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0600); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(leafDER)
+	return caFile, certFile, keyFile, hex.EncodeToString(sum[:])
 }
 
 func TestApplyConsensusOverrideProductionPreflightRejectsUnsafeAddresses(t *testing.T) {
