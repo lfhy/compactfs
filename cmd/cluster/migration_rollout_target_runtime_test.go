@@ -1,9 +1,18 @@
 package clusterruntime
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
+	"math/big"
 	"os"
 	"path/filepath"
 	"strings"
@@ -24,6 +33,9 @@ type targetRuntimeFixture struct {
 	configs      map[string]cluster.Config
 	planPath     string
 	plan         hashicorpraft.MembershipPlan
+	caFile       string
+	caCert       *x509.Certificate
+	caKey        *ecdsa.PrivateKey
 }
 
 func newTargetRuntimeFixture(t *testing.T, usePlan bool) targetRuntimeFixture {
@@ -46,6 +58,7 @@ func newTargetRuntimeFixture(t *testing.T, usePlan bool) targetRuntimeFixture {
 		t.Fatal(err)
 	}
 
+	caFile, caCert, caKey := writeTargetRuntimeCA(t, root)
 	type memberFixture struct {
 		id, address, cert, key, fingerprint string
 	}
@@ -56,7 +69,7 @@ func newTargetRuntimeFixture(t *testing.T, usePlan bool) targetRuntimeFixture {
 		if err := os.MkdirAll(directory, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		certPath, keyPath, fingerprint := writeHashicorpCertificate(t, directory)
+		certPath, keyPath, fingerprint := writeTargetRuntimeLeaf(t, directory, id, "meta-a", caCert, caKey, time.Now().Add(time.Hour), []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth})
 		members = append(members, memberFixture{id: id, address: fmt.Sprintf("127.0.0.1:%d", 17410+index), cert: certPath, key: keyPath, fingerprint: fingerprint})
 	}
 	targetMembers := make([]cm.HashiCorpTargetMember, 0, len(members))
@@ -88,7 +101,7 @@ func newTargetRuntimeFixture(t *testing.T, usePlan bool) targetRuntimeFixture {
 		destinations[member.id] = destination
 	}
 
-	fixture := targetRuntimeFixture{root: root, authority: authorityManifest, target: target, destinations: destinations, configPaths: map[string]string{}, configs: map[string]cluster.Config{}}
+	fixture := targetRuntimeFixture{root: root, authority: authorityManifest, target: target, destinations: destinations, configPaths: map[string]string{}, configs: map[string]cluster.Config{}, caFile: caFile, caCert: caCert, caKey: caKey}
 	if usePlan {
 		plan, err := hashicorpraft.BuildMembershipPlan(target.ClusterID, target.GroupID, 1, nil, staticMembers, staticMembers, pins)
 		if err != nil {
@@ -129,7 +142,7 @@ func newTargetRuntimeFixture(t *testing.T, usePlan bool) targetRuntimeFixture {
 				Hashicorp: &cluster.HashicorpConsensusConfig{
 					GroupID: target.GroupID, Generation: target.Generation,
 					Bind: member.address, Advertise: member.address, Members: hashicorpMembers,
-					CAFile: members[0].cert, CertificateFile: member.cert, PrivateKeyFile: member.key,
+					CAFile: caFile, CertificateFile: member.cert, PrivateKeyFile: member.key,
 					ServerName: "meta-a", PeerCertificates: peerPins,
 					MembershipPlanFile: fixture.planPath,
 				},
@@ -155,6 +168,66 @@ func writeTargetRuntimeConfig(t *testing.T, path string, cfg cluster.Config) {
 	if err := os.WriteFile(path, raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func writeTargetRuntimeCA(t *testing.T, dir string) (string, *x509.Certificate, *ecdsa.PrivateKey) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "target-runtime-test-ca"},
+		NotBefore: time.Now().Add(-2 * time.Hour), NotAfter: time.Now().Add(48 * time.Hour),
+		IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "target-runtime-ca.pem")
+	if err := os.WriteFile(path, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path, cert, key
+}
+
+func writeTargetRuntimeLeaf(t *testing.T, dir, id, serverName string, ca *x509.Certificate, caKey *ecdsa.PrivateKey, notAfter time.Time, usages []x509.ExtKeyUsage) (string, string, string) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: id},
+		NotBefore: time.Now().Add(-2 * time.Hour), NotAfter: notAfter,
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: usages,
+		BasicConstraintsValid: true, DNSNames: []string{serverName},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, ca, &key.PublicKey, caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prefix := "target-runtime-" + id
+	certPath := filepath.Join(dir, prefix+".pem")
+	keyPath := filepath.Join(dir, prefix+".key")
+	if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(der)
+	return certPath, keyPath, hex.EncodeToString(sum[:])
 }
 
 func cloneTargetRuntimeConfig(t *testing.T, fixture targetRuntimeFixture, nodeID, name string, edit func(*cluster.Config)) string {
@@ -240,6 +313,127 @@ func TestHashiCorpTargetRuntimePreflightRejectsIdentityDrift(t *testing.T) {
 				t.Fatalf("%s drift accepted", test.name)
 			}
 		})
+	}
+}
+
+func TestHashiCorpTargetRuntimePreflightRejectsCertificateMissingServerName(t *testing.T) {
+	fixture := newTargetRuntimeFixture(t, false)
+	paths := cloneTargetRuntimeMap(fixture.configPaths)
+	paths["meta-a"] = cloneTargetRuntimeConfig(t, fixture, "meta-a", "wrong-server-name", func(cfg *cluster.Config) {
+		cfg.Consensus.Hashicorp.ServerName = "other.example"
+	})
+	err := validateHashiCorpTargetRuntimeConfigSet(fixture.target, fixture.destinations, fixture.planPath, paths, "meta")
+	if err == nil || !strings.Contains(err.Error(), "does not cover server name") {
+		t.Fatalf("wrong server name error = %v", err)
+	}
+}
+
+func TestHashiCorpTLSIdentityValidatesExpiryUsageAndTrust(t *testing.T) {
+	fixture := newTargetRuntimeFixture(t, false)
+	base := fixture.configs["meta-a"]
+	for _, test := range []struct {
+		name       string
+		serverName string
+		notAfter   time.Time
+		usages     []x509.ExtKeyUsage
+		foreignCA  bool
+		want       string
+	}{
+		{name: "expired", serverName: "meta-a", notAfter: time.Now().Add(-time.Minute), usages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}, want: "does not chain"},
+		{name: "missing client auth", serverName: "meta-a", notAfter: time.Now().Add(time.Hour), usages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, want: "must allow both server and client authentication"},
+		{name: "untrusted CA", serverName: "meta-a", notAfter: time.Now().Add(time.Hour), usages: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth}, foreignCA: true, want: "does not chain"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			certPath, keyPath, _ := writeTargetRuntimeLeaf(t, fixture.root, "negative-"+strings.ReplaceAll(test.name, " ", "-"), test.serverName, fixture.caCert, fixture.caKey, test.notAfter, test.usages)
+			cfg := base
+			cfg.Consensus = &cluster.ConsensusConfig{GroupID: base.Consensus.GroupID, Generation: base.Consensus.Generation, Engine: base.Consensus.Engine}
+			h := *base.Consensus.Hashicorp
+			h.CertificateFile, h.PrivateKeyFile = certPath, keyPath
+			if test.foreignCA {
+				h.CAFile, _, _ = writeTargetRuntimeCA(t, fixture.root)
+			}
+			cfg.Consensus.Hashicorp = &h
+			err := validateHashicorpTLSIdentity(cfg, nil)
+			if err == nil || !strings.Contains(err.Error(), test.want) {
+				t.Fatalf("TLS identity error = %v, want %q", err, test.want)
+			}
+		})
+	}
+}
+
+func TestHashiCorpTLSIdentityAcceptsIntermediateChain(t *testing.T) {
+	fixture := newTargetRuntimeFixture(t, false)
+	directory := filepath.Join(fixture.root, "intermediate-chain")
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	intermediateKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	intermediateTemplate := &x509.Certificate{
+		SerialNumber: big.NewInt(2), Subject: pkix.Name{CommonName: "target-runtime-test-intermediate"},
+		NotBefore: time.Now().Add(-2 * time.Hour), NotAfter: time.Now().Add(24 * time.Hour),
+		IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign | x509.KeyUsageDigitalSignature,
+	}
+	intermediateDER, err := x509.CreateCertificate(rand.Reader, intermediateTemplate, fixture.caCert, &intermediateKey.PublicKey, fixture.caKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	intermediate, err := x509.ParseCertificate(intermediateDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	leafKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	leafTemplate := &x509.Certificate{
+		SerialNumber: big.NewInt(3), Subject: pkix.Name{CommonName: "meta-a"},
+		NotBefore: time.Now().Add(-2 * time.Hour), NotAfter: time.Now().Add(time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{
+			x509.ExtKeyUsageServerAuth,
+			x509.ExtKeyUsageClientAuth,
+		},
+		BasicConstraintsValid: true, DNSNames: []string{"meta-a"},
+	}
+	leafDER, err := x509.CreateCertificate(rand.Reader, leafTemplate, intermediate, &leafKey.PublicKey, intermediateKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(leafKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPath := filepath.Join(directory, "meta-a-chain.pem")
+	keyPath := filepath.Join(directory, "meta-a-chain.key")
+	chainPEM := append(
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leafDER}),
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: intermediateDER})...,
+	)
+	if err := os.WriteFile(certPath, chainPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := fixture.configs["meta-a"]
+	consensus := *cfg.Consensus
+	hashicorp := *consensus.Hashicorp
+	hashicorp.CAFile = fixture.caFile
+	hashicorp.CertificateFile = certPath
+	hashicorp.PrivateKeyFile = keyPath
+	sum := sha256.Sum256(leafDER)
+	hashicorp.PeerCertificates = map[string]string{"meta-a": hex.EncodeToString(sum[:])}
+	consensus.Hashicorp = &hashicorp
+	cfg.Consensus = &consensus
+	if err := validateHashicorpTLSIdentity(cfg, nil); err != nil {
+		t.Fatalf("intermediate-signed leaf rejected: %v", err)
 	}
 }
 

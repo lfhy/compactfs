@@ -270,6 +270,9 @@ func validateTargetRuntimeConfig(nodeID, path, destination, livePlanPath string,
 	if err := assembled.Hashicorp.Transport.Validate(nodeID, effectiveMembers); err != nil {
 		return fmt.Errorf("validate mutual-TLS identity: %w", err)
 	}
+	if err := validateHashicorpTLSIdentity(cfg, livePlan); err != nil {
+		return fmt.Errorf("validate production mutual-TLS material: %w", err)
+	}
 	return nil
 }
 

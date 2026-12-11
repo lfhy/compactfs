@@ -257,6 +257,24 @@ func validateHashicorpProductionTLS(cfg cluster.Config, plan *hashicorpraft.Memb
 	if err := validateProductionHost("HashiCorp server name", h.ServerName); err != nil {
 		return err
 	}
+	return validateHashicorpTLSIdentity(cfg, plan)
+}
+
+// validateHashicorpTLSIdentity proves the configured local leaf can chain to
+// the configured CA, covers the configured TLS server name and permits both
+// sides of mutual TLS. It deliberately does not inspect addresses, so callers
+// that only need material/identity validation can reuse it without rejecting a
+// loopback test deployment. Open repeats the transport/pin checks immediately
+// before listening; caller-side rollout preflight uses this helper to fail
+// before an operator stops or fences the source.
+func validateHashicorpTLSIdentity(cfg cluster.Config, plan *hashicorpraft.MembershipPlan) error {
+	if cfg.Consensus == nil || cfg.Consensus.Hashicorp == nil {
+		return errors.New("HashiCorp TLS identity requires a HashiCorp consensus identity")
+	}
+	h := cfg.Consensus.Hashicorp
+	if strings.TrimSpace(h.ServerName) == "" {
+		return errors.New("HashiCorp TLS identity requires a server name")
+	}
 	caPEM, err := os.ReadFile(conf.ExpandUser(h.CAFile))
 	if err != nil {
 		return fmt.Errorf("read HashiCorp production CA: %w", err)
@@ -284,7 +302,15 @@ func validateHashicorpProductionTLS(cfg cluster.Config, plan *hashicorpraft.Memb
 	if err != nil {
 		return fmt.Errorf("parse HashiCorp production leaf certificate: %w", err)
 	}
-	if _, err := leaf.Verify(x509.VerifyOptions{Roots: roots, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}}); err != nil {
+	intermediates := x509.NewCertPool()
+	for index, der := range certificate.Certificate[1:] {
+		intermediate, err := x509.ParseCertificate(der)
+		if err != nil {
+			return fmt.Errorf("parse HashiCorp production intermediate certificate %d: %w", index+1, err)
+		}
+		intermediates.AddCert(intermediate)
+	}
+	if _, err := leaf.Verify(x509.VerifyOptions{Roots: roots, Intermediates: intermediates, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}}); err != nil {
 		return fmt.Errorf("HashiCorp production certificate does not chain to the configured CA: %w", err)
 	}
 	if err := leaf.VerifyHostname(h.ServerName); err != nil {
