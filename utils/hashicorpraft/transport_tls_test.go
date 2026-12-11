@@ -377,6 +377,95 @@ func TestSecureStreamInstallMembershipPlanUpdatesRoutesAndPins(t *testing.T) {
 	}
 }
 
+func TestSecureStreamPlanRemovalRetainsStillVotingPredecessorTransport(t *testing.T) {
+	ca := newTestAuthority(t)
+	cert1, fp1 := ca.issue(t, "transition-node-1")
+	_, fp2 := ca.issue(t, "transition-node-2")
+	cert3, fp3 := ca.issue(t, "transition-node-3")
+	listener1, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr1 := listener1.Addr().String()
+	listener3, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr3 := listener3.Addr().String()
+	bootstrap := []Member{
+		{ID: "node-1", Address: addr1},
+		{ID: "node-2", Address: "127.0.0.1:1"},
+		{ID: "node-3", Address: addr3},
+	}
+	survivors := []Member{bootstrap[0], bootstrap[1]}
+	pins := map[string]string{"node-1": fp1, "node-2": fp2, "node-3": fp3}
+	survivorPins := map[string]string{"node-1": fp1, "node-2": fp2}
+	plan1, err := BuildMembershipPlan("cluster-transition", "group-transition", 1, nil, bootstrap, bootstrap, pins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan2, err := BuildMembershipPlan("cluster-transition", "group-transition", 2, &plan1, bootstrap, survivors, survivorPins)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stream1, err := newSecureStreamFromListener(listener1, *secureConfig(t, ca, cert1, pins),
+		addr1, bootstrap, "node-1", "cluster-transition", "group-transition", "inc-1", 1, 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream1.Close()
+	stream3, err := newSecureStreamFromListener(listener3, *secureConfig(t, ca, cert3, pins),
+		addr3, bootstrap, "node-3", "cluster-transition", "group-transition", "inc-1", 1, 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer stream3.Close()
+
+	if err := stream1.installMembershipPlan(plan2); err != nil {
+		t.Fatalf("install removal plan: %v", err)
+	}
+	accept := func(stream *secureStream) <-chan error {
+		accepted := make(chan error, 1)
+		go func() {
+			conn, err := stream.Accept()
+			if err == nil {
+				err = conn.Close()
+			}
+			accepted <- err
+		}()
+		return accepted
+	}
+
+	// The successor still lists node-3 as PreviousMembers and Raft has not yet
+	// committed RemoveServer. Both directions must remain usable for quorum and
+	// leadership transfer. The inbound direction is the production TimeoutNow
+	// path that a live old leader uses to signal its successor.
+	accepted3 := accept(stream3)
+	conn, err := stream1.Dial(raft.ServerAddress(addr3), 2*time.Second)
+	if err != nil {
+		t.Fatalf("successor dial of still-voting predecessor: %v", err)
+	}
+	_ = conn.Close()
+	if err := <-accepted3; err != nil {
+		t.Fatalf("predecessor accept: %v", err)
+	}
+
+	accepted1 := accept(stream1)
+	conn, err = stream3.Dial(raft.ServerAddress(addr1), 2*time.Second)
+	if err != nil {
+		t.Fatalf("still-voting predecessor dial of successor: %v", err)
+	}
+	_ = conn.Close()
+	select {
+	case err := <-accepted1:
+		if err != nil {
+			t.Fatalf("successor accept of still-voting predecessor: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("successor rejected the still-voting predecessor before RemoveServer committed")
+	}
+}
+
 func TestSecureStreamAcceptsPinnedMembers(t *testing.T) {
 	ca := newTestAuthority(t)
 	cert1, fp1 := ca.issue(t, "node-1")

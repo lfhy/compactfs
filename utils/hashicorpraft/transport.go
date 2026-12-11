@@ -293,7 +293,16 @@ type secureStream struct {
 	membersByID  map[string]Member
 	memberByAddr map[string]string
 	pinned       map[string]map[string]struct{}
-	capabilities []Capability
+	// transitionMembers keeps the immediately preceding voters reachable while
+	// a successor plan has been installed but its corresponding RemoveServer has
+	// not committed yet. Raft still uses those members for quorum and leadership
+	// transfer, so dropping their transport identity at plan-install time can
+	// strand a live leader. A fresh process starts with Members only; the
+	// transition table is reconstructed solely from the live predecessor.
+	transitionMembersByID  map[string]Member
+	transitionMemberByAddr map[string]string
+	transitionPinned       map[string]map[string]struct{}
+	capabilities           []Capability
 
 	membershipMu     sync.RWMutex
 	handshakeTimeout time.Duration
@@ -358,21 +367,24 @@ func newSecureStreamFromListener(listener net.Listener, cfg SecureTransport, adv
 		memberByAddr[member.Address] = member.ID
 	}
 	stream := &secureStream{
-		Listener:         listener,
-		localNodeID:      localNodeID,
-		clusterID:        clusterID,
-		groupID:          groupID,
-		generation:       generation,
-		epoch:            epoch,
-		incarnation:      incarnation,
-		serverTLS:        nil,
-		clientTLS:        nil,
-		capabilities:     nil,
-		membersByID:      membersByID,
-		memberByAddr:     memberByAddr,
-		pinned:           pinned,
-		handshakeTimeout: cfg.HandshakeTimeout,
-		logger:           logger,
+		Listener:               listener,
+		localNodeID:            localNodeID,
+		clusterID:              clusterID,
+		groupID:                groupID,
+		generation:             generation,
+		epoch:                  epoch,
+		incarnation:            incarnation,
+		serverTLS:              nil,
+		clientTLS:              nil,
+		capabilities:           nil,
+		membersByID:            membersByID,
+		memberByAddr:           memberByAddr,
+		pinned:                 pinned,
+		transitionMembersByID:  make(map[string]Member),
+		transitionMemberByAddr: make(map[string]string),
+		transitionPinned:       make(map[string]map[string]struct{}),
+		handshakeTimeout:       cfg.HandshakeTimeout,
+		logger:                 logger,
 	}
 	identity, err := stream.newLocalTLSIdentity(cfg.Certificate)
 	if err != nil {
@@ -433,9 +445,17 @@ func (s *secureStream) newLocalTLSIdentity(cert tls.Certificate) (*localTLSIdent
 
 // installMembershipPlan atomically replaces the live peer-id/address/pin
 // tables. TLS configuration itself remains immutable; every new connection is
-// authenticated against the current table in verifyPeer. Each member's pin set
+// authenticated against the current tables in verifyPeer. Each member's pin set
 // must be non-empty, the running local certificate must remain in the local
 // member's set, and one fingerprint may not be shared by two members.
+//
+// A plan only authorizes a future configuration. Removing an old voter from the
+// transport at plan-install time would reject that still-active Raft member
+// before its RemoveServer can commit, including the current leader during a
+// transfer. Carry only those immediate PreviousMembers that are absent from the
+// successor, using their pins from the live predecessor. This transition table
+// is not persisted or rebuilt at startup: a restart with the successor plan
+// immediately enforces the narrower set.
 func (s *secureStream) installMembershipPlan(plan MembershipPlan) error {
 	if err := plan.validate(); err != nil {
 		return fmt.Errorf("%w: %v", ErrTransportIdentity, err)
@@ -482,9 +502,57 @@ func (s *secureStream) installMembershipPlan(plan MembershipPlan) error {
 		pinned[member.ID] = allowed
 	}
 	s.membershipMu.Lock()
+	transitionMembersByID := make(map[string]Member)
+	transitionMemberByAddr := make(map[string]string)
+	transitionPinned := make(map[string]map[string]struct{})
+	fingerprintOwners := make(map[string]string, len(seen))
+	for fingerprint, owner := range seen {
+		fingerprintOwners[fingerprint] = owner
+	}
+	for _, previous := range plan.PreviousMembers {
+		if _, effective := membersByID[previous.ID]; effective {
+			continue
+		}
+		member, present := s.membersByID[previous.ID]
+		if !present {
+			continue
+		}
+		if member.Address != previous.Address {
+			s.membershipMu.Unlock()
+			return fmt.Errorf("%w: transition member %q address %q does not match live predecessor %q",
+				ErrTransportIdentity, previous.ID, previous.Address, member.Address)
+		}
+		if owner, collision := memberByAddr[member.Address]; collision && owner != member.ID {
+			s.membershipMu.Unlock()
+			return fmt.Errorf("%w: transition member %q address %q collides with %q",
+				ErrTransportIdentity, previous.ID, member.Address, owner)
+		}
+		previousPins := s.pinned[previous.ID]
+		if len(previousPins) == 0 {
+			s.membershipMu.Unlock()
+			return fmt.Errorf("%w: transition member %q has no live predecessor pins",
+				ErrTransportIdentity, previous.ID)
+		}
+		allowed := make(map[string]struct{}, len(previousPins))
+		for fingerprint := range previousPins {
+			if owner, collision := fingerprintOwners[fingerprint]; collision {
+				s.membershipMu.Unlock()
+				return fmt.Errorf("%w: transition member %q reuses certificate pin of %q",
+					ErrTransportIdentity, previous.ID, owner)
+			}
+			fingerprintOwners[fingerprint] = previous.ID
+			allowed[fingerprint] = struct{}{}
+		}
+		transitionMembersByID[previous.ID] = member
+		transitionMemberByAddr[member.Address] = previous.ID
+		transitionPinned[previous.ID] = allowed
+	}
 	s.membersByID = membersByID
 	s.memberByAddr = memberByAddr
 	s.pinned = pinned
+	s.transitionMembersByID = transitionMembersByID
+	s.transitionMemberByAddr = transitionMemberByAddr
+	s.transitionPinned = transitionPinned
 	s.membershipMu.Unlock()
 	return nil
 }
@@ -700,6 +768,9 @@ func (s *secureStream) handshakeIncoming(raw net.Conn) (net.Conn, error) {
 func (s *secureStream) Dial(address raft.ServerAddress, timeout time.Duration) (net.Conn, error) {
 	s.membershipMu.RLock()
 	wantNodeID, ok := s.memberByAddr[string(address)]
+	if !ok {
+		wantNodeID, ok = s.transitionMemberByAddr[string(address)]
+	}
 	s.membershipMu.RUnlock()
 	if !ok {
 		return nil, fmt.Errorf("%w: %q is not a static member address", ErrTransportIdentity, address)
@@ -767,6 +838,10 @@ func (s *secureStream) verifyPeer(conn *tls.Conn, hello transportHello, wantNode
 	s.membershipMu.RLock()
 	_, memberOK := s.membersByID[hello.NodeID]
 	pinned, pinOK := s.pinned[hello.NodeID]
+	if !memberOK {
+		_, memberOK = s.transitionMembersByID[hello.NodeID]
+		pinned, pinOK = s.transitionPinned[hello.NodeID]
+	}
 	s.membershipMu.RUnlock()
 	if !memberOK {
 		return fmt.Errorf("%w: node %q is not a static member", ErrTransportIdentity, hello.NodeID)

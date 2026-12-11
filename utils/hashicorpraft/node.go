@@ -1132,20 +1132,24 @@ func (n *Node) TransferLeadership(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	futureErr := n.waitFuture(ctx, engine.LeadershipTransferToServer(
-		raft.ServerID(id), raft.ServerAddress(target.Address)), "transfer leadership")
 	timeout := n.opts.Timeout
 	if timeout <= 0 {
 		timeout = defaultCallTimeout
 	}
+	// Once the transfer request has been submitted, caller cancellation cannot
+	// undo it. The old leader commonly loses its request context while stepping
+	// down, so observe the outcome locally under a bounded, non-cancellable
+	// context. Reporting the old context error here would audit a completed
+	// transfer as failed and force an unnecessary operator retry.
+	transferCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+	defer cancel()
+	futureErr := n.waitFuture(transferCtx, engine.LeadershipTransferToServer(
+		raft.ServerID(id), raft.ServerAddress(target.Address)), "transfer leadership")
 	deadline := time.Now().Add(timeout)
 	for {
 		status := n.Status()
 		if status.LeaderID == id && status.State != "Leader" {
 			return nil
-		}
-		if err := ctx.Err(); err != nil {
-			return err
 		}
 		if time.Now().After(deadline) {
 			if futureErr != nil {
@@ -1154,8 +1158,7 @@ func (n *Node) TransferLeadership(ctx context.Context, id string) error {
 			return fmt.Errorf("hashicorpraft: leadership transfer to %q was acknowledged but not observed within %s", id, timeout)
 		}
 		select {
-		case <-ctx.Done():
-			return ctx.Err()
+		case <-transferCtx.Done():
 		case <-time.After(20 * time.Millisecond):
 		}
 	}

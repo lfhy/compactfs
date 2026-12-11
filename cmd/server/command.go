@@ -59,6 +59,7 @@ type Command struct {
 	migrationAuthorityEvidence                                                                                   *migrationAuthorityEvidenceCommand
 	migrationAuthorityReverse                                                                                    *migrationAuthorityReverseCommand
 	membershipPlan                                                                                               *membershipPlanCommand
+	membership                                                                                                   *membershipCommand
 	membershipCertificate                                                                                        *membershipCertificateCommand
 	membershipApprove                                                                                            *membershipApproveCommand
 	snapshot                                                                                                     *snapshotCommand
@@ -99,11 +100,11 @@ type Command struct {
 
 func (*Command) Name() string { return "server" }
 func (*Command) Help() string {
-	return "集群服务：init、meta/data/compress、supervise/supervise-hashicorp/promote、migration-rollout、migration-authority、migration-authority-set、migration-authority-reverse、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-native、migration-authority-evidence、migration-fence、deletion-fence、drain、migration-serving-release、maintain、backup/namespace-backup、writerlease、snapshot、raft compact-wal"
+	return "集群服务：init、meta/data/compress、supervise/supervise-hashicorp/promote、migration-rollout、migration-authority、migration-authority-set、migration-authority-reverse、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-native、migration-authority-evidence、migration-fence、deletion-fence、drain、migration-serving-release、maintain、backup/namespace-backup、writerlease、membership/membership-plan/membership-certificate/membership-approve、snapshot、raft compact-wal"
 }
 func (c *Command) Init(args ...string) error {
 	if len(args) == 0 {
-		return errors.New("server 需要 init、raft-init、meta、data、compress、gateway、supervise、supervise-hashicorp、promote、migration-rollout、migration-authority、migration-authority-set、migration-authority-reverse、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-native、migration-authority-evidence、migration-fence、deletion-fence、drain、migration-serving-release、maintain、backup、namespace-backup、writerlease、snapshot 或 raft 子命令")
+		return errors.New("server 需要 init、raft-init、meta、data、compress、gateway、supervise、supervise-hashicorp、promote、migration-rollout、migration-authority、migration-authority-set、migration-authority-reverse、migration-authority-root-set、migration-authority-first-start、migration-authority-target-status、migration-target-state、migration-authority-seed、migration-authority-conversion、migration-native、migration-authority-evidence、migration-fence、deletion-fence、drain、migration-serving-release、maintain、backup、namespace-backup、writerlease、membership、membership-plan、membership-certificate、membership-approve、snapshot 或 raft 子命令")
 	}
 	c.action, args = args[0], args[1:]
 	if c.action == "raft-init" {
@@ -113,6 +114,10 @@ func (c *Command) Init(args ...string) error {
 	if c.action == "membership-plan" {
 		c.membershipPlan = &membershipPlanCommand{}
 		return c.membershipPlan.Init(args...)
+	}
+	if c.action == "membership" {
+		c.membership = &membershipCommand{}
+		return c.membership.Init(args...)
 	}
 	if c.action == "membership-certificate" {
 		c.membershipCertificate = &membershipCertificateCommand{}
@@ -364,6 +369,9 @@ func (c *Command) Run(...string) (result error) {
 	}
 	if c.membershipPlan != nil {
 		return c.membershipPlan.Run()
+	}
+	if c.membership != nil {
+		return c.membership.Run()
 	}
 	if c.membershipCertificate != nil {
 		return c.membershipCertificate.Run()

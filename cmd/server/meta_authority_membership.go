@@ -40,10 +40,28 @@ const (
 
 type metaAuthorityMembershipResult struct {
 	Members                []hashicorpraft.Member `json:"members"`
+	NodeID                 string                 `json:"node_id,omitempty"`
+	LeaderID               string                 `json:"leader_id,omitempty"`
+	Term                   uint64                 `json:"term,omitempty"`
 	PlanRevision           uint64                 `json:"plan_revision,omitempty"`
 	PlanDigest             string                 `json:"plan_digest,omitempty"`
 	PlanMemberCount        int                    `json:"plan_member_count,omitempty"`
 	CertificateFingerprint string                 `json:"certificate_fingerprint,omitempty"`
+}
+
+// authorityMembershipRequiresLeader keeps local staging/observation methods
+// reachable on every voter while mutations and the normal status view retain
+// the active-leader gate. The leader handoff itself can close the initiating
+// response stream, so clients need an authenticated follower observation to
+// prove the resulting leader rather than treating EOF as success.
+func authorityMembershipRequiresLeader(method string) bool {
+	switch method {
+	case "authority.membership.plan", "authority.membership.certificate",
+		"authority.membership.approve", "authority.membership.observe":
+		return false
+	default:
+		return true
+	}
 }
 
 // newMetaAuthorityMembershipHandler exposes the narrow, authenticated
@@ -99,7 +117,7 @@ func newMetaAuthorityMembershipHandler(authority *cm.Authority, approvals *metaA
 				return metaAuthorityApprovalResult{Pending: true}, nil
 			}
 			return metaAuthorityApprovalResult{Token: token}, nil
-		case "authority.membership.config":
+		case "authority.membership.config", "authority.membership.observe":
 			return metaAuthorityMembershipState(ctx, authority)
 		case "authority.membership.plan":
 			var request metaAuthorityMembershipPlanRequest
@@ -173,10 +191,21 @@ func newMetaAuthorityMembershipHandler(authority *cm.Authority, approvals *metaA
 			if err := consume(request.ApprovalToken, binding, bindingErr); err != nil {
 				return nil, err
 			}
+			// Leadership transfer does not change membership or the staged plan.
+			// Capture the leader-bound view before stepping down: after the
+			// transfer the old leader is a follower, and GetConfiguration can
+			// time out while the target is still becoming ready. Returning that
+			// transient error would audit a completed transfer as failed.
+			result, err := metaAuthorityMembershipState(ctx, authority)
+			if err != nil {
+				return nil, err
+			}
 			if err := authority.TransferHashiCorpLeadership(ctx, request.ID); err != nil {
 				return nil, cluster.Error(cluster.CodeUnavailable, err.Error())
 			}
-			return metaAuthorityMembershipState(ctx, authority)
+			status := authority.Status()
+			result.NodeID, result.LeaderID, result.Term = status.NodeID, status.LeaderID, status.Term
+			return result, nil
 		case "authority.membership.add", "authority.membership.remove":
 			var request metaAuthorityMembershipRequest
 			decoder := json.NewDecoder(bytes.NewReader(raw))
@@ -230,7 +259,10 @@ func metaAuthorityMembershipState(ctx context.Context, authority *cm.Authority) 
 	if err != nil {
 		return metaAuthorityMembershipResult{}, cluster.Error(cluster.CodeUnavailable, err.Error())
 	}
-	result := metaAuthorityMembershipResult{Members: members}
+	status := authority.Status()
+	result := metaAuthorityMembershipResult{
+		Members: members, NodeID: status.NodeID, LeaderID: status.LeaderID, Term: status.Term,
+	}
 	if plan := authority.HashiCorpMembershipPlan(); plan != nil {
 		result.PlanRevision = plan.Revision
 		result.PlanDigest = plan.Digest

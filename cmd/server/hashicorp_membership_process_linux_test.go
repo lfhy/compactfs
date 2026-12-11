@@ -3,11 +3,13 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -227,31 +229,6 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	if leader.index == 3 {
 		t.Fatalf("unexpected leader from join-only meta-4 before AddVoter: %+v", leader.status)
 	}
-	membershipCall := func(index int, method string, request any) (metaAuthorityMembershipResult, error) {
-		t.Helper()
-		endpoint, err := clusterruntime.ControlEndpoint("http://" + metaAddresses[index])
-		if err != nil {
-			return metaAuthorityMembershipResult{}, err
-		}
-		rpc, err := cluster.DialRPC(ctx, endpoint, adminConfig.RPCConfig())
-		if err != nil {
-			return metaAuthorityMembershipResult{}, fmt.Errorf("dial membership control: %w", err)
-		}
-		defer rpc.Close()
-		var result metaAuthorityMembershipResult
-		if err := rpc.Call(ctx, method, request, &result); err != nil {
-			return metaAuthorityMembershipResult{}, err
-		}
-		return result, nil
-	}
-	membership := func(index int, method string, request any) metaAuthorityMembershipResult {
-		t.Helper()
-		result, err := membershipCall(index, method, request)
-		if err != nil {
-			t.Fatalf("%s: %v", method, err)
-		}
-		return result
-	}
 	membershipExpectFailure := func(index int, method string, request any, want string) {
 		t.Helper()
 		endpoint, err := clusterruntime.ControlEndpoint("http://" + metaAddresses[index])
@@ -306,18 +283,61 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 		}
 		return token
 	}
-	installPlan := func(index int, plan hashicorpraft.MembershipPlan) metaAuthorityMembershipResult {
+	installPlan := func(index int, plan hashicorpraft.MembershipPlan, path string) metaAuthorityMembershipResult {
 		t.Helper()
 		token := approve(index, metaApprovalActionPlan, plan.Digest, "", "")
-		return membership(index, "authority.membership.plan", metaAuthorityMembershipPlanRequest{Plan: plan, ApprovalToken: token})
+		return runMembershipCLI(t, ctx, root, temp, binary, "http://"+metaAddresses[index],
+			"plan", "", "", path, token, fmt.Sprintf("membership-cli-plan-r%d-meta-%d", plan.Revision, index+1))
 	}
-	before := membership(leader.index, "authority.membership.config", struct{}{})
+	transferLeadership := func(source int, target, planPath string) {
+		t.Helper()
+		deadline := time.Now().Add(20 * time.Second)
+		for attempt := 1; ; attempt++ {
+			token := approve(source, metaApprovalActionTransfer, "", target, "")
+			if _, err := runMembershipCLIUnchecked(t, ctx, root, temp, binary, "http://"+metaAddresses[source],
+				"transfer", target, "", planPath, token,
+				fmt.Sprintf("membership-cli-transfer-%s-attempt-%d", target, attempt)); err != nil {
+				// TimeoutNow may close the initiating RPC after the transfer
+				// has already been armed. Retry only after re-observing the
+				// source as leader and obtaining a fresh bound approval.
+				t.Logf("leadership transfer to %s attempt %d ended ambiguously: %v", target, attempt, err)
+			}
+			observed := time.Now().Add(4 * time.Second)
+			for time.Now().Before(observed) && time.Now().Before(deadline) {
+				sourceStatus, sourceErr := readMetaRuntimeStatus(ctx, "http://"+metaAddresses[source], clientHTTP)
+				if sourceErr == nil && sourceStatus.LeaderID != "" && sourceStatus.LeaderID != ids[source] {
+					return
+				}
+				for index := range metaAddresses {
+					if index == source || metaProcesses[index] == nil {
+						continue
+					}
+					status, err := readMetaRuntimeStatus(ctx, "http://"+metaAddresses[index], clientHTTP)
+					if err == nil && status.NodeID == target && status.LeaderID == target && status.Ready {
+						return
+					}
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			sourceStatus, sourceErr := readMetaRuntimeStatus(ctx, "http://"+metaAddresses[source], clientHTTP)
+			if sourceErr == nil && (sourceStatus.LeaderID == "" || sourceStatus.LeaderID != ids[source]) {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("leadership transfer from %s to %s did not step down after %d attempts: sourceStatus=%+v err=%v",
+					ids[source], target, attempt, sourceStatus, sourceErr)
+			}
+		}
+	}
+	before := runMembershipCLI(t, ctx, root, temp, binary, "http://"+metaAddresses[leader.index],
+		"status", "", "", "", "", "membership-cli-status-before")
 	if len(before.Members) != 3 {
 		t.Fatalf("initial committed membership = %+v, want 3 bootstrap voters", before.Members)
 	}
 	addRequest := metaAuthorityMembershipRequest{ID: ids[3], Address: hashicorpAddresses[3]}
 	addRequest.ApprovalToken = approve(leader.index, metaApprovalActionAdd, "", addRequest.ID+"@"+addRequest.Address, "")
-	added := membership(leader.index, "authority.membership.add", addRequest)
+	added := runMembershipCLI(t, ctx, root, temp, binary, "http://"+metaAddresses[leader.index],
+		"add", addRequest.ID, addRequest.Address, planFile, addRequest.ApprovalToken, "membership-cli-add-meta-4")
 	if len(added.Members) != 4 {
 		t.Fatalf("membership after AddVoter = %+v, want 4 voters", added.Members)
 	}
@@ -372,7 +392,8 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	if approvalMode {
 		membershipExpectFailure(replacement.index, "authority.membership.plan",
 			metaAuthorityMembershipPlanRequest{Plan: plan2, ApprovalToken: stalePlanToken}, "unknown or already used")
-		if state := membership(replacement.index, "authority.membership.config", struct{}{}); state.PlanRevision != 1 {
+		if state := runMembershipCLI(t, ctx, root, temp, binary, "http://"+metaAddresses[replacement.index],
+			"status", "", "", "", "", "membership-cli-status-replacement"); state.PlanRevision != 1 {
 			t.Fatalf("stale approval changed replacement plan revision to %d, want 1", state.PlanRevision)
 		}
 		t.Logf("old-leader approval token rejected by replacement meta-%d before plan revision changed", replacement.index+1)
@@ -395,14 +416,7 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	// than membership truth.
 	leader = waitMetaRuntimeLeader(t, ctx, metaAddresses, metaProcesses, clientHTTP)
 	if leader.index != 2 {
-		transferRequest := metaAuthorityMembershipRequest{ID: ids[2]}
-		transferRequest.ApprovalToken = approve(leader.index, metaApprovalActionTransfer, "", ids[2], "")
-		if _, err := membershipCall(leader.index, "authority.membership.transfer", transferRequest); err != nil {
-			// A leader handoff may close the initiating RPC connection after the
-			// upstream transfer future has already armed TimeoutNow. The next
-			// census is the outcome proof; do not infer success from this error.
-			t.Logf("leadership transfer RPC ended during handoff: %v", err)
-		}
+		transferLeadership(leader.index, ids[2], planFile)
 		leader = waitMetaRuntimeLeader(t, ctx, metaAddresses, metaProcesses, clientHTTP)
 		if leader.index != 2 {
 			t.Fatalf("leadership transfer selected meta-%d, want meta-3 for the self-removal drill", leader.index+1)
@@ -410,7 +424,7 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 		t.Logf("meta-3 became leader through the authenticated transfer RPC before self-removal")
 	}
 	for _, index := range []int{0, 1, 3} {
-		installed := installPlan(index, plan2)
+		installed := installPlan(index, plan2, plan2File)
 		if installed.PlanRevision != 2 || installed.PlanDigest != plan2.Digest || installed.PlanMemberCount != 3 {
 			t.Fatalf("meta-%d online plan install = %+v, want revision 2 digest %s with 3 members", index+1, installed, plan2.Digest)
 		}
@@ -423,18 +437,15 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	// leadership away first, then let the newly elected survivor commit
 	// RemoveServer. The old process keeps its revision-1 plan until it is
 	// stopped, but it must not retain leadership or advance the removed config.
-	transferRequest := metaAuthorityMembershipRequest{ID: ids[0]}
-	transferRequest.ApprovalToken = approve(2, metaApprovalActionTransfer, "", ids[0], "")
-	if _, err := membershipCall(2, "authority.membership.transfer", transferRequest); err != nil {
-		t.Logf("live leader self-removal transfer RPC ended during handoff: %v", err)
-	}
+	transferLeadership(2, ids[0], plan2File)
 	leader = waitMetaRuntimeLeaderExcept(t, ctx, metaAddresses, metaProcesses, clientHTTP, 2)
 	if oldStatus, err := readMetaRuntimeStatus(ctx, "http://"+metaAddresses[2], clientHTTP); err != nil || oldStatus.LeaderID == ids[2] {
 		t.Fatalf("former live leader meta-3 retained leadership after transfer: status=%+v err=%v", oldStatus, err)
 	}
 	removeRequest := metaAuthorityMembershipRequest{ID: ids[2]}
 	removeRequest.ApprovalToken = approve(leader.index, metaApprovalActionRemove, "", ids[2], "")
-	removed := membership(leader.index, "authority.membership.remove", removeRequest)
+	removed := runMembershipCLI(t, ctx, root, temp, binary, "http://"+metaAddresses[leader.index],
+		"remove", removeRequest.ID, "", plan2File, removeRequest.ApprovalToken, "membership-cli-remove-meta-3")
 	if len(removed.Members) != 3 {
 		t.Fatalf("membership after RemoveServer = %+v, want 3 voters", removed.Members)
 	}
@@ -477,7 +488,8 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	metaProcesses[finalOldLeader] = restarted
 	waitMetaRuntimeProcessApplied(t, ctx, "http://"+metaAddresses[finalOldLeader], restarted, finalNewLeader.status, clientHTTP)
 
-	final := membership(finalNewLeader.index, "authority.membership.config", struct{}{})
+	final := runMembershipCLI(t, ctx, root, temp, binary, "http://"+metaAddresses[finalNewLeader.index],
+		"status", "", "", "", "", "membership-cli-status-final")
 	if len(final.Members) != 3 {
 		t.Fatalf("final membership = %+v, want the three surviving voters", final.Members)
 	}
@@ -522,7 +534,7 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, index := range survivors {
-		installed := installPlan(index, plan3)
+		installed := installPlan(index, plan3, plan3File)
 		if installed.PlanRevision != 3 || installed.PlanDigest != plan3.Digest {
 			t.Fatalf("meta-%d rotation plan install = %+v, want revision 3 digest %s", index+1, installed, plan3.Digest)
 		}
@@ -569,7 +581,7 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, index := range survivors {
-		installed := installPlan(index, plan4)
+		installed := installPlan(index, plan4, plan4File)
 		if installed.PlanRevision != 4 || installed.PlanDigest != plan4.Digest || installed.PlanMemberCount != 3 {
 			t.Fatalf("meta-%d new-only plan install = %+v, want revision 4 digest %s", index+1, installed, plan4.Digest)
 		}
@@ -592,7 +604,8 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 	restartedAfterRotation := start(fmt.Sprintf("meta-%d-certificate-restarted", killedAfterRotation+1), rotationRestartArgs...)
 	metaProcesses[killedAfterRotation] = restartedAfterRotation
 	waitMetaRuntimeProcessApplied(t, ctx, "http://"+metaAddresses[killedAfterRotation], restartedAfterRotation, afterRotationLeader.status, clientHTTP)
-	finalAfterRotation := membership(afterRotationLeader.index, "authority.membership.config", struct{}{})
+	finalAfterRotation := runMembershipCLI(t, ctx, root, temp, binary, "http://"+metaAddresses[afterRotationLeader.index],
+		"status", "", "", "", "", "membership-cli-status-after-rotation")
 	if len(finalAfterRotation.Members) != 3 || finalAfterRotation.PlanRevision != 4 {
 		t.Fatalf("post-rotation membership = %+v, want 3 voters on plan revision 4", finalAfterRotation)
 	}
@@ -604,10 +617,14 @@ func TestMetaHashiCorpMembershipRealProcess(t *testing.T) {
 			}
 		}
 	}
-	for _, method := range []string{
-		"authority.membership.approve", "authority.membership.plan", "authority.membership.add",
+	requiredAudit := []string{
+		"authority.membership.plan", "authority.membership.add",
 		"authority.membership.remove", "authority.membership.transfer", "authority.membership.certificate",
-	} {
+	}
+	if approvalMode {
+		requiredAudit = append(requiredAudit, "authority.membership.approve")
+	}
+	for _, method := range requiredAudit {
 		if audited[method] == 0 {
 			t.Fatalf("missing successful %s audit event across Meta processes: %+v", method, audited)
 		}
@@ -636,6 +653,60 @@ func runMembershipPlanCLI(t *testing.T, ctx context.Context, root, temp, binary,
 	}
 	result := runMetaRestartCLI(t, ctx, root, temp, fmt.Sprintf("membership-plan-%d", revision), binary, args...)
 	t.Logf("membership plan r%d: %s", revision, strings.TrimSpace(string(result.stdout)))
+}
+
+func runMembershipCLI(t *testing.T, ctx context.Context, root, temp, binary, server, action, id, address, plan, approvalToken, label string) metaAuthorityMembershipResult {
+	t.Helper()
+	result := runMetaRestartCLI(t, ctx, root, temp, label, binary,
+		membershipCLIArgs(root, server, action, id, address, plan, approvalToken)...)
+	var decoded metaAuthorityMembershipResult
+	if err := json.Unmarshal(result.stdout, &decoded); err != nil {
+		t.Fatalf("decode %s response: %v\n%s", label, err, result.stdout)
+	}
+	return decoded
+}
+
+func runMembershipCLIUnchecked(t *testing.T, ctx context.Context, root, temp, binary, server, action, id, address, plan, approvalToken, label string) (metaAuthorityMembershipResult, error) {
+	t.Helper()
+	commandCtx, cancel := context.WithTimeout(ctx, 45*time.Second)
+	defer cancel()
+	command := exec.CommandContext(commandCtx, binary,
+		membershipCLIArgs(root, server, action, id, address, plan, approvalToken)...)
+	command.Dir = root
+	command.Env = metaRestartEnvironment(os.Environ(), temp)
+	var stdout, stderr bytes.Buffer
+	command.Stdout, command.Stderr = &stdout, &stderr
+	err := command.Run()
+	if stderr.Len() > 0 {
+		t.Logf("%s stderr: %s", label, strings.TrimSpace(stderr.String()))
+	}
+	if err != nil {
+		return metaAuthorityMembershipResult{}, fmt.Errorf("%w: stdout=%q stderr=%q", err, strings.TrimSpace(stdout.String()), strings.TrimSpace(stderr.String()))
+	}
+	var decoded metaAuthorityMembershipResult
+	if err := json.Unmarshal(stdout.Bytes(), &decoded); err != nil {
+		return metaAuthorityMembershipResult{}, fmt.Errorf("decode %s response: %w stdout=%q", label, err, stdout.String())
+	}
+	return decoded, nil
+}
+
+func membershipCLIArgs(root, server, action, id, address, plan, approvalToken string) []string {
+	args := []string{"server", "membership", action,
+		"--cluster-config", filepath.Join(root, "credentials", "admin.json"),
+		"--server", server}
+	if id != "" {
+		args = append(args, "--id", id)
+	}
+	if address != "" {
+		args = append(args, "--address", address)
+	}
+	if plan != "" {
+		args = append(args, "--plan", plan)
+	}
+	if approvalToken != "" {
+		args = append(args, "--approval-token", approvalToken)
+	}
+	return args
 }
 
 func runMembershipPlanCertificateSetsCLI(t *testing.T, ctx context.Context, root, temp, binary, configPath string, revision uint64, previous, bootstrap, members, setsPath, out string) {
