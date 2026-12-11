@@ -1,3 +1,5 @@
+2026-12-11 Exact-ELF soak handoff must preserve source/ELF SHA, PASS/FAIL counts, elapsed wall, cleanup and the explicit non-current-HEAD boundary. See [record](../../docs/direct-session-3000-soak-exact-elf-1f76fdbb-20261211.md).
+
 2026-12-11 Current-HEAD HashiCorp/started-rollback evidence must bind exact product/test SHAs, current leader/term/applied values, six-member control and reverse cuts, and all residual distributed OPEN items. See [record](../../docs/hashicorp-started-rollback-current-head-3679f31d-20261211.md).
 
 2026-12-04 网络交接区分 Meta iptables 与 Auth weighted live-stale veth 两个真实多进程门禁；均不替代跨机/掉电。见[记录](../../docs/auth-weighted-live-stale-netns-20261204.md)。

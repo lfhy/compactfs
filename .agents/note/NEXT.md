@@ -1,3 +1,5 @@
+2026-12-11 Next（3000 轮 exact-ELF soak 已 PASS）：下一步在当前无 soak 占用窗口，用 clean HEAD 的单 ELF 跑 direct+FUSE c32 off/auto/auto/off 与 stage-finish 对齐 profile；之后评估启动 24h direct/session soak 和 RAID/EC 更长有界稳态。性能矩阵仍每独立矩阵最多 1,000,000 文件对象/操作记录；跨机、物理掉电、K8s/operator、HSM/KMS、远程审计和正式性能保持 OPEN。
+
 2026-12-11 Next（current-HEAD HashiCorp/started-rollback 已复验）：先只读等待 exact-SHA direct/session soak 到 3000/3000，核对 ELF `e85036ae...`、0 FAIL、进程/端口/temp；随后以 `3679f31d` exact 产品 ELF 做 direct+FUSE c32 同 ELF off/auto/auto/off 与 stage-finish 对齐 profile，只有 crash-prefix、完整读回和同 ELF 收益同时成立才进入默认化评审。started-rollback 下一步补 control-only 集群在 quarantine 与 End 之间的 leader SIGKILL/接替/重启窗口，并继续将 K8s/operator、跨机、物理掉电和 24h 标为外部 OPEN。
 
 2026-12-11 Next（RAID/EC 持续写门禁已通过）：先提交新增 sustained dm-error 测试、记录以及分层地图；exact-SHA direct/session soak 继续只读等待到 3000/3000，并核对 immutable ELF `e85036ae...`、0 FAIL、进程/端口/temp cleanup。随后按五条线计划执行 HashiCorp 三 voter+RF3+leader SIGKILL、六成员 started-rollback→reverse 回归，再做 direct+FUSE c32 同 ELF off/auto/auto/off 与 stage-finish profile，最后评估 direct/session 24h/跨机。跨机、物理掉电、24h、K8s/HSM/远程审计和正式性能不得用 loopback/SIGKILL/dm EIO 冒充。
