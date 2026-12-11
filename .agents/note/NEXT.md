@@ -1,3 +1,5 @@
+2026-12-11 Next（mixed auto profile 接线已提交）：用 clean HEAD 的单 ELF、`--profile mixed --meta-publish-close-coalesce-auto --targets all --cpu-trigger first-mixed-write --runtime-trigger first-mixed-write-finish --pprof-runtime` 做同形 10k d24/f8 三 Meta+三 Data+mount profile。必须 18/18 capture、mount 6/6、0 failure、全量读回与 clean teardown；只在具体共享串行区上改产品代码。
+
 2026-12-11 Next（mixed c32 A/B 已闭合 scoped）：先提交本证据文档与分层地图，不要重跑同四格。下一步在 clean 当前 HEAD 用同形 c32 auto 做 stage-finish 对齐的多进程 profile（三 Meta + 三 Data + mount），只在完整 capture、全量读回和 clean teardown 后判断剩余长尾；默认继续 off。随后按五条线推进：HashiCorp 生产 engine/离线 executor/跨机边界，started-rollback 只补外部 operator/跨机/掉电/24h，RAID/EC 只评估 2–4h 与物理故障，direct/session 只补 24h/跨机。性能矩阵仍每独立矩阵最多 1,000,000 文件对象/操作记录。
 
 2026-12-11 Next（control-leader failover 已闭合 scoped）：先以 clean HEAD 跑受影响包/focused race 后的整仓 test/vet/pure build，并只提交本测试/组合与证据记录；不要重跑同一三轮回合。随后按用户五条线继续：HashiCorp 生产切换只补真实 engine 生产接线/离线迁移 executor 与外部跨机边界；started-rollback 已覆盖 target/control/quarantine/End 及 control leader SIGKILL，后续只补外部 operator、跨机、掉电和 24h；写路径下一步做 direct+FUSE 同 ELF A/B/profile；RAID/EC 只评估 2–4h 有界窗口与物理故障；direct/session 只补 24h/跨机。每独立矩阵仍最多 1,000,000 文件对象/操作记录。

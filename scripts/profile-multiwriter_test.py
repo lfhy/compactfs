@@ -409,6 +409,21 @@ class EvidenceTest(unittest.TestCase):
             "--evidence-dir", "/tmp/unused-profile-evidence",
         ])
         self.assertEqual(aligned.runtime_trigger, "first-mixed-write-finish")
+        coalesced = PROFILE.parse_args([
+            "--profile", "mixed", "--meta-publish-close-coalesce-auto",
+            "--evidence-dir", "/tmp/unused-profile-evidence",
+        ])
+        coalesced_command = PROFILE.benchmark_command(
+            coalesced, Path("/tmp/unused-profile-evidence")
+        )
+        self.assertTrue(coalesced.meta_publish_close_coalesce_auto)
+        self.assertIn("--meta-publish-close-coalesce-auto", coalesced_command)
+        for profile in ("smoke", "evidence", "cap1m", "full", "fuse"):
+            with self.subTest(profile=profile), self.assertRaises(SystemExit):
+                PROFILE.parse_args([
+                    "--profile", profile, "--meta-publish-close-coalesce-auto",
+                    "--evidence-dir", "/tmp/unused-profile-evidence",
+                ])
 
 
 class CollectorTest(unittest.TestCase):

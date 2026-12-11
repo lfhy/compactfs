@@ -1,3 +1,5 @@
+2026-12-11 Mixed auto profile handoff must preserve that the wrapper only forwards the existing default-off scheduler switch for `--profile mixed`, records the actual offset in the plan, and does not imply a product default or measured result.
+
 2026-12-11 Mixed c32 A/B handoff must preserve the clean source and single ELF, four-cell order, exact matrix, per-cell full-readback/durable-closed/lane-overlap/RF3/cleanup gates, per-lane percentiles, paired medians, load windows, evidence hashes, default-off decision and the non-randomized/non-cross-host boundary. See [record](../../docs/writepath-mixed-c32-current-head-b1faa1e3-20261211.md).
 
 2026-12-11 Started-rollback failover handoff must preserve the exact `quarantine_partial` checkpoint state, old/replacement leader and term, five-voter transition, same-root restart, exact six-member applied-cut convergence gate, full lifecycle/reverse continuation, three-round and race outcomes, log/record SHAs, and same-host-only boundary. See [record](../../docs/started-rollback-control-leader-failover-20261211.md).

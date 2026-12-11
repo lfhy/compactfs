@@ -932,6 +932,8 @@ def benchmark_command(args, evidence_dir):
         command.append("--build-binary")
     if args.pprof_runtime:
         command.append("--pprof-runtime")
+    if args.meta_publish_close_coalesce_auto:
+        command.append("--meta-publish-close-coalesce-auto")
     if args.mount_pprof_listen:
         command.extend(["--mount-pprof-listen", args.mount_pprof_listen["address"]])
     return command
@@ -1291,6 +1293,8 @@ def parse_args(argv=None):
     parser.add_argument("--build-binary", action="store_true", help="forward benchmark binary build")
     parser.add_argument("--pprof-runtime", action="store_true",
                         help="forward benchmark all-event block/mutex runtime sampling")
+    parser.add_argument("--meta-publish-close-coalesce-auto", action="store_true",
+                        help="mixed only: forward the product's default-off adaptive publish-close scheduler to every Meta")
     parser.add_argument("--mount-pprof-listen",
                         help="fuse/mixed: profile the real mount process at this literal 127.0.0.1 or [::1] IP:port")
     parser.add_argument("--min-free-gib", type=float, default=100.0, help="forward benchmark free-space floor")
@@ -1344,6 +1348,8 @@ def parse_args(argv=None):
             args.mount_pprof_listen = parse_mount_pprof_listen(args.mount_pprof_listen)
         except WrapperError as exc:
             parser.error(str(exc))
+    if args.meta_publish_close_coalesce_auto and args.profile != "mixed":
+        parser.error("--meta-publish-close-coalesce-auto is only for the mixed profile")
     if runtime_trigger_deferred(args.runtime_trigger):
         if args.profile != "mixed":
             parser.error("--runtime-trigger first-mixed-write-finish is only for --profile mixed")
