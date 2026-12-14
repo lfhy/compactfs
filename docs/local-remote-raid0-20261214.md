@@ -35,3 +35,14 @@ raw 数据，后台 worker 再编码并提交固定 backend；`sync-mode=backend
 本提交只闭合 namespace/容量/服务拥有关系，尚未声称 GPU 跨物理机吞吐达到
 100 MB/s。正式性能测试仍须使用 `/srv/compactfs-xfs/disk2`、`disk4` 的隔离数据，
 并单独记录 client write 返回、本地 fsync 和后台排空时间。
+
+## 兼容写路径并行化
+
+`ServerConfig.ConcurrentWrites` 仅由 `--local-export` 显式打开。它让同一 inode 的
+兼容 HTTP `file.write` body 共享 `sharedFile` 的读锁，允许多个请求同时进入本地
+`core.File.WriteAt`；core 自己的 handle/staging 锁仍负责重叠写、关闭、flush 和
+持久 raw cache 的生命周期。每个 plan 的认证、完整 hash、ACK、mutation pin 和
+quiesce 排空没有改变；placement Store/direct lease 服务拒绝该选项，默认值保持关闭。
+
+这是本地 owner 的调度优化，不是分布式一致性证明，也不把异步 compaction 当作写入
+确认。部署后的新吞吐必须用 GPU 到 storage 的真实路径单独记录，不能由本测试推导。

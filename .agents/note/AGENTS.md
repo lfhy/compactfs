@@ -253,3 +253,4 @@
 2026-11-29 交接记录 Authority live stale rejoin 的真实 veth 负控与当前 source tree normal/race 时间；不把同宿主网络证据写成跨机/掉电/生产切换或性能结论。
 2026-11-29 current-head netns evidence rebinding records both normal/race Authority-only gates and preserves the same-host-only scope; do not promote it to cross-host, power-loss, operator fence, WAL/native or performance qualification.
 2026-12-04 state8 初始化转换的 ConfigDigest v2 绑定恢复/回滚静态路径与 per-member maps；旧无版本 state8 在读写前 fail closed，旧 state1..7 不变。见 `../../docs/hashicorp-transition-path-binding-20261204.md`。
+2026-12-14 Handoff: the local GPU RAID0 export path now has an explicit default-off `ConcurrentWrites` capability. It only overlaps compatibility HTTP bodies through the local core raw writeback queue; no placement/direct service enables it and no same-host test is a cross-host/formal performance result. Keep the 100 MB/s GPU write target open until one post-deployment measurement is recorded.

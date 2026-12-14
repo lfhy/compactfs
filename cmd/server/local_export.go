@@ -67,16 +67,17 @@ func (c *Command) runLocalExport(ctx context.Context, cfg cluster.Config) (resul
 		maxIO = chunkSize
 	}
 	files, err := clusterfs.NewServer(clusterfs.ServerConfig{
-		FileSystem:   runtime.FileSystem,
-		Authority:    authority,
-		Issue:        issuer,
-		Authenticate: authenticate,
-		Keys:         authKeys,
-		ClusterID:    cfg.ClusterID,
-		NodeID:       cfg.NodeID,
-		Encoder:      runtime.Codec.Name(),
-		MaxIO:        maxIO,
-		HomeEpoch:    cfg.Incarnation,
+		FileSystem:       runtime.FileSystem,
+		Authority:        authority,
+		Issue:            issuer,
+		Authenticate:     authenticate,
+		Keys:             authKeys,
+		ClusterID:        cfg.ClusterID,
+		NodeID:           cfg.NodeID,
+		Encoder:          runtime.Codec.Name(),
+		MaxIO:            maxIO,
+		ConcurrentWrites: true,
+		HomeEpoch:        cfg.Incarnation,
 	})
 	if err != nil {
 		return err

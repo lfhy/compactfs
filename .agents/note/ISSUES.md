@@ -1950,3 +1950,4 @@ qualification is claimed.
 
 本项不构成 GPU 远程吞吐或跨物理机资格。
 2026-12-14 OPEN（GPU 远程 RAID0）：本地 `/cpfs` 仍由旧 core mount 持有，GPU `/cpfs` 仍连接旧 RF3 namespace；`--local-export` 代码和隔离测试已完成但尚未执行生产切换。共享命名空间、真实跨机吞吐、旧服务停机窗口和最终 `df -Th` 结果仍待受控部署，不能用现有 14T 占位容量或 loopback 测试冒充完成。
+2026-12-14 OPEN (GPU remote RAID0 write): the fixed local RAID0 owner now has an explicit compatibility HTTP parallel-write lane, but no post-change GPU measurement exists yet. The prior real path smoke was write 93.4 MB/s/read 117.0 MB/s against a 112 MB/s iperf link. Do not call the 100 MB/s write target PASS until the same temporary-file/FIO/readback/cleanup flow is rerun; cross-host, physical power loss and formal performance remain distinct gates.

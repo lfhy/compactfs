@@ -153,7 +153,15 @@ type ServerConfig struct {
 	IssueBatchAtGeneration      GenerationBatchIssuer
 	Authenticate                cluster.Authenticator
 	MaxIO, MaxHandles, MaxPlans int
-	PlanTTL, SessionTTL         time.Duration
+	// ConcurrentWrites allows the compatibility HTTP write lane to enter
+	// independent DataFile.WriteAt calls for one shared inode concurrently.
+	// It is an explicit local-core scheduling capability: the core DataFile
+	// still owns its write/close/flush lifecycle locks, while plan admission,
+	// per-plan replay state and the quiesce mutation pin remain unchanged.
+	// Direct placement services must leave this disabled; NewServer rejects the
+	// combination with Store because that path has its own lease serialization.
+	ConcurrentWrites    bool
+	PlanTTL, SessionTTL time.Duration
 	// PublishCloseCoalesceWindow optionally lets the Files service combine
 	// concurrently admitted scalar direct.publish_commit_close requests into
 	// the existing bounded K-file publication range. Zero preserves the legacy
@@ -221,7 +229,7 @@ func normalizeWriterLeases(leases WriterLeases) WriterLeases {
 }
 
 type sharedFile struct {
-	mu         sync.Mutex
+	mu         sync.RWMutex
 	file       core.DataFile
 	refs       int
 	writeEpoch *writePlanEpoch // protected by Server.mu; nil is the initial epoch
@@ -445,6 +453,9 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	cfg.Namespaces = children
 	if cfg.MaxIO > 64<<20 {
 		return nil, errors.New("max IO exceeds 64 MiB")
+	}
+	if cfg.ConcurrentWrites && (cfg.Store != nil || cfg.FileSystem == nil || cfg.FileSystem.IsRemote()) {
+		return nil, errors.New("concurrent compatibility writes require a local FileSystem without placement Store")
 	}
 	if cfg.MaxHandles <= 0 {
 		cfg.MaxHandles = 4096
@@ -1230,13 +1241,23 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	counted = true
-	if err := lockContext(r.Context(), &t.file.mu); err != nil {
+	var lockErr error
+	if s.cfg.ConcurrentWrites {
+		lockErr = lockRContext(r.Context(), &t.file.mu)
+	} else {
+		lockErr = lockRWContext(r.Context(), &t.file.mu)
+	}
+	if lockErr != nil {
 		s.mu.Unlock()
 		return
 	}
 	s.mu.Unlock()
 	n, err := t.file.file.WriteAt(r.Context(), body, t.offset)
-	t.file.mu.Unlock()
+	if s.cfg.ConcurrentWrites {
+		t.file.mu.RUnlock()
+	} else {
+		t.file.mu.Unlock()
+	}
 	result := failure(err)
 	result.N = n
 	t.done = true
@@ -1452,7 +1473,7 @@ func (s *Server) Close(ctx context.Context) error {
 	// Keep failed files and their handles reachable even though RPC is stopped.
 	// A later Close with a fresh context retries each remaining file exactly once.
 	for inode, f := range s.files {
-		if err := lock(&f.mu); err != nil {
+		if err := lockRWContext(ctx, &f.mu); err != nil {
 			result = errors.Join(result, err)
 			break
 		}
