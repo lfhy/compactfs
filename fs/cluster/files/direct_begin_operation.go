@@ -163,7 +163,7 @@ func (s *Server) directBegin(ctx context.Context, p cluster.Principal, q request
 			return nil, err
 		}
 		err = s.validateDirectBeginLocked(p, q, f, inode, epoch, writeEpoch, owner)
-		fallback := err == nil && combined != nil && (q.Offset != 0 || e.Size < 0 || e.Size > q.Size)
+		fallback := err == nil && combined != nil && !directBeginPrepareWindowEligible(q, e, cs)
 		if fallback {
 			s.mu.Unlock()
 			// The authoritative image needs a preimage. No Acquire or placement
@@ -306,6 +306,21 @@ func (s *Server) directBegin(ctx context.Context, p cluster.Principal, q request
 			return reply{Direct: &dp}, nil
 		}
 	}
+}
+
+// directBeginPrepareWindowEligible is deliberately conservative. A fused
+// begin/prepare may skip the old-window read only for a complete fixed chunk
+// at an aligned offset. The first chunk keeps the historical partial-write
+// exception when the request covers the current EOF; all other partial or
+// unaligned requests fall back before durable lease acquisition.
+func directBeginPrepareWindowEligible(q request, e meta.Entry, cs int64) bool {
+	if cs < 1 || q.Offset < 0 || q.Offset%cs != 0 || q.Size < 1 || q.Size > cs || e.Size < 0 {
+		return false
+	}
+	if q.Offset != 0 && q.Size != cs {
+		return false
+	}
+	return q.Size == cs || e.Size <= q.Size
 }
 
 // The admitted operation may finish while quiescing: its mutation pin keeps

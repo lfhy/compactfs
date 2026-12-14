@@ -28,6 +28,7 @@ func newBeginPrepareClient(t *testing.T, f *directFixture, hook publishCommitHoo
 				r := result.(reply)
 				v := *r.Volume
 				v.BeginPrepare = true
+				v.BeginPrepareFullWindow = true
 				r.Volume = &v
 				result = r
 			}
@@ -114,6 +115,55 @@ func TestDirectBeginPrepareFullRawWindowsAndFallback(t *testing.T) {
 			publishCommitReadback(t, f, file.Inode(), want)
 		})
 	}
+}
+
+func TestDirectBeginPrepareFusesAlignedSubsequentChunk(t *testing.T) {
+	f := newDirectFixture(t, false, "raw")
+	client, calls := newBeginPrepareClient(t, f, nil)
+	file := publishCommitFile(t, client, "aligned-subsequent-window")
+	chunkSize := f.client.ChunkSize()
+	first := bytes.Repeat([]byte{'a'}, chunkSize)
+	second := bytes.Repeat([]byte{'b'}, chunkSize)
+	if n, err := file.WriteAt(t.Context(), first, 0); err != nil || n != len(first) {
+		t.Fatalf("first write n=%d err=%v", n, err)
+	}
+	calls.reset()
+	if n, err := file.WriteAt(t.Context(), second, int64(chunkSize)); err != nil || n != len(second) {
+		t.Fatalf("second write n=%d err=%v", n, err)
+	}
+	calls.requireDirect(t, map[string]int{"direct.begin_prepare": 1, "direct.publish_commit": 1})
+	got := make([]byte, len(second))
+	if n, err := file.ReadAt(t.Context(), got, int64(chunkSize)); err != nil || n != len(got) || !bytes.Equal(got, second) {
+		t.Fatalf("second readback n=%d err=%v equal=%t", n, err, bytes.Equal(got, second))
+	}
+}
+
+func TestDirectBeginPrepareOldPeerKeepsAlignedWindowFallback(t *testing.T) {
+	f := newDirectFixture(t, false, "raw")
+	client, calls := newPublishCommitClient(t, f, false, func(_ context.Context, method string, _ json.RawMessage, next func() (any, error)) (any, error) {
+		result, err := next()
+		if method == "volume" && err == nil {
+			r := result.(reply)
+			v := *r.Volume
+			v.BeginPrepare = true
+			v.BeginPrepareFullWindow = false
+			r.Volume = &v
+			result = r
+		}
+		return result, err
+	})
+	file := publishCommitFile(t, client, "legacy-aligned-window")
+	chunkSize := f.client.ChunkSize()
+	first := bytes.Repeat([]byte{'p'}, chunkSize)
+	second := bytes.Repeat([]byte{'q'}, chunkSize)
+	if n, err := file.WriteAt(t.Context(), first, 0); err != nil || n != len(first) {
+		t.Fatalf("first write n=%d err=%v", n, err)
+	}
+	calls.reset()
+	if n, err := file.WriteAt(t.Context(), second, int64(chunkSize)); err != nil || n != len(second) {
+		t.Fatalf("second write n=%d err=%v", n, err)
+	}
+	calls.requireDirect(t, map[string]int{"direct.begin": 1, "direct.prepare": 1, "direct.publish_commit": 1})
 }
 
 func TestDirectBeginPrepareRetriesOnlyExplicitPreAcquireBusy(t *testing.T) {
@@ -577,6 +627,22 @@ func TestDirectBeginPrepareCapabilityCannotChangeOnReconnect(t *testing.T) {
 		}
 		if f.client.connectionGeneration() != 1 || f.client.info.BeginPrepare != initial {
 			t.Fatal("incompatible reconnect changed accepted begin_prepare capability")
+		}
+	}
+}
+
+func TestDirectBeginPrepareFullWindowCapabilityCannotChangeOnReconnect(t *testing.T) {
+	for _, initial := range []bool{false, true} {
+		f := newReconnectFixture(t, func(v *VolumeInfo, _ *ClientConfig) { v.BeginPrepareFullWindow = initial })
+		v := *f.volume.Load()
+		v.BeginPrepareFullWindow = !initial
+		f.volume.Store(&v)
+		f.disconnect()
+		if _, err := f.client.GetAttr(t.Context(), 1); !errors.Is(err, syscall.ESTALE) {
+			t.Fatalf("begin_prepare_full_window capability %t->%t accepted: %v", initial, !initial, err)
+		}
+		if f.client.connectionGeneration() != 1 || f.client.info.BeginPrepareFullWindow != initial {
+			t.Fatal("incompatible reconnect changed accepted aligned-window capability")
 		}
 	}
 }

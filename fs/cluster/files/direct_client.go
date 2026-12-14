@@ -148,9 +148,9 @@ func (f *File) directWriteAt(ctx context.Context, p []byte, off int64) (int, err
 func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err error) {
 	var dp directPlan
 	var prepared *directObject
-	if f.beginPrepareSupported(off) {
+	if f.beginPrepareSupported(off, len(body)) {
 		var r reply
-		r, err = f.beginPrepare(ctx, body)
+		r, err = f.beginPrepareAt(ctx, body, off)
 		if err != nil {
 			return err
 		}

@@ -74,6 +74,11 @@ type VolumeInfo struct {
 	RawFirst     bool `json:"raw_first,omitempty"`
 	PublishBatch bool `json:"publish_batch,omitempty"`
 	BeginPrepare bool `json:"begin_prepare,omitempty"`
+	// BeginPrepareFullWindow extends BeginPrepare to complete chunk-aligned
+	// windows after the first one. Old peers may advertise BeginPrepare while
+	// omitting this field, so clients must retain the scalar begin+prepare path
+	// for non-zero windows unless this capability is explicit.
+	BeginPrepareFullWindow bool `json:"begin_prepare_full_window,omitempty"`
 	// BeginPrepareBatch advertises the optional bounded K-file first-window
 	// control request. It is immutable for the session and only applies to the
 	// fixed/raw whole-file batch path; each item retains its own lease, object,
