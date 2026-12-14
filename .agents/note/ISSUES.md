@@ -1,3 +1,5 @@
+2026-12-15 CLOSED scoped（raw-first multi-window write pipeline）：固定/raw-first 会话对完全位于当前 EOF 的对齐多窗口 WriteAt 使用最多 8 路既有窗口状态机；EOF 扩展、部分/非对齐、legacy/create-lease 保持串行。真实三 Data PUT barrier 观察单次两窗口 WriteAt 同时抵达 6 个 accepted RF3 PUT，读回一致；focused normal/race/vet/build pass。没有改变 Lease/Fencing、RF3、mapping CAS、Sync 或确认边界，也不构成远程/FIO/NIC 性能证据。
+
 2026-12-15 CLOSED scoped（remote direct-read batch）：固定 chunk 的顺序读现在一次 `direct.read` 控制请求返回最多 64 个连续窗口计划，客户端限 8 路 Data 读取并逐计划校验版本/尺寸/索引；旧/CDC peer 保持单窗口。真实三 Data fixture 三窗口读回观察到 1 次控制 RPC，focused normal/race、受影响包测试/vet/纯 Go build pass。未改变 RF3、Lease/Fencing/CAS、Sync、卷格式或确认边界；不构成跨机/FIO/NIC 性能证据。
 
 2026-12-15 CLOSED scoped (raw-first descriptor hash reuse): `begin_prepare` now builds the raw descriptor from the already computed hash, retaining exact descriptor/object identity and all RF3/Lease/Fencing/CAS boundaries. Focused normal/race/vet/build pass; no remote or formal throughput claim.

@@ -146,6 +146,69 @@ func (f *File) directReadAt(ctx context.Context, p []byte, off int64) (int, erro
 	return total, nil
 }
 
+const directWriteWindowParallelism = 8
+
+func (f *File) directWriteAlignedWindows(ctx context.Context, p []byte, off int64) (int, error) {
+	cs := int64(f.client.ChunkSize())
+	if cs < 1 || int64(len(p))%cs != 0 {
+		return 0, errors.New("invalid parallel direct write geometry")
+	}
+	windows := len(p) / int(cs)
+	if windows < 1 {
+		return 0, nil
+	}
+	type result struct {
+		index int
+		err   error
+	}
+	jobs := make(chan int)
+	results := make(chan result, windows)
+	workers := min(directWriteWindowParallelism, windows)
+	var wg sync.WaitGroup
+	for worker := 0; worker < workers; worker++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for index := range jobs {
+				start := index * int(cs)
+				end := start + int(cs)
+				results <- result{index: index, err: f.writeWindow(ctx, p[start:end], off+int64(start))}
+			}
+		}()
+	}
+	for index := 0; index < windows; index++ {
+		jobs <- index
+	}
+	close(jobs)
+	wg.Wait()
+	close(results)
+	errs := make([]error, windows)
+	for result := range results {
+		errs[result.index] = result.err
+	}
+	for index, err := range errs {
+		if err != nil {
+			return index * int(cs), err
+		}
+	}
+	return len(p), nil
+}
+
+// canPipelineRawWrite proves that a multi-window request is wholly inside the
+// current EOF before starting independent window commits. Extending EOF still
+// uses the scalar loop because those commits have an ordered size/version
+// dependency; a failed read-only Stat simply keeps the conservative path.
+func (f *File) canPipelineRawWrite(ctx context.Context, p []byte, off int64) bool {
+	if len(p) <= f.client.ChunkSize() {
+		return false
+	}
+	entry, err := f.Stat(ctx)
+	if err != nil || off > math.MaxInt64-int64(len(p)) {
+		return false
+	}
+	return off+int64(len(p)) <= entry.Size
+}
+
 func directReadBatchSize(info VolumeInfo, off int64, want int, cs int64) int {
 	if !info.DirectReadBatch || info.Format.Chunking != "fixed" || off < 0 || off%cs != 0 || want <= int(cs) {
 		return 0
@@ -259,7 +322,14 @@ func (f *File) directWriteAt(ctx context.Context, p []byte, off int64) (int, err
 	if off < 0 {
 		return 0, syscall.EINVAL
 	}
-	if !f.canParallelRawWrite(p, off) {
+	parallelCap := f.canParallelRawWrite(p, off)
+	if parallelCap && len(p) > f.client.ChunkSize() {
+		if f.canPipelineRawWrite(ctx, p, off) {
+			return f.directWriteAlignedWindows(ctx, p, off)
+		}
+		parallelCap = false
+	}
+	if !parallelCap {
 		f.writeMu.Lock()
 		defer f.writeMu.Unlock()
 	}

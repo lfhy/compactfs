@@ -1,3 +1,5 @@
+- 2026-12-15 PERF IMPLEMENTED scoped（raw-first multi-window write pipeline）：固定 chunk 的 raw-first 已协商会话，对齐且完全位于当前 EOF 的大块 `WriteAt` 通过只读 `file.stat` 后最多 8 路执行既有窗口写入；EOF 扩展、部分/非对齐、create lease 和旧 peer 保持串行。每窗口仍独立 Lease/Fencing、RF3、mapping CAS/Sync。只跑受影响 Files 定向测试、必要 race、包级 vet/纯 Go build；不跑 FIO、固定副本、RAID/EC 或长矩阵。见 [记录](docs/writepath-raw-first-window-pipeline-20261215.md)。
+
 - 2026-12-15 PERF IMPLEMENTED scoped（remote direct-read batch）：固定 chunk 远程顺序读可在一次 `direct.read` 控制请求取得最多 64 个连续窗口计划，客户端限 8 路 Data 读取；旧 peer 仍逐窗口兼容，RF3 grant、版本校验和确认边界不变。只跑受影响 Files 定向测试、必要 race、包级 vet/纯 Go build；不跑 FIO、固定副本、RAID/EC 或长矩阵。见 [记录](docs/writepath-direct-read-batch-20261215.md)。
 
 - 2026-12-15 PERF IMPLEMENTED scoped（raw-first descriptor hash reuse）：`direct.begin_prepare`复用已计算的 raw hash 构造 `NewRawDescriptor`，不再对同一窗口 body 重复整块哈希；descriptor/object identity、RF3、Lease/Fencing、mapping CAS 和确认边界不变。只运行受影响 Files 定向测试、必要 race、vet 和纯 Go build，不跑 FIO、固定副本、RAID/EC 或长矩阵。见 [记录](docs/writepath-raw-first-descriptor-hash-20261215.md)。

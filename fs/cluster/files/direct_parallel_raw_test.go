@@ -112,3 +112,67 @@ func TestDirectRawFirstAlignedWindowsOverlapOnOneFile(t *testing.T) {
 		t.Fatalf("second window readback n=%d err=%v equal=%t", n, err, bytes.Equal(got, secondBody))
 	}
 }
+
+func TestDirectRawFirstSingleWritePipelinesAlignedWindows(t *testing.T) {
+	worker := &recordingCompactor{}
+	f := newDirectFixtureConfigured(t, false, func(cfg *ServerConfig) {
+		cfg.Compactor = worker
+	}, "gzip")
+	file := publishCommitFile(t, f.client, "pipeline-raw-windows")
+	chunkSize := f.client.ChunkSize()
+	if err := file.Truncate(context.Background(), int64(2*chunkSize)); err != nil {
+		t.Fatal(err)
+	}
+	base := f.client.http.Transport
+	if base == nil {
+		base = http.DefaultTransport
+	}
+	hold := &heldDirectPUTReplies{base: base, ready: make(chan struct{}), release: make(chan struct{})}
+	f.client.http.Transport = hold
+	body := make([]byte, 2*chunkSize)
+	for i := range body {
+		body[i] = byte(i/chunkSize + 7)
+	}
+	writeDone := make(chan error, 1)
+	go func() {
+		n, err := file.WriteAt(context.Background(), body, 0)
+		if err == nil && n != len(body) {
+			err = io.ErrShortWrite
+		}
+		writeDone <- err
+	}()
+	select {
+	case <-hold.ready:
+	case <-time.After(5 * time.Second):
+		close(hold.release)
+		<-writeDone
+		t.Fatalf("only %d RF3 PUTs reached the barrier; one WriteAt was serialized", hold.seen.Load())
+	}
+	close(hold.release)
+	if err := <-writeDone; err != nil {
+		t.Fatal(err)
+	}
+	got := make([]byte, len(body))
+	if n, err := file.ReadAt(context.Background(), got, 0); err != nil || n != len(got) || !bytes.Equal(got, body) {
+		t.Fatalf("pipelined readback n=%d err=%v equal=%t", n, err, bytes.Equal(got, body))
+	}
+}
+
+func TestDirectRawFirstEOFExtensionStaysScalar(t *testing.T) {
+	f := newDirectFixtureConfigured(t, false, func(cfg *ServerConfig) {
+		cfg.Compactor = &recordingCompactor{}
+	}, "gzip")
+	file := publishCommitFile(t, f.client, "serial-raw-extension")
+	chunkSize := f.client.ChunkSize()
+	body := bytes.Repeat([]byte{'E'}, 2*chunkSize)
+	if file.canPipelineRawWrite(context.Background(), body, 0) {
+		t.Fatal("EOF-extending write was admitted to the in-EOF pipeline")
+	}
+	if n, err := file.WriteAt(context.Background(), body, 0); err != nil || n != len(body) {
+		t.Fatalf("serial EOF extension: n=%d err=%v", n, err)
+	}
+	got := make([]byte, len(body))
+	if n, err := file.ReadAt(context.Background(), got, 0); err != nil || n != len(got) || !bytes.Equal(got, body) {
+		t.Fatalf("serial extension readback n=%d err=%v equal=%t", n, err, bytes.Equal(got, body))
+	}
+}
