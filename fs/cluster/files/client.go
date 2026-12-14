@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
 	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
@@ -238,6 +239,29 @@ func (c *Client) Close() error {
 func (c *Client) VolumeID() string        { return c.info.VolumeID }
 func (c *Client) Format() fsformat.Volume { return c.info.Format }
 func (c *Client) IsRemote() bool          { return true }
+
+// StatFS samples the authoritative server capacity. The volume handshake is
+// intentionally additive: an old peer omits StatFS and remains an unknown
+// capacity rather than being reported as a zero-sized filesystem.
+func (c *Client) StatFS(ctx context.Context) (core.FSStats, error) {
+	if c == nil {
+		return core.FSStats{}, backend.ErrNotSupported
+	}
+	r, err := c.call(ctx, "volume", request{})
+	if err != nil {
+		return core.FSStats{}, err
+	}
+	if r.Volume == nil || r.Volume.StatFS == nil {
+		return core.FSStats{}, backend.ErrNotSupported
+	}
+	stats := *r.Volume.StatFS
+	if stats.BlockSize == 0 || stats.AvailableBytes > stats.FreeBytes || stats.FreeBytes > stats.TotalBytes || stats.FreeFiles > stats.Files {
+		return core.FSStats{}, errors.New("invalid remote filesystem capacity")
+	}
+	return stats, nil
+}
+
+var _ core.StatFSProvider = (*Client)(nil)
 
 // HasCreateWithLease reports whether this session's server advertises the
 // combined fixed/raw create and first-writer-lease capability. It is immutable

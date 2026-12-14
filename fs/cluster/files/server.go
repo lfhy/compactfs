@@ -13,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
 	clustermeta "github.com/lfhy/compactfs/fs/cluster/authority"
@@ -745,7 +746,17 @@ func (s *Server) handleStateRead(ctx context.Context, p cluster.Principal, q req
 		}
 		_, entryVersioning := versionedAccess(fs)
 		_, entryPathVersioning := versionedPathAccess(fs)
-		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, PublishCommit: s.publishCommitEnabled(), RawFirst: s.asyncCompactionEnabled(), PublishBatch: s.publishBatchEnabled(), BeginPrepare: s.beginPrepareEnabled(), BeginPrepareFullWindow: s.beginPrepareEnabled(), BeginPrepareBatch: s.beginPrepareBatchEnabled(), CreateWithLease: s.createWithLeaseEnabled(), CreateWithLeaseBatch: s.createWithLeaseBatchEnabled(), CreateWithLeaseMultiParentBatch: s.createWithLeaseMultiParentBatchEnabled(), CreatePrepare: s.createPrepareEnabled(), WholeFileClose: s.wholeFileCloseEnabled(), WholeFileCloseBatch: s.wholeFileCloseBatchEnabled(), AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
+		var statfs *core.FSStats
+		if provider, ok := fs.(core.StatFSProvider); ok {
+			sampled, statfsErr := provider.StatFS(ctx)
+			if statfsErr != nil && !errors.Is(statfsErr, backend.ErrNotSupported) {
+				return failure(statfsErr), nil
+			}
+			if statfsErr == nil {
+				statfs = &sampled
+			}
+		}
+		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, PublishCommit: s.publishCommitEnabled(), RawFirst: s.asyncCompactionEnabled(), PublishBatch: s.publishBatchEnabled(), BeginPrepare: s.beginPrepareEnabled(), BeginPrepareFullWindow: s.beginPrepareEnabled(), BeginPrepareBatch: s.beginPrepareBatchEnabled(), CreateWithLease: s.createWithLeaseEnabled(), CreateWithLeaseBatch: s.createWithLeaseBatchEnabled(), CreateWithLeaseMultiParentBatch: s.createWithLeaseMultiParentBatchEnabled(), CreatePrepare: s.createPrepareEnabled(), WholeFileClose: s.wholeFileCloseEnabled(), WholeFileCloseBatch: s.wholeFileCloseBatchEnabled(), AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency, StatFS: statfs}}, nil
 	case "heartbeat":
 		return reply{}, nil
 	case "lookup":

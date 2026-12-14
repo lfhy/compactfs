@@ -132,6 +132,10 @@ type VolumeInfo struct {
 	// Consistency is the server's admission policy. Strict clients reject an
 	// eventual server; an omitted value preserves the legacy strict policy.
 	Consistency option.ConsistencyMode `json:"consistency,omitempty"`
+	// StatFS is a point-in-time capacity sample from the authoritative core.
+	// It is optional so old servers and object backends without a capacity
+	// provider remain distinguishable from a real zero-sized filesystem.
+	StatFS *core.FSStats `json:"statfs,omitempty"`
 }
 
 type request struct {

@@ -1946,3 +1946,6 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-14 Next: 前台 100 MB/s 目标需要攻击真实持久成本。先用 disk2 profile 继续量化单个 64 KiB direct 写的 RF3 fan-out、每副本 fsync、Authority range 和 post-commit Sync 各占多少，不重复已负向的 raw-first 吞吐调参。按成本从大到小只选一个可证明不改变“确认即持久”的冗余屏障删除，再做同 ELF A/B；禁止关 Sync、异步确认或跳过校验。
 2026-12-14 Next（direct durability isolation 已完成）：不要再重复 4KiB 同宿主小矩阵。下一步先设计/测试连续 fixed-window 的持久 writer lease 或批量窗口：明确 lease TTL/renew、跨 writer 冲突、close/revoke、SIGKILL 的 committed/Pending 前缀和恢复，再以同 ELF 实测。任何方案不得把确认改成异步、关 Sync、跳过 RF3/完整性或用进程内锁代替 Authority。
 2026-12-14 Next（aligned begin+prepare 已实现）：受影响包、race、整仓 test/vet/pure build 和一次 disk2 64KiB/20x 屏幕已完成；提交本次 additive capability + fallback/读回测试后不要重复该宽度矩阵。继续审计 Meta apply/bbolt/native durability 聚合；raw-first 默认仍 off，跨机、掉电、24h 和正式性能仍 OPEN。
+2026-12-14 Next（GPU 远程 RAID0 性能）：不要再跑固定副本数矩阵。实现显式单存储服务器远程导出模式，让本地固定 RAID0 backend 由一个 Files 服务独占，存储机与 GPU 都用 remote client 访问同一 namespace；先做 isolated startup/lock 验证，再切换实际 `/cpfs`。随后把 FUSE 默认 remote MaxWrite 提升到服务端协商的 `MaxIO`（当前 1MiB→4MiB 上限由内核裁剪），用一次受控 GPU 顺序读写诊断定位剩余瓶颈。不得并发打开本地 metadata，不能删 `/data1` 或用户数据。
+
+后续工作必须先完成单机服务隔离与锁验证，再触碰实际挂载。

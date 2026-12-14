@@ -308,6 +308,21 @@ func TestTwoClientsAferoWritesSparseRenameAndPersistentRestart(t *testing.T) {
 	}
 }
 
+func TestRemoteStatFSReportsAuthoritativeCapacity(t *testing.T) {
+	fixture := newIntegrationFixture(t, t.TempDir(), false, 64<<10)
+	client := fixture.dial("reader", nil)
+	stats, err := client.StatFS(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stats.BlockSize == 0 || stats.TotalBytes == 0 || stats.FreeBytes == 0 || stats.AvailableBytes == 0 {
+		t.Fatalf("remote statfs=%+v; want non-zero capacity", stats)
+	}
+	if stats.AvailableBytes > stats.FreeBytes || stats.FreeBytes > stats.TotalBytes {
+		t.Fatalf("remote statfs has invalid free ordering: %+v", stats)
+	}
+}
+
 func TestTwoClientsBlockVolumeSharesRandomWritesAndTrim(t *testing.T) {
 	const cs = 64 << 10
 	fixture := newIntegrationFixture(t, t.TempDir(), true, cs)

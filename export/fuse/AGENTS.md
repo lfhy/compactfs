@@ -1,3 +1,5 @@
+2026-12-14 Remote `statfs(2)` now receives the optional authoritative `core.FSStats` supplied by `files.Client`; an old peer or unsupported backend remains unknown-capacity rather than being interpreted as a real zero-sized volume. This fixes `df -Th` visibility only and does not alter remote direct I/O or durability.
+
 # fuse：FUSE 适配
 
 SDK 的自动 `noatime` 在依赖 direct-mount 路径转为 VFS 标志，`DirectMountStrict` 不依赖 fusermount 回退。标准 `/dev/fuse` 的真实原失败与修后普通/race EntryNotify 权限正负控见[验证记录](../../docs/metadata-fuse-standard-entry-validation-20261117.md)；隔离 ServeDone 观察器和私有内核候选未进入产品。
