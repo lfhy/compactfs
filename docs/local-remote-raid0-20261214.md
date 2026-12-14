@@ -55,3 +55,11 @@ buffer，`DataFile.WriteAt` 返回后归还；池只限制本进程内存分配�
 凭据。池关闭/未启用时仍使用原有分配路径，直接 placement 服务不启用它。该改动只针对
 高并发远程写的 GC/分配压力，尚未形成 GPU 正式吞吐资格；当前真实路径的上一条诊断仍为
 写入约 93.83 MB/s、读取约 113.50 MB/s，写入目标保持 OPEN。
+
+## 前台 raw 与后台 compact 调度
+
+local core 的 staged queue 现在在 raw 持久化 job 仍在飞行、且 writeback cache 没有
+容量等待者时，以 2ms 有界让路给前台 raw worker；一旦 cache 报告 waiter，compact
+立即恢复以释放 pin，避免优先级反转或容量死锁。该判断只读本地 atomic/缓存状态，
+不参与 namespace、placement、CAS、Sync、fsync 或确认结果。它是 GPU 远程写的存储
+争抢优化，仍需部署后的同规格真实路径测量；不会把异步排空当作写入确认。

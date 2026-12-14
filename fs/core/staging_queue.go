@@ -34,6 +34,18 @@ type stagedQueue struct {
 	wg      sync.WaitGroup
 }
 
+const compactionRawYield = 2 * time.Millisecond
+
+// shouldYieldCompaction keeps foreground raw persistence ahead of background
+// encoding while there is still raw work in flight. Once the durable raw
+// cache reports a waiter, compacting must proceed so it can retire pins and
+// relieve capacity; that escape hatch prevents a priority inversion/deadlock.
+// The inputs are snapshots used only for local scheduling and never decide a
+// namespace or placement outcome.
+func shouldYieldCompaction(rawPending int64, stagingEnabled, underPressure bool) bool {
+	return stagingEnabled && rawPending > 0 && !underPressure
+}
+
 func newStagedQueue(f *FileSystem, workers int) *stagedQueue {
 	ctx, cancel := context.WithCancel(context.Background())
 	q := &stagedQueue{fs: f, ctx: ctx, cancel: cancel, tasks: make(map[string]*stagedTask), changed: make(chan struct{})}
@@ -66,6 +78,16 @@ func (q *stagedQueue) signalLocked() { close(q.changed); q.changed = make(chan s
 func (q *stagedQueue) loop() {
 	defer q.wg.Done()
 	for q.ctx.Err() == nil {
+		underPressure := q.fs.staging != nil && q.fs.staging.UnderPressure()
+		if shouldYieldCompaction(q.fs.rawPendingJobs.Load(), q.fs.staging != nil, underPressure) {
+			timer := time.NewTimer(compactionRawYield)
+			select {
+			case <-timer.C:
+			case <-q.ctx.Done():
+			}
+			timer.Stop()
+			continue
+		}
 		q.mu.Lock()
 		var task *stagedTask
 		wait := time.Second
