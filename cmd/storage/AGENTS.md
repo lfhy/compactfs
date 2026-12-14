@@ -1,5 +1,7 @@
 # cmd/storage：共享存储配置与实际组装
 
+2026-12-15 FUSE `--max-write`/`fuse.max_write` defaults to zero (automatic): a remote Files client supplies its immutable handshake `MaxIO`, while local/unknown adapters keep the 1 MiB adapter fallback and any non-zero persisted/CLI value remains explicit. This is a transport hint only. Validate the FUSE config test and affected package race/vet/build; do not run unrelated full matrices, long tests or GPU FIO.
+
 2026-12-11 `MountConfig` 增加共享 `--pprof-listen`/`mount.pprof_listen`、`--pprof-block`/`mount.pprof_block` 与 `--pprof-mutex`/`mount.pprof_mutex` 解析；默认全部关闭，采样开关无 listener 时 fail closed，listener 只接受 loopback 地址。配置层不启动 listener，真实生命周期由 `cmd/mount` 在打开存储后管理。见[工具记录](../docs/writepath-mount-pprof-tooling-20261211.md)。
 
 2026-12-09 远程 scalar whole-file 聚合默认 `auto`（25 µs、max 8）：`--client-whole-file-coalesce=auto|on|off`（TOML `whole_file_coalesce`，mount 在 `storage.remote`，blk 在 `block.storage.remote`）；`auto`/`on` 下 `--client-whole-file-coalesce-window=0` 解释为 25 µs，最大 25 ms，`--client-whole-file-coalesce-max` 仍为 2..8。`RemoteWholeFileCoalesce` 对非 mount/blk 拒绝该参数；不带远端 endpoint 的本地 mount 返回 nil，不安装策略；`off` 保持 scalar lane。`OpenExport` 只在真实远程分支把策略交给 `clusterfs.Open`；`auto` 配置 `Optional: true`，对端缺少 whole-file batch capability 时保留 scalar lane，显式 `on` 仍返回 ENOTSUP 并关闭 client。未改变持久化边界或 FUSE 分块写路径。见[默认策略记录](../../docs/writepath-coalesce-default-20261209.md)。

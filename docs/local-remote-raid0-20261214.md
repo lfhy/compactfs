@@ -142,3 +142,16 @@ fsync、关闭/quiesce 与错误语义未变。placement/direct 服务仍保持 
 确认只产生一个 file transfer，读回字节完全一致；这是控制往返机制测试，不是 GPU
 吞吐或正式性能资格。按范围只运行该测试、必要 race、受影响包 vet 和纯 Go build，
 不重复 FIO、固定副本矩阵或长测。
+
+## Remote FUSE MaxWrite 协商（2026-12-15）
+
+local-export 的 Files `MaxIO` 已保持 4 MiB，但 FUSE 适配器以前默认 1 MiB；其他远端
+服务若握手到更小窗口，也会先收到超过服务端上限的内核 body，再由客户端拆成多次
+`write.plan`/HTTP body/ACK。本步新增 `files.Client.RemoteMaxIO` 只读地暴露不可变握手
+上限，FUSE 在 `MaxWrite=0` 时跟随该值，显式 `--max-write` 仍优先，未知 wrapper
+仍回到 1 MiB，内核会再按自身 `max_pages` 裁剪。重连时 MaxIO 漂移 fail-closed 为
+`ESTALE`，避免旧挂载带着失效窗口继续发送。
+
+这是客户端请求调度提示，不改变 core、hash/ACK、Lease/Fencing、CAS、Sync 或确认即
+持久边界；不修改 wire/卷格式，也不构成 GPU 吞吐或正式性能资格。只运行了该协商、
+CLI 默认和重连漂移的定向 normal/race 测试，没有重复 FIO、固定副本矩阵或长测。

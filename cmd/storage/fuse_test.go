@@ -81,6 +81,28 @@ func TestFuseDevicePolicyConfig(t *testing.T) {
 	}
 }
 
+func TestFuseMaxWriteDefaultsToNegotiatedRemoteBound(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	c := &mountCommand{}
+	if err := c.Init("/mnt/test-max-write"); err != nil {
+		t.Fatal(err)
+	}
+	opts, err := c.opts.FUSEConfig.Options()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opts.Mount.MaxWrite != 0 || c.opts.FUSEConfig.Settings()["max_write"] != 0 {
+		t.Fatalf("default max-write=%d settings=%v, want auto zero", opts.Mount.MaxWrite, c.opts.FUSEConfig.Settings())
+	}
+	if err := c.Init("/mnt/test-max-write", "--max-write=65536"); err != nil {
+		t.Fatal(err)
+	}
+	opts, err = c.opts.FUSEConfig.Options()
+	if err != nil || opts.Mount.MaxWrite != 65536 {
+		t.Fatalf("explicit max-write=%d err=%v, want 65536", opts.Mount.MaxWrite, err)
+	}
+}
+
 func TestFuseKernelTransportConfig(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	file := filepath.Join(t.TempDir(), "volume.toml")

@@ -366,6 +366,19 @@ func (c *Client) MetadataCacheTTL() time.Duration {
 	return c.metadataCache.cfg.TTL
 }
 
+// RemoteMaxIO reports the immutable per-request payload bound negotiated from
+// the remote Files volume. Export adapters may use it as a transport hint when
+// the caller did not choose an explicit protocol limit; it is not a write
+// permission, a chunk geometry override, or a durability guarantee.
+func (c *Client) RemoteMaxIO() int {
+	if c == nil {
+		return 0
+	}
+	c.connectionMu.RLock()
+	defer c.connectionMu.RUnlock()
+	return c.info.MaxIO
+}
+
 func (c *Client) ChunkSize() int         { return int(c.info.Format.ChunkSize) }
 func (c *Client) DirectoryPageSize() int { return c.info.DirectoryPageSize }
 func (c *Client) HasWriteback() bool     { return c.info.HasWriteback }

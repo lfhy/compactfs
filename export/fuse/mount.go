@@ -14,6 +14,28 @@ import (
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
+const defaultMaxWrite = 1 << 20
+
+// negotiatedMaxWrite keeps an explicit caller limit authoritative. A zero
+// limit means "use the adapter default"; for a remote Files client that
+// default follows the immutable server MaxIO handshake. The kernel may still
+// clamp the result to its FUSE page limit, and an unknown remote wrapper keeps
+// the historical 1 MiB default.
+func negotiatedMaxWrite(storage core.Access, requested int) int {
+	if requested != 0 {
+		return requested
+	}
+	if storage != nil && storage.IsRemote() {
+		if provider, ok := storage.(interface{ RemoteMaxIO() int }); ok {
+			maxIO := provider.RemoteMaxIO()
+			if maxIO > 0 && maxIO <= 64<<20 {
+				return maxIO
+			}
+		}
+	}
+	return defaultMaxWrite
+}
+
 // Options contains FUSE-specific settings. Shared storage options (chunking,
 // caches, quota and backups) are configured with fs/option in core.New.
 type Options struct {
@@ -101,9 +123,7 @@ func Mount(storage core.Access, mountpoint string, options Options) (*gofuse.Ser
 	if mountOptions.MaxBackground == 0 {
 		mountOptions.MaxBackground = 128
 	}
-	if mountOptions.MaxWrite == 0 {
-		mountOptions.MaxWrite = 1 << 20
-	}
+	mountOptions.MaxWrite = negotiatedMaxWrite(storage, mountOptions.MaxWrite)
 	if mountOptions.MaxReadAhead == 0 {
 		mountOptions.MaxReadAhead = mountOptions.MaxWrite
 	}

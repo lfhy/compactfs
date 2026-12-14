@@ -26,7 +26,10 @@ type FUSEConfig struct {
 	KernelMetadataCache bool
 	UID, GID            int64
 	umask, fmask, dmask string
-	MaxWrite            int
+	// MaxWrite is the explicit FUSE request limit. Zero lets a remote Files
+	// client follow its negotiated MaxIO; local and unknown remote adapters use
+	// the FUSE adapter default.
+	MaxWrite int
 }
 
 // Flags binds export-specific FUSE mount, identity and permission options.
@@ -43,7 +46,7 @@ func (o *FUSEConfig) Flags(f *lfhflag.FlagSet) {
 	f.StringConfigVar(&o.umask, "umask", "fuse", "umask", "000", "文件和目录权限掩码，八进制 000..777")
 	f.StringConfigVar(&o.fmask, "fmask", "fuse", "fmask", "000", "额外的文件权限掩码，与 umask 合并")
 	f.StringConfigVar(&o.dmask, "dmask", "fuse", "dmask", "000", "额外的目录权限掩码，与 umask 合并")
-	f.IntConfigVar(&o.MaxWrite, "max-write", "fuse", "max_write", 1<<20, "FUSE 单次读写协商上限")
+	f.IntConfigVar(&o.MaxWrite, "max-write", "fuse", "max_write", 0, "FUSE 单次读写协商上限；0 跟随远端 Files MaxIO，内核仍可裁剪")
 }
 
 // Options validates and constructs the FUSE adapter policy.

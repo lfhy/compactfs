@@ -1,3 +1,5 @@
+2026-12-15 Added [remote FUSE MaxWrite negotiation](remote-fuse-maxwrite-20261215.md): zero `MaxWrite` follows the immutable Files `MaxIO` handshake, explicit limits and unknown wrappers remain compatible, and reconnect rejects a changed bound. This is a transport scheduling note only; validate links and the affected normal/race tests, with no GPU FIO, fixed-replica matrix or long test.
+
 2026-12-15 Raw-first worker accounting docs: the capability record now documents `AsyncCompactor.Stats` as process-local diagnostic counters only; link and wording checks must preserve the RF3/namespace confirmation boundary and avoid performance claims.
 
 2026-12-15 Raw-first crash-prefix evidence: `writepath-raw-first-crash-20261214.md` now records both child SIGKILL windows, including placement representation CAS completed before namespace CAS. Documentation must state that replacement scan finishes the namespace CAS without replaying RF3 upload and remains same-host only; validate only the affected raw-first tests/race and documentation links, not unrelated long matrices.

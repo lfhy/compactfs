@@ -1,3 +1,5 @@
+2026-12-15 Remote FUSE request window: when `MountOptions.MaxWrite` is zero, `mount.go` follows the optional immutable `RemoteMaxIO` capability exposed by `files.Client`; explicit caller limits win, unknown remote wrappers retain the historical 1 MiB default, and go-fuse/kernel caps still apply. This is only a request-size scheduling hint, with no core, direct-I/O, Sync or durability change. Validate the helper and affected CLI/client tests plus necessary race/vet/build; do not repeat GPU FIO, fixed-replica matrices or long tests.
+
 2026-12-14 Remote `statfs(2)` now receives the optional authoritative `core.FSStats` supplied by `files.Client`; an old peer or unsupported backend remains unknown-capacity rather than being interpreted as a real zero-sized volume. This fixes `df -Th` visibility only and does not alter remote direct I/O or durability.
 
 # fuse：FUSE 适配
