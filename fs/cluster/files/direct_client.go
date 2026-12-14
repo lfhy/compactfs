@@ -129,8 +129,10 @@ func (f *File) directWriteAt(ctx context.Context, p []byte, off int64) (int, err
 	if off < 0 {
 		return 0, syscall.EINVAL
 	}
-	f.writeMu.Lock()
-	defer f.writeMu.Unlock()
+	if !f.canParallelRawWrite(p, off) {
+		f.writeMu.Lock()
+		defer f.writeMu.Unlock()
+	}
 	total := 0
 	cs := int64(f.client.ChunkSize())
 	for len(p) > 0 {
@@ -144,6 +146,33 @@ func (f *File) directWriteAt(ctx context.Context, p []byte, off int64) (int, err
 		p = p[n:]
 	}
 	return total, nil
+}
+
+// canParallelRawWrite is deliberately narrower than the server's window
+// lease capability. A raw-first fixed-chunk session can publish independent
+// complete windows concurrently; partial writes still need the local ordering
+// of writeMu because they may read and preserve a preimage. A whole-file
+// create lease also stays on writeMu so its fused close path cannot race a
+// normal WriteAt on the same handle. The server-side lease/fence/CAS remains
+// authoritative for every request; this only removes an unnecessary client
+// serialization point for disjoint windows.
+func (f *File) canParallelRawWrite(p []byte, off int64) bool {
+	if len(p) == 0 || off < 0 {
+		return false
+	}
+	f.mu.RLock()
+	createLease := f.createPlan != nil
+	f.mu.RUnlock()
+	if createLease {
+		return false
+	}
+	f.client.connectionMu.RLock()
+	info := f.client.info
+	f.client.connectionMu.RUnlock()
+	cs := int64(info.Format.ChunkSize)
+	return info.RawFirst && info.BeginPrepare && info.PublishCommit && info.BeginPrepareFullWindow &&
+		info.Format.Chunking == "fixed" && cs > 0 && int64(info.MaxIO) >= cs && int64(info.MaxIO)%cs == 0 &&
+		off%cs == 0 && int64(len(p))%cs == 0
 }
 func (f *File) writeWindow(ctx context.Context, body []byte, off int64) (err error) {
 	var dp directPlan

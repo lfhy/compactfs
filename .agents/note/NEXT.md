@@ -1,3 +1,5 @@
+2026-12-15 Next (raw-first direct windows): the client now overlaps only complete aligned fixed windows on raw-first sessions; the server's bounded MaxPlans/lease admission remains the backpressure. Continue this lane only with a measured source-level remote write/placement reduction and focused normal/race/vet/build; do not rerun FIO, fixed-replica, RAID/EC or long matrices without a new target.
+
 2026-12-15 Next (raw-first scanner): keep the deferred periodic scan; if another raw-first optimization is attempted, it must target a measured placement/compute or foreground write boundary and preserve recovery/CAS. Validate only affected normal/race/vet/build; do not repeat FIO, fixed-replica or long matrices without a new source target.
 
 2026-12-15 Next (raw-first): worker accounting is now observable without changing consistency. Do not run broad matrices; if continuing this lane, use the counters in one affected failure/recovery test or implement a source-level placement/compute reduction that removes the measured second RF3 upload while preserving all confirmation edges.
