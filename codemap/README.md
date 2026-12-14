@@ -1,3 +1,5 @@
+2026-12-14 Placement representation replacement map: `fs/cluster/placement/replace.go` adds `Store.ReplaceRepresentation`, an explicit expected-record CAS for publishing a new codec representation of the same raw content hash. It reuses RF3 upload/receipt, Authority admission, placement accounting and native Sync; old immutable physical objects remain readable through their existing `DataVolumeID` until namespace CAS and root-aware GC. This is the placement half of raw-first asynchronous compaction, not yet a production capability or throughput qualification.
+
 2026-12-11 Current-HEAD group-commit screen: clean `615aa1fc` and identical product/client/harness hashes ran fresh 10,000x4 KiB c8 writepath cells with Authority group commit off then at 250us. Off measured 74.684548s / 133.897 files/s and on 82.467143s / 121.260 files/s; wall +10.421%, throughput -9.437%, p99 +14.870%. Both passed zero-failure, full-readback, RF3-checkpoint and clean-teardown gates. The shared namespace/writerlease domains mean scalar creates cannot safely coalesce, so the window only added scheduling/retry latency. This is a negative same-host screen, not 100k/1M, cross-host, power-loss, 24h or formal performance; the product default remains off. See [record](../docs/writepath-group-commit-current-head-615aa1fc-20261211.md).
 2026-12-11 Migration rollout source quorum map: the reusable `cmd/server` serving-drain evaluator now supports pinned cluster/engine identity and an evidence-only drain policy; `cmd/cluster.MigrationRollout` receives a process-local source callback before the first state and before Stop. No rollout state version, RPC/wire field or volume format changed. Real same-host veth/netns/iptables evidence failed closed during majority loss and passed after restore. See [record](../docs/migration-rollout-source-quorum-preflight-20261211.md).
 
@@ -1001,7 +1003,6 @@ version-1 read/next-write migration. See
 disk4 work root. This remains same-host Linux network evidence and did not
 exercise target-member materialization or establish cross-host/power-loss
 qualification.
-
 2026-11-25 HashiCorp target-state inventory adds read-only per-member checks
 for static identity/configuration digest, completed bootstrap marker, non-empty
 `raft.db`, snapshots, and bounded SHA-256 records. Reinspection detects state
