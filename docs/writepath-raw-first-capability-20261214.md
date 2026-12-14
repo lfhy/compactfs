@@ -22,3 +22,9 @@ real Files/RF3 fixture with a recording worker, a worker that is held between
 foreground commit and CAS compaction, and real `cmd/server` namespace
 assembly. They verify that the foreground canonical placement and namespace
 ref are raw before the worker proceeds.
+
+`AsyncCompactor.Stats` exposes process-local counters for enqueue/drop/scan,
+attempt, successful task completion and terminal retry failure. These are
+diagnostic only: queue drops are recoverable by the bounded scanner, and no
+counter participates in Lease/Fencing, RF3, namespace CAS or the foreground
+confirmation boundary.

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/lfhy/compactfs/codec"
@@ -43,6 +44,18 @@ type CompactTask struct {
 	Inode uint64
 	Index int
 	Ref   chunk.Ref
+}
+
+// CompactionStats is a process-local diagnostic snapshot. Counters describe
+// scheduler and worker activity only; they are never used as a consistency
+// decision or a replacement for placement/namespace CAS.
+type CompactionStats struct {
+	Enqueued  uint64
+	Dropped   uint64
+	Scanned   uint64
+	Attempts  uint64
+	Completed uint64
+	Failures  uint64
 }
 
 // CompactionWorker is the narrow lifecycle/scheduling surface Server needs.
@@ -102,6 +115,16 @@ type AsyncCompactor struct {
 	// namespace or placement consistency; every compaction rereads both and
 	// uses the existing expected-reference CAS.
 	lastEnqueue time.Time
+	stats       compactionStats
+}
+
+type compactionStats struct {
+	enqueued  atomic.Uint64
+	dropped   atomic.Uint64
+	scanned   atomic.Uint64
+	attempts  atomic.Uint64
+	completed atomic.Uint64
+	failures  atomic.Uint64
 }
 
 func NewAsyncCompactor(cfg AsyncCompactorConfig) (*AsyncCompactor, error) {
@@ -190,12 +213,14 @@ func (c *AsyncCompactor) Enqueue(task CompactTask) bool {
 	case c.queue <- task:
 		c.known[key] = struct{}{}
 		c.lastEnqueue = time.Now()
+		c.stats.enqueued.Add(1)
 		c.mu.Unlock()
 		return true
 	case <-c.ctx.Done():
 		c.mu.Unlock()
 		return false
 	default:
+		c.stats.dropped.Add(1)
 		c.mu.Unlock()
 		return false
 	}
@@ -222,6 +247,7 @@ func (c *AsyncCompactor) ScanOnce(ctx context.Context) (int, error) {
 				return queued, nil
 			}
 			seen++
+			c.stats.scanned.Add(1)
 			if c.Enqueue(CompactTask{Inode: inode, Index: index, Ref: ref}) {
 				queued++
 			}
@@ -298,12 +324,15 @@ func (c *AsyncCompactor) waitForQuietPeriod() bool {
 
 func (c *AsyncCompactor) compactWithRetry(task CompactTask) {
 	for attempt := 0; attempt < c.maxAttempts; attempt++ {
+		c.stats.attempts.Add(1)
 		if err := c.compact(c.ctx, task); err == nil {
+			c.stats.completed.Add(1)
 			return
 		} else if c.ctx.Err() != nil {
 			return
 		}
 		if attempt+1 == c.maxAttempts {
+			c.stats.failures.Add(1)
 			return
 		}
 		delay := c.retryDelay << min(attempt, 6)
@@ -314,6 +343,23 @@ func (c *AsyncCompactor) compactWithRetry(task CompactTask) {
 			return
 		case <-timer.C:
 		}
+	}
+}
+
+// Stats returns a lock-free snapshot of local scheduler and worker activity.
+// A dropped hint is safe because ScanOnce rediscoveries are counted
+// separately; callers must not treat these counters as durable progress.
+func (c *AsyncCompactor) Stats() CompactionStats {
+	if c == nil {
+		return CompactionStats{}
+	}
+	return CompactionStats{
+		Enqueued:  c.stats.enqueued.Load(),
+		Dropped:   c.stats.dropped.Load(),
+		Scanned:   c.stats.scanned.Load(),
+		Attempts:  c.stats.attempts.Load(),
+		Completed: c.stats.completed.Load(),
+		Failures:  c.stats.failures.Load(),
 	}
 }
 

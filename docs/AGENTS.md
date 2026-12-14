@@ -1,3 +1,5 @@
+2026-12-15 Raw-first worker accounting docs: the capability record now documents `AsyncCompactor.Stats` as process-local diagnostic counters only; link and wording checks must preserve the RF3/namespace confirmation boundary and avoid performance claims.
+
 2026-12-15 Raw-first crash-prefix evidence: `writepath-raw-first-crash-20261214.md` now records both child SIGKILL windows, including placement representation CAS completed before namespace CAS. Documentation must state that replacement scan finishes the namespace CAS without replaying RF3 upload and remains same-host only; validate only the affected raw-first tests/race and documentation links, not unrelated long matrices.
 
 2026-12-14 Added [remote StatFS capability](remote-statfs-capability-20261214.md): Files `volume` now carries an optional authoritative `core.FSStats` sample, and the remote client implements `core.StatFSProvider`; old peers remain unknown-capacity compatible. This fixes remote FUSE `df -Th` zero-capacity display without changing write/fsync boundaries or claiming cross-host performance.

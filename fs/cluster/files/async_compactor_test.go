@@ -168,6 +168,10 @@ func TestAsyncCompactorRawFirstAndRetries(t *testing.T) {
 	if err != nil || !bytes.Equal(decoded, raw) {
 		t.Fatalf("compacted payload failed verification: err=%v", err)
 	}
+	stats := compactor.Stats()
+	if stats.Attempts < 3 || stats.Completed < 1 || stats.Failures != 0 || stats.Enqueued < 1 {
+		t.Fatalf("unexpected compactor stats: %+v", stats)
+	}
 }
 
 func TestAsyncCompactorWaitsForQuietPeriod(t *testing.T) {

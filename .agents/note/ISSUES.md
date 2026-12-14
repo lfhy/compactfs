@@ -1,3 +1,5 @@
+2026-12-15 CLOSED scoped (raw-first worker accounting): `AsyncCompactor.Stats` records queue drops, scans, retry attempts, completions and terminal failures with atomics; focused retry coverage passes. Counters are local diagnostics, not durable progress or formal performance evidence.
+
 2026-12-15 CLOSED scoped (raw-first placement prefix): a real child SIGKILL after placement representation CAS and before namespace CAS is recovered by replacement startup scan without a second RF3 upload; namespace mapping, gzip descriptor and readback converge. Physical power loss, cross-host, remote compute and formal performance remain open.
 
 2026-12-14 OPEN（GPU remote write throughput）：local-export now overlaps same-inode compatibility writes and reuses bounded authenticated HTTP bodies, but the latest real GPU path diagnostic is only write 93.83 MB/s/read 113.50 MB/s against the ~112 MB/s link. Raw writeback and background compact still share the core's local worker count and NVMe members; foreground-priority scheduling and one post-change measurement remain. This is not a cross-host, power-loss or formal performance qualification.
