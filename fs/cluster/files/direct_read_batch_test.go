@@ -4,7 +4,26 @@ import (
 	"bytes"
 	"context"
 	"testing"
+
+	"github.com/lfhy/compactfs/fs/chunk"
 )
+
+func TestRawReadTransferFastPathRequiresCanonicalIdentity(t *testing.T) {
+	base := chunk.Ref{Hash: "raw-hash", RawSize: 32, StoredSize: 32, Codec: "raw", EncodedHash: "raw-hash"}
+	if !rawReadVerifiedByTransfer(base) {
+		t.Fatal("canonical raw transfer was not recognized")
+	}
+	for name, ref := range map[string]chunk.Ref{
+		"encoded hash missing": {Hash: base.Hash, RawSize: base.RawSize, StoredSize: base.StoredSize, Codec: base.Codec},
+		"encoded hash differs": {Hash: base.Hash, RawSize: base.RawSize, StoredSize: base.StoredSize, Codec: base.Codec, EncodedHash: "other"},
+		"stored size differs":  {Hash: base.Hash, RawSize: base.RawSize, StoredSize: base.StoredSize - 1, Codec: base.Codec, EncodedHash: base.Hash},
+		"compressed":           {Hash: base.Hash, RawSize: base.RawSize, StoredSize: base.StoredSize - 1, Codec: "gzip", EncodedHash: "other"},
+	} {
+		if rawReadVerifiedByTransfer(ref) {
+			t.Fatalf("%s incorrectly selected raw transfer fast path", name)
+		}
+	}
+}
 
 func TestDirectReadBatchCombinesFixedWindows(t *testing.T) {
 	f := newDirectFixture(t, false, "raw")

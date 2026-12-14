@@ -1,3 +1,5 @@
+2026-12-15 Added [raw direct-read hash reuse](writepath-raw-read-hash-reuse-20261215.md): canonical raw Data transfers avoid a second content hash after descriptor verification; encoded/CDC/mismatched refs keep full decode verification. Validate only affected Files normal/race/vet/build and links, not FIO or unrelated matrices.
+
 2026-12-15 Added [raw-first multi-window write pipeline](writepath-raw-first-window-pipeline-20261215.md): in-EOF complete aligned windows may use eight bounded workers after a read-only stat; extension and legacy paths remain serialized and per-window durable boundaries are unchanged. Validate only affected Files normal/race/vet/build and links, not FIO or unrelated matrices.
 
 2026-12-15 Added [remote direct-read batching](writepath-direct-read-batch-20261215.md): fixed-chunk sessions can retrieve up to 64 contiguous plans per control RPC and fetch up to eight Data windows concurrently; old peers remain scalar-compatible and RF3/version/Sync boundaries are unchanged. Validate only affected Files normal/race/vet/build and links, not FIO, fixed-replica or long matrices.

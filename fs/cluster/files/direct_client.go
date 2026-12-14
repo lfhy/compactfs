@@ -49,6 +49,7 @@ func (c *Client) readWindow(ctx context.Context, p directPlan) ([]byte, error) {
 	}
 	raw := make([]byte, 0, int(ref.RawSize))
 	for _, leaf := range leaves {
+		rawCanonical := rawReadVerifiedByTransfer(leaf)
 		var data []byte
 		var last error
 		for _, g := range p.Leaves[leaf.Hash] {
@@ -62,7 +63,15 @@ func (c *Client) readWindow(ctx context.Context, p directPlan) ([]byte, error) {
 				last = e
 				continue
 			}
-			data, e = chunk.DecodeVerified(ctx, leaf, encoded)
+			if rawCanonical {
+				// clusterdata.Get already checked the exact placement descriptor's
+				// EncodedHash and length. A canonical raw representation has the
+				// same encoded and logical identity, so decoding would hash the
+				// entire window a second time without adding a new proof.
+				data, e = encoded, nil
+			} else {
+				data, e = chunk.DecodeVerified(ctx, leaf, encoded)
+			}
 			if e == nil {
 				last = nil
 				break
@@ -76,8 +85,8 @@ func (c *Client) readWindow(ctx context.Context, p directPlan) ([]byte, error) {
 			return nil, errors.New("missing readable replica")
 		}
 		if len(leaves) == 1 && leaf.Hash == ref.Hash && leaf.RawSize == ref.RawSize {
-			// DecodeVerified already checked this complete window. Transfer its
-			// owned bytes directly instead of copying and hashing them again.
+			// The Data transfer (and DecodeVerified for encoded leaves) checked
+			// this complete window. Return its owned bytes without another copy.
 			return data, nil
 		}
 		if len(raw)+len(data) > int(ref.RawSize) {
@@ -90,6 +99,11 @@ func (c *Client) readWindow(ctx context.Context, p directPlan) ([]byte, error) {
 	}
 	return raw, nil
 }
+
+func rawReadVerifiedByTransfer(ref chunk.Ref) bool {
+	return chunk.IsRawCodec(ref.Codec) && ref.StoredSize == ref.RawSize && ref.EncodedHash == ref.Hash
+}
+
 func (f *File) directReadAt(ctx context.Context, p []byte, off int64) (int, error) {
 	if off < 0 {
 		return 0, syscall.EINVAL

@@ -1,3 +1,5 @@
+2026-12-15 Map raw direct-read hash reuse: after `clusterdata.Get` authenticates exact placement bytes, `files.readWindow` skips only the canonical raw leaf's duplicate DecodeVerified hash; compressed/CDC/ambiguous refs retain full decoding. See [record](../docs/writepath-raw-read-hash-reuse-20261215.md).
+
 2026-12-15 Map raw-first multi-window write pipeline: the Files client first samples authoritative EOF, then schedules complete aligned in-EOF windows with an eight-worker bound; extension/partial/create-lease/legacy paths remain serialized. Server per-window Lease/Fencing, RF3, mapping CAS and Sync are unchanged. See [record](../docs/writepath-raw-first-window-pipeline-20261215.md).
 
 2026-12-15 Map remote direct-read batching: `fs/cluster/files` advertises `VolumeInfo.DirectReadBatch`, the server snapshots one fixed-chunk version into bounded `reply.DirectPlans`, and the client validates and fetches up to eight windows concurrently. This removes repeated control RTTs only; old peers, variable chunking, RF3 grants, Sync, CAS and volume format remain unchanged. See [record](../docs/writepath-direct-read-batch-20261215.md).

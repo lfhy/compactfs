@@ -1,3 +1,5 @@
+2026-12-15 Next（raw direct-read hash reuse 已实现）：继续只做受影响 Files 读路径边界和压缩/CDC 负控；不要跑 FIO、固定副本、RAID/EC 或长矩阵。若继续优化，优先审计 Data HTTP 请求复用/并发上限，必须保持 descriptor hash、RF3 grant 和失败副本回退校验。
+
 2026-12-15 Next（raw-first multi-window pipeline 已实现）：继续只做窗口流水的边界审计和受影响 Files 测试；不要跑 FIO、固定副本、RAID/EC 或长矩阵。若继续优化，优先从真实远程客户端确认单次大块 `WriteAt` 的窗口并发与 Data HTTP 连接复用，再决定是否还有安全的控制面合并目标；EOF 扩展不得绕过现有顺序 CAS。
 
 2026-12-15 Next（remote direct-read batch 已实现）：继续只做受影响 Files 读路径的边界/回归验证和代码审计；不要跑 FIO、固定副本、RAID/EC 或长矩阵。若后续要追 GPU 网卡利用率，先在真实客户端上用小规模 readback/控制 RPC 计数确认批量路径生效，再单独评估 Data HTTP 并发，不把本机 loopback 结果写成跨机结论。
