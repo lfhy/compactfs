@@ -2,6 +2,8 @@
 
 继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
 
+2026-12-15 可选本地 transform：`ServerConfig.Transform` 与 `Operation=data:transform` 允许 Data 节点从本地不可变 raw 对象编码目标 descriptor；descriptor intent、inventory protection、immutable payload、receipt 和响应签名顺序与 PUT 保持一致。旧节点、源缺失、不同副本组或 codec 输出不匹配由 Placement 回退原始 PUT；不覆盖 raw、不改卷格式或前台确认边界。生产 `runData` 使用内置 CPU codec，并注册 `data:transform` 能力；仅验证 `fs/cluster/data` 受影响 transform 测试及 race，不重复无关矩阵。
+
 2026-12-09 `ServerConfig.AdmissionWait`（默认2s，0..30s）与 `AdmissionQueue`（默认4096，1..65536）把 Data 的非阻塞槽检查改为有界 FIFO 等待；`ForwardConfig` 同名字段复用 `acquireAdmission`。槽满时请求先排入有界 waiter 队列并等待空闲槽，超时/队列满仍返回确定 `ErrBusy`，且 refusal 仍在读 body、取对象锁、创建 staging 之前，因此 `IsCapacityBusy` 的重发证明不变。生产默认16槽下 whole-file K=8 从8 writer即失败变为8/32 writer均PASS（32 writer off 260.1/271.6/284.7 files/s，重复运行；v4无吞吐/尾延迟收益声明）。测试 `TestServerAdmissionWaitsForBoundedSlot`/`QueueIsBounded`/`TimesOutWithPreAdmissionBusy` `-count=3` 0.948s、focused race 1.371s。无 wire/卷格式/Sync/RF3/Lease变化；跨机、掉电、24h、正式性能仍 OPEN。见[记录](../../../docs/data-admission-queue-20261209.md)。
 
 2026-12-08 `IsCapacityBusy` identifies only the definite pre-admission refusal: HTTP 503 whose message is exactly `ErrBusy`. The server emits it after authorization but before reading the body, taking the object lock or touching staging, so callers may safely re-send the identical immutable transfer. Other 503s (authority gate unavailable) and all other errors are not classified as retryable. See [record](../../../docs/writepath-capacity-busy-retry-20261208.md).

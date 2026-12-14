@@ -99,6 +99,76 @@ func TestLocalRoundTripRestartAndConflict(t *testing.T) {
 	}
 }
 
+func TestLocalTransformPublishesExactTargetAndKeepsRawSource(t *testing.T) {
+	raw := bytes.Repeat([]byte("locally transformed raw source "), 512)
+	tr, _, server, _ := fixture(t, raw)
+	encoder, err := chunk.CPUCodec("gzip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	server.cfg.Transform = func(ctx context.Context, source, target Descriptor, input []byte) ([]byte, error) {
+		if source.Codec != "raw" || target.Codec != "gzip" {
+			t.Fatalf("unexpected transform descriptors: source=%+v target=%+v", source, target)
+		}
+		var encoded bytes.Buffer
+		if _, err := encoder.Encode(ctx, input, &encoded); err != nil {
+			return nil, err
+		}
+		return encoded.Bytes(), nil
+	}
+	h := httptest.NewServer(server)
+	defer h.Close()
+	c := clientFor(t)
+	node := Node{tr.NodeID, []string{h.URL}}
+	if _, err := c.Put(context.Background(), node, tr, bytes.NewReader(raw)); err != nil {
+		t.Fatal(err)
+	}
+	var encoded bytes.Buffer
+	if _, err := encoder.Encode(context.Background(), raw, &encoded); err != nil {
+		t.Fatal(err)
+	}
+	d, err := NewScopedDescriptor(tr.Descriptor.NamespaceID, tr.Descriptor.RawHash, tr.Descriptor.RawSize, "gzip", encoded.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := Transfer{Descriptor: d, NodeID: tr.NodeID, StorageIncarnation: tr.StorageIncarnation, UploadID: "transform-upload", AttemptID: "transform-attempt"}
+	if _, err := c.Transform(context.Background(), node, target); err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.Get(context.Background(), node, target)
+	if err != nil || !bytes.Equal(got, encoded.Bytes()) {
+		t.Fatalf("transformed read: err=%v bytes=%d", err, len(got))
+	}
+	unchanged, err := c.Get(context.Background(), node, tr)
+	if err != nil || !bytes.Equal(unchanged, raw) {
+		t.Fatalf("raw source changed: err=%v bytes=%d", err, len(unchanged))
+	}
+}
+
+func TestTransformFallsBackWhenDataNodeLacksCapability(t *testing.T) {
+	payload := []byte("transform capability is optional")
+	tr, _, server, _ := fixture(t, payload)
+	h := httptest.NewServer(server)
+	defer h.Close()
+	c := clientFor(t)
+	encoder, err := chunk.CPUCodec("gzip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var encoded bytes.Buffer
+	if _, err := encoder.Encode(context.Background(), payload, &encoded); err != nil {
+		t.Fatal(err)
+	}
+	d, err := NewScopedDescriptor("", tr.Descriptor.RawHash, tr.Descriptor.RawSize, "gzip", encoded.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := Transfer{Descriptor: d, NodeID: tr.NodeID, StorageIncarnation: tr.StorageIncarnation, UploadID: "unsupported-upload", AttemptID: "unsupported-attempt"}
+	if _, err := c.Transform(context.Background(), Node{tr.NodeID, []string{h.URL}}, target); !errors.Is(err, backend.ErrNotSupported) {
+		t.Fatalf("unsupported transform error=%v", err)
+	}
+}
+
 func TestEmptyObjectAndInputOwnership(t *testing.T) {
 	tr, _, s, _ := fixture(t, nil)
 	h := httptest.NewServer(s)

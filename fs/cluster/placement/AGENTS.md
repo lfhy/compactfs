@@ -28,6 +28,8 @@
 
 继承[集群层约定](../AGENTS.md)、[存储层约定](../../AGENTS.md)和[根约定](../../../AGENTS.md)。
 
+2026-12-15 raw-first 本地 transform 快路径：`ReplaceRepresentation` 在目标 replacement volume 与 raw 保持同一 RF3 副本组时，优先请求 Data 节点从本地 raw 生成目标表示并收齐三份 receipt；旧节点、移动副本组或严格 descriptor/codec 不匹配回退原始 Meta→Data PUT。两条路径都经过相同 Prepared reservation、Authority admission、receipt 校验、placement expected CAS 与 native Sync；immutable raw 保留。仅运行 `TestReplaceRepresentation*` 及必要 race，不重复固定副本/长矩阵。
+
 - 作为 backend.Backend 适配器，复用 data。通用 Put 的 payload 是 opaque raw 表示；chunk.RepresentationPutter 的 PutChunk 接受调用方确定的原文 hash/长度、codec 与编码长度，按实际编码字节生成精确 descriptor，不猜测压缩格式。ResolveChunkReference 返回 canonical codec、DataVolumeID 与 EncodedHash，供普通 core/chunk 写入和并发去重回读。
 - 本地 bbolt 索引属于唯一 Meta writer。外部进程锁、主从复制和 fencing 由组装层承担；本包不声称提供跨 Meta 共识。
 - weighted rendezvous选择三个不同且Healthy、非Draining的NodeID，先分散Region再按加权排名补齐RF3；空Region属于同一未知区域。显式Weight优先，否则按稳定总容量加权；FreeBytes仅准入。读取可优先同区有效副本，但不能修改持久记录或将新盘incarnation当成原副本。所有receipt验签且持久后才通过共识提交索引。

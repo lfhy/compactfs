@@ -17,16 +17,20 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/chunk"
 	clusterdata "github.com/lfhy/compactfs/fs/cluster/data"
 )
 
 type testNode struct {
-	b           *backend.Local
-	h           *httptest.Server
-	fail        atomic.Bool
-	busy        atomic.Int64
-	failReceipt atomic.Bool
-	putDelay    atomic.Int64
+	b             *backend.Local
+	h             *httptest.Server
+	fail          atomic.Bool
+	busy          atomic.Int64
+	failReceipt   atomic.Bool
+	putDelay      atomic.Int64
+	puts          atomic.Int64
+	transform     atomic.Int64
+	failTransform atomic.Bool
 }
 type topology struct {
 	mu      sync.RWMutex
@@ -70,7 +74,18 @@ func newTopologyWithImport(t testing.TB, n int, fileImport bool) *topology {
 		if !fileImport {
 			storage = streamingBackend{Backend: b, ImmutablePutter: b}
 		}
-		s, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: id, StorageIncarnation: inc, Backend: storage, StagingDir: t.TempDir(), Authorize: func(*http.Request, clusterdata.Operation, clusterdata.Transfer) error { return nil }, SignReceipt: func(r clusterdata.Receipt) (string, error) {
+		s, err := clusterdata.NewServer(clusterdata.ServerConfig{NodeID: id, StorageIncarnation: inc, Backend: storage, StagingDir: t.TempDir(), Transform: func(ctx context.Context, source, target clusterdata.Descriptor, raw []byte) ([]byte, error) {
+			node.transform.Add(1)
+			encoder, err := chunk.CPUCodec(target.Codec)
+			if err != nil {
+				return nil, backend.ErrNotSupported
+			}
+			var encoded bytes.Buffer
+			if _, err := encoder.Encode(ctx, raw, &encoded); err != nil {
+				return nil, err
+			}
+			return encoded.Bytes(), nil
+		}, Authorize: func(*http.Request, clusterdata.Operation, clusterdata.Transfer) error { return nil }, SignReceipt: func(r clusterdata.Receipt) (string, error) {
 			if _, err := b.Stat(context.Background(), clusterdata.ObjectKey(r.Descriptor)); err != nil {
 				return "", err
 			}
@@ -83,7 +98,12 @@ func newTopologyWithImport(t testing.TB, n int, fileImport bool) *topology {
 			t.Fatal(err)
 		}
 		node.h = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method == http.MethodPost && node.failTransform.Load() {
+				http.Error(w, "transform unavailable", http.StatusNotImplemented)
+				return
+			}
 			if r.Method == http.MethodPut {
+				node.puts.Add(1)
 				time.Sleep(time.Duration(node.putDelay.Load()))
 			}
 			if node.busy.Load() > 0 {

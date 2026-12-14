@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/lfhy/compactfs/fs/backend"
+	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/zeebo/xxh3"
 	bolt "go.etcd.io/bbolt"
 )
@@ -37,8 +38,12 @@ type ServerConfig struct {
 	// Zero uses DefaultRequestTimeout; callers may choose a larger bound.
 	RequestTimeout time.Duration
 	Authorize      func(*http.Request, Operation, Transfer) error
-	SignReceipt    func(Receipt) (string, error)
-	SignResponse   func(*http.Request, Operation, Transfer, http.Header) error
+	// Transform optionally encodes a locally stored raw representation into
+	// the exact target descriptor. A nil callback keeps old Data nodes fully
+	// compatible; Placement falls back to the ordinary payload PUT path.
+	Transform    func(context.Context, Descriptor, Descriptor, []byte) ([]byte, error)
+	SignReceipt  func(Receipt) (string, error)
+	SignResponse func(*http.Request, Operation, Transfer, http.Header) error
 	// MaintenancePath enables a durable object catalog and authenticated GC.
 	// Caller must stop HTTP handlers before Close. Empty disables management.
 	MaintenancePath string
@@ -226,8 +231,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	if s.serveManagement(w, r) {
 		return
 	}
-	if r.Method != http.MethodGet && r.Method != http.MethodPut && r.Method != http.MethodHead {
-		w.Header().Set("Allow", "GET, PUT, HEAD")
+	if r.Method != http.MethodGet && r.Method != http.MethodPut && r.Method != http.MethodHead && r.Method != http.MethodPost {
+		w.Header().Set("Allow", "GET, PUT, HEAD, POST")
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
@@ -244,6 +249,8 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 	op := Read
 	if r.Method == http.MethodPut || r.Method == http.MethodHead {
 		op = Write
+	} else if r.Method == http.MethodPost {
+		op = Transform
 	}
 	if err := s.cfg.Authorize(r, op, t); err != nil {
 		if code := authorizationCode(err); code != "" {
@@ -277,6 +284,18 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		defer unlock()
 		err = s.put(w, r, t)
+	} else if op == Transform {
+		if s.cfg.Transform == nil {
+			err = backend.ErrNotSupported
+		} else {
+			unlock, lockErr := s.lockObject(r.Context(), t.Descriptor.ObjectID)
+			if lockErr != nil {
+				writeError(w, lockErr)
+				return
+			}
+			defer unlock()
+			err = s.transform(w, r, t)
+		}
 	} else {
 		err = s.get(w, r, t)
 	}
@@ -414,6 +433,116 @@ func (s *Server) put(w http.ResponseWriter, r *http.Request, t Transfer) error {
 	return json.NewEncoder(w).Encode(receipt)
 }
 
+// transform reads the immutable raw source already present on this Data
+// node, encodes it locally and publishes the caller-supplied target
+// representation. The target descriptor is still checked byte-for-byte, so a
+// codec implementation which is not deterministic with the Meta-side
+// candidate simply causes the optional path to fail closed and the caller can
+// use the ordinary verified PUT path.
+func (s *Server) transform(w http.ResponseWriter, r *http.Request, target Transfer) error {
+	if r.ContentLength != 0 || target.UploadID == "" || target.AttemptID == "" || target.Descriptor.Codec == "raw" {
+		return ErrInvalid
+	}
+	source, err := NewRawDescriptor(target.Descriptor.NamespaceID, target.Descriptor.RawHash, target.Descriptor.RawSize)
+	if err != nil {
+		return err
+	}
+	stored, err := s.loadDescriptor(r.Context(), source.ObjectID)
+	if err != nil {
+		return err
+	}
+	if stored != source || target.Descriptor.NamespaceID != source.NamespaceID || target.Descriptor.RawHash != source.RawHash || target.Descriptor.RawSize != source.RawSize {
+		return ErrConflict
+	}
+	body, err := s.cfg.Backend.Get(r.Context(), ObjectKey(source))
+	if err != nil {
+		return err
+	}
+	raw := make([]byte, int(source.RawSize))
+	_, readErr := io.ReadFull(contextReader{r.Context(), body}, raw)
+	closeErr := body.Close()
+	if err := errors.Join(readErr, closeErr); err != nil {
+		return err
+	}
+	if chunk.Hash(raw) != source.RawHash {
+		return ErrIntegrity
+	}
+	encoded, err := s.cfg.Transform(r.Context(), source, target.Descriptor, raw)
+	if err != nil {
+		return err
+	}
+	if int64(len(encoded)) != target.Descriptor.EncodedSize || chunk.Hash(encoded) != target.Descriptor.EncodedHash {
+		return ErrIntegrity
+	}
+	if err := s.publishTransformed(r.Context(), target.Descriptor, encoded); err != nil {
+		return err
+	}
+	receipt := Receipt{Transfer: target, DurableAt: time.Now().UTC()}
+	if s.cfg.SignReceipt != nil {
+		receipt.Signature, err = s.cfg.SignReceipt(receipt)
+		if err != nil {
+			return err
+		}
+	}
+	s.puts.Add(1)
+	s.writtenBytes.Add(uint64(len(encoded)))
+	w.Header().Set("Content-Type", "application/json")
+	if s.cfg.SignResponse != nil {
+		if err = s.cfg.SignResponse(r, Transform, target, w.Header()); err != nil {
+			return err
+		}
+	}
+	return json.NewEncoder(w).Encode(receipt)
+}
+
+// publishTransformed has the same descriptor-first and inventory protection
+// ordering as PUT. It intentionally uses ImmutablePutter directly: the bytes
+// were produced from a local source and never arrived through an untrusted
+// request body, so a staging inode would only add a second local copy.
+func (s *Server) publishTransformed(ctx context.Context, d Descriptor, payload []byte) error {
+	intent, err := json.Marshal(d)
+	if err != nil {
+		return err
+	}
+	err = s.immutable.PutImmutable(ctx, descriptorKey(d.ObjectID), bytes.NewReader(intent), int64(len(intent)))
+	if errors.Is(err, backend.ErrExists) {
+		var existing Descriptor
+		existing, err = s.loadDescriptor(ctx, d.ObjectID)
+		if err == nil && existing != d {
+			err = ErrConflict
+		}
+	}
+	if err != nil {
+		return err
+	}
+	protectedUntil, err := s.recordInventory(ctx, d, time.Now().UTC(), true)
+	if err != nil {
+		return err
+	}
+	err = s.immutable.PutImmutable(ctx, ObjectKey(d), bytes.NewReader(payload), int64(len(payload)))
+	if errors.Is(err, backend.ErrExists) {
+		buf := acquireTransferBuffer()
+		err = s.verifyExisting(ctx, d, buf)
+		releaseTransferBuffer(buf)
+	}
+	if err != nil {
+		return err
+	}
+	if s.inventory != nil {
+		floor := s.cfg.ProtectionTTL
+		if floor > s.cfg.RequestTimeout {
+			floor = s.cfg.RequestTimeout
+		}
+		if !protectedUntil.After(time.Now().UTC().Add(floor)) {
+			_, err = s.recordInventory(ctx, d, time.Now().UTC(), true)
+			if err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 func (s *Server) get(w http.ResponseWriter, r *http.Request, t Transfer) error {
 	d, err := s.loadDescriptor(r.Context(), t.Descriptor.ObjectID)
 	if err != nil {
@@ -523,6 +652,8 @@ func writeError(w http.ResponseWriter, err error) {
 		status = http.StatusUnprocessableEntity
 	case errors.Is(err, context.Canceled):
 		return
+	case errors.Is(err, backend.ErrNotSupported):
+		status = http.StatusNotImplemented
 	}
 	http.Error(w, http.StatusText(status), status)
 }

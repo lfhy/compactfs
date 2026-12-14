@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/lfhy/compactfs/fs/backend"
 	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/cluster"
 )
@@ -116,6 +117,9 @@ func (c *Client) request(ctx context.Context, method, endpoint string, t Transfe
 		r.ContentLength = t.Descriptor.EncodedSize
 		r.Header.Set("Content-Type", "application/octet-stream")
 		r.Header.Set("Content-Encoding", "identity")
+	} else if method == http.MethodPost {
+		op = Transform
+		r.ContentLength = 0
 	}
 	if c.cfg.Authorize != nil {
 		if err = c.cfg.Authorize(r, op, t); err != nil {
@@ -165,6 +169,66 @@ func (c *Client) Put(ctx context.Context, node Node, t Transfer, body io.Reader)
 	}
 	if c.cfg.VerifyResponse != nil {
 		if err = c.cfg.VerifyResponse(resp, Write, t); err != nil {
+			return receipt, err
+		}
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxMetadataBytes+1))
+	if err != nil {
+		return receipt, err
+	}
+	if len(b) > maxMetadataBytes || json.Unmarshal(b, &receipt) != nil || receipt.Transfer != t || receipt.DurableAt.IsZero() {
+		return Receipt{}, ErrIntegrity
+	}
+	if c.cfg.VerifyReceipt != nil {
+		if err = c.cfg.VerifyReceipt(receipt); err != nil {
+			return Receipt{}, err
+		}
+	}
+	return receipt, nil
+}
+
+// Transform asks one Data node to encode the raw representation it already
+// stores into the exact target descriptor. It has no request body, so an old
+// Data node can reject the optional operation before touching storage and the
+// placement caller can safely fall back to Put.
+func (c *Client) Transform(ctx context.Context, node Node, t Transfer) (Receipt, error) {
+	var receipt Receipt
+	if err := t.Descriptor.Validate(c.cfg.MaxObjectBytes); err != nil {
+		return receipt, err
+	}
+	if t.Descriptor.Codec == "raw" || t.UploadID == "" || t.AttemptID == "" {
+		return receipt, ErrInvalid
+	}
+	if err := validateNode(node, t); err != nil {
+		return receipt, err
+	}
+	if err := c.acquire(ctx); err != nil {
+		return receipt, err
+	}
+	defer func() { <-c.slots }()
+	r, err := c.request(ctx, http.MethodPost, node.Endpoints[0], t, nil)
+	if err != nil {
+		return receipt, err
+	}
+	resp, err := c.http.Do(r)
+	if err != nil {
+		return receipt, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotImplemented || resp.StatusCode == http.StatusMethodNotAllowed || resp.StatusCode == http.StatusNotFound {
+		return receipt, backend.ErrNotSupported
+	}
+	if resp.StatusCode == http.StatusConflict {
+		return receipt, ErrConflict
+	}
+	if resp.StatusCode == http.StatusUnprocessableEntity {
+		return receipt, ErrIntegrity
+	}
+	if resp.StatusCode != http.StatusOK {
+		return receipt, responseError(resp)
+	}
+	if c.cfg.VerifyResponse != nil {
+		if err = c.cfg.VerifyResponse(resp, Transform, t); err != nil {
 			return receipt, err
 		}
 	}

@@ -28,6 +28,10 @@ func TestReplaceRepresentationPreservesOldReferenceUntilNamespaceCAS(t *testing.
 	if err := view.PutChunk(ctx, chunk.Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: int64(len(raw)), Codec: "raw"}, bytes.NewReader(raw)); err != nil {
 		t.Fatal(err)
 	}
+	var initialPuts int64
+	for _, node := range top.nodes {
+		initialPuts += node.puts.Load()
+	}
 	old, err := view.Lookup(ctx, key)
 	if err != nil {
 		t.Fatal(err)
@@ -57,6 +61,14 @@ func TestReplaceRepresentationPreservesOldReferenceUntilNamespaceCAS(t *testing.
 	}
 	if next.Descriptor.Codec != "gzip" || next.Reference() == old.Reference() {
 		t.Fatalf("replacement=%+v old=%+v", next, old)
+	}
+	var puts, transforms int64
+	for _, node := range top.nodes {
+		puts += node.puts.Load()
+		transforms += node.transform.Load()
+	}
+	if puts != initialPuts || transforms != int64(Replicas) {
+		t.Fatalf("replacement did not use local transforms: puts=%d initial=%d transforms=%d", puts, initialPuts, transforms)
 	}
 	if got := readObject(t, view, key); !bytes.Equal(got, encoded.Bytes()) {
 		t.Fatal("canonical placement did not return compacted bytes")
@@ -114,5 +126,54 @@ func TestReplaceRepresentationRejectsCorruptPayloadWithoutMutation(t *testing.T)
 	}
 	if got := readObject(t, view, key); !bytes.Equal(got, raw) {
 		t.Fatalf("raw object changed after rejected replacement: %q", got)
+	}
+}
+
+func TestReplaceRepresentationFallsBackWhenLocalTransformIsUnavailable(t *testing.T) {
+	top := newTopology(t, 3)
+	store := openVolumeStore(t, top, 16, 2)
+	view, err := store.Scope("replace-fallback")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	raw := bytes.Repeat([]byte("raw-first fallback payload "), 256)
+	hash := chunk.Hash(raw)
+	key, _ := chunk.Key(hash)
+	if err := view.PutChunk(ctx, chunk.Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: int64(len(raw)), Codec: "raw"}, bytes.NewReader(raw)); err != nil {
+		t.Fatal(err)
+	}
+	old, err := view.Lookup(ctx, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gzipCodec, err := chunk.CPUCodec("gzip")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var encoded bytes.Buffer
+	if _, err := gzipCodec.Encode(ctx, raw, &encoded); err != nil {
+		t.Fatal(err)
+	}
+	descriptor, err := clusterdata.NewScopedDescriptor(view.NamespaceID(), hash, int64(len(raw)), "gzip", encoded.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, node := range top.nodes {
+		node.failTransform.Store(true)
+	}
+	var initialPuts int64
+	for _, node := range top.nodes {
+		initialPuts += node.puts.Load()
+	}
+	if _, err := view.ReplaceRepresentation(ctx, key, old, descriptor, bytes.NewReader(encoded.Bytes())); err != nil {
+		t.Fatal(err)
+	}
+	var puts int64
+	for _, node := range top.nodes {
+		puts += node.puts.Load()
+	}
+	if puts != initialPuts+int64(Replicas) {
+		t.Fatalf("fallback did not upload target to all replicas: puts=%d initial=%d", puts, initialPuts)
 	}
 }

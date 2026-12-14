@@ -2192,3 +2192,4 @@ physical qualification remain open.
 反复 A/B。普通局部实现遵循根 AGENTS 的受影响包测试范围，文档提交只核对链接、命令、
 源码版本和实测原件；全仓测试、固定副本/RAID 矩阵、长测和正式性能资格不因文档更新
 重复运行。单次 GPU 路径结果必须保留 SHA、清理、`df -Th` 和未完成资格说明。
+2026-12-15 Added [Data local transform](data-local-transform-20261215.md): raw-first replacement may let same-RF3 Data nodes encode their local immutable raw source and return exact receipts; old/mismatched nodes retain the original PUT fallback. The document records unchanged descriptor/volume/Sync/confirmation boundaries and focused-only validation; it makes no cross-host, power-loss or formal performance claim.

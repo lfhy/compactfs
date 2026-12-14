@@ -41,6 +41,7 @@ type Operation string
 const (
 	Read      Operation = "read"
 	Write     Operation = "write"
+	Transform Operation = "data:transform"
 	Inventory Operation = "data:inventory"
 	Stat      Operation = "data:stat"
 	Delete    Operation = "data:delete"
@@ -58,6 +59,23 @@ type Descriptor struct {
 	WireVersion int    `json:"wire_version"`
 	EncodedHash string `json:"encoded_hash"`
 	EncodedSize int64  `json:"encoded_size"`
+}
+
+// NewRawDescriptor reconstructs the immutable raw representation identity
+// from its content identity. Raw objects are content addressed, so a Data
+// node can locate the source for an optional local transform without receiving
+// or trusting a second source descriptor from the caller.
+func NewRawDescriptor(namespaceID, rawHash string, rawSize int64) (Descriptor, error) {
+	if rawSize < 0 || ValidateNamespaceID(namespaceID) != nil {
+		return Descriptor{}, ErrInvalid
+	}
+	version := Version
+	if namespaceID != "" {
+		version = ScopedVersion
+	}
+	d := Descriptor{Version: version, NamespaceID: namespaceID, RawHash: rawHash, RawSize: rawSize, Codec: "raw", WireVersion: 1, EncodedHash: rawHash, EncodedSize: rawSize}
+	d.ObjectID = d.ID()
+	return d, d.Validate(0)
 }
 
 func NewDescriptor(rawHash string, rawSize int64, codec string, encoded []byte) (Descriptor, error) {
