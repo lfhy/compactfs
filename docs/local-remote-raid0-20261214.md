@@ -63,3 +63,13 @@ local core 的 staged queue 现在在 raw 持久化 job 仍在飞行、且 write
 立即恢复以释放 pin，避免优先级反转或容量死锁。该判断只读本地 atomic/缓存状态，
 不参与 namespace、placement、CAS、Sync、fsync 或确认结果。它是 GPU 远程写的存储
 争抢优化，仍需部署后的同规格真实路径测量；不会把异步排空当作写入确认。
+
+## 部署后单次诊断
+
+在 `fa5899ca` 纯 Go ELF 部署到 storage owner 和 `gpu-t1` client 后，沿用同一
+临时文件、`fio` 256 MiB / `bs=1M` / `iodepth=32` / `direct=1` 顺序写读流程，
+只跑一轮并在读回后比较 SHA-256。写入 `94,353,411 B/s`（`2.845 s`，十进制
+`94.353 MB/s`），读取 `114,276,481 B/s`（`2.349 s`，`114.276 MB/s`）；写前后
+SHA 相同，临时文件清理成功，GPU `df -Th /cpfs` 显示 `14T` 的 `fuse.compactfs`。
+这是真实 storage↔GPU 路径的单次诊断，不是正式性能资格；写入仍低于 100 MB/s，
+后续应继续针对持久化路径定位，不能重复无关的固定副本或全仓矩阵。
