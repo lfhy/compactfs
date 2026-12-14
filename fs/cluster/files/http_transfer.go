@@ -13,7 +13,7 @@ import (
 // Its trusted ticket and server lifetime bound every admission/lock/body wait.
 func (s *Server) serveTransfer(w http.ResponseWriter, r *http.Request) {
 	started := time.Now()
-	claims, _, err := s.cfg.Authority.VerifyCredentials(r.Header.Get(cluster.HeaderAccessKey), r.Header.Get(cluster.HeaderSecurityToken), s.cfg.NodeID)
+	claims, err := s.cfg.Authority.VerifyCredentialsForRequest(r, s.cfg.NodeID)
 	if err != nil {
 		http.Error(w, "invalid credentials", http.StatusForbidden)
 		return
@@ -51,7 +51,11 @@ func (s *Server) serveTransfer(w http.ResponseWriter, r *http.Request) {
 		finishIO()
 		cancel()
 	}()
-	r = r.WithContext(ctx)
+	// Keep the request pointer stable: VerifyCredentialsForRequest bound its
+	// derived secret to this exact request before the deadline context was
+	// installed. The assignment preserves that context while changing only the
+	// request's cancellation/deadline view.
+	*r = *r.WithContext(ctx)
 	// Expired admission or lock waits must not become an implicit HTTP 200
 	// once cleanup clears the expired keepalive connection deadlines.
 	defer func() {

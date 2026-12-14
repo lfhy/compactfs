@@ -322,6 +322,58 @@ type VerifiedRequest struct {
 // the exact immutable key/epoch view that verified the request.
 type verifiedRequestContextKey struct{}
 
+// verifiedCredentialsContextKey carries the already authenticated STS token
+// from an outer HTTP admission layer to the exact request that will validate
+// its operation/object signature. It never authorizes a request by itself:
+// VerifyRequest still checks scope, expiry and the request MAC. Binding the
+// request pointer and immutable Authority avoids re-parsing the same token
+// when a Files HTTP transfer first routes by namespace and then validates the
+// plan-specific object.
+type verifiedCredentialsContextKey struct{}
+
+type verifiedCredentialsContext struct {
+	authority  *Authority
+	request    *http.Request
+	claims     Claims
+	secret     string
+	accessKey  string
+	token      string
+	targetNode string
+}
+
+// VerifyCredentialsForRequest authenticates the request credentials and keeps
+// the derived secret on that exact request for a following VerifyRequest. The
+// operation/object scope and request MAC are still checked by VerifyRequest;
+// this method only avoids decoding the same STS token twice in one HTTP path.
+func (a *Authority) VerifyCredentialsForRequest(req *http.Request, targetNode string) (Claims, error) {
+	if req == nil {
+		return Claims{}, Error(CodeUnauthenticated, "request is required")
+	}
+	claims, secret, err := a.VerifyCredentials(req.Header.Get(HeaderAccessKey), req.Header.Get(HeaderSecurityToken), targetNode)
+	if err != nil {
+		return Claims{}, err
+	}
+	cached := &verifiedCredentialsContext{
+		authority: a, request: req, claims: claims, secret: secret,
+		accessKey: req.Header.Get(HeaderAccessKey), token: req.Header.Get(HeaderSecurityToken), targetNode: claims.Grant.TargetNodeID,
+	}
+	*req = *req.WithContext(context.WithValue(req.Context(), verifiedCredentialsContextKey{}, cached))
+	return claims, nil
+}
+
+func verifiedCredentials(req *http.Request, authority *Authority, targetNode string) (Claims, string, bool) {
+	if req == nil || authority == nil {
+		return Claims{}, "", false
+	}
+	cached, ok := req.Context().Value(verifiedCredentialsContextKey{}).(*verifiedCredentialsContext)
+	if !ok || cached == nil || cached.authority != authority || cached.request != req || cached.secret == "" ||
+		cached.accessKey != req.Header.Get(HeaderAccessKey) || cached.token != req.Header.Get(HeaderSecurityToken) || cached.targetNode != targetNode ||
+		cached.claims.Grant.TargetNodeID != targetNode || !time.Now().Before(cached.claims.Grant.Expires) {
+		return Claims{}, "", false
+	}
+	return cached.claims, cached.secret, true
+}
+
 type verifiedRequestContext struct {
 	authority  *Authority
 	request    *http.Request
@@ -428,9 +480,13 @@ func SignRequest(req *http.Request, credentials Credentials, scope RequestScope)
 func (a *Authority) VerifyRequest(req *http.Request, targetNodeID, operation string, object ObjectScope) (VerifiedRequest, error) {
 	accessKey := req.Header.Get(HeaderAccessKey)
 	securityToken := req.Header.Get(HeaderSecurityToken)
-	claims, secret, err := a.VerifyCredentials(accessKey, securityToken, targetNodeID)
-	if err != nil {
-		return VerifiedRequest{}, err
+	claims, secret, cached := verifiedCredentials(req, a, targetNodeID)
+	if !cached {
+		var err error
+		claims, secret, err = a.VerifyCredentials(accessKey, securityToken, targetNodeID)
+		if err != nil {
+			return VerifiedRequest{}, err
+		}
 	}
 	if claims.Grant.Operation != operation {
 		return VerifiedRequest{}, Error(CodePermissionDenied, "operation outside grant")

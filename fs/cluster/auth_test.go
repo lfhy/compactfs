@@ -72,6 +72,39 @@ func TestCredentialsNodeScopeAndRequestTampering(t *testing.T) {
 	}
 }
 
+func TestVerifiedCredentialsReuseStillRequiresRequestScopeMAC(t *testing.T) {
+	a, _ := testAuthority(t)
+	grant := testGrant()
+	credentials, err := a.Issue("alice", grant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := RequestScope{TargetNodeID: "data-a", Operation: "read", Object: grant.Objects[0], RequestID: "cached-1"}
+	req, err := http.NewRequest(http.MethodGet, "http://gateway/nodes/data-a/v1/data/object", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := SignRequest(req, credentials, scope); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := a.VerifyCredentialsForRequest(req, "data-a"); err != nil {
+		t.Fatal(err)
+	}
+	if verified, err := a.VerifyRequest(req, "data-a", "read", scope.Object); err != nil || verified.Claims.Principal != "alice" {
+		t.Fatalf("cached verification: %#v %v", verified, err)
+	}
+	changed := req.Clone(context.Background())
+	changed.Header.Set(HeaderRequestID, "cached-2")
+	if _, err := a.VerifyRequest(changed, "data-a", "read", scope.Object); err == nil {
+		t.Fatal("changed request unexpectedly reused cached credentials")
+	}
+	changed = req.Clone(context.Background())
+	changed.Header.Set(HeaderObjectHash, strings.Repeat("b", 32))
+	if _, err := a.VerifyRequest(changed, "data-a", "read", scope.Object); err == nil {
+		t.Fatal("changed object unexpectedly reused cached credentials")
+	}
+}
+
 func TestMacTextFieldsMatchesByteFields(t *testing.T) {
 	fields := []string{"", "ascii", "含有 UTF-8", "末尾"}
 	bytesFields := make([][]byte, len(fields))
