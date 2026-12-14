@@ -104,3 +104,15 @@ JSON 已清理，清理检查通过。写入仍低于 100 MB/s；请求级 STS s
 可宣称的端到端改进，后续应停止这条微优化，转向已测量的控制/持久化等待定位。
 这仍只是 storage↔GPU 真实路径诊断，不是跨物理机、掉电或正式性能资格；不再重复
 该 FIO 或无关固定副本矩阵。
+
+## `b70faaaa` 部署后单次诊断
+
+`b70faaaa` 将 raw 临时文件的 Linux 同步切换为 `fdatasync`，并保留 rename 后的
+分片目录 fsync；部署到同一 storage owner 与 `gpu-t1` `/cpfs` 后，唯一有效的同规格
+256 MiB / `bs=1M` / `iodepth=32` / `direct=1` 顺序 FIO 一轮测得写入
+`90,779,660 B/s`（`2.957 s`，十进制 `90.780 MB/s`），读取
+`116,660,345 B/s`（`2.301 s`，`116.660 MB/s`）。SHA-256 前后为
+`acc6a408b64cf39b230694b2a18965e1ac219a44f311f7ad3f141bad1a357cd2`，临时文件和
+JSON 已清理，清理检查通过，`df -Th /cpfs` 仍为 `14T fuse.compactfs`。本轮没有
+形成端到端改善证据；`fdatasync` 仅作为保持确认边界的局部 raw-cache 优化保留，
+写入目标仍 OPEN，后续转向 HTTP/control 固定往返定位，不重复该 FIO。
