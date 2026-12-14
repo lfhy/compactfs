@@ -80,3 +80,14 @@ fs/core 现在记录 raw admission/completion，并在最近一次 raw 活跃后
 时立即绕过 quiet window 以释放 pin，避免容量死锁。该判断只参与本地调度，不参与
 namespace、placement、CAS、Sync、fsync 或确认结果；它是 GPU 远程写的争抢优化，
 不把异步排空当作写入确认。
+
+## `98c9b2b8` 部署后单次诊断
+
+`98c9b2b8` 纯 Go ELF 部署到 storage owner 和 `gpu-t1` client 后，按同一
+256 MiB / `bs=1M` / `iodepth=32` / `direct=1` 顺序 FIO 流程完成一轮：写入
+`92,182,505 B/s`（`2.912 s`，十进制 `92.183 MB/s`），读取
+`116,914,397 B/s`（`2.296 s`，`116.914 MB/s`）。SHA-256 前后相同，临时文件
+清理成功，GPU `df -Th /cpfs` 仍显示 `14T` 的 `fuse.compactfs`。第一次尝试因
+执行器 30 秒会话边界未取得结果，不计入指标；本轮是唯一有效的同规格诊断，不是
+正式性能资格。写入未达到 100 MB/s，静默窗口不构成改进证据；下一步应定位剩余
+的控制/持久化等待，不再重复该 FIO 或无关矩阵。
