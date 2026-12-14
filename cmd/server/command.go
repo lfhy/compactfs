@@ -71,6 +71,7 @@ type Command struct {
 	maintenanceGC                                                                                                bool
 	allowRaftWALCompaction                                                                                       bool
 	authorityControlOnly                                                                                         bool
+	localExport                                                                                                  bool
 	auditLog                                                                                                     string
 	membershipApproval                                                                                           string
 	authorityGroupCommitWindow                                                                                   time.Duration
@@ -477,6 +478,9 @@ func (c *Command) Run(...string) (result error) {
 	if cfg.Role != c.action && !(c.action == "promote" && cfg.Role == "meta") {
 		return fmt.Errorf("%s 配置不能启动 %s 服务", cfg.Role, c.action)
 	}
+	if c.action == "meta" && c.localExport {
+		return c.runLocalExport(ctx, cfg)
+	}
 	if c.action == "meta" || c.action == "data" {
 		diagnostics, err := c.startPprof(ctx)
 		if err != nil {
@@ -528,6 +532,7 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 		c.compression = bindClusterCompressionFlags(flags, false)
 		if c.action == "meta" {
 			c.eventual = bindEventualMetaFlags(flags)
+			flags.BoolConfigVar(&c.localExport, "local-export", "meta", "local_export", false, "把当前 storage backend 作为单机远程 namespace 服务；不启动 placement、RF3 Data 或 Meta consensus")
 			flags.BoolConfigVar(&c.allowRaftWALCompaction, "allow-raft-wal-compaction", "meta.raft", "allow_wal_compaction", false, "显式允许 admin Raft WAL 前缀回收；默认关闭，不自动触发")
 			flags.BoolConfigVar(&c.authorityControlOnly, "authority-control-only", "meta.authority", "control_only", false, "只启动已持有迁移 fence+operation 的 Authority 控制面，供 stopped-target rollback 恢复；默认关闭，不打开 Files/store/lease")
 			flags.StringConfigVar(&c.auditLog, "audit-log", "meta.audit", "log", "", "高风险 admin 变更的追加审计日志路径；每次先 fsync intent 再执行")

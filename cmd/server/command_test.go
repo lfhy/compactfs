@@ -87,7 +87,7 @@ func TestMetaAuthorityGroupCommitFlags(t *testing.T) {
 		"--authority-group-commit-callers", "8",
 		"--authority-deferred-native-wal",
 		"--publish-close-coalesce-window", "3ms",
-		"--raw-first", "--raw-first-workers", "3"); err != nil {
+		"--raw-first", "--raw-first-workers", "3", "--local-export"); err != nil {
 		t.Fatal(err)
 	}
 	if command.authorityGroupCommitWindow != 25*time.Millisecond || command.authorityGroupCommitCallers != 8 {
@@ -105,6 +105,9 @@ func TestMetaAuthorityGroupCommitFlags(t *testing.T) {
 	if !command.rawFirst || command.rawFirstWorkers != 3 {
 		t.Fatalf("raw-first flags enabled=%t workers=%d", command.rawFirst, command.rawFirstWorkers)
 	}
+	if !command.localExport {
+		t.Fatal("local-export flag was not parsed")
+	}
 	auto := &Command{}
 	if err := auto.Init("meta", "-c", config, "--publish-close-coalesce-auto"); err != nil {
 		t.Fatal(err)
@@ -118,6 +121,9 @@ func TestMetaAuthorityGroupCommitFlags(t *testing.T) {
 	}
 	if defaultRaw.rawFirst || defaultRaw.rawFirstWorkers != 2 {
 		t.Fatalf("raw-first defaults enabled=%t workers=%d", defaultRaw.rawFirst, defaultRaw.rawFirstWorkers)
+	}
+	if defaultRaw.localExport {
+		t.Fatal("local-export default was enabled")
 	}
 	invalidRaw := &Command{}
 	if err := invalidRaw.Init("meta", "-c", config, "--raw-first-workers", "33"); err == nil {

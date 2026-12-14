@@ -2362,3 +2362,4 @@ passed on disk4; evidence remains same-host local operator-gate only.
 2026-12-14 LATEST（远程容量）：最新条目见本文件末尾；下一步只推进 GPU 固定 RAID0 远程读写。
 
 交接记录保持追加式账本；容量能力提交已完成，后续切换步骤另行成独立提交。
+2026-12-14 CLOSED scoped（单 owner 远程 RAID0 导出）：新增 `server meta --local-export`，显式打开一个本地 storage runtime 并通过 Files 直接导出；不启动 placement、RF3 Data 或 Meta consensus，保留 static Meta identity、metadata lock、本地 raw writeback 和 StatFS。新增真实命名空间/容量/写读测试；生产 `/cpfs` 尚未切换，GPU 旧 RF3 服务仍未被替换，本项不构成跨机或 100MB/s PASS。见 [记录](../../docs/local-remote-raid0-20261214.md)。

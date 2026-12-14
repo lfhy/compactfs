@@ -1949,3 +1949,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-14 Next（GPU 远程 RAID0 性能）：不要再跑固定副本数矩阵。实现显式单存储服务器远程导出模式，让本地固定 RAID0 backend 由一个 Files 服务独占，存储机与 GPU 都用 remote client 访问同一 namespace；先做 isolated startup/lock 验证，再切换实际 `/cpfs`。随后把 FUSE 默认 remote MaxWrite 提升到服务端协商的 `MaxIO`（当前 1MiB→4MiB 上限由内核裁剪），用一次受控 GPU 顺序读写诊断定位剩余瓶颈。不得并发打开本地 metadata，不能删 `/data1` 或用户数据。
 
 后续工作必须先完成单机服务隔离与锁验证，再触碰实际挂载。
+2026-12-14 Next（GPU 远程 RAID0）：先在 storage host 停止本地 core mount 并以 `--local-export` 独占原 RAID0 metadata/backend，再让 storage host 与 GPU 都挂载同一个 Files endpoint；切换前检查 `/cpfs` 使用者，禁止触碰 `/data1`。确认两端 namespace、`df -Th` 和小规模读写后，做一次受控 GPU 网络诊断，才继续优化 FUSE/HTTP 瓶颈。

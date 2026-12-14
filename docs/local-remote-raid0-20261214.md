@@ -1,0 +1,37 @@
+# 固定 RAID0 的单机远程 namespace 导出
+
+`server meta --local-export` 是一个显式的单机部署模式：服务进程直接打开当前
+`storage` profile，独占 metadata、cache 和 backend，并把同一个 `core.FileSystem`
+通过 `fs/cluster/files` 导出。它不启动 Meta consensus、placement store、RF3 Data
+注册或 Data 副本修复；分布式 Multi-Writer 的默认服务路径没有改变。
+
+## 共享视图
+
+固定阵列只能由一个 CompactFS core owner 打开。存储服务器本机的 `/cpfs` 和
+`gpu-t1.ihep.ac.cn:/cpfs` 都必须是 Files client，指向同一个 `local-export`
+监听地址，并使用同一套 metadata/backend。不能让本地 core mount 与远程服务同时
+持有同一 metadata 锁，也不能让 GPU 继续连接旧 RF3 Gateway/Meta。
+
+推荐切换顺序：
+
+1. 检查 `/cpfs` 使用者，停止并卸载存储机上的旧本地 core mount；不停止用户服务，
+   不删除任何 `/data1` 内容。
+2. 用原 RAID0 `storage` profile 和同一 Meta 静态身份启动
+   `server meta --local-export --external-auth=false`。配置中的 consensus/weighted
+   字段只作为身份文件兼容信息读取，不会启动共识或副本。
+3. 存储机重新以 remote client 挂载 `/cpfs`，GPU client 也指向该服务；两端看到同一
+   namespace、inode 和 chunk 数据。
+4. 通过 `df -Th /cpfs` 检查 Files `volume` 的 `StatFS` 容量采样；服务端报告的是
+   RAID0 成员容量合计（logical 模式仍按逻辑用量计算），旧 Files peer 没有该字段时
+   会显式保持 unknown，而不是伪造零容量。
+
+## 写入与性能边界
+
+本模式沿用 local core 的 bounded raw writeback：本地 `fsync` 只确认本地可恢复
+raw 数据，后台 worker 再编码并提交固定 backend；`sync-mode=backend` 或显式
+`compactfs sync` 才等待后台提交。`--raw-first` 不适用于本模式，因为它依赖
+分布式 placement 的异步 compactor；这里不把异步后台排空误报为远程写入确认。
+
+本提交只闭合 namespace/容量/服务拥有关系，尚未声称 GPU 跨物理机吞吐达到
+100 MB/s。正式性能测试仍须使用 `/srv/compactfs-xfs/disk2`、`disk4` 的隔离数据，
+并单独记录 client write 返回、本地 fsync 和后台排空时间。

@@ -1949,3 +1949,4 @@ qualification is claimed.
 2026-12-14 CLOSED scoped / GPU deployment OPEN（remote StatFS）：远程 Files `volume` 与 Client 已增加可选 `core.FSStats`，FUSE `df -Th` 不再因缺容量 RPC 固定显示 0；old peer/unsupported backend 仍显式 unknown。当前真实 GPU `/cpfs` 仍连接旧 RF3 namespace，尚未切换到存储机固定 RAID0 namespace，因此共享视图、远程吞吐和正式跨机性能仍 OPEN；本步没有伪造性能结论。
 
 本项不构成 GPU 远程吞吐或跨物理机资格。
+2026-12-14 OPEN（GPU 远程 RAID0）：本地 `/cpfs` 仍由旧 core mount 持有，GPU `/cpfs` 仍连接旧 RF3 namespace；`--local-export` 代码和隔离测试已完成但尚未执行生产切换。共享命名空间、真实跨机吞吐、旧服务停机窗口和最终 `df -Th` 结果仍待受控部署，不能用现有 14T 占位容量或 loopback 测试冒充完成。
