@@ -58,6 +58,7 @@
 
 - `pool.go` 提供有界进程内任务池、入队取消、错误传播与排空。
 - `durable.go` 提供逐层持久创建目录和目录项同步，被 backend、元数据和 raw 缓存复用。
+- `SyncFileData` 在 Linux 使用 `fdatasync` 持久化文件内容/长度，其他平台回退完整 `File.Sync`；它不替代新名字发布后的 `SyncDir`。
 - `state_lock_*.go` 提供跨进程非阻塞状态所有权锁；Unix 使用标准库 syscall.flock，
   其他平台显式拒绝。成功后调用方拥有锁 FD，须调用可重复的 release；释放不删除锁 inode，
   防止旧等待者与新持有者分别锁不同文件。锁不代替业务路径校验或事务。

@@ -340,7 +340,11 @@ func (s *Store) publishReserved(ctx context.Context, key string, data []byte, pi
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := tmp.Sync(); err != nil {
+	// The raw bytes and file length must reach stable storage before the
+	// namespace can reference this name. fdatasync avoids flushing unrelated
+	// timestamp/inode metadata on Linux; the directory sync below still makes
+	// the rename durable and remains part of the publication boundary.
+	if err := utils.SyncFileData(tmp); err != nil {
 		return err
 	}
 	if err := tmp.Close(); err != nil {

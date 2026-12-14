@@ -5,6 +5,7 @@
 ## 架构与开发思路
 
 - `store.go` 管理容量预留、raw 文件、pin、恢复与 clean 淘汰；`directory.go` 复用分片目录 FD 并合并目录同步。
+- raw 临时文件在 rename 前通过 `utils.SyncFileData` 持久化内容和文件长度；Linux 使用 `fdatasync`，其他平台回退 `File.Sync`。rename 后仍必须完成分片目录 fsync，不能把这条局部优化描述成省略 raw 或目录持久化。
 - `journal.go` 提供同一 owner 锁下的有界追加帧文件；预留后才能改变内存，Append 不复制请求到 Go 堆，Sync 建立掉电边界。CRC32C 验证完整帧，重开仅截掉不完整尾帧；Reset 以新 epoch 原子换文件，调用方先持久提交消费结果及 epoch 标记。供 core 的显式 journal 历史模式使用，日志容量单列，不与 raw pin/淘汰混淆。
 - 不负责压缩或 backend 上传；由 core 在元数据替换持久化后调用 Unpin。
 - 不同 hash 可以并行落盘，相同 hash 合并写入但各等待者的 pin 独立保留；预留必须计入预算并在失败时归还。
