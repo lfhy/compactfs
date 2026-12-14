@@ -129,3 +129,16 @@ raw-cache 候选部署后的单次真实路径诊断；本轮写入超过 100 MB
 样本，不能据此宣称稳定、正式性能、跨物理机或掉电资格，也不再重复这轮 FIO。
 后续停止 raw-cache 微调，若继续优化应先有新的受影响路径证据，再只改一个可验证
 的 HTTP/control 或本地等待点。
+
+## Local-export 多 chunk 控制往返（2026-12-15）
+
+`server meta --local-export` 以前把 Files `MaxIO` 降到固定 chunk（部署配置为
+64 KiB），所以兼容 HTTP 的 1 MiB 写入会被客户端拆成多次 `write.plan` 和 body/ACK。
+本步保持 Files 的有界协议上限（4 MiB），让本地 core 的既有 `DataFile.WriteAt`
+自行拆分跨 chunk body；完整请求仍只做一次长度/hash 校验和一次 ACK，raw writeback、
+fsync、关闭/quiesce 与错误语义未变。placement/direct 服务仍保持 chunk 对齐限制。
+
+受影响的 `TestLocalExportSharesOneNamespaceAndCapacity` 用跨 chunk body 和 HTTP 计数
+确认只产生一个 file transfer，读回字节完全一致；这是控制往返机制测试，不是 GPU
+吞吐或正式性能资格。按范围只运行该测试、必要 race、受影响包 vet 和纯 Go build，
+不重复 FIO、固定副本矩阵或长测。

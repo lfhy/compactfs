@@ -1,18 +1,32 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/lfhy/compactfs/fs/cluster"
 	clusterfs "github.com/lfhy/compactfs/fs/cluster/files"
 )
+
+type localExportRequestCounter struct {
+	base  http.RoundTripper
+	files atomic.Int64
+}
+
+func (c *localExportRequestCounter) RoundTrip(r *http.Request) (*http.Response, error) {
+	if len(r.URL.Path) >= len("/v1/files/") && r.URL.Path[:len("/v1/files/")] == "/v1/files/" {
+		c.files.Add(1)
+	}
+	return c.base.RoundTrip(r)
+}
 
 func TestLocalExportSharesOneNamespaceAndCapacity(t *testing.T) {
 	roles := initializedCluster(t)
@@ -82,11 +96,13 @@ func TestLocalExportSharesOneNamespaceAndCapacity(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}
 
+	counter := &localExportRequestCounter{base: http.DefaultTransport}
 	client, err := clusterfs.Dial(context.Background(), clusterfs.ClientConfig{
 		Server:          "http://" + address,
 		ClusterID:       clientConfig.ClusterID,
 		AccessKeyID:     clientConfig.AccessKeyID,
 		SecretAccessKey: clientConfig.SecretAccessKey,
+		HTTPClient:      &http.Client{Transport: counter},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -100,13 +116,17 @@ func TestLocalExportSharesOneNamespaceAndCapacity(t *testing.T) {
 		t.Fatalf("invalid exported capacity: %+v", stats)
 	}
 
-	body := []byte("hello cpfs")
+	body := bytes.Repeat([]byte("hello cpfs across the local chunk window\n"), (128<<10)/41)
 	file, err := client.CreateData(context.Background(), 1, "shared", int64(len(body)))
 	if err != nil {
 		t.Fatal(err)
 	}
+	filesBefore := counter.files.Load()
 	if _, err := file.WriteAt(context.Background(), body, 0); err != nil {
 		t.Fatal(err)
+	}
+	if got := counter.files.Load() - filesBefore; got != 1 {
+		t.Fatalf("multi-chunk local write used %d body transfers, want one (and therefore one write.plan)", got)
 	}
 	if err := file.Sync(context.Background(), false); err != nil {
 		t.Fatal(err)

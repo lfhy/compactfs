@@ -62,10 +62,13 @@ func (c *Command) runLocalExport(ctx context.Context, cfg cluster.Config) (resul
 	// backend locks only after the Files server has stopped accepting requests.
 	defer func() { result = errors.Join(result, runtime.Close()) }()
 
+	// The local core already splits a DataFile.WriteAt across fixed chunks.
+	// Keep the compatibility HTTP window at the bounded protocol maximum so a
+	// remote 1 MiB write does not pay one control `write.plan` round trip per
+	// 64 KiB raw chunk. The write body, hash/ACK and core durability barriers
+	// remain per request; distributed placement/direct services keep their own
+	// chunk-aligned limits.
 	maxIO := clusterfs.DefaultMaxIO
-	if chunkSize := runtime.FileSystem.ChunkSize(); chunkSize > 0 && chunkSize < maxIO {
-		maxIO = chunkSize
-	}
 	files, err := clusterfs.NewServer(clusterfs.ServerConfig{
 		FileSystem:       runtime.FileSystem,
 		Authority:        authority,
