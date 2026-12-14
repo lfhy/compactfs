@@ -1,3 +1,5 @@
+2026-12-15 Added [raw-first scanner scheduling](writepath-raw-first-scanner-20261215.md): periodic recovery snapshots now defer while the bounded compactor has queued/in-flight work, avoiding duplicate namespace cloning during foreground raw writes; the next tick after drain still scans. Validate only the affected raw-first package tests/race and documentation links; do not rerun FIO, fixed-replica or long matrices.
+
 2026-12-15 Added [remote FUSE MaxWrite negotiation](remote-fuse-maxwrite-20261215.md): zero `MaxWrite` follows the immutable Files `MaxIO` handshake, explicit limits and unknown wrappers remain compatible, and reconnect rejects a changed bound. This is a transport scheduling note only; validate links and the affected normal/race tests, with no GPU FIO, fixed-replica matrix or long test.
 
 2026-12-15 Raw-first worker accounting docs: the capability record now documents `AsyncCompactor.Stats` as process-local diagnostic counters only; link and wording checks must preserve the RF3/namespace confirmation boundary and avoid performance claims.

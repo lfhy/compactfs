@@ -1,3 +1,5 @@
+2026-12-15 Next (raw-first scanner): keep the deferred periodic scan; if another raw-first optimization is attempted, it must target a measured placement/compute or foreground write boundary and preserve recovery/CAS. Validate only affected normal/race/vet/build; do not repeat FIO, fixed-replica or long matrices without a new source target.
+
 2026-12-15 Next (raw-first): worker accounting is now observable without changing consistency. Do not run broad matrices; if continuing this lane, use the counters in one affected failure/recovery test or implement a source-level placement/compute reduction that removes the measured second RF3 upload while preserving all confirmation edges.
 
 2026-12-15 Next (raw-first): placement-CAS-before-namespace-CAS crash recovery is now covered; do not repeat that or unrelated fixed-replica/long matrices. Continue only with a source-level raw-first or remote-write boundary improvement, affected-package normal/race/vet/build validation, and one later diagnostic if a new measured target justifies it.

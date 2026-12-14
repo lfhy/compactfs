@@ -266,9 +266,23 @@ func (c *AsyncCompactor) scanner() {
 		case <-c.ctx.Done():
 			return
 		case <-ticker.C:
+			// A queued or in-flight task already came from a committed raw
+			// reference. Taking another full namespace snapshot while the
+			// worker is busy only duplicates allocation and competes with the
+			// foreground raw path. Keep the periodic scan as the recovery
+			// boundary, but defer this tick until the local work has drained.
+			if c.hasPendingWork() {
+				continue
+			}
 			_, _ = c.ScanOnce(c.ctx)
 		}
 	}
+}
+
+func (c *AsyncCompactor) hasPendingWork() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.known) != 0
 }
 
 func (c *AsyncCompactor) worker() {

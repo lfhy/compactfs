@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -17,11 +18,13 @@ import (
 )
 
 type compactorNamespaceStub struct {
-	mu   sync.Mutex
-	data meta.Snapshot
+	mu        sync.Mutex
+	data      meta.Snapshot
+	snapshots atomic.Uint64
 }
 
 func (n *compactorNamespaceStub) Snapshot() meta.Snapshot {
+	n.snapshots.Add(1)
 	n.mu.Lock()
 	defer n.mu.Unlock()
 	copy := meta.Snapshot{Version: n.data.Version, NextInode: n.data.NextInode, Entries: make(map[uint64]meta.Entry, len(n.data.Entries))}
@@ -205,6 +208,54 @@ func TestAsyncCompactorWaitsForQuietPeriod(t *testing.T) {
 	compactor.mu.Unlock()
 	if ref := waitForCompacted(t, namespace, placement); ref.Codec != "gzip" {
 		t.Fatalf("unexpected compacted ref=%+v", ref)
+	}
+}
+
+func TestAsyncCompactorSkipsPeriodicSnapshotWhileWorkPending(t *testing.T) {
+	raw := bytes.Repeat([]byte("pending snapshot raw-first "), 256)
+	namespace, placement, _ := newCompactorStubs(t, raw)
+	entered := make(chan struct{})
+	release := make(chan struct{})
+	var enterOnce sync.Once
+	compactor, err := NewAsyncCompactor(AsyncCompactorConfig{
+		Namespace: namespace, Placement: placement, Codec: testGzipCodec(t),
+		Workers: 1, QueueDepth: 4, ScanInterval: 5 * time.Millisecond,
+		QuietPeriod: time.Millisecond,
+		Gate: func(ctx context.Context) error {
+			enterOnce.Do(func() { close(entered) })
+			select {
+			case <-release:
+				return nil
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = compactor.Close(context.Background()) }()
+	select {
+	case <-entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("compactor did not enter the pending task")
+	}
+	initial := namespace.snapshots.Load()
+	time.Sleep(40 * time.Millisecond)
+	if got := namespace.snapshots.Load(); got != initial {
+		t.Fatalf("periodic scanner took a snapshot with pending work: before=%d after=%d", initial, got)
+	}
+	close(release)
+	ref := waitForCompacted(t, namespace, placement)
+	if ref.Codec != "gzip" {
+		t.Fatalf("pending task did not complete after scan deferral: %+v", ref)
+	}
+	deadline := time.Now().Add(time.Second)
+	for time.Now().Before(deadline) && namespace.snapshots.Load() <= initial {
+		time.Sleep(time.Millisecond)
+	}
+	if got := namespace.snapshots.Load(); got <= initial {
+		t.Fatal("periodic scanner did not resume after pending work drained")
 	}
 }
 

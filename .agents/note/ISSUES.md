@@ -1,3 +1,5 @@
+2026-12-15 CLOSED scoped (raw-first scanner scheduling): periodic recovery no longer clones the full namespace while queued/in-flight compaction work is present; the next timer tick after drain still scans. This is local allocation/contention reduction only. Cross-host, physical power-loss, remote codec parity and formal performance remain open.
+
 2026-12-15 CLOSED scoped (raw-first worker accounting): `AsyncCompactor.Stats` records queue drops, scans, retry attempts, completions and terminal failures with atomics; focused retry coverage passes. Counters are local diagnostics, not durable progress or formal performance evidence.
 
 2026-12-15 CLOSED scoped (raw-first placement prefix): a real child SIGKILL after placement representation CAS and before namespace CAS is recovered by replacement startup scan without a second RF3 upload; namespace mapping, gzip descriptor and readback converge. Physical power loss, cross-host, remote compute and formal performance remain open.
