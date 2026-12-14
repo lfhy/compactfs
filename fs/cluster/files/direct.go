@@ -432,6 +432,17 @@ func (s *Server) makeDirectPlan(ctx context.Context, p cluster.Principal, q requ
 	return s.makeDirectPlanWithVersion(ctx, p, q, f, e, core.ExternalVersion(e), writing)
 }
 
+// directWriteVersion binds raw-first direct plans to logical chunk identity.
+// Representation-only CAS changes from the independent compactor must not
+// invalidate an append, while legacy synchronous plans retain the complete
+// representation-sensitive ExternalVersion token.
+func (s *Server) directWriteVersion(e meta.Entry) string {
+	if s.asyncCompactionEnabled() {
+		return core.ExternalLogicalVersion(e)
+	}
+	return core.ExternalVersion(e)
+}
+
 func (s *Server) makeDirectPlanWithVersion(ctx context.Context, p cluster.Principal, q request, f *sharedFile, e meta.Entry, version string, writing bool) (directPlan, error) {
 	if q.GrantFormat != 0 && q.GrantFormat != 1 && q.GrantFormat != directGrantFormat {
 		return directPlan{}, syscall.EPROTONOSUPPORT
@@ -580,6 +591,9 @@ func (s *Server) renewWriteLease(ctx context.Context, l *writeLease, q request) 
 func (s *Server) directHandle(ctx context.Context, p cluster.Principal, method string, q request, f *sharedFile) (reply, error) {
 	if s.cfg.Store == nil {
 		return failure(syscall.ENOSYS), nil
+	}
+	if s.asyncCompactionEnabled() {
+		ctx = core.WithExternalLogicalVersion(ctx)
 	}
 	ef, ok := f.file.(externalFile)
 	if !ok {

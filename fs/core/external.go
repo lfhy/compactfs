@@ -8,6 +8,7 @@ import (
 	"os"
 	"reflect"
 	"sort"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -50,6 +51,93 @@ func ExternalVersion(e meta.Entry) string {
 	return chunk.Hash(b)
 }
 
+// ExternalLogicalVersion is the representation-insensitive direct-write
+// token used only by the opt-in raw-first path. It includes inode metadata,
+// xattrs and each chunk's logical raw identity, but intentionally omits the
+// placement representation (codec, stored size and locator). A background
+// compactor may therefore replace raw with gzip without invalidating a writer
+// that is publishing a different window or extending EOF. Ordinary external
+// and conditional metadata operations continue to use ExternalVersion.
+const externalLogicalVersionPrefix = "compactfs-logical-v1:"
+
+type externalLogicalVersionContextKey struct{}
+
+// WithExternalLogicalVersion marks a server-side direct operation as using
+// the representation-insensitive raw-first token. The marker is request
+// scoped; it is never persisted or accepted from a client payload.
+func WithExternalLogicalVersion(ctx context.Context) context.Context {
+	return context.WithValue(ctx, externalLogicalVersionContextKey{}, true)
+}
+
+func externalLogicalVersionEnabled(ctx context.Context) bool {
+	value, _ := ctx.Value(externalLogicalVersionContextKey{}).(bool)
+	return value
+}
+
+func directExternalVersion(ctx context.Context, e meta.Entry) string {
+	if externalLogicalVersionEnabled(ctx) {
+		return ExternalLogicalVersion(e)
+	}
+	return ExternalVersion(e)
+}
+
+func ExternalLogicalVersion(e meta.Entry) string {
+	type xattr struct {
+		Name  []byte
+		Value []byte
+	}
+	names := make([]string, 0, len(e.Xattrs))
+	for name := range e.Xattrs {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	xattrs := make([]xattr, 0, len(names))
+	for _, name := range names {
+		xattrs = append(xattrs, xattr{[]byte(name), e.Xattrs[name]})
+	}
+	type logicalRef struct {
+		Hash     string
+		RawSize  int64
+		Manifest []byte `json:"manifest,omitempty"`
+	}
+	refs := make([]logicalRef, len(e.Chunks))
+	for i, r := range e.Chunks {
+		refs[i] = logicalRef{Hash: r.Hash, RawSize: r.RawSize, Manifest: []byte(r.Manifest)}
+	}
+	e.Chunks = nil
+	e.Nlink = 0
+	b, _ := json.Marshal(struct {
+		Entry  meta.Entry
+		Refs   []logicalRef
+		Xattrs []xattr
+	}{e, refs, xattrs})
+	return externalLogicalVersionPrefix + chunk.Hash(b)
+}
+
+// ExternalVersionMatches accepts the strict token used by legacy direct
+// writers and the explicit raw-first logical token. The token prefix prevents
+// an old caller from accidentally widening its CAS comparison.
+func ExternalVersionMatches(e meta.Entry, version string) bool {
+	if strings.HasPrefix(version, externalLogicalVersionPrefix) {
+		return ExternalLogicalVersion(e) == version
+	}
+	return ExternalVersion(e) == version
+}
+
+// ExternalVersionIsLogical reports whether version carries the private
+// raw-first representation-insensitive token. It is used by prepared direct
+// window CAS paths to apply the same narrow rule as scalar direct commits.
+func ExternalVersionIsLogical(version string) bool {
+	return strings.HasPrefix(version, externalLogicalVersionPrefix)
+}
+
+// ExternalLogicalChunkEqual compares the immutable logical content identity
+// while ignoring only representation fields that a compactor is allowed to
+// replace. It does not ignore hash, raw size or a CDC manifest.
+func ExternalLogicalChunkEqual(a, b chunk.Ref) bool {
+	return a.Hash == b.Hash && a.RawSize == b.RawSize && a.Manifest == b.Manifest
+}
+
 // sameExternalVersionImage reports whether e still carries version. When the
 // caller retained the owned entry image that produced that version
 // (snapshotVersion == version and snapshot), structural equality proves the
@@ -57,8 +145,15 @@ func ExternalVersion(e meta.Entry) string {
 // count. Any difference, such as a changed Nlink that ExternalVersion ignores,
 // falls back to the canonical hash so the accepted set is never widened.
 func sameExternalVersionImage(e meta.Entry, version, snapshotVersion string, snapshot meta.Entry) bool {
+	return sameExternalVersionImageMode(e, version, snapshotVersion, snapshot, ExternalVersionIsLogical(version))
+}
+
+func sameExternalVersionImageMode(e meta.Entry, version, snapshotVersion string, snapshot meta.Entry, logical bool) bool {
 	if version != "" && snapshotVersion == version && reflect.DeepEqual(e, snapshot) {
 		return true
+	}
+	if logical {
+		return ExternalVersionMatches(e, version)
 	}
 	return ExternalVersion(e) == version
 }
@@ -111,7 +206,7 @@ func (f *File) ExternalSnapshotForDirectWithVersion(ctx context.Context) (meta.E
 		return meta.Entry{}, "", err
 	}
 	f.directSnapshotGeneration = f.h.dirtyGeneration.Load()
-	version := ExternalVersion(entry)
+	version := directExternalVersion(ctx, entry)
 	f.directSnapshotVersion = version
 	f.directSnapshotEntry = entry
 	f.directSnapshotValid = true
@@ -146,7 +241,7 @@ func (f *File) ExternalSnapshotForDirectCreatedWithVersion(ctx context.Context) 
 	if f.h.dirtyGeneration.Load() != createdGeneration || !f.h.syncSatisfied(true) {
 		return meta.Entry{}, "", false, nil
 	}
-	version := ExternalVersion(entry)
+	version := directExternalVersion(ctx, entry)
 	f.directSnapshotGeneration = createdGeneration
 	f.directSnapshotVersion = version
 	f.directSnapshotEntry = entry
@@ -193,7 +288,7 @@ func (f *File) CommitExternalBeforeAdmitted(ctx context.Context, version string,
 // back to the generic independent pre-drain rather than skipping durability.
 func (f *File) CommitExternalDirectBeforeAdmitted(ctx context.Context, version string, size int64, patches []ExternalChunk, expires time.Time, admit meta.CommitAdmission) (meta.Entry, error) {
 	return f.commitExternal(ctx, size, patches, expires, admit, true, version, true, func(e meta.Entry) bool {
-		return ExternalVersion(e) == version
+		return ExternalVersionMatches(e, version)
 	})
 }
 
@@ -223,6 +318,7 @@ func (f *File) commitExternalWindow(ctx context.Context, version string, size in
 		patch.Ref.RawSize != min(cs, size-int64(patch.Index)*cs) {
 		return meta.Entry{}, syscall.EINVAL
 	}
+	logical := direct && strings.HasPrefix(version, externalLogicalVersionPrefix)
 	return f.commitExternal(ctx, size, []ExternalChunk{patch}, expires, admit, direct, version, false, func(e meta.Entry) bool {
 		if e.Size != size {
 			return false
@@ -231,7 +327,7 @@ func (f *File) commitExternalWindow(ctx context.Context, version string, size in
 		if patch.Index < len(e.Chunks) {
 			current = e.Chunks[patch.Index]
 		}
-		return current == previous
+		return current == previous || logical && ExternalLogicalChunkEqual(current, previous)
 	})
 }
 
@@ -253,6 +349,7 @@ type PreparedExternalCommit struct {
 	expires  time.Time
 	version  string
 	admit    meta.CommitAdmission
+	logical  bool
 	// snapshot is the owned entry image that produced version. It is cleared
 	// with the plan so a long-lived handle never retains a full chunk list.
 	snapshotVersion string
@@ -344,7 +441,7 @@ func (f *File) PrepareExternalDirectAdmitted(ctx context.Context, version string
 		}
 	} else {
 		// EOF-extending publication keeps the scalar whole-inode version CAS.
-		if !sameExternalVersionImage(current, version, snapshotVersion, snapshot) {
+		if !sameExternalVersionImageMode(current, version, snapshotVersion, snapshot, ExternalVersionIsLogical(version)) {
 			release()
 			return nil, errors.New("external file version conflict")
 		}
@@ -371,6 +468,7 @@ func (f *File) PrepareExternalDirectAdmitted(ctx context.Context, version string
 	return &PreparedExternalCommit{
 		file: f, fs: fs, preparer: preparer, size: size, previous: previous,
 		index: index, window: window, expires: expires, version: version, admit: admit,
+		logical:         ExternalVersionIsLogical(version),
 		snapshotVersion: snapshotVersion, snapshot: snapshot,
 	}, nil
 }
@@ -439,7 +537,7 @@ func (p *PreparedExternalCommit) BindWindow(ctx context.Context, reference chunk
 				return errors.New("external file version conflict")
 			}
 		} else {
-			if !sameExternalVersionImage(*e, p.version, p.snapshotVersion, p.snapshot) {
+			if !sameExternalVersionImageMode(*e, p.version, p.snapshotVersion, p.snapshot, p.logical) {
 				return errors.New("external file version conflict")
 			}
 			if p.size < e.Size {

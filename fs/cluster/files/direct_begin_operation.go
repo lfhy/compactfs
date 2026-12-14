@@ -8,6 +8,7 @@ import (
 
 	"github.com/lfhy/compactfs/fs/cluster"
 	"github.com/lfhy/compactfs/fs/cluster/writerlease"
+	"github.com/lfhy/compactfs/fs/core"
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
@@ -25,6 +26,9 @@ func (s *Server) handleDirectBegin(ctx context.Context, p cluster.Principal, q r
 }
 
 func (s *Server) directBegin(ctx context.Context, p cluster.Principal, q request, combined *directBeginPrepareState) (any, error) {
+	if s.asyncCompactionEnabled() {
+		ctx = core.WithExternalLogicalVersion(ctx)
+	}
 	var f *sharedFile
 	var epoch *sessionEpoch
 	var writeEpoch *writePlanEpoch

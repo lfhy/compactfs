@@ -506,7 +506,7 @@ func (s *Server) handleCreateDataWithLeaseBatchMode(ctx context.Context, p clust
 		leaseIDs[record.ID] = struct{}{}
 		direct := directPlan{
 			GrantFormat: directGrantFormat, ID: record.ID, LeaseEpoch: record.Epoch,
-			LeaseFence: record.Fence, Version: core.ExternalVersion(entries[index]), Size: entries[index].Size,
+			LeaseFence: record.Fence, Version: s.directWriteVersion(entries[index]), Size: entries[index].Size,
 			Index: 0, Expires: record.Expires, RenewAfter: renewAfter(now, record.Expires),
 		}
 		if !now.Before(direct.RenewAfter) || !direct.RenewAfter.Before(direct.Expires) {

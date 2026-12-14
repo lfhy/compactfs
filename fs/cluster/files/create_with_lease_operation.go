@@ -314,7 +314,7 @@ func (s *Server) handleCreateDataWithLease(ctx context.Context, p cluster.Princi
 	entry := created.Entry()
 	plan := directPlan{
 		GrantFormat: directGrantFormat, ID: record.ID, LeaseEpoch: record.Epoch,
-		LeaseFence: record.Fence, Version: core.ExternalVersion(entry), Size: entry.Size,
+		LeaseFence: record.Fence, Version: s.directWriteVersion(entry), Size: entry.Size,
 		Index: 0, Expires: record.Expires, RenewAfter: renewAfter(time.Now(), record.Expires),
 	}
 

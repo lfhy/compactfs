@@ -43,6 +43,7 @@ type externalDirectBatchEntry struct {
 	ExternalDirectBatchItem
 	fs              *FileSystem
 	order           int
+	logical         bool
 	snapshotVersion string
 	snapshot        meta.Entry
 }
@@ -105,7 +106,7 @@ func PrepareExternalDirectBatchAdmitted(ctx context.Context, items []ExternalDir
 		if fs.history != nil {
 			return nil, ErrPreparedExternalUnsupported
 		}
-		entries[index] = externalDirectBatchEntry{ExternalDirectBatchItem: item, fs: fs, order: index}
+		entries[index] = externalDirectBatchEntry{ExternalDirectBatchItem: item, fs: fs, order: index, logical: ExternalVersionIsLogical(item.Version)}
 	}
 	sort.Slice(entries, func(i, j int) bool {
 		return entries[i].File.h.inode < entries[j].File.h.inode
@@ -170,7 +171,7 @@ func PrepareExternalDirectBatchAdmitted(ctx context.Context, items []ExternalDir
 				return nil, errors.New("external file version conflict")
 			}
 		} else {
-			if !sameExternalVersionImage(current, entry.Version, entry.snapshotVersion, entry.snapshot) {
+			if !sameExternalVersionImageMode(current, entry.Version, entry.snapshotVersion, entry.snapshot, entry.logical) {
 				release()
 				return nil, errors.New("external file version conflict")
 			}
@@ -274,7 +275,7 @@ func (p *PreparedExternalCommitBatch) BindWindows(ctx context.Context, refs []ch
 						return errors.New("external file version conflict")
 					}
 				} else {
-					if !sameExternalVersionImage(*e, entry.Version, entry.snapshotVersion, entry.snapshot) {
+					if !sameExternalVersionImageMode(*e, entry.Version, entry.snapshotVersion, entry.snapshot, entry.logical) {
 						return errors.New("external file version conflict")
 					}
 					if entry.Size < e.Size {

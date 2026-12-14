@@ -526,7 +526,7 @@ func parseCreateBatchReplyChecked(c *Client, generation, parent uint64, items []
 		if !sequenceOK || result.Sequence != expectedSequence || result.Handle == "" || result.Entry.Inode == 0 ||
 			(requireFileKind && result.Entry.Kind != meta.KindFile) || result.Entry.Parent != expectedParent || result.Entry.Name != item.Name ||
 			result.Entry.Size != item.Size || len(result.Entry.Chunks) != 0 || plan.ID == "" || plan.Size != item.Size ||
-			plan.LeaseEpoch == 0 || plan.LeaseFence == 0 || plan.Version != core.ExternalVersion(result.Entry) ||
+			plan.LeaseEpoch == 0 || plan.LeaseFence == 0 || plan.Version != directPlanEntryVersion(c, result.Entry) ||
 			plan.Index != 0 || plan.Ref.ref() != (chunk.Ref{}) || len(plan.Leaves) != 0 ||
 			plan.GrantFormat != directGrantFormat || plan.RenewAfter.IsZero() ||
 			!plan.RenewAfter.Before(plan.Expires) || !now.Before(plan.Expires) {
@@ -552,6 +552,13 @@ func parseCreateBatchReplyChecked(c *Client, generation, parent uint64, items []
 		files[index] = &File{client: c, id: result.Handle, inode: result.Entry.Inode, generation: generation, createPlan: &copyPlan, entry: result.Entry}
 	}
 	return files, nil
+}
+
+func directPlanEntryVersion(c *Client, entry meta.Entry) string {
+	if c != nil && c.HasRawFirst() {
+		return core.ExternalLogicalVersion(entry)
+	}
+	return core.ExternalVersion(entry)
 }
 
 func validateCreateBatchItems(items []CreateBatchItem) error {

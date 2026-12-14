@@ -118,6 +118,30 @@ func TestExternalWritePreservesBackendAndJournalPreimages(t *testing.T) {
 	}
 }
 
+func TestExternalLogicalVersionIgnoresRepresentationOnlyChanges(t *testing.T) {
+	raw := strings.Repeat("a", 64)
+	entry := meta.Entry{Inode: 7, Parent: 1, Name: "logical", Kind: meta.KindFile, Mode: 0o644, Size: 64,
+		Chunks: []chunk.Ref{{Hash: chunk.Hash([]byte(raw)), RawSize: 64, StoredSize: 64, Codec: "raw", DataVolumeID: strings.Repeat("b", 64), EncodedHash: chunk.Hash([]byte(raw))}}}
+	version := ExternalLogicalVersion(entry)
+	compacted := entry
+	compacted.Chunks = append([]chunk.Ref(nil), entry.Chunks...)
+	compacted.Chunks[0].Codec = "gzip"
+	compacted.Chunks[0].StoredSize = 12
+	compacted.Chunks[0].EncodedHash = strings.Repeat("c", 64)
+	if ExternalLogicalVersion(compacted) != version || !ExternalVersionMatches(compacted, version) {
+		t.Fatal("representation-only replacement changed the logical direct token")
+	}
+	if ExternalVersion(compacted) == ExternalVersion(entry) {
+		t.Fatal("strict external version unexpectedly ignored representation replacement")
+	}
+	changed := compacted
+	changed.Chunks = append([]chunk.Ref(nil), compacted.Chunks...)
+	changed.Chunks[0].Hash = chunk.Hash([]byte("different"))
+	if ExternalVersionMatches(changed, version) {
+		t.Fatal("logical token accepted a different raw identity")
+	}
+}
+
 type externalFailEngine struct {
 	meta.Engine
 	remaining atomic.Int32

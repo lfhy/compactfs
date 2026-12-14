@@ -163,6 +163,61 @@ func TestRawFirstWorkerCompactsAfterForegroundCommit(t *testing.T) {
 	}
 }
 
+func TestRawFirstCompactionDoesNotConflictWithFollowingAppend(t *testing.T) {
+	direct := newDirectFixtureConfigured(t, false, func(cfg *ServerConfig) {
+		namespaceAccess, ok := cfg.FileSystem.(interface{ Namespace() *meta.Namespace })
+		if !ok {
+			t.Fatal("fixture filesystem does not expose namespace")
+		}
+		encoder, err := chunk.CPUCodec("gzip")
+		if err != nil {
+			t.Fatal(err)
+		}
+		worker, err := NewAsyncCompactor(AsyncCompactorConfig{
+			Namespace:    namespaceAccess.Namespace(),
+			Placement:    cfg.Store,
+			Codec:        encoder,
+			Workers:      1,
+			QueueDepth:   8,
+			ScanLimit:    64,
+			ScanInterval: time.Hour,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Compactor = worker
+	}, "gzip")
+	file := publishCommitFile(t, direct.client, "raw-first-following-append")
+	first := make([]byte, direct.client.ChunkSize())
+	const firstPattern = "first raw-first payload "
+	for i := range first {
+		first[i] = firstPattern[i%len(firstPattern)]
+	}
+	if n, err := file.WriteAt(t.Context(), first, 0); err != nil || n != len(first) {
+		t.Fatalf("first raw-first write n=%d err=%v", n, err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		entry := direct.core.Namespace().Snapshot().Entries[file.Inode()]
+		if len(entry.Chunks) == 1 && entry.Chunks[0].Codec == "gzip" {
+			break
+		}
+		time.Sleep(time.Millisecond)
+	}
+	entry := direct.core.Namespace().Snapshot().Entries[file.Inode()]
+	if len(entry.Chunks) != 1 || entry.Chunks[0].Codec != "gzip" {
+		t.Fatalf("first raw reference was not compacted before second write: %+v", entry.Chunks)
+	}
+	second := make([]byte, direct.client.ChunkSize())
+	const secondPattern = "second raw-first payload "
+	for i := range second {
+		second[i] = secondPattern[i%len(secondPattern)]
+	}
+	if n, err := file.WriteAt(t.Context(), second, int64(direct.client.ChunkSize())); err != nil || n != len(second) {
+		t.Fatalf("following raw-first append n=%d err=%v", n, err)
+	}
+}
+
 func TestRawFirstCapabilityIsImmutableAcrossReconnect(t *testing.T) {
 	f := newReconnectFixture(t, func(volume *VolumeInfo, _ *ClientConfig) {
 		volume.RawFirst = true
