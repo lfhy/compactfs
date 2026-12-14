@@ -65,10 +65,17 @@ type AsyncCompactorConfig struct {
 	QueueDepth   int
 	ScanLimit    int
 	ScanInterval time.Duration
-	MaxAttempts  int
-	RetryDelay   time.Duration
-	Gate         func(context.Context) error
+	// QuietPeriod delays a queued compaction until no new raw-first hint has
+	// arrived for this duration. Raw-first foreground commits stay on the
+	// durable raw path while a write burst is active; the bounded scanner still
+	// recovers dropped hints. Zero selects the production default.
+	QuietPeriod time.Duration
+	MaxAttempts int
+	RetryDelay  time.Duration
+	Gate        func(context.Context) error
 }
+
+const defaultCompactionQuietPeriod = 100 * time.Millisecond
 
 // AsyncCompactor compacts raw placement representations after the namespace
 // has already durably committed the raw reference. It owns no foreground
@@ -80,6 +87,7 @@ type AsyncCompactor struct {
 	gate         func(context.Context) error
 	scanLimit    int
 	scanInterval time.Duration
+	quietPeriod  time.Duration
 	maxAttempts  int
 	retryDelay   time.Duration
 
@@ -90,6 +98,10 @@ type AsyncCompactor struct {
 
 	mu    sync.Mutex
 	known map[string]struct{}
+	// lastEnqueue is a local scheduling hint only. It never participates in
+	// namespace or placement consistency; every compaction rereads both and
+	// uses the existing expected-reference CAS.
+	lastEnqueue time.Time
 }
 
 func NewAsyncCompactor(cfg AsyncCompactorConfig) (*AsyncCompactor, error) {
@@ -120,6 +132,12 @@ func NewAsyncCompactor(cfg AsyncCompactorConfig) (*AsyncCompactor, error) {
 	if cfg.ScanInterval <= 0 {
 		cfg.ScanInterval = 5 * time.Second
 	}
+	if cfg.QuietPeriod <= 0 {
+		cfg.QuietPeriod = defaultCompactionQuietPeriod
+	}
+	if cfg.QuietPeriod > time.Minute {
+		return nil, errors.New("compactor quiet period exceeds one minute")
+	}
 	if cfg.MaxAttempts <= 0 {
 		cfg.MaxAttempts = 4
 	}
@@ -137,6 +155,7 @@ func NewAsyncCompactor(cfg AsyncCompactorConfig) (*AsyncCompactor, error) {
 		gate:         cfg.Gate,
 		scanLimit:    cfg.ScanLimit,
 		scanInterval: cfg.ScanInterval,
+		quietPeriod:  cfg.QuietPeriod,
 		maxAttempts:  cfg.MaxAttempts,
 		retryDelay:   cfg.RetryDelay,
 		ctx:          ctx,
@@ -164,16 +183,20 @@ func (c *AsyncCompactor) Enqueue(task CompactTask) bool {
 		c.mu.Unlock()
 		return true
 	}
-	c.known[key] = struct{}{}
-	c.mu.Unlock()
+	// Keep queue admission and timestamp publication under the same local
+	// mutex. A worker that receives the task cannot observe a zero/stale
+	// timestamp and skip the quiet period before this enqueue is recorded.
 	select {
 	case c.queue <- task:
+		c.known[key] = struct{}{}
+		c.lastEnqueue = time.Now()
+		c.mu.Unlock()
 		return true
 	case <-c.ctx.Done():
-		c.forget(key)
+		c.mu.Unlock()
 		return false
 	default:
-		c.forget(key)
+		c.mu.Unlock()
 		return false
 	}
 }
@@ -230,8 +253,45 @@ func (c *AsyncCompactor) worker() {
 			return
 		case task := <-c.queue:
 			key := compactTaskKey(task)
+			if !c.waitForQuietPeriod() {
+				c.forget(key)
+				return
+			}
 			c.compactWithRetry(task)
 			c.forget(key)
+		}
+	}
+}
+
+// waitForQuietPeriod keeps compaction out of an active foreground write burst.
+// It is intentionally a local scheduler gate: correctness never depends on
+// it, because dropped hints are recovered by ScanOnce and compact rereads the
+// current raw reference before the distributed CAS.
+func (c *AsyncCompactor) waitForQuietPeriod() bool {
+	for {
+		c.mu.Lock()
+		quietPeriod, lastEnqueue := c.quietPeriod, c.lastEnqueue
+		c.mu.Unlock()
+		if quietPeriod <= 0 || lastEnqueue.IsZero() {
+			return c.ctx.Err() == nil
+		}
+		wait := time.Until(lastEnqueue.Add(quietPeriod))
+		if wait <= 0 {
+			return c.ctx.Err() == nil
+		}
+		timer := time.NewTimer(wait)
+		select {
+		case <-c.ctx.Done():
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			return false
+		case <-timer.C:
+			// A newer enqueue may have reset the quiet window while this
+			// timer was running. Re-read the timestamp before proceeding.
 		}
 	}
 }

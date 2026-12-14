@@ -230,11 +230,12 @@ func rawFirstBenchCompactor(b testing.TB, cfg *ServerConfig) *AsyncCompactor {
 		Placement:  cfg.Store,
 		Codec:      encoder,
 		Workers:    2,
-		QueueDepth: 64,
+		QueueDepth: 256,
 		ScanLimit:  4096,
-		// Keep the production bounded queue, but make dropped hints recover
-		// within this short benchmark window through the normal scan path.
-		ScanInterval: 20 * time.Millisecond,
+		// Keep the queue bounded while avoiding a tight recovery scan that would
+		// compete with the foreground path. Dropped hints are still recovered
+		// before the two-minute drain deadline.
+		ScanInterval: 250 * time.Millisecond,
 	})
 	if err != nil {
 		b.Fatal(err)

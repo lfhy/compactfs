@@ -170,6 +170,40 @@ func TestAsyncCompactorRawFirstAndRetries(t *testing.T) {
 	}
 }
 
+func TestAsyncCompactorWaitsForQuietPeriod(t *testing.T) {
+	raw := bytes.Repeat([]byte("quiet raw-first "), 256)
+	namespace, placement, task := newCompactorStubs(t, raw)
+	entered := make(chan struct{})
+	var enterOnce sync.Once
+	compactor, err := NewAsyncCompactor(AsyncCompactorConfig{
+		Namespace: namespace, Placement: placement, Codec: testGzipCodec(t),
+		Workers: 1, QueueDepth: 4, ScanInterval: time.Hour,
+		QuietPeriod: time.Second,
+		Gate: func(context.Context) error {
+			enterOnce.Do(func() { close(entered) })
+			return nil
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = compactor.Close(context.Background()) }()
+	if !compactor.Enqueue(task) {
+		t.Fatal("quiet-period task was not admitted")
+	}
+	select {
+	case <-entered:
+		t.Fatal("compaction started during the foreground quiet period")
+	case <-time.After(20 * time.Millisecond):
+	}
+	compactor.mu.Lock()
+	compactor.quietPeriod = 0
+	compactor.mu.Unlock()
+	if ref := waitForCompacted(t, namespace, placement); ref.Codec != "gzip" {
+		t.Fatalf("unexpected compacted ref=%+v", ref)
+	}
+}
+
 func TestAsyncCompactorStartupScanFindsRawReference(t *testing.T) {
 	raw := bytes.Repeat([]byte("startup scan "), 256)
 	namespace, placement, task := newCompactorStubs(t, raw)
