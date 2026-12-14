@@ -1,3 +1,5 @@
+2026-12-15 Added [raw-first fallback descriptor reuse](writepath-raw-fallback-descriptor-20261215.md): busy `begin_prepare` fallback raw leaves reuse the known hash while encoded/mismatched cases retain full descriptor hashing. Validate only affected Files normal/race/vet/build and links, not FIO or unrelated matrices.
+
 2026-12-15 Added [raw direct-read hash reuse](writepath-raw-read-hash-reuse-20261215.md): canonical raw Data transfers avoid a second content hash after descriptor verification; encoded/CDC/mismatched refs keep full decode verification. Validate only affected Files normal/race/vet/build and links, not FIO or unrelated matrices.
 
 2026-12-15 Added [raw-first multi-window write pipeline](writepath-raw-first-window-pipeline-20261215.md): in-EOF complete aligned windows may use eight bounded workers after a read-only stat; extension and legacy paths remain serialized and per-window durable boundaries are unchanged. Validate only affected Files normal/race/vet/build and links, not FIO or unrelated matrices.

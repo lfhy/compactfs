@@ -1,3 +1,5 @@
+2026-12-15 Map raw-first fallback descriptor reuse: `files.newDirectUploadDescriptor` uses the known raw identity only for exact raw leaves in the explicit busy fallback; compressed/mismatched representations retain full encoded descriptor construction. See [record](../docs/writepath-raw-fallback-descriptor-20261215.md).
+
 2026-12-15 Map raw direct-read hash reuse: after `clusterdata.Get` authenticates exact placement bytes, `files.readWindow` skips only the canonical raw leaf's duplicate DecodeVerified hash; compressed/CDC/ambiguous refs retain full decoding. See [record](../docs/writepath-raw-read-hash-reuse-20261215.md).
 
 2026-12-15 Map raw-first multi-window write pipeline: the Files client first samples authoritative EOF, then schedules complete aligned in-EOF windows with an eight-worker bound; extension/partial/create-lease/legacy paths remain serialized. Server per-window Lease/Fencing, RF3, mapping CAS and Sync are unchanged. See [record](../docs/writepath-raw-first-window-pipeline-20261215.md).

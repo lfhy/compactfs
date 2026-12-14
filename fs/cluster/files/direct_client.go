@@ -905,7 +905,7 @@ func (f *File) uploadLeaf(ctx context.Context, dp *directPlan, raw []byte, hash 
 	f.client.connectionMu.RLock()
 	namespaceID := f.client.info.NamespaceID
 	f.client.connectionMu.RUnlock()
-	d, err := clusterdata.NewScopedDescriptor(namespaceID, leaf.Hash, leaf.RawSize, leaf.Codec, encoded)
+	d, err := newDirectUploadDescriptor(namespaceID, rawFirst, leaf, encoded)
 	if err != nil {
 		return directObject{}, nil, err
 	}
@@ -918,6 +918,13 @@ func (f *File) uploadLeaf(ctx context.Context, dp *directPlan, raw []byte, hash 
 	}
 	obj := *pr.Object
 	return f.uploadPreparedObject(ctx, dp, encoded, obj)
+}
+
+func newDirectUploadDescriptor(namespaceID string, rawFirst bool, leaf chunk.Ref, encoded []byte) (clusterdata.Descriptor, error) {
+	if rawFirst && chunk.IsRawCodec(leaf.Codec) && leaf.StoredSize == leaf.RawSize && int64(len(encoded)) == leaf.RawSize {
+		return clusterdata.NewRawDescriptor(namespaceID, leaf.Hash, leaf.RawSize)
+	}
+	return clusterdata.NewScopedDescriptor(namespaceID, leaf.Hash, leaf.RawSize, leaf.Codec, encoded)
 }
 
 // uploadPreparedObject preserves the ordinary renewal and RF3 PUT join for an

@@ -1,3 +1,5 @@
+2026-12-15 Raw-first fallback descriptor map: busy `direct.begin_prepare` fallback prepares canonical raw descriptors from the existing hash, while compressed/mismatched leaves retain `NewScopedDescriptor`; wire/object identity and durable boundaries are unchanged. See [record](../docs/writepath-raw-fallback-descriptor-20261215.md).
+
 2026-12-15 Raw direct-read hash map: `files.readWindow` returns canonical raw bytes already length/hash verified by `clusterdata.Get` without a second DecodeVerified pass; compressed/CDC/ambiguous references retain full checks. RF3/grants and descriptor integrity remain unchanged; this is not remote FIO qualification. See [record](../docs/writepath-raw-read-hash-reuse-20261215.md).
 
 2026-12-15 Raw-first multi-window write map: `File.directWriteAt` performs a read-only EOF check and uses at most eight workers for complete aligned in-EOF windows, while extension and legacy paths retain scalar ordering. Existing per-window Lease/Fencing, RF3, mapping CAS and Sync boundaries remain authoritative; no remote FIO claim. See [record](../docs/writepath-raw-first-window-pipeline-20261215.md).

@@ -27,3 +27,27 @@ func TestBeginPrepareRequestUsesCanonicalRawDescriptor(t *testing.T) {
 		t.Fatalf("reference=%+v", item.Reference.Ref)
 	}
 }
+
+func TestDirectUploadDescriptorReusesRawIdentityOnlyWhenSafe(t *testing.T) {
+	body := bytes.Repeat([]byte("fallback raw descriptor "), 256)
+	leaf := chunk.Ref{Hash: chunk.Hash(body), RawSize: int64(len(body)), StoredSize: int64(len(body)), Codec: "raw"}
+	want, err := clusterdata.NewRawDescriptor("namespace", leaf.Hash, leaf.RawSize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := newDirectUploadDescriptor("namespace", true, leaf, body)
+	if err != nil || got != want {
+		t.Fatalf("raw-first descriptor=%+v want=%+v err=%v", got, want, err)
+	}
+	compressed := leaf
+	compressed.Codec = "gzip"
+	compressed.StoredSize = leaf.StoredSize - 1
+	compressedBody := bytes.Repeat([]byte{0x2a}, int(compressed.StoredSize))
+	got, err = newDirectUploadDescriptor("namespace", true, compressed, compressedBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Codec != "gzip" || got.EncodedHash != chunk.Hash(compressedBody) {
+		t.Fatalf("compressed fallback descriptor=%+v", got)
+	}
+}
