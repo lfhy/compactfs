@@ -345,10 +345,14 @@ type Server struct {
 	pendingBatchSlots int
 	plans             map[string]*transferPlan
 	pendingPlans      atomic.Int64
-	ctx               context.Context
-	cancel            context.CancelFunc
-	wg                sync.WaitGroup
-	releaseWG         sync.WaitGroup
+	// writeBodyPool reuses bounded compatibility HTTP request buffers. It is
+	// local memory scheduling only; plan admission, hash verification and the
+	// core's durability boundary remain unchanged.
+	writeBodyPool *writeBodyPool
+	ctx           context.Context
+	cancel        context.CancelFunc
+	wg            sync.WaitGroup
+	releaseWG     sync.WaitGroup
 	// releaseDone is initialized under mu after RPC/reaper shutdown and the
 	// final dropLease. Its sole waiter only joins cleanup tasks; storage stays
 	// owned until an explicit Close has waited and reacquired mu.
@@ -487,7 +491,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		cancel()
 		return nil, err
 	}
-	s := &Server{cfg: cfg, files: map[uint64]*sharedFile{}, handles: map[string]remoteHandle{}, closedHandles: make(map[string]closedHandleTombstone), sessions: map[string]session{}, plans: map[string]*transferPlan{}, leases: map[string]*writeLease{}, ctx: ctx, cancel: cancel, metadataInstance: instance, metadataWatchers: make(map[string]struct{})}
+	s := &Server{cfg: cfg, files: map[uint64]*sharedFile{}, handles: map[string]remoteHandle{}, closedHandles: make(map[string]closedHandleTombstone), sessions: map[string]session{}, plans: map[string]*transferPlan{}, leases: map[string]*writeLease{}, writeBodyPool: newWriteBodyPool(cfg.ConcurrentWrites, cfg.MaxPlans, cfg.MaxIO), ctx: ctx, cancel: cancel, metadataInstance: instance, metadataWatchers: make(map[string]struct{})}
 	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: cfg.Keys, Authenticate: cfg.Authenticate, Handler: s.handle, MaxMessageBytes: controlMessageBytes, MaxInflight: 64})
 	if err != nil {
 		cancel()
@@ -1167,7 +1171,16 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "length mismatch", http.StatusBadRequest)
 		return
 	}
-	body, err := readExact(r.Body, t.plan.Object.Size)
+	var body []byte
+	if s.writeBodyPool != nil {
+		body, err = s.writeBodyPool.acquire(t.plan.Object.Size)
+		if err == nil {
+			defer s.writeBodyPool.release(body)
+			err = readExactInto(r.Body, body)
+		}
+	} else {
+		body, err = readExact(r.Body, t.plan.Object.Size)
+	}
 	if err != nil || int64(len(body)) != t.plan.Object.Size || chunk.Hash(body) != t.plan.Object.Hash {
 		http.Error(w, "integrity check failed", http.StatusBadRequest)
 		return

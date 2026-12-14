@@ -46,3 +46,12 @@ quiesce 排空没有改变；placement Store/direct lease 服务拒绝该选项�
 
 这是本地 owner 的调度优化，不是分布式一致性证明，也不把异步 compaction 当作写入
 确认。部署后的新吞吐必须用 GPU 到 storage 的真实路径单独记录，不能由本测试推导。
+
+## HTTP body 内存复用
+
+local-export 的兼容 `file.write` 请求在完整读取并校验长度、hash 后才进入 core。
+当 `ConcurrentWrites` 打开时，服务端从有界 `writeBodyPool` 借用不超过 `MaxIO` 的
+buffer，`DataFile.WriteAt` 返回后归还；池只限制本进程内存分配，不是跨进程锁或一致性
+凭据。池关闭/未启用时仍使用原有分配路径，直接 placement 服务不启用它。该改动只针对
+高并发远程写的 GC/分配压力，尚未形成 GPU 正式吞吐资格；当前真实路径的上一条诊断仍为
+写入约 93.83 MB/s、读取约 113.50 MB/s，写入目标保持 OPEN。
