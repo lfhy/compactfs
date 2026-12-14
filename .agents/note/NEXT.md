@@ -1,3 +1,5 @@
+2026-12-15 Next（direct Data client reuse 已实现）：继续只审计受影响 direct read/RF3 write 的连接和分配边界；不要跑 FIO、固定副本、RAID/EC 或长矩阵。若继续优化，先证明 Data HTTP/control 往返或 raw/compact 调度目标，并保持 exact-Transfer credentials、renew、receipt、Lease/Fencing/CAS/Sync 语义。
+
 2026-12-15 Next（raw-first fallback descriptor reuse 已实现）：继续只审计受影响 Files 写路径和 Data HTTP 请求复用边界；不要跑 FIO、固定副本、RAID/EC 或长矩阵。若有下一步，必须先证明连接/分配目标再改动，并保持 grant、placement hash/length、RF3 和取消/回收语义。
 
 2026-12-15 Next（raw direct-read hash reuse 已实现）：继续只做受影响 Files 读路径边界和压缩/CDC 负控；不要跑 FIO、固定副本、RAID/EC 或长矩阵。若继续优化，优先审计 Data HTTP 请求复用/并发上限，必须保持 descriptor hash、RF3 grant 和失败副本回退校验。

@@ -1,3 +1,5 @@
+2026-12-15 CLOSED scoped（direct Data client reuse）：同一 direct read window 与同一 RF3 object 的 Data grants 复用一个 bounded client，按 exact Transfer 选择 credentials；renew retry 新建 client。focused normal/race/vet/pure build 通过；不构成远程/FIO/NIC 性能资格。见 `docs/writepath-data-client-reuse-20261215.md`。
+
 2026-12-15 CLOSED scoped（raw-first fallback descriptor reuse）：显式 busy `direct.begin_prepare` 回退现在仅对 exact canonical raw leaf 复用已知 hash；compressed/mismatched/invalid representation 仍完整构造并 hash encoded descriptor。focused normal/race/vet/pure build 通过；不构成远程性能资格。见 `docs/writepath-raw-fallback-descriptor-20261215.md`。
 
 2026-12-15 CLOSED scoped（raw direct-read hash reuse）：Data GET 已对 canonical raw representation 验证 placement `EncodedHash` 和长度后，Files 不再对同一 raw window 二次 hash；compressed/CDC/identity 不完整仍走 DecodeVerified。predicate、direct batch/legacy readback、focused normal/race/vet/build pass。未改变 grant、RF3、descriptor integrity、Lease/Fencing/CAS、Sync 或确认边界；不构成远程/FIO/NIC 性能证据。

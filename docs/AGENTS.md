@@ -1,3 +1,5 @@
+2026-12-15 Added [direct Data client reuse](writepath-data-client-reuse-20261215.md): direct windows/RF3 objects share an exact-Transfer credential table and short-lived client without changing transport, slot, receipt or durable boundaries. Validate affected Files normal/race/vet/build only, not FIO or unrelated matrices.
+
 2026-12-15 Added [raw-first fallback descriptor reuse](writepath-raw-fallback-descriptor-20261215.md): busy `begin_prepare` fallback raw leaves reuse the known hash while encoded/mismatched cases retain full descriptor hashing. Validate only affected Files normal/race/vet/build and links, not FIO or unrelated matrices.
 
 2026-12-15 Added [raw direct-read hash reuse](writepath-raw-read-hash-reuse-20261215.md): canonical raw Data transfers avoid a second content hash after descriptor verification; encoded/CDC/mismatched refs keep full decode verification. Validate only affected Files normal/race/vet/build and links, not FIO or unrelated matrices.

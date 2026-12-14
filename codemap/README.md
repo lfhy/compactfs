@@ -1,3 +1,5 @@
+2026-12-15 Direct Data client map: direct read windows and RF3 object uploads reuse one short-lived Data client while selecting credentials by exact `Transfer`; HTTP transport, bounded concurrency and durable boundaries are unchanged. See [record](../docs/writepath-data-client-reuse-20261215.md).
+
 2026-12-15 Raw-first fallback descriptor map: busy `direct.begin_prepare` fallback prepares canonical raw descriptors from the existing hash, while compressed/mismatched leaves retain `NewScopedDescriptor`; wire/object identity and durable boundaries are unchanged. See [record](../docs/writepath-raw-fallback-descriptor-20261215.md).
 
 2026-12-15 Raw direct-read hash map: `files.readWindow` returns canonical raw bytes already length/hash verified by `clusterdata.Get` without a second DecodeVerified pass; compressed/CDC/ambiguous references retain full checks. RF3/grants and descriptor integrity remain unchanged; this is not remote FIO qualification. See [record](../docs/writepath-raw-read-hash-reuse-20261215.md).

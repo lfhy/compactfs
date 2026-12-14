@@ -19,14 +19,48 @@ import (
 )
 
 func (c *Client) dataClient(grant dataGrant) (*clusterdata.Client, error) {
-	return clusterdata.NewClient(clusterdata.ClientConfig{HTTPClient: c.http, MaxObjectBytes: int64(c.ChunkSize()), MaxConcurrent: 3, Authorize: func(r *http.Request, op clusterdata.Operation, t clusterdata.Transfer) error {
+	return c.dataClientForGrants([]dataGrant{grant}, 3)
+}
+
+// dataClientForGrants keeps one bounded client and one immutable credential
+// lookup table for the grants used by a single direct operation. The HTTP
+// transport was already shared, but constructing a Client per RF3 grant also
+// rebuilt its slots channel and authentication closures. Transfer is the map
+// key so credentials cannot be selected by node or object fields alone.
+func (c *Client) dataClientForGrants(grants []dataGrant, maxConcurrent int) (*clusterdata.Client, error) {
+	if maxConcurrent < 1 {
+		return nil, errors.New("invalid data client concurrency")
+	}
+	credentials := make(map[clusterdata.Transfer]cluster.Credentials, len(grants))
+	for _, grant := range grants {
+		if previous, ok := credentials[grant.Transfer]; ok && previous != grant.Credentials {
+			return nil, errors.New("conflicting direct grant credentials")
+		}
+		credentials[grant.Transfer] = grant.Credentials
+	}
+	credentialFor := func(t clusterdata.Transfer) (cluster.Credentials, error) {
+		grant, ok := credentials[t]
+		if !ok {
+			return cluster.Credentials{}, errors.New("direct grant transfer not found")
+		}
+		return grant, nil
+	}
+	return clusterdata.NewClient(clusterdata.ClientConfig{HTTPClient: c.http, MaxObjectBytes: int64(c.ChunkSize()), MaxConcurrent: maxConcurrent, Authorize: func(r *http.Request, op clusterdata.Operation, t clusterdata.Transfer) error {
+		grant, err := credentialFor(t)
+		if err != nil {
+			return err
+		}
 		id, err := cluster.NewSecret()
 		if err != nil {
 			return err
 		}
-		return cluster.SignRequest(r, grant.Credentials, cluster.RequestScope{TargetNodeID: t.NodeID, Operation: string(op), Object: clusterdata.TransferObject(t), RequestID: id})
+		return cluster.SignRequest(r, grant, cluster.RequestScope{TargetNodeID: t.NodeID, Operation: string(op), Object: clusterdata.TransferObject(t), RequestID: id})
 	}, VerifyResponse: func(r *http.Response, op clusterdata.Operation, t clusterdata.Transfer) error {
-		return clusterdata.VerifyResponse(grant.Credentials.SecretAccessKey, r, op, t)
+		grant, err := credentialFor(t)
+		if err != nil {
+			return err
+		}
+		return clusterdata.VerifyResponse(grant.SecretAccessKey, r, op, t)
 	}, VerifyReceipt: func(r clusterdata.Receipt) error { return nil }})
 }
 func (c *Client) grantNode(g dataGrant) clusterdata.Node {
@@ -40,6 +74,20 @@ func (c *Client) readWindow(ctx context.Context, p directPlan) ([]byte, error) {
 	if ref.Hash == "" {
 		return nil, nil
 	}
+	var grants []dataGrant
+	for _, leafGrants := range p.Leaves {
+		grants = append(grants, leafGrants...)
+	}
+	client, err := c.dataClientForGrants(grants, 3)
+	if err != nil {
+		return nil, err
+	}
+	defer client.Close()
+	return c.readWindowWithClient(ctx, p, client)
+}
+
+func (c *Client) readWindowWithClient(ctx context.Context, p directPlan, client *clusterdata.Client) ([]byte, error) {
+	ref := p.Ref.ref()
 	leaves, err := chunk.LeafRefs(ref)
 	if err != nil {
 		return nil, err
@@ -53,12 +101,7 @@ func (c *Client) readWindow(ctx context.Context, p directPlan) ([]byte, error) {
 		var data []byte
 		var last error
 		for _, g := range p.Leaves[leaf.Hash] {
-			client, e := c.dataClient(g)
-			if e != nil {
-				return nil, e
-			}
 			encoded, e := client.Get(ctx, c.grantNode(g), g.Transfer)
-			client.Close()
 			if e != nil {
 				last = e
 				continue
@@ -703,6 +746,10 @@ func (f *File) putDirectGrant(ctx context.Context, grant dataGrant, encoded []by
 		return clusterdata.Receipt{}, err
 	}
 	defer client.Close()
+	return f.putDirectGrantWithClient(ctx, client, grant, encoded)
+}
+
+func (f *File) putDirectGrantWithClient(ctx context.Context, client *clusterdata.Client, grant dataGrant, encoded []byte) (clusterdata.Receipt, error) {
 	node, err := f.client.writeNode(ctx, client, grant)
 	if err != nil {
 		return clusterdata.Receipt{}, err
@@ -714,8 +761,8 @@ func (f *File) putDirectGrant(ctx context.Context, grant dataGrant, encoded []by
 	return receipt, err
 }
 
-func (f *File) putDirectObjectGrant(ctx context.Context, upload *directObjectUpload, grant dataGrant, encoded []byte) (clusterdata.Receipt, error) {
-	receipt, err := f.putDirectGrant(ctx, grant, encoded)
+func (f *File) putDirectObjectGrant(ctx context.Context, upload *directObjectUpload, client *clusterdata.Client, grant dataGrant, encoded []byte) (clusterdata.Receipt, error) {
+	receipt, err := f.putDirectGrantWithClient(ctx, client, grant, encoded)
 	if err == nil || !directPutAuthRetryable(grant, err) {
 		return receipt, err
 	}
@@ -938,6 +985,11 @@ func (f *File) uploadPreparedObject(ctx context.Context, dp *directPlan, encoded
 			return directObject{}, nil, err
 		}
 		upload := newDirectObjectUpload(dp, obj)
+		client, err := f.client.dataClientForGrants(obj.Grants, 3)
+		if err != nil {
+			return directObject{}, nil, err
+		}
+		defer client.Close()
 		receipts = make([]clusterdata.Receipt, len(obj.Grants))
 		var wg sync.WaitGroup
 		errs := make(chan error, len(obj.Grants))
@@ -945,7 +997,7 @@ func (f *File) uploadPreparedObject(ctx context.Context, dp *directPlan, encoded
 			wg.Add(1)
 			go func(i int, g dataGrant) {
 				defer wg.Done()
-				receipt, e := f.putDirectObjectGrant(ctx, upload, g, encoded)
+				receipt, e := f.putDirectObjectGrant(ctx, upload, client, g, encoded)
 				if e != nil {
 					errs <- e
 					return

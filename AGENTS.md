@@ -1,3 +1,5 @@
+- 2026-12-15 PERF IMPLEMENTED scoped（direct Data client reuse）：同一 direct read window 和同一 RF3 object upload 复用一个短生命周期 `clusterdata.Client`，以不可变 `Transfer→Credentials` 表逐请求签名/验签；renew 后新凭据仍新建 client，slot=3、HTTP transport、RF3/Lease/Fencing/CAS/Sync 边界不变。只跑受影响 Files 定向 normal/race、包级 vet/纯 Go build；不跑 FIO、固定副本、RAID/EC 或长矩阵。见 [记录](docs/writepath-data-client-reuse-20261215.md)。
+
 - 2026-12-15 PERF IMPLEMENTED scoped（raw-first fallback descriptor）：`direct.begin_prepare` 忙回退到 `direct.prepare` 时，canonical raw leaf 复用已知 hash 构造 `NewRawDescriptor`；压缩、representation 不一致或长度异常保留 `NewScopedDescriptor`。RF3、Lease/Fencing、mapping CAS 和确认边界不变。只跑受影响 Files 定向测试、必要 race、包级 vet/纯 Go build；不跑 FIO、固定副本、RAID/EC 或长矩阵。见 [记录](docs/writepath-raw-fallback-descriptor-20261215.md)。
 
 - 2026-12-15 PERF IMPLEMENTED scoped（raw direct-read hash reuse）：Data transfer 已验证 canonical raw leaf 的 `EncodedHash`/长度后，Files 读路径不再对同一 raw window 二次 `DecodeVerified`/hash；压缩、CDC、缺失或 representation mismatch 仍完整解码校验。只跑受影响 Files 定向测试、必要 race、包级 vet/纯 Go build；不跑 FIO、固定副本、RAID/EC 或长矩阵。见 [记录](docs/writepath-raw-read-hash-reuse-20261215.md)。
