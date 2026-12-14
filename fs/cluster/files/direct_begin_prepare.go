@@ -195,7 +195,10 @@ func (f *File) beginPrepareRequestAt(body []byte, off int64) (directBeginPrepare
 	f.client.connectionMu.RLock()
 	namespaceID := f.client.info.NamespaceID
 	f.client.connectionMu.RUnlock()
-	d, err := clusterdata.NewScopedDescriptor(namespaceID, hash, int64(len(body)), "raw", body)
+	// The raw representation's encoded identity is exactly its raw hash. The
+	// request already computed hash above, so reconstruct the descriptor
+	// without hashing the complete body a second time.
+	d, err := clusterdata.NewRawDescriptor(namespaceID, hash, int64(len(body)))
 	if err != nil {
 		return directBeginPrepareBatchItem{}, err
 	}

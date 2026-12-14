@@ -1,3 +1,5 @@
+2026-12-15 CLOSED scoped (raw-first descriptor hash reuse): `begin_prepare` now builds the raw descriptor from the already computed hash, retaining exact descriptor/object identity and all RF3/Lease/Fencing/CAS boundaries. Focused normal/race/vet/build pass; no remote or formal throughput claim.
+
 2026-12-15 CLOSED scoped (raw-first direct window concurrency): same-handle complete fixed windows now overlap only under negotiated raw-first/full-window capabilities and without a whole-file create lease; partial, legacy and create-lease paths remain locally serialized. Real three-Data PUT-barrier regression and focused normal/race pass. This is not cross-host, physical power-loss or formal performance evidence.
 
 2026-12-15 CLOSED scoped (raw-first scanner scheduling): periodic recovery no longer clones the full namespace while queued/in-flight compaction work is present; the next timer tick after drain still scans. This is local allocation/contention reduction only. Cross-host, physical power-loss, remote codec parity and formal performance remain open.
