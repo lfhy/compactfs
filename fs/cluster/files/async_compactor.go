@@ -45,6 +45,14 @@ type CompactTask struct {
 	Ref   chunk.Ref
 }
 
+// CompactionWorker is the narrow lifecycle/scheduling surface Server needs.
+// Keeping it separate allows tests and embedders to provide an independently
+// owned worker without making the Files service depend on its implementation.
+type CompactionWorker interface {
+	Enqueue(CompactTask) bool
+	Close(context.Context) error
+}
+
 // AsyncCompactorConfig controls the independent bounded persistence worker.
 // Workers and queue capacity are local scheduling limits, not distributed
 // consistency controls. A full queue is safe because periodic scans recover

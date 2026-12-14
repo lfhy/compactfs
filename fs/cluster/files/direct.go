@@ -856,9 +856,19 @@ func (s *Server) commitDirect(ctx context.Context, ef externalFile, l *writeLeas
 	}
 	if l.window {
 		_, err := directCommitExternalWindow(ctx, ef, l.plan.Version, l.plan.Size, l.plan.Ref.ref(), patches[0], l.plan.Expires, s.leaseAdmission(l))
+		if err == nil {
+			s.enqueueCompaction(l, []chunk.Ref{patches[0].Ref})
+		}
 		return err
 	}
 	_, err := directCommitExternal(ctx, ef, l.plan.Version, newSize, patches, l.plan.Expires, s.leaseAdmission(l))
+	if err == nil {
+		refs := make([]chunk.Ref, len(patches))
+		for index, patch := range patches {
+			refs[index] = patch.Ref
+		}
+		s.enqueueCompaction(l, refs)
+	}
 	return err
 }
 

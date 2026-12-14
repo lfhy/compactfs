@@ -553,7 +553,16 @@ func (f *File) uploadWindow(ctx context.Context, dp *directPlan, body []byte, of
 		probes[i] = contentProbe{Hash: chunk.Hash(next[span.Start:span.End]), RawSize: int64(span.End - span.Start)}
 	}
 	existing := make([]directObject, len(spans))
-	if probeBeforePrepare(f.client.encoder.Name(), len(spans)) {
+	encoderName := f.client.encoder.Name()
+	f.client.connectionMu.RLock()
+	rawFirst := f.client.info.RawFirst
+	f.client.connectionMu.RUnlock()
+	if rawFirst {
+		// The foreground lane sends raw bytes even when the server's selected
+		// codec is non-raw; retain the single-leaf no-probe fast path.
+		encoderName = "raw"
+	}
+	if probeBeforePrepare(encoderName, len(spans)) {
 		existing = existing[:0]
 		for start := 0; start < len(probes); start += readGrantObjects {
 			page := probes[start:min(start+readGrantObjects, len(probes))]
@@ -629,7 +638,10 @@ func (f *File) uploadLeaf(ctx context.Context, dp *directPlan, raw []byte, hash 
 	var err error
 	encoded := raw
 	leaf := chunk.Ref{Hash: hash, RawSize: int64(len(raw)), StoredSize: int64(len(raw)), Codec: "raw"}
-	if f.client.encoder.Name() != "raw" {
+	f.client.connectionMu.RLock()
+	rawFirst := f.client.info.RawFirst
+	f.client.connectionMu.RUnlock()
+	if f.client.encoder.Name() != "raw" && !rawFirst {
 		memory := backend.NewMemory()
 		store := &chunk.Store{Backend: memory, Codec: f.client.encoder}
 		leaf, err = store.Put(ctx, raw)

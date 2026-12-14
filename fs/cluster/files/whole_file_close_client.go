@@ -70,7 +70,7 @@ func (c *Client) HasWholeFileClose() bool {
 // capability or MaxIO with the pre-check used by a request.
 func (c *Client) hasWholeFileCloseLocked(info VolumeInfo) bool {
 	return info.WholeFileClose && info.CreateWithLease && info.BeginPrepare &&
-		info.PublishCommit && info.Format.Chunking == "fixed" && c.encoder != nil && c.encoder.Name() == "raw"
+		info.PublishCommit && info.Format.Chunking == "fixed" && c.encoder != nil && (c.encoder.Name() == "raw" || info.RawFirst)
 }
 
 // CreateDataWriteClose creates one fixed/raw file and writes its complete first

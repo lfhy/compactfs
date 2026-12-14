@@ -68,8 +68,12 @@ type VolumeInfo struct {
 	NamespaceID   string `json:"namespace_id,omitempty"`
 	Direct        bool   `json:"direct,omitempty"`
 	PublishCommit bool   `json:"publish_commit,omitempty"`
-	PublishBatch  bool   `json:"publish_batch,omitempty"`
-	BeginPrepare  bool   `json:"begin_prepare,omitempty"`
+	// RawFirst advertises that new direct objects are acknowledged as raw
+	// representations and compacted by an independently owned worker after the
+	// namespace mapping is durable. It is optional for old peers.
+	RawFirst     bool `json:"raw_first,omitempty"`
+	PublishBatch bool `json:"publish_batch,omitempty"`
+	BeginPrepare bool `json:"begin_prepare,omitempty"`
 	// BeginPrepareBatch advertises the optional bounded K-file first-window
 	// control request. It is immutable for the session and only applies to the
 	// fixed/raw whole-file batch path; each item retains its own lease, object,

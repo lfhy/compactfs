@@ -252,6 +252,19 @@ func (c *Client) HasCreateWithLease() bool {
 	return c.info.CreateWithLease
 }
 
+// HasRawFirst reports whether this immutable session uploads raw direct
+// representations first and relies on the server-owned asynchronous
+// compactor for codec replacement. A false value preserves the synchronous
+// encoder path, including for peers which omit the optional wire field.
+func (c *Client) HasRawFirst() bool {
+	if c == nil {
+		return false
+	}
+	c.connectionMu.RLock()
+	defer c.connectionMu.RUnlock()
+	return c.info.RawFirst
+}
+
 // HasCreateWithLeaseBatch reports whether the current connection advertises
 // the bounded create-and-first-lease batch method. The value is immutable for
 // a session and reconnect rejects any capability withdrawal.

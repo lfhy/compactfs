@@ -36,7 +36,7 @@ type createWriteLease struct {
 
 func (s *Server) createWithLeaseEnabled() bool {
 	if s == nil || (s.cfg.CreateLeaseBatch == nil && s.cfg.CreateLeaseBatchHinted == nil) || s.cfg.Store == nil || s.cfg.Leases == nil ||
-		s.cfg.Encoder != "raw" || s.cfg.FileSystem == nil || s.cfg.FileSystem.Format().Chunking != "fixed" {
+		(s.cfg.Encoder != "raw" && !s.asyncCompactionEnabled()) || s.cfg.FileSystem == nil || s.cfg.FileSystem.Format().Chunking != "fixed" {
 		return false
 	}
 	if _, ok := s.cfg.FileSystem.(preparedCreateAccess); !ok {

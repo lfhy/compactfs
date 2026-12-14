@@ -451,6 +451,9 @@ func (s *Server) publishCommitCombinedBatch(ctx context.Context, items []publish
 	if len(records) != len(items) {
 		return nil, false, errors.Join(clustermeta.ErrIndeterminate, errors.New("combined publication batch returned an unexpected record count"))
 	}
+	for index, item := range items {
+		s.enqueueCompaction(item.lease, []chunk.Ref{records[index].Reference()})
+	}
 	return records, fusedRelease, nil
 }
 

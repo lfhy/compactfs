@@ -220,6 +220,7 @@ func (s *Server) publishCommitCombinedMode(ctx context.Context, file externalFil
 	if len(records) != 1 {
 		return clusterstore.Record{}, false, errors.Join(clustermeta.ErrIndeterminate, errors.New("combined publication returned no canonical record"))
 	}
+	s.enqueueCompaction(l, []chunk.Ref{records[0].Reference()})
 	return records[0], fusedRelease, nil
 }
 
@@ -286,8 +287,9 @@ func (s *Server) publishCommitDirect(ctx context.Context, file externalFile, l *
 func (f *File) publishCommitSupported() bool {
 	f.client.connectionMu.RLock()
 	enabled := f.client.info.PublishCommit && f.client.info.Format.Chunking == "fixed"
+	rawFirst := f.client.info.RawFirst
 	f.client.connectionMu.RUnlock()
-	return enabled && f.client.encoder.Name() == "raw"
+	return enabled && (f.client.encoder.Name() == "raw" || rawFirst)
 }
 
 // assembleWriteWindow owns its returned bytes, including the preserved

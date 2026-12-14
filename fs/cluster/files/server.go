@@ -63,9 +63,13 @@ type ServerConfig struct {
 	Admission        *Admission
 	FileSystem       core.Access
 	Store            *clusterstore.Store
-	DataKeys         map[string]cluster.NodeKeys
-	Encoder          string
-	Gate             func(context.Context) error
+	// Compactor is an independently owned persistence worker. It is closed
+	// before the namespace service releases its storage dependencies. A nil
+	// worker preserves the legacy synchronous direct path.
+	Compactor CompactionWorker
+	DataKeys  map[string]cluster.NodeKeys
+	Encoder   string
+	Gate      func(context.Context) error
 	// EntryGateFold optionally reuses the two required whole-file Authority
 	// write ranges as their own generation admission. It must be configured
 	// only by a homogeneous weighted-runtime assembly with the complete native
@@ -741,7 +745,7 @@ func (s *Server) handleStateRead(ctx context.Context, p cluster.Principal, q req
 		}
 		_, entryVersioning := versionedAccess(fs)
 		_, entryPathVersioning := versionedPathAccess(fs)
-		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, PublishCommit: s.publishCommitEnabled(), PublishBatch: s.publishBatchEnabled(), BeginPrepare: s.beginPrepareEnabled(), BeginPrepareBatch: s.beginPrepareBatchEnabled(), CreateWithLease: s.createWithLeaseEnabled(), CreateWithLeaseBatch: s.createWithLeaseBatchEnabled(), CreateWithLeaseMultiParentBatch: s.createWithLeaseMultiParentBatchEnabled(), CreatePrepare: s.createPrepareEnabled(), WholeFileClose: s.wholeFileCloseEnabled(), WholeFileCloseBatch: s.wholeFileCloseBatchEnabled(), AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
+		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, PublishCommit: s.publishCommitEnabled(), RawFirst: s.asyncCompactionEnabled(), PublishBatch: s.publishBatchEnabled(), BeginPrepare: s.beginPrepareEnabled(), BeginPrepareBatch: s.beginPrepareBatchEnabled(), CreateWithLease: s.createWithLeaseEnabled(), CreateWithLeaseBatch: s.createWithLeaseBatchEnabled(), CreateWithLeaseMultiParentBatch: s.createWithLeaseMultiParentBatchEnabled(), CreatePrepare: s.createPrepareEnabled(), WholeFileClose: s.wholeFileCloseEnabled(), WholeFileCloseBatch: s.wholeFileCloseBatchEnabled(), AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency}}, nil
 	case "heartbeat":
 		return reply{}, nil
 	case "lookup":
@@ -1338,6 +1342,9 @@ func (s *Server) Close(ctx context.Context) error {
 	s.retirementClosing = true
 	s.retirementMu.Unlock()
 	holdErr := s.awaitRetirementHolds(ctx)
+	if err := s.closeCompactor(ctx); err != nil {
+		return errors.Join(holdErr, err)
+	}
 	s.cancel()
 	if err := s.rpc.Close(ctx); err != nil {
 		return errors.Join(holdErr, err)

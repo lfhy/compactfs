@@ -24,7 +24,7 @@ type directBeginPrepareState struct{ lease *writeLease }
 
 func (s *Server) beginPrepareEnabled() bool {
 	history, known := s.cfg.FileSystem.(interface{ HistoryEnabled() bool })
-	return known && !history.HistoryEnabled() && s.publishCommitEnabled() && s.cfg.Encoder == "raw"
+	return known && !history.HistoryEnabled() && s.publishCommitEnabled() && (s.cfg.Encoder == "raw" || s.asyncCompactionEnabled())
 }
 
 // beginPrepareBatchEnabled advertises the optional bounded first-window
@@ -189,6 +189,7 @@ func (f *File) beginPrepareRequest(body []byte) (directBeginPrepareBatchItem, er
 func (f *File) beginPrepareSupported(off int64) bool {
 	f.client.connectionMu.RLock()
 	enabled := f.client.info.BeginPrepare && f.client.info.PublishCommit && f.client.info.Format.Chunking == "fixed"
+	rawFirst := f.client.info.RawFirst
 	f.client.connectionMu.RUnlock()
-	return off == 0 && enabled && f.client.encoder.Name() == "raw"
+	return off == 0 && enabled && (f.client.encoder.Name() == "raw" || rawFirst)
 }
