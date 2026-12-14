@@ -74,6 +74,7 @@ type FileSystem struct {
 	stagedMutable     atomic.Int64
 	rawPendingJobs    atomic.Int64
 	rawPendingBytes   atomic.Int64
+	rawLastActivity   atomic.Int64 // UnixNano of the most recent raw admission/completion
 	rawErrors         atomic.Int64
 	rawBuffers        *rawBufferPool
 	rawRefill         *rawRefiller

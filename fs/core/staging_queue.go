@@ -34,7 +34,33 @@ type stagedQueue struct {
 	wg      sync.WaitGroup
 }
 
-const compactionRawYield = 2 * time.Millisecond
+const (
+	compactionRawYield    = 2 * time.Millisecond
+	compactionQuietPeriod = 100 * time.Millisecond
+)
+
+// compactionDelay returns a bounded local scheduling delay. Raw work gets a
+// short yield on every poll; after the final raw job completes, the quiet
+// window keeps background replacement off the same NVMe array during a burst.
+// UnderPressure is an explicit escape hatch so pinned raw chunks can still be
+// retired. This function never participates in namespace, placement, CAS,
+// Sync, fsync or acknowledgement decisions.
+func compactionDelay(rawPending int64, rawLastActivity int64, stagingEnabled, underPressure bool, now time.Time) time.Duration {
+	if !stagingEnabled || underPressure {
+		return 0
+	}
+	if rawPending > 0 {
+		return compactionRawYield
+	}
+	if rawLastActivity <= 0 {
+		return 0
+	}
+	quietUntil := time.Unix(0, rawLastActivity).Add(compactionQuietPeriod)
+	if delay := quietUntil.Sub(now); delay > 0 {
+		return delay
+	}
+	return 0
+}
 
 // shouldYieldCompaction keeps foreground raw persistence ahead of background
 // encoding while there is still raw work in flight. Once the durable raw
@@ -43,7 +69,7 @@ const compactionRawYield = 2 * time.Millisecond
 // The inputs are snapshots used only for local scheduling and never decide a
 // namespace or placement outcome.
 func shouldYieldCompaction(rawPending int64, stagingEnabled, underPressure bool) bool {
-	return stagingEnabled && rawPending > 0 && !underPressure
+	return compactionDelay(rawPending, 0, stagingEnabled, underPressure, time.Now()) > 0
 }
 
 func newStagedQueue(f *FileSystem, workers int) *stagedQueue {
@@ -79,8 +105,9 @@ func (q *stagedQueue) loop() {
 	defer q.wg.Done()
 	for q.ctx.Err() == nil {
 		underPressure := q.fs.staging != nil && q.fs.staging.UnderPressure()
-		if shouldYieldCompaction(q.fs.rawPendingJobs.Load(), q.fs.staging != nil, underPressure) {
-			timer := time.NewTimer(compactionRawYield)
+		delay := compactionDelay(q.fs.rawPendingJobs.Load(), q.fs.rawLastActivity.Load(), q.fs.staging != nil, underPressure, time.Now())
+		if delay > 0 {
+			timer := time.NewTimer(delay)
 			select {
 			case <-timer.C:
 			case <-q.ctx.Done():

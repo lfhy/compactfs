@@ -136,6 +136,9 @@ func (f *FileSystem) initializeStaged(p *pendingChunk, limit int) {
 // The bounded RAM pool persists raw chunks only. Encoder backlog lives on
 // disk, so filling this pool depends on NVMe admission, not gzip throughput.
 func (f *FileSystem) submitRawStaged(ctx context.Context, state *stagedFile, inode uint64, jobs []*pendingChunk) error {
+	if len(jobs) != 0 {
+		f.rawLastActivity.Store(time.Now().UnixNano())
+	}
 	var firstErr error
 	for _, job := range jobs {
 		job := job
@@ -232,6 +235,11 @@ func (f *FileSystem) finishRawStaged(ctx context.Context, state *stagedFile, ino
 		f.rawBuffers.put(job.raw, job.mapped)
 		f.stagedBuffers.Add(-1)
 	}
+	// Start the compaction quiet window after the raw persistence attempt has
+	// actually completed. Submission alone is not enough when local fsync is
+	// slow; otherwise a long raw job could be followed immediately by an
+	// uploader while the foreground burst is still draining.
+	f.rawLastActivity.Store(time.Now().UnixNano())
 	f.rawPendingJobs.Add(-1)
 	f.rawPendingBytes.Add(-job.rawSize)
 	if runErr != nil {

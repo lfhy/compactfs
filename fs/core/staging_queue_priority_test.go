@@ -1,6 +1,9 @@
 package core
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestShouldYieldCompactionForPendingRawWork(t *testing.T) {
 	tests := []struct {
@@ -19,6 +22,31 @@ func TestShouldYieldCompactionForPendingRawWork(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			if got := shouldYieldCompaction(test.rawPending, test.stagingEnabled, test.underPressure); got != test.want {
 				t.Fatalf("shouldYieldCompaction(%d, %t, %t)=%t, want %t", test.rawPending, test.stagingEnabled, test.underPressure, got, test.want)
+			}
+		})
+	}
+}
+
+func TestCompactionDelayKeepsQuietWindowAfterRawCompletion(t *testing.T) {
+	now := time.Unix(100, 0)
+	last := now.Add(-20 * time.Millisecond).UnixNano()
+	for _, test := range []struct {
+		name           string
+		rawPending     int64
+		rawLast        int64
+		stagingEnabled bool
+		underPressure  bool
+		want           time.Duration
+	}{
+		{name: "pending raw uses bounded poll", rawPending: 1, rawLast: last, stagingEnabled: true, want: compactionRawYield},
+		{name: "quiet window", rawLast: last, stagingEnabled: true, want: 80 * time.Millisecond},
+		{name: "quiet expired", rawLast: now.Add(-compactionQuietPeriod).UnixNano(), stagingEnabled: true},
+		{name: "pressure bypass", rawLast: last, stagingEnabled: true, underPressure: true},
+		{name: "disabled", rawLast: last, underPressure: false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := compactionDelay(test.rawPending, test.rawLast, test.stagingEnabled, test.underPressure, now); got != test.want {
+				t.Fatalf("compactionDelay(%d, %d, %t, %t)=%s, want %s", test.rawPending, test.rawLast, test.stagingEnabled, test.underPressure, got, test.want)
 			}
 		})
 	}

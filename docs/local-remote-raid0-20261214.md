@@ -73,3 +73,10 @@ local core 的 staged queue 现在在 raw 持久化 job 仍在飞行、且 write
 SHA 相同，临时文件清理成功，GPU `df -Th /cpfs` 显示 `14T` 的 `fuse.compactfs`。
 这是真实 storage↔GPU 路径的单次诊断，不是正式性能资格；写入仍低于 100 MB/s，
 后续应继续针对持久化路径定位，不能重复无关的固定副本或全仓矩阵。
+## Raw quiet window
+
+fs/core 现在记录 raw admission/completion，并在最近一次 raw 活跃后保持最多 100ms
+的有界 quiet window；raw job 飞行中每轮最多让出 2ms。writeback cache 报告 waiter
+时立即绕过 quiet window 以释放 pin，避免容量死锁。该判断只参与本地调度，不参与
+namespace、placement、CAS、Sync、fsync 或确认结果；它是 GPU 远程写的争抢优化，
+不把异步排空当作写入确认。
