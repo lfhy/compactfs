@@ -329,14 +329,11 @@ func (s *Store) publishReserved(ctx context.Context, key string, data []byte, pi
 		return errors.New("clean raw chunk hash mismatch")
 	}
 	name := s.filename(key)
-	tmp, err := os.CreateTemp(filepath.Dir(name), ".raw-")
+	tmp, err := writeRawTemp(filepath.Dir(name), data)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = tmp.Close(); _ = os.Remove(tmp.Name()) }()
-	if _, err := tmp.Write(data); err != nil {
-		return err
-	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
