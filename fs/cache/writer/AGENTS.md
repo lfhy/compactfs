@@ -21,3 +21,11 @@
 - AppendReserved 可消费比实际编码帧更大的原文预留；不能把差额遗留为永久 reservation。小帧合并到复用 4 KiB 缓冲做一次 WriteAt，大帧直接写切片，CRC 覆盖实际存储内容，Sync 语义相同。
 
 - Resize在putMu+mu下改变容量，拒绝低于仍pin用量；组装方必须先quiesce并backend drain，缩容不得丢脏数据。
+
+2026-12-15 验证范围收窄：raw 临时文件或同步实现的局部变更默认只运行
+`CGO_ENABLED=0 GOWORK=off go test ./fs/cache/writer`、受影响 writer 测试的
+`CGO_ENABLED=1 GOWORK=off go test -race`、受影响包 vet/依赖闭包和纯 Go build；
+只有改动 core 的调用契约或跨包语义时才追加定向 `fs/core` 测试。不得因为 writer
+局部优化重复无关的全仓、固定副本、网络故障或长生命周期矩阵；发布/验收节点另有
+明确要求时才扩大范围。真实 GPU FIO 只有在新代码部署后才跑一轮，并记录 SHA、
+清理和 StatFS，不把单样本当稳定性能结论。

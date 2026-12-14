@@ -116,3 +116,16 @@ JSON 已清理，清理检查通过。写入仍低于 100 MB/s；请求级 STS s
 JSON 已清理，清理检查通过，`df -Th /cpfs` 仍为 `14T fuse.compactfs`。本轮没有
 形成端到端改善证据；`fdatasync` 仅作为保持确认边界的局部 raw-cache 优化保留，
 写入目标仍 OPEN，后续转向 HTTP/control 固定往返定位，不重复该 FIO。
+
+## `ae4e9a25` 部署后单次诊断
+
+`ae4e9a25` 在同一 storage owner 与 `gpu-t1` `/cpfs` 路径部署后，按完全相同的
+256 MiB / `bs=1M` / `iodepth=32` / `direct=1` 顺序 FIO 流程只完成一轮。写入
+`116,965,340 B/s`（`2.295 s`，十进制 `116.965 MB/s`），读取
+`112,882,866 B/s`（`2.378 s`，十进制 `112.883 MB/s`）。SHA-256 前后均为
+`b7a18929ac35c2bdbc9f25aab100289e0752ade2922a1c9dcabbca656491338b`，临时文件
+和 JSON 清理成功，GPU `df -Th /cpfs` 显示 `14T fuse.compactfs`。这是 O_DIRECT
+raw-cache 候选部署后的单次真实路径诊断；本轮写入超过 100 MB/s 目标，但只有一个
+样本，不能据此宣称稳定、正式性能、跨物理机或掉电资格，也不再重复这轮 FIO。
+后续停止 raw-cache 微调，若继续优化应先有新的受影响路径证据，再只改一个可验证
+的 HTTP/control 或本地等待点。

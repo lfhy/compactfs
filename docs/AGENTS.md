@@ -2184,3 +2184,7 @@ physical qualification remain open.
 2026-12-15 Raw-cache profile: a single 12s write load while sampling the deployed owner/codec worker placed about 32.5% of samples in `writer.Store.publishReserved` XFS writes, with kernel page-allocation/compaction frames above it. This is attribution only (no A/B or throughput result); the targeted follow-up is `fdatasync` for raw file contents plus the unchanged post-rename directory fsync.
 2026-12-15 Bound the valid `b70faaaa` local-export diagnostic in [local-remote-raid0-20261214.md](local-remote-raid0-20261214.md): write `90.780 MB/s`, read `116.660 MB/s`, SHA/cleanup/14T StatFS passed. No end-to-end improvement is claimed; the next code step targets the per-1MiB HTTP/control round trip and does not repeat this workload first.
 2026-12-15 Raw-cache follow-up attempts Linux O_DIRECT for complete page-aligned mmap-backed raw chunks and falls back for partial/foreign buffers or unsupported filesystems; `fdatasync`, rename and directory fsync remain unchanged. No throughput claim exists until one post-deployment diagnostic.
+2026-12-15 性能调试文档只绑定与本次源码变更直接相关的一轮真实诊断；同一候选不得
+反复 A/B。普通局部实现遵循根 AGENTS 的受影响包测试范围，文档提交只核对链接、命令、
+源码版本和实测原件；全仓测试、固定副本/RAID 矩阵、长测和正式性能资格不因文档更新
+重复运行。单次 GPU 路径结果必须保留 SHA、清理、`df -Th` 和未完成资格说明。
