@@ -43,6 +43,20 @@ func newRawFirstCrashFixture(t testing.TB, root string, configure func(*ServerCo
 		cfg.MinGCAge = 10 * time.Millisecond
 		cfg.RequestTimeout = 5 * time.Second
 		cfg.Guard = func(_ context.Context, fn func() error) error { return fn() }
+		encoder, err := chunk.CPUCodec("gzip")
+		if err != nil {
+			t.Fatal(err)
+		}
+		cfg.Transform = func(ctx context.Context, source, target clusterdata.Descriptor, raw []byte) ([]byte, error) {
+			if source.Codec != "raw" || source.RawHash != target.RawHash || source.RawSize != target.RawSize {
+				return nil, clusterdata.ErrConflict
+			}
+			var encoded bytes.Buffer
+			if _, err := encoder.Encode(ctx, raw, &encoded); err != nil {
+				return nil, err
+			}
+			return encoded.Bytes(), nil
+		}
 	}
 	return newDirectFixtureWithDataAtRoot(t, root, false, configure, func(cfg *placement.Config) {
 		cfg.PrepareTTL = 50 * time.Millisecond

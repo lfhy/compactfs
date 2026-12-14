@@ -17,3 +17,5 @@ CGO_ENABLED=1 GOWORK=off go test -race ./fs/cluster/placement -run 'TestReplaceR
 ```
 
 这些是同宿主 Local/HTTP 机制与回退证据，不是跨物理机、掉电或正式性能资格；本步没有重跑固定副本矩阵、长测或 GPU FIO。
+
+随后仅把 raw-first 的两个既有 SIGKILL/重启前缀接到同一 Data 本地 transform 回调，普通与 race 均通过；它证明 transform 完成后 placement/namespace 的既有恢复扫描仍可读回，不把同宿主进程杀死扩大为物理掉电资格。
