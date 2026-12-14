@@ -1,3 +1,5 @@
+2026-12-15 Next（remote direct-read batch 已实现）：继续只做受影响 Files 读路径的边界/回归验证和代码审计；不要跑 FIO、固定副本、RAID/EC 或长矩阵。若后续要追 GPU 网卡利用率，先在真实客户端上用小规模 readback/控制 RPC 计数确认批量路径生效，再单独评估 Data HTTP 并发，不把本机 loopback 结果写成跨机结论。
+
 2026-12-15 Next (raw-first descriptor CPU): duplicate raw hashing is removed from `begin_prepare`; continue only if a measured source target remains, with affected normal/race/vet/build and no broad matrix.
 
 2026-12-15 Next (raw-first direct windows): the client now overlaps only complete aligned fixed windows on raw-first sessions; the server's bounded MaxPlans/lease admission remains the backpressure. Continue this lane only with a measured source-level remote write/placement reduction and focused normal/race/vet/build; do not rerun FIO, fixed-replica, RAID/EC or long matrices without a new target.

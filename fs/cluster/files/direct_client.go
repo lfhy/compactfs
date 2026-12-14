@@ -94,10 +94,30 @@ func (f *File) directReadAt(ctx context.Context, p []byte, off int64) (int, erro
 	if off < 0 {
 		return 0, syscall.EINVAL
 	}
+	f.client.connectionMu.RLock()
+	info := f.client.info
+	f.client.connectionMu.RUnlock()
+	cs := int64(info.Format.ChunkSize)
+	if cs < 1 || cs > math.MaxInt || info.MaxIO < 1 {
+		return 0, errors.New("invalid direct read geometry")
+	}
 	total := 0
-	cs := int64(f.client.ChunkSize())
 	for len(p) > 0 {
-		n := min(len(p), f.client.info.MaxIO, int(cs-off%cs))
+		if n := directReadBatchSize(info, off, len(p), cs); n > 0 {
+			r, err := f.call(ctx, "direct.read", request{Offset: off, Size: int64(n), GrantFormat: directGrantFormat})
+			if err != nil {
+				return total, err
+			}
+			read, err := f.readDirectPlans(ctx, p[:n], off, r.DirectPlans, cs)
+			total += read
+			off += int64(read)
+			p = p[read:]
+			if err != nil {
+				return total, err
+			}
+			continue
+		}
+		n := min(len(p), info.MaxIO, int(cs-off%cs))
 		r, err := f.call(ctx, "direct.read", request{Offset: off, Size: int64(n), GrantFormat: directGrantFormat})
 		if err != nil {
 			return total, err
@@ -124,6 +144,116 @@ func (f *File) directReadAt(ctx context.Context, p []byte, off int64) (int, erro
 		p = p[n:]
 	}
 	return total, nil
+}
+
+func directReadBatchSize(info VolumeInfo, off int64, want int, cs int64) int {
+	if !info.DirectReadBatch || info.Format.Chunking != "fixed" || off < 0 || off%cs != 0 || want <= int(cs) {
+		return 0
+	}
+	limit := int64(info.MaxIO)
+	if max := int64(directReadBatchMaxPlans) * cs; max > 0 && limit > max {
+		limit = max
+	}
+	if limit <= cs {
+		return 0
+	}
+	if int64(want) < limit {
+		limit = int64(want)
+	}
+	return int(limit)
+}
+
+func (f *File) readDirectPlans(ctx context.Context, p []byte, off int64, plans []directPlan, cs int64) (int, error) {
+	if len(plans) == 0 || len(plans) > directReadBatchMaxPlans || cs < 1 || off < 0 || off%cs != 0 {
+		return 0, errors.New("invalid direct read plans")
+	}
+	if off > math.MaxInt64-int64(len(p)) {
+		return 0, errors.New("direct read range overflow")
+	}
+	fileSize := plans[0].Size
+	if fileSize < 0 {
+		return 0, errors.New("invalid direct read file size")
+	}
+	version := plans[0].Version
+	for i, plan := range plans {
+		if plan.GrantFormat != directGrantFormat || plan.Version != version || plan.Size != fileSize || plan.Index < 0 || int64(plan.Index) > math.MaxInt64/cs || int64(plan.Index) != off/cs+int64(i) {
+			return 0, errors.New("invalid direct read plan sequence")
+		}
+	}
+	if off >= fileSize {
+		return 0, io.EOF
+	}
+	end := off + int64(len(p))
+	availableEnd := end
+	if availableEnd > fileSize {
+		availableEnd = fileSize
+	}
+	last := (availableEnd - 1) / cs
+	if int64(plans[len(plans)-1].Index) < last {
+		return 0, errors.New("incomplete direct read plan sequence")
+	}
+
+	raw := make([][]byte, len(plans))
+	errs := make([]error, len(plans))
+	sem := make(chan struct{}, 8)
+	var wg sync.WaitGroup
+	for i, plan := range plans {
+		if plan.Ref.ref().Hash == "" {
+			continue
+		}
+		wg.Add(1)
+		go func(i int, plan directPlan) {
+			defer wg.Done()
+			select {
+			case sem <- struct{}{}:
+			case <-ctx.Done():
+				errs[i] = ctx.Err()
+				return
+			}
+			raw[i], errs[i] = f.client.readWindow(ctx, plan)
+			<-sem
+		}(i, plan)
+	}
+	wg.Wait()
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	for _, err := range errs {
+		if err != nil {
+			return 0, err
+		}
+	}
+	for i, plan := range plans {
+		start := int64(plan.Index) * cs
+		end := start + cs
+		if end < start {
+			return 0, errors.New("direct read plan offset overflow")
+		}
+		if end > fileSize {
+			end = fileSize
+		}
+		copyStart := max(off, start)
+		copyEnd := min(availableEnd, end)
+		if copyEnd <= copyStart {
+			continue
+		}
+		dstStart := int(copyStart - off)
+		length := int(copyEnd - copyStart)
+		clear(p[dstStart : dstStart+length])
+		if len(raw[i]) == 0 {
+			continue
+		}
+		rawStart := int(copyStart - start)
+		if rawStart < 0 || rawStart+length > len(raw[i]) {
+			return 0, errors.New("direct read window is shorter than its plan")
+		}
+		copy(p[dstStart:dstStart+length], raw[i][rawStart:rawStart+length])
+	}
+	n := int(availableEnd - off)
+	if n < len(p) {
+		return n, io.EOF
+	}
+	return n, nil
 }
 func (f *File) directWriteAt(ctx context.Context, p []byte, off int64) (int, error) {
 	if off < 0 {

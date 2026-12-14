@@ -289,6 +289,18 @@ func (c *Client) HasRawFirst() bool {
 	return c.info.RawFirst
 }
 
+// HasDirectReadBatch reports whether this session can request bounded
+// multi-window direct read plans. A false value keeps the one-window RPC path
+// for legacy peers and for variable-length volume formats.
+func (c *Client) HasDirectReadBatch() bool {
+	if c == nil {
+		return false
+	}
+	c.connectionMu.RLock()
+	defer c.connectionMu.RUnlock()
+	return c.info.DirectReadBatch
+}
+
 // HasCreateWithLeaseBatch reports whether the current connection advertises
 // the bounded create-and-first-lease batch method. The value is immutable for
 // a session and reconnect rejects any capability withdrawal.

@@ -1,3 +1,5 @@
+2026-12-15 CLOSED scoped（remote direct-read batch）：固定 chunk 的顺序读现在一次 `direct.read` 控制请求返回最多 64 个连续窗口计划，客户端限 8 路 Data 读取并逐计划校验版本/尺寸/索引；旧/CDC peer 保持单窗口。真实三 Data fixture 三窗口读回观察到 1 次控制 RPC，focused normal/race、受影响包测试/vet/纯 Go build pass。未改变 RF3、Lease/Fencing/CAS、Sync、卷格式或确认边界；不构成跨机/FIO/NIC 性能证据。
+
 2026-12-15 CLOSED scoped (raw-first descriptor hash reuse): `begin_prepare` now builds the raw descriptor from the already computed hash, retaining exact descriptor/object identity and all RF3/Lease/Fencing/CAS boundaries. Focused normal/race/vet/build pass; no remote or formal throughput claim.
 
 2026-12-15 CLOSED scoped (raw-first direct window concurrency): same-handle complete fixed windows now overlap only under negotiated raw-first/full-window capabilities and without a whole-file create lease; partial, legacy and create-lease paths remain locally serialized. Real three-Data PUT-barrier regression and focused normal/race pass. This is not cross-host, physical power-loss or formal performance evidence.

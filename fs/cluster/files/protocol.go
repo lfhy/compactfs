@@ -65,9 +65,12 @@ func normalizeMetadataState(state MetadataState) (MetadataState, error) {
 }
 
 type VolumeInfo struct {
-	NamespaceID   string `json:"namespace_id,omitempty"`
-	Direct        bool   `json:"direct,omitempty"`
-	PublishCommit bool   `json:"publish_commit,omitempty"`
+	NamespaceID string `json:"namespace_id,omitempty"`
+	Direct      bool   `json:"direct,omitempty"`
+	// DirectReadBatch advertises bounded multi-window direct read plans. It is
+	// additive; clients keep the one-window direct.read path for old peers.
+	DirectReadBatch bool `json:"direct_read_batch,omitempty"`
+	PublishCommit   bool `json:"publish_commit,omitempty"`
 	// RawFirst advertises that new direct objects are acknowledged as raw
 	// representations and compacted by an independently owned worker after the
 	// namespace mapping is durable. It is optional for old peers.
@@ -220,6 +223,7 @@ type reply struct {
 	Changes             *metadataChangeReply   `json:"changes,omitempty"`
 	XattrValue          []byte                 `json:"xattr_value,omitempty"`
 	Direct              *directPlan            `json:"direct,omitempty"`
+	DirectPlans         []directPlan           `json:"direct_plans,omitempty"`
 	// CreateDirect is the original create-with-lease plan returned beside a
 	// prepared first-window Direct by the fused create/prepare method. Its
 	// absence never authorizes a caller to infer that no create happened.
