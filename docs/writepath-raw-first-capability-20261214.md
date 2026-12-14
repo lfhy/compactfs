@@ -14,7 +14,11 @@ worker later encodes and CAS-replaces placement followed by a namespace
 expected-reference CAS. A full queue therefore cannot move the write's
 confirmation boundary.
 
-The capability is still opt-in: `cmd/server` has not yet constructed workers
-for production namespaces in this step. Tests cover a real Files/RF3 fixture
-with a recording worker and verify that the foreground canonical placement and
-namespace ref are raw before the hint is delivered.
+The capability is opt-in: `compactfs server meta --raw-first` constructs one
+worker per opened namespace, reuses that namespace's selected non-raw codec,
+and closes the worker before the namespace runtime. The default remains
+disabled, so existing deployments keep synchronous encoding. Tests cover a
+real Files/RF3 fixture with a recording worker, a worker that is held between
+foreground commit and CAS compaction, and real `cmd/server` namespace
+assembly. They verify that the foreground canonical placement and namespace
+ref are raw before the worker proceeds.

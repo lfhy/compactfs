@@ -86,7 +86,8 @@ func TestMetaAuthorityGroupCommitFlags(t *testing.T) {
 		"--authority-group-commit-window", "25ms",
 		"--authority-group-commit-callers", "8",
 		"--authority-deferred-native-wal",
-		"--publish-close-coalesce-window", "3ms"); err != nil {
+		"--publish-close-coalesce-window", "3ms",
+		"--raw-first", "--raw-first-workers", "3"); err != nil {
 		t.Fatal(err)
 	}
 	if command.authorityGroupCommitWindow != 25*time.Millisecond || command.authorityGroupCommitCallers != 8 {
@@ -101,12 +102,26 @@ func TestMetaAuthorityGroupCommitFlags(t *testing.T) {
 	if command.publishCloseCoalesceAuto {
 		t.Fatal("publish-close coalesce auto flag was set without its option")
 	}
+	if !command.rawFirst || command.rawFirstWorkers != 3 {
+		t.Fatalf("raw-first flags enabled=%t workers=%d", command.rawFirst, command.rawFirstWorkers)
+	}
 	auto := &Command{}
 	if err := auto.Init("meta", "-c", config, "--publish-close-coalesce-auto"); err != nil {
 		t.Fatal(err)
 	}
 	if !auto.publishCloseCoalesceAuto || auto.publishCloseCoalesceWindow != 0 {
 		t.Fatalf("publish-close auto flag mode=%t window=%s", auto.publishCloseCoalesceAuto, auto.publishCloseCoalesceWindow)
+	}
+	defaultRaw := &Command{}
+	if err := defaultRaw.Init("meta", "-c", config); err != nil {
+		t.Fatal(err)
+	}
+	if defaultRaw.rawFirst || defaultRaw.rawFirstWorkers != 2 {
+		t.Fatalf("raw-first defaults enabled=%t workers=%d", defaultRaw.rawFirst, defaultRaw.rawFirstWorkers)
+	}
+	invalidRaw := &Command{}
+	if err := invalidRaw.Init("meta", "-c", config, "--raw-first-workers", "33"); err == nil {
+		t.Fatal("raw-first-workers upper bound was not enforced")
 	}
 }
 

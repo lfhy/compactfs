@@ -132,7 +132,19 @@ func (s *namespaceServices) Close() (result error) {
 	for index, runtime := range s.runtimes {
 		closeRuntimes[index] = runtime.Close
 	}
-	return closeNamespaceOwned(ctx, closeFiles, closeRuntimes)
+	// Files owns the compactor and must finish it before its runtime releases
+	// the codec, namespace and placement dependencies. Unlike the generic
+	// closeNamespaceOwned test helper, do not tear down those dependencies after
+	// a bounded worker close failed; the caller must retry with a live runtime.
+	if err := closeFiles(ctx); err != nil {
+		return errors.Join(result, err)
+	}
+	for index := len(closeRuntimes) - 1; index >= 0; index-- {
+		if closeRuntimes[index] != nil {
+			result = errors.Join(result, closeRuntimes[index]())
+		}
+	}
+	return result
 }
 
 // closeNamespaceOwned attempts every owned closer even after one reports a
@@ -320,7 +332,33 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 		if _, err := ns.EnableChangeJournal(1024); err != nil {
 			return nil, errors.Join(err, runtime.Close())
 		}
+		var compactor *clusterfs.AsyncCompactor
+		if c.rawFirst {
+			if runtime.FileSystem.Format().Chunking != "fixed" {
+				return nil, errors.Join(errors.New("raw-first requires fixed chunking"), runtime.Close())
+			}
+			if runtime.Codec == nil || runtime.Codec.Name() == "raw" {
+				return nil, errors.Join(errors.New("raw-first requires a non-raw codec"), runtime.Close())
+			}
+			compactorWorkers := c.rawFirstWorkers
+			if compactorWorkers <= 0 {
+				compactorWorkers = 2
+			}
+			compactor, err = clusterfs.NewAsyncCompactor(clusterfs.AsyncCompactorConfig{
+				Namespace:  ns,
+				Placement:  scopedStore,
+				Codec:      runtime.Codec,
+				Workers:    compactorWorkers,
+				QueueDepth: 64,
+				ScanLimit:  4096,
+				Gate:       gate,
+			})
+			if err != nil {
+				return nil, errors.Join(err, runtime.Close())
+			}
+		}
 		fileConfig := clusterfs.ServerConfig{NamespaceID: id, FileSystem: runtime.FileSystem, Store: scopedStore, DataKeys: cfg.NodeKeys, Encoder: runtime.Codec.Name(), Gate: gate, ClusterID: cfg.ClusterID, NodeID: cfg.MetaNodeID, Keys: keys, Authenticate: authenticate, Issue: issuer, IssueBatch: batchIssuer, Authority: authority, Leases: leases, RequireDurableLeases: requireLeases, Compute: compute, Admission: admission, PublishCloseCoalesceWindow: c.publishCloseCoalesceWindow, PublishCloseCoalesceAuto: c.publishCloseCoalesceAuto}
+		fileConfig.Compactor = compactor
 		fileConfig.ReadMetadataChanges = func(ctx context.Context, after meta.ChangeCursor, limit int) (meta.ChangePage, error) {
 			if err := ctx.Err(); err != nil {
 				return meta.ChangePage{}, err
@@ -401,6 +439,9 @@ func (c *Command) openNamespaceServices(ctx context.Context, cfg cluster.Config,
 		}
 		files, err := clusterfs.NewServer(fileConfig)
 		if err != nil {
+			if compactor != nil {
+				_ = compactor.Close(context.Background())
+			}
 			return nil, errors.Join(err, runtime.Close())
 		}
 		if persist {

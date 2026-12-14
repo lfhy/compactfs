@@ -78,6 +78,8 @@ type Command struct {
 	authorityDeferredNativeWAL                                                                                   bool
 	publishCloseCoalesceWindow                                                                                   time.Duration
 	publishCloseCoalesceAuto                                                                                     bool
+	rawFirst                                                                                                     bool
+	rawFirstWorkers                                                                                              int
 	dataWeight                                                                                                   float64
 	dataDraining                                                                                                 bool
 	action, directory, config, listen, advertise, publicDomain, upstream, metaServer, clusterIndex, capabilities string
@@ -281,6 +283,9 @@ func (c *Command) Init(args ...string) error {
 	}
 	if (c.pprofBlock || c.pprofMutex) && c.pprofListen == "" {
 		return errors.New("--pprof-block and --pprof-mutex require --pprof-listen")
+	}
+	if c.action == "meta" && (c.rawFirstWorkers < 1 || c.rawFirstWorkers > 32) {
+		return errors.New("raw-first-workers 范围为 1..32")
 	}
 	if c.gatewayOptions.Explicit && (c.action == "data" || c.action == "compress") && c.metaServer == "" {
 		c.metaServer = c.gatewayOptions.Gateway
@@ -531,6 +536,8 @@ func (c *Command) flagSet() (*lfhflag.FlagSet, error) {
 			flags.BoolConfigVar(&c.authorityDeferredNativeWAL, "authority-deferred-native-wal", "meta.authority", "deferred_native_wal", false, "weighted 显式 native range/WAL range 合并本地 journal 与 applied 为单次 Authority 事务；默认关闭，不改变 Raft quorum、Apply/Sync 或确认边界")
 			flags.DurationConfigVar(&c.publishCloseCoalesceWindow, "publish-close-coalesce-window", "meta.files", "publish_close_coalesce_window", 0, "可选：跨独立 session 的 scalar whole-file final 请求合并窗口；0关闭，最大5ms，项级 Lease/Fence/CAS/RF3/Sync 不变")
 			flags.BoolConfigVar(&c.publishCloseCoalesceAuto, "publish-close-coalesce-auto", "meta.files", "publish_close_coalesce_auto", false, "自适应合并 scalar whole-file final：孤立请求不等待，观察到并发后才使用5ms内部窗口；与显式窗口互斥")
+			flags.BoolConfigVar(&c.rawFirst, "raw-first", "meta.files", "raw_first", false, "显式启用 raw-first：写入先确认 RF3 raw 与命名空间映射，再由独立 bounded compactor 异步编码/CAS；默认关闭")
+			flags.IntConfigVar(&c.rawFirstWorkers, "raw-first-workers", "meta.files", "raw_first_workers", 2, "raw-first 异步 compactor 并发数，范围 1..32")
 			flags.StringConfigVar(&c.membershipApproval, "membership-approval", "meta.membership", "approval", "off", "HashiCorp 成员变更双人审批：off|required；required 时 plan/certificate/add/remove 需要两个不同 admin principal 的绑定令牌")
 			clusterruntime.BindConsensusOverrideFlags(flags, "meta", &c.consensusOverride)
 		}
