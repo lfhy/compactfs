@@ -8,6 +8,8 @@
 
 2026-12-15 Map remote direct-read batching: `fs/cluster/files` advertises `VolumeInfo.DirectReadBatch`, the server snapshots one fixed-chunk version into bounded `reply.DirectPlans`, and the client validates and fetches up to eight windows concurrently. This removes repeated control RTTs only; old peers, variable chunking, RF3 grants, Sync, CAS and volume format remain unchanged. See [record](../docs/writepath-direct-read-batch-20261215.md).
 
+2026-12-15 Deployment evidence map: `cd50b273` is the deployed pure-Go ELF for the local `server meta --local-export` owner and storage/GPU `/cpfs` clients; the separate `/mnt/cpfs-fio` client remains untouched. The one post-deploy diagnostic is 95.122/111.662 MB/s write/read with SHA/cleanup/14T StatFS PASS, so the write target and formal/cross-host qualification remain open. See [record](../docs/local-remote-raid0-20261214.md).
+
 2026-12-15 Raw-first scanner map: `AsyncCompactor` keeps periodic recovery snapshots out of the way while queued/in-flight work remains in its local scheduler set, then resumes the next tick after drain. This reduces avoidable namespace cloning only; it is not a distributed progress signal and does not alter raw confirmation or CAS boundaries. See [record](../docs/writepath-raw-first-scanner-20261215.md).
 
 2026-12-14 Map remote StatFS: `files.Server` samples `core.StatFSProvider` during the replayable `volume` query, `files.Client.StatFS` validates the optional response, and FUSE converts it to kernel `statfs`. Absent/unsupported capacity remains explicit unknown; no wire version, storage format or durability boundary changes. See [record](../docs/remote-statfs-capability-20261214.md).

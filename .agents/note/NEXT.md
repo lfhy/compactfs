@@ -1,3 +1,5 @@
+2026-12-15 Next（`cd50b273` 已部署）：本机 local-export owner、storage `/cpfs` 和 GPU `/cpfs` 已切换到同一纯 Go ELF；唯一 post-deploy FIO 为写/读 `95.122/111.662 MB/s`，写入仍低于 100 MB/s。不要重复该 FIO、固定副本、RAID/EC 或长矩阵；下一步若继续性能工作，先定位一个新的控制面/持久化等待并做受影响包验证，再安排一轮诊断。跨物理机、掉电和正式性能资格仍 OPEN。
+
 2026-12-15 Next（direct Data client reuse 已实现）：继续只审计受影响 direct read/RF3 write 的连接和分配边界；不要跑 FIO、固定副本、RAID/EC 或长矩阵。若继续优化，先证明 Data HTTP/control 往返或 raw/compact 调度目标，并保持 exact-Transfer credentials、renew、receipt、Lease/Fencing/CAS/Sync 语义。
 
 2026-12-15 Next（raw-first fallback descriptor reuse 已实现）：继续只审计受影响 Files 写路径和 Data HTTP 请求复用边界；不要跑 FIO、固定副本、RAID/EC 或长矩阵。若有下一步，必须先证明连接/分配目标再改动，并保持 grant、placement hash/length、RF3 和取消/回收语义。

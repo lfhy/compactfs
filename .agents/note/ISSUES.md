@@ -1,3 +1,5 @@
+2026-12-15 DEPLOYED / OPEN（GPU remote write throughput）：当前 HEAD `cd50b273` 的纯 Go ELF 已部署到 local-export owner、本机 `/cpfs` 和 `gpu-t1` `/cpfs`；独立 `/mnt/cpfs-fio` 未触碰。唯一有效同规格 256 MiB FIO 为写 `95.122 MB/s`、读 `111.662 MB/s`，SHA/清理/两端 14T StatFS PASS；写入仍未达到 100 MB/s，因此不宣称端到端优化、跨机、掉电或正式性能资格。不要重复本轮或无关矩阵；下一步需有新的源码级控制/持久化目标。
+
 2026-12-15 CLOSED scoped（direct Data client reuse）：同一 direct read window 与同一 RF3 object 的 Data grants 复用一个 bounded client，按 exact Transfer 选择 credentials；renew retry 新建 client。focused normal/race/vet/pure build 通过；不构成远程/FIO/NIC 性能资格。见 `docs/writepath-data-client-reuse-20261215.md`。
 
 2026-12-15 CLOSED scoped（raw-first fallback descriptor reuse）：显式 busy `direct.begin_prepare` 回退现在仅对 exact canonical raw leaf 复用已知 hash；compressed/mismatched/invalid representation 仍完整构造并 hash encoded descriptor。focused normal/race/vet/pure build 通过；不构成远程性能资格。见 `docs/writepath-raw-fallback-descriptor-20261215.md`。

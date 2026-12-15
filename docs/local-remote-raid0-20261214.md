@@ -155,3 +155,21 @@ local-export 的 Files `MaxIO` 已保持 4 MiB，但 FUSE 适配器以前默认 
 这是客户端请求调度提示，不改变 core、hash/ACK、Lease/Fencing、CAS、Sync 或确认即
 持久边界；不修改 wire/卷格式，也不构成 GPU 吞吐或正式性能资格。只运行了该协商、
 CLI 默认和重连漂移的定向 normal/race 测试，没有重复 FIO、固定副本矩阵或长测。
+
+## `cd50b273` 部署与单次 GPU 诊断（2026-12-15）
+
+纯 Go ELF `cd50b273`（SHA-256
+`88882ad06d72afbaebd964734a6c9b658771f4cb715eb8d46800276783405547`）已替换本机
+local-export owner、本机 `/cpfs` client 和 `gpu-t1.ihep.ac.cn` 的 `/usr/local/bin/compactfs`
+client。GPU 旧 ELF 先保留为 `/usr/local/bin/compactfs.pre-cd50b273`；独立的
+`/mnt/cpfs-fio` 客户端及其服务没有重启。重启后 storage owner 仍监听 `:7480`，两端
+`findmnt` 都是 `fuse.compactfs`，`df -Th /cpfs` 都报告 `14T`。
+
+部署后只做一轮同规格临时文件诊断（256 MiB、顺序读写、`bs=1M`、`iodepth=32`、
+`direct=1`、`libaio`）。GPU 端 FIO 写入 `95.122 MB/s`（`2.822 s`），读取
+`111.662 MB/s`（`2.404 s`）；写读均 `error=0`、各完成 256 MiB。读回前后
+SHA-256 均为
+`06e9fbdc53430d88f52ff5d81560d2b228ed1811e2cc613e59d6308689ed260d`，临时路径已
+删除，最终 GPU `df -Th /cpfs` 恢复为 `14T`/`0` 使用。该样本写入仍低于 100 MB/s，
+只能证明当前 ELF 已部署并给出真实 storage↔GPU 路径诊断；不构成稳定、跨物理机、
+掉电或正式性能资格，后续没有理由重复本轮或无关矩阵。
