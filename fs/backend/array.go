@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"sort"
 	"strings"
 	"sync"
@@ -627,6 +628,115 @@ func (a *Array) Put(ctx context.Context, key string, r io.Reader, size int64) er
 }
 func (a *Array) PutImmutable(ctx context.Context, key string, r io.Reader, size int64) error {
 	return a.put(ctx, key, r, size, true)
+}
+
+// ImportFile publishes one RAID0 representation from a seekable immutable
+// source. A local member can hard-link the already durable raw-cache inode;
+// other members stream it directly once, avoiding the array-wide spool copy.
+// Layouts that need mirrors/parity retain the existing spool path because
+// their parts must be materialized independently.
+func (a *Array) ImportFile(ctx context.Context, key string, source *os.File, size int64) (retErr error) {
+	if a.options.Level != "raid0" {
+		return ErrNotSupported
+	}
+	clean, err := cleanKey(key)
+	if err != nil {
+		return err
+	}
+	key = clean
+	if len(key) > 16384 {
+		return errors.New("array object key exceeds 16 KiB")
+	}
+	mu := a.lock(key)
+	mu.Lock()
+	defer mu.Unlock()
+	mutation, err := a.beginMutation(ctx, key, true)
+	if err != nil {
+		return err
+	}
+	defer func() { retErr = errors.Join(retErr, mutation.release(ctx)) }()
+	old, err := a.readRecordForMutation(ctx, key)
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+	if old != nil && !old.deleted {
+		if err := a.ensureCommitted(ctx, old); err != nil {
+			return err
+		}
+		return ErrExists
+	}
+	digest, err := a.hashFile(ctx, source, size)
+	if err != nil {
+		return err
+	}
+	indices := a.members(key)
+	if len(indices) != 1 {
+		return ErrNotSupported
+	}
+	index := indices[0]
+	if err := a.checkMember(ctx, index); err != nil {
+		return err
+	}
+	record := &arrayRecord{key: key, layout: a.fingerprint, size: size, partSize: size, digest: digest, modified: time.Now().UnixNano(), stripe: 1, hashes: make([][32]byte, a.width)}
+	record.hashes[0] = digest
+	member := a.options.Members[index].Backend
+	partKey := record.partKey(0)
+	if importer, ok := member.(FileImporter); ok {
+		err = importer.ImportFile(ctx, partKey, source, size)
+		if errors.Is(err, ErrExists) {
+			err = a.verifyExistingImportedPart(ctx, record, index)
+		}
+		if err == nil {
+			goto publish
+		}
+		if !errors.Is(err, ErrNotSupported) {
+			return err
+		}
+	}
+	err = member.(ImmutablePutter).PutImmutable(ctx, partKey, io.NewSectionReader(source, 0, size), size)
+	if errors.Is(err, ErrExists) {
+		err = a.verifyExistingImportedPart(ctx, record, index)
+	}
+	if err != nil {
+		return err
+	}
+
+publish:
+	primary := member
+	data := record.marshal()
+	if old != nil && old.deleted {
+		err = primary.Put(ctx, arrayRecordKey(key), bytes.NewReader(data), int64(len(data)))
+	} else {
+		err = primary.(ImmutablePutter).PutImmutable(ctx, arrayRecordKey(key), bytes.NewReader(data), int64(len(data)))
+	}
+	if errors.Is(err, ErrExists) {
+		winner, readErr := a.readRecordForMutation(ctx, key)
+		if readErr != nil {
+			return readErr
+		}
+		if winner.deleted {
+			return errors.New("concurrent array deletion; retry write")
+		}
+		if err := a.ensureCommitted(ctx, winner); err != nil {
+			return err
+		}
+		return ErrExists
+	}
+	if err != nil {
+		return err
+	}
+	if err := a.replicateRecord(ctx, record, old != nil && old.deleted); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (a *Array) verifyExistingImportedPart(ctx context.Context, record *arrayRecord, index int) error {
+	got, err := a.downloadPart(ctx, record, 0, index)
+	if got != nil {
+		_ = got.Close()
+	}
+	return err
 }
 
 func (a *Array) put(ctx context.Context, key string, r io.Reader, size int64, immutable bool) (retErr error) {

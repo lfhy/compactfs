@@ -1699,3 +1699,4 @@ quiet-window timestamp on every non-empty request, including partial chunks, so
 the asynchronous uploader does not compete between small remote writes. The
 next measured target is the RAID0 file-import path; see
 [`docs/writepath-raw-quiet-window-20261215.md`](../docs/writepath-raw-quiet-window-20261215.md).
+2026-12-15 RAID0 map: `Array.ImportFile` removes the raw-cache→array-spool→member-temp copy chain for seekable RAID0 uploads while keeping the old spool for parity/mirror/EC. Same-filesystem Local members hard-link; other members stream once. See [`docs/writepath-array-import-20261215.md`](../docs/writepath-array-import-20261215.md).

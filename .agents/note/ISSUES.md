@@ -1991,3 +1991,4 @@ qualification is claimed.
 2026-12-15 CLOSED scoped（旧基准误路由）：已停止旧 `7420` gzip/基准集群及 `7450` FIO 基准集群，卸载两个 `/mnt/cpfs-fio*` 挂载且未删除数据；GPU cron 从 `7420` 改为现有 local-export `7480`，回滚脚本保留。后续只允许当前 `/cpfs` 路径作为性能诊断目标。
 2026-12-15 OPEN（current-only GPU remote write）：旧 gzip 基准误路由已清理，GPU cron 已指向 `7480`；当前唯一有效 256 MiB 样本为写 `95.8 MB/s`、读 `113 MB/s`，SHA/清理/14T StatFS PASS。停旧基准没有带来材料提升，约 100 MB/s 写目标、跨机、掉电和正式性能仍 OPEN。
 2026-12-15 CLOSED scoped（raw partial-write quiet window）：连续小于 4 MiB 的前台 staged 写现在每次刷新 raw activity，后台 compactor 保持既有 100ms quiet-window；focused core normal/race PASS。当前 GPU 写吞吐仍沿用旧单次样本，待 RAID0 重复落盘优化后再测；不构成跨机、掉电或正式性能资格。见 `docs/writepath-raw-quiet-window-20261215.md`。
+2026-12-15 CLOSED scoped（RAID0 direct file import）：当前 RAID0 单片上传对 seekable raw source 先校验 SHA-256，再同盘硬链接或跨盘直接流式提交，避免 Array.spool 的中间副本；focused backend normal/race/vet PASS。尚未部署/测 GPU，吞吐目标仍 OPEN，不构成跨机、掉电或正式性能资格。见 `docs/writepath-array-import-20261215.md`。

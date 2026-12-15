@@ -183,6 +183,36 @@ func (a *Array) spool(ctx context.Context, r io.Reader, size int64) (_ *arrayFil
 	return f, nil
 }
 
+// hashFile verifies a seekable immutable source without changing its offset.
+// RAID0 can publish one representation directly from such a source, so it
+// only needs the digest pass; the old spool is retained for parity/mirror
+// layouts and reader-only callers.
+func (a *Array) hashFile(ctx context.Context, source *os.File, size int64) ([32]byte, error) {
+	var sum [32]byte
+	if source == nil || size < 0 {
+		return sum, errors.New("array import source is invalid")
+	}
+	info, err := source.Stat()
+	if err != nil {
+		return sum, err
+	}
+	if !info.Mode().IsRegular() || info.Size() != size {
+		return sum, fmt.Errorf("array import source size: got %d, expected %d", info.Size(), size)
+	}
+	h := sha256.New()
+	buffer := arraySpoolBuffers.Get().([]byte)
+	defer arraySpoolBuffers.Put(buffer)
+	written, err := io.CopyBuffer(h, contextReader{ctx, io.NewSectionReader(source, 0, size)}, buffer)
+	if err != nil {
+		return sum, err
+	}
+	if written != size {
+		return sum, fmt.Errorf("array import source size: got %d, expected %d", written, size)
+	}
+	copy(sum[:], h.Sum(nil))
+	return sum, nil
+}
+
 func (a *Array) encode(ctx context.Context, key string, input *arrayFile) (_ *arrayRecord, files []*arrayFile, err error) {
 	r := &arrayRecord{key: key, layout: a.fingerprint, size: input.size, digest: input.sum, modified: time.Now().UnixNano(), stripe: 1, partSize: input.size, hashes: make([][32]byte, a.width)}
 	if a.parity == 0 {
