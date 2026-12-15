@@ -100,3 +100,16 @@ stale `http://192.168.68.254:7420` endpoint to the live local-export endpoint
 through `7480`, and no `7420` client or listener remains. Future diagnostics
 must use only the existing local-export `/cpfs` path; the stopped benchmark
 environments are not valid test targets.
+
+## Current-only post-cleanup sample
+
+After the old environments were stopped and the GPU boot route was corrected,
+the only remaining diagnostic target was GPU `/cpfs` through `7480`. The same
+single-job FIO shape (`256MiB`, `bs=1M`, `iodepth=32`, `direct=1`, `libaio`)
+measured write `91.4 MiB/s` (`95.8 MB/s`, 2.801 s) and read `108 MiB/s`
+(`113 MB/s`, 2.369 s), both `err=0`. The matching SHA-256 was
+`3398def5ff471d987012aec0294d007c9f69535c2cc1cb82b034aad199fbd4f3`; the
+temporary file was removed and the final mount still reported `14T`
+`fuse.compactfs`. This is the current-only operational sample. It does not
+show a material uplift over the prior raw sample, so the approximately
+100 MB/s write target remains open.
