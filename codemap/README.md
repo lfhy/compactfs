@@ -1694,3 +1694,8 @@ executor or cross-host qualification.
 2026-12-15 Recovery map: raw-first's existing SIGKILL/reopen prefixes configure the Data transform callback, covering both pre-transform and post-placement replacement recovery without adding a new crash harness.
 2026-12-15 Local-export control-window map: `cmd/server --local-export` now keeps the bounded 4 MiB Files `MaxIO` instead of clamping it to one fixed chunk. The local core splits a multi-chunk `DataFile.WriteAt`, so a remote body pays one authenticated plan/transfer while retaining full hash/ACK, raw writeback and fsync/close semantics; placement/direct paths remain chunk-limited. Focused local-export integration evidence only; no GPU/FIO or formal performance claim.
 2026-12-15 Added [foreground compaction scheduling and raw deployment](../docs/writepath-foreground-compaction-raw-20261215.md): core's staged queue yields during active foreground writes and bypasses the yield under raw-cache pressure. The live local-export RAID0 configuration can select the existing `raw` codec to avoid gzip-worker contention while historical compressed refs remain decodable. This is local scheduling/configuration evidence only; no JSON-RPC, cross-host or formal performance claim.
+2026-12-15 Raw write path note: staged foreground activity now refreshes the
+quiet-window timestamp on every non-empty request, including partial chunks, so
+the asynchronous uploader does not compete between small remote writes. The
+next measured target is the RAID0 file-import path; see
+[`docs/writepath-raw-quiet-window-20261215.md`](../docs/writepath-raw-quiet-window-20261215.md).

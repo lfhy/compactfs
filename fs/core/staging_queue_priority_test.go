@@ -3,6 +3,9 @@ package core
 import (
 	"testing"
 	"time"
+
+	"github.com/lfhy/compactfs/codec"
+	"github.com/lfhy/compactfs/fs/backend"
 )
 
 func TestShouldYieldCompactionForPendingRawWork(t *testing.T) {
@@ -51,5 +54,23 @@ func TestCompactionDelayKeepsQuietWindowAfterRawCompletion(t *testing.T) {
 				t.Fatalf("compactionDelay(%d, %d, %d, %t, %t)=%s, want %s", test.rawPending, test.rawLast, test.foreground, test.stagingEnabled, test.underPressure, got, test.want)
 			}
 		})
+	}
+}
+
+func TestForegroundPartialWriteRefreshesCompactionQuietWindow(t *testing.T) {
+	x := openStageFixture(t, t.TempDir(), codec.Raw{}, backend.NewMemory(), 32<<10)
+	defer x.close(t)
+	h := stageHandle(t, x, "partial-quiet-window")
+	old := time.Now().Add(-2 * compactionQuietPeriod).UnixNano()
+	x.f.rawLastActivity.Store(old)
+	if err := h.writeBuffered(t.Context(), []byte{'x'}, 0); err != nil {
+		t.Fatal(err)
+	}
+	last := x.f.rawLastActivity.Load()
+	if last <= old {
+		t.Fatalf("partial foreground write did not refresh raw activity: old=%d last=%d", old, last)
+	}
+	if delay := compactionDelay(0, last, 0, true, false, time.Now()); delay <= 0 {
+		t.Fatalf("partial foreground write did not retain quiet window: delay=%s", delay)
 	}
 }

@@ -44,6 +44,13 @@ func (h *Handle) writeBuffered(ctx context.Context, data []byte, off int64) erro
 		// writeBuffered and then synchronously flush the staged queue in the same
 		// Handle.Write; keeping the count over that flush would make compaction
 		// yield forever while the foreground caller waits for it.
+		// Refresh the quiet-window timestamp even when this request only fills a
+		// partial chunk. Otherwise a background uploader can start in the gap
+		// between two small requests before the next chunk is sealed, competing
+		// with the foreground raw path on the same NVMe array.
+		if len(data) != 0 {
+			h.fs.rawLastActivity.Store(time.Now().UnixNano())
+		}
 		h.fs.foregroundWrites.Add(1)
 		err := h.fs.writeStaged(ctx, h.inode, data, off)
 		h.fs.foregroundWrites.Add(-1)

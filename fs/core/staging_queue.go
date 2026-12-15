@@ -40,11 +40,12 @@ const (
 )
 
 // compactionDelay returns a bounded local scheduling delay. Active foreground
-// writes and raw work get a short yield on every poll; after the final raw job
-// completes, the quiet window keeps background replacement off the same NVMe
-// array during a burst. UnderPressure is an explicit escape hatch so pinned
-// raw chunks can still be retired. This function never participates in
-// namespace, placement, CAS, Sync, fsync or acknowledgement decisions.
+// writes and raw work get a short yield on every poll; after the latest raw
+// foreground activity/job completes, the quiet window keeps background
+// replacement off the same NVMe array during a burst. UnderPressure is an
+// explicit escape hatch so pinned raw chunks can still be retired. This
+// function never participates in namespace, placement, CAS, Sync, fsync or
+// acknowledgement decisions.
 func compactionDelay(rawPending int64, rawLastActivity int64, foregroundWrites int64, stagingEnabled, underPressure bool, now time.Time) time.Duration {
 	if !stagingEnabled || underPressure {
 		return 0

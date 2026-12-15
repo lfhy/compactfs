@@ -74,7 +74,7 @@ type FileSystem struct {
 	stagedMutable     atomic.Int64
 	rawPendingJobs    atomic.Int64
 	rawPendingBytes   atomic.Int64
-	rawLastActivity   atomic.Int64 // UnixNano of the most recent raw admission/completion
+	rawLastActivity   atomic.Int64 // UnixNano of the most recent raw foreground write/admission/completion
 	// foregroundWrites counts the raw admission/submission portion of staged
 	// writes. The staged queue uses this only as a local scheduling hint so
 	// background encoding does not compete with active raw mutation. It must
