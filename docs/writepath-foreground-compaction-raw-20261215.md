@@ -82,3 +82,21 @@ improved the read path and removed the new-write gzip worker, but this one
 sample still leaves the approximately 100 MB/s write target open. The raw
 diagnostic transcript is retained at
 `/srv/compactfs-xfs/disk4/cpfs-foreground-raw-20261215/gpu-fio-532c6513.txt`.
+
+## Old benchmark cleanup and boot route
+
+After the diagnostic, the two stale benchmark environments were stopped by
+exact command identity: the `cpfs-remote-20261214` gateway/Meta/Data/Auth and
+gzip compute on ports `7410`/`7411..7413`/`7420`/`7430`/`7440`, and the
+`cpfs-fio-bench-20261214` gateway/Meta/Data/Auth on `7450`/`7451`/`7452..7454`.
+Their `/mnt/cpfs-fio-local` and `/mnt/cpfs-fio-direct` mounts were unmounted.
+No benchmark directory or data was deleted.
+
+GPU's root `@reboot` crontab remains a single call to
+`/usr/local/sbin/compactfs-mount-cpfs`; that script was corrected from the
+stale `http://192.168.68.254:7420` endpoint to the live local-export endpoint
+`http://192.168.68.254:7480`. The old script is retained as
+`/usr/local/sbin/compactfs-mount-cpfs.pre-7420`. GPU `/cpfs` was then remounted
+through `7480`, and no `7420` client or listener remains. Future diagnostics
+must use only the existing local-export `/cpfs` path; the stopped benchmark
+environments are not valid test targets.
