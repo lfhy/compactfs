@@ -39,15 +39,18 @@ const (
 	compactionQuietPeriod = 100 * time.Millisecond
 )
 
-// compactionDelay returns a bounded local scheduling delay. Raw work gets a
-// short yield on every poll; after the final raw job completes, the quiet
-// window keeps background replacement off the same NVMe array during a burst.
-// UnderPressure is an explicit escape hatch so pinned raw chunks can still be
-// retired. This function never participates in namespace, placement, CAS,
-// Sync, fsync or acknowledgement decisions.
-func compactionDelay(rawPending int64, rawLastActivity int64, stagingEnabled, underPressure bool, now time.Time) time.Duration {
+// compactionDelay returns a bounded local scheduling delay. Active foreground
+// writes and raw work get a short yield on every poll; after the final raw job
+// completes, the quiet window keeps background replacement off the same NVMe
+// array during a burst. UnderPressure is an explicit escape hatch so pinned
+// raw chunks can still be retired. This function never participates in
+// namespace, placement, CAS, Sync, fsync or acknowledgement decisions.
+func compactionDelay(rawPending int64, rawLastActivity int64, foregroundWrites int64, stagingEnabled, underPressure bool, now time.Time) time.Duration {
 	if !stagingEnabled || underPressure {
 		return 0
+	}
+	if foregroundWrites > 0 {
+		return compactionRawYield
 	}
 	if rawPending > 0 {
 		return compactionRawYield
@@ -63,13 +66,15 @@ func compactionDelay(rawPending int64, rawLastActivity int64, stagingEnabled, un
 }
 
 // shouldYieldCompaction keeps foreground raw persistence ahead of background
-// encoding while there is still raw work in flight. Once the durable raw
-// cache reports a waiter, compacting must proceed so it can retire pins and
-// relieve capacity; that escape hatch prevents a priority inversion/deadlock.
+// encoding while there is still raw work in flight. The staged queue also
+// passes active foreground writes directly to compactionDelay. Once the
+// durable raw cache reports a waiter, compacting must proceed so it can retire
+// pins and relieve capacity; that escape hatch prevents a priority
+// inversion/deadlock.
 // The inputs are snapshots used only for local scheduling and never decide a
 // namespace or placement outcome.
 func shouldYieldCompaction(rawPending int64, stagingEnabled, underPressure bool) bool {
-	return compactionDelay(rawPending, 0, stagingEnabled, underPressure, time.Now()) > 0
+	return compactionDelay(rawPending, 0, 0, stagingEnabled, underPressure, time.Now()) > 0
 }
 
 func newStagedQueue(f *FileSystem, workers int) *stagedQueue {
@@ -105,7 +110,7 @@ func (q *stagedQueue) loop() {
 	defer q.wg.Done()
 	for q.ctx.Err() == nil {
 		underPressure := q.fs.staging != nil && q.fs.staging.UnderPressure()
-		delay := compactionDelay(q.fs.rawPendingJobs.Load(), q.fs.rawLastActivity.Load(), q.fs.staging != nil, underPressure, time.Now())
+		delay := compactionDelay(q.fs.rawPendingJobs.Load(), q.fs.rawLastActivity.Load(), q.fs.foregroundWrites.Load(), q.fs.staging != nil, underPressure, time.Now())
 		if delay > 0 {
 			timer := time.NewTimer(delay)
 			select {

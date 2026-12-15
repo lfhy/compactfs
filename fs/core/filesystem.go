@@ -75,17 +75,24 @@ type FileSystem struct {
 	rawPendingJobs    atomic.Int64
 	rawPendingBytes   atomic.Int64
 	rawLastActivity   atomic.Int64 // UnixNano of the most recent raw admission/completion
-	rawErrors         atomic.Int64
-	rawBuffers        *rawBufferPool
-	rawRefill         *rawRefiller
-	decoded           *reader.Cache
-	borrowedReads     readBorrowBudget
-	readAhead         int
-	backup            *meta.BackupService
-	history           *historyState
-	ownedMetadata     meta.Engine
-	closeOnce         sync.Once
-	closeErr          error
+	// foregroundWrites counts the raw admission/submission portion of staged
+	// writes. The staged queue uses this only as a local scheduling hint so
+	// background encoding does not compete with active raw mutation. It must
+	// not cover a history caller's subsequent synchronous flush, or it would
+	// form a wait-for-compaction cycle. It is deliberately separate from
+	// rawPendingJobs, and the cache pressure escape hatch remains authoritative.
+	foregroundWrites atomic.Int64
+	rawErrors        atomic.Int64
+	rawBuffers       *rawBufferPool
+	rawRefill        *rawRefiller
+	decoded          *reader.Cache
+	borrowedReads    readBorrowBudget
+	readAhead        int
+	backup           *meta.BackupService
+	history          *historyState
+	ownedMetadata    meta.Engine
+	closeOnce        sync.Once
+	closeErr         error
 
 	// A closed-file metadata mutation excludes first Open on the same shard.
 	// Keep this separate from openMu/topologyMu: engine admission may block,

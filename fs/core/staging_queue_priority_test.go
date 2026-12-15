@@ -33,20 +33,22 @@ func TestCompactionDelayKeepsQuietWindowAfterRawCompletion(t *testing.T) {
 	for _, test := range []struct {
 		name           string
 		rawPending     int64
+		foreground     int64
 		rawLast        int64
 		stagingEnabled bool
 		underPressure  bool
 		want           time.Duration
 	}{
 		{name: "pending raw uses bounded poll", rawPending: 1, rawLast: last, stagingEnabled: true, want: compactionRawYield},
+		{name: "foreground write uses bounded poll", foreground: 1, rawLast: now.Add(-compactionQuietPeriod).UnixNano(), stagingEnabled: true, want: compactionRawYield},
 		{name: "quiet window", rawLast: last, stagingEnabled: true, want: 80 * time.Millisecond},
 		{name: "quiet expired", rawLast: now.Add(-compactionQuietPeriod).UnixNano(), stagingEnabled: true},
 		{name: "pressure bypass", rawLast: last, stagingEnabled: true, underPressure: true},
 		{name: "disabled", rawLast: last, underPressure: false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got := compactionDelay(test.rawPending, test.rawLast, test.stagingEnabled, test.underPressure, now); got != test.want {
-				t.Fatalf("compactionDelay(%d, %d, %t, %t)=%s, want %s", test.rawPending, test.rawLast, test.stagingEnabled, test.underPressure, got, test.want)
+			if got := compactionDelay(test.rawPending, test.rawLast, test.foreground, test.stagingEnabled, test.underPressure, now); got != test.want {
+				t.Fatalf("compactionDelay(%d, %d, %d, %t, %t)=%s, want %s", test.rawPending, test.rawLast, test.foreground, test.stagingEnabled, test.underPressure, got, test.want)
 			}
 		})
 	}

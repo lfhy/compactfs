@@ -40,7 +40,14 @@ func (h *Handle) writeBuffered(ctx context.Context, data []byte, off int64) erro
 		h.markDirty()
 	}
 	if h.fs.staging != nil {
-		return h.fs.writeStaged(ctx, h.inode, data, off)
+		// Count only the raw admission/submission portion. History writes call
+		// writeBuffered and then synchronously flush the staged queue in the same
+		// Handle.Write; keeping the count over that flush would make compaction
+		// yield forever while the foreground caller waits for it.
+		h.fs.foregroundWrites.Add(1)
+		err := h.fs.writeStaged(ctx, h.inode, data, off)
+		h.fs.foregroundWrites.Add(-1)
+		return err
 	}
 	h.flushMu.RLock()
 	defer h.flushMu.RUnlock()

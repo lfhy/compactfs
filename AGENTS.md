@@ -325,6 +325,8 @@
 
 # compactfs 开发与维护约定
 
+2026-12-15 写路径性能修复：`fs/core` 的 staged compaction 只在 raw admission/submission 期间让出前台写入，History 后续同步 flush 不计入该提示，避免前台写等待自己阻塞的 compactor；`UnderPressure` 仍绕过让出。真实 local-export profile 约 99% 样本在 gzip worker，因此本机 RAID0 部署可选择既有 `raw` per-chunk codec；旧压缩引用继续按 registry 解码。该步不改变 namespace/CAS、Lease/Fencing、Sync/fsync/ACK、卷格式或远程确认边界；HTTP→JSON-RPC 与隐式客户端 WriteAt 合并未被性能证据支持。
+
 2026-12-15 测试范围再次收紧：远程 FUSE MaxWrite/Files 握手这类传输提示变更只运行协商、CLI 默认、重连漂移的受影响定向测试和必要 race，再做受影响包 vet 与纯 Go build；不因客户端小改动重跑完整 Files/Meta/Authority、固定副本/RAID/EC、长测或 GPU FIO。全仓 `go test ./...`/`go vet ./...` 只在用户明确要求、发布/验收节点或公共格式/依赖方向确实变化时执行；任何未运行门禁都必须如实记录。
 
 适用于整个仓库；子目录的 `AGENTS.md` 在本文件基础上补充职责与验证方式。
