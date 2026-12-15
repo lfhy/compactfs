@@ -1700,3 +1700,4 @@ the asynchronous uploader does not compete between small remote writes. The
 next measured target is the RAID0 file-import path; see
 [`docs/writepath-raw-quiet-window-20261215.md`](../docs/writepath-raw-quiet-window-20261215.md).
 2026-12-15 RAID0 map: `Array.ImportFile` removes the raw-cache→array-spool→member-temp copy chain for seekable RAID0 uploads while keeping the old spool for parity/mirror/EC. Same-filesystem Local members hard-link; other members stream once. See [`docs/writepath-array-import-20261215.md`](../docs/writepath-array-import-20261215.md).
+2026-12-15 Map update: 兼容 HTTP 写传输在读取正文前获取可选 `core.ForegroundWriteActivity` 提示，并在 ACK 后幂等释放；core 仅将其作为本地 raw/compact 调度依据，不改变协议或持久化边界。见 [`docs/writepath-http-foreground-transfer-20261215.md`](../docs/writepath-http-foreground-transfer-20261215.md)。

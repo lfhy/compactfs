@@ -47,6 +47,15 @@ type Access interface {
 	SyncMetadata(context.Context) error
 }
 
+// ForegroundWriteActivity is an optional local scheduling hint for an export
+// that receives a write body before calling DataFile.WriteAt. Implementations
+// must return an idempotent release function. This never admits, orders or
+// acknowledges a write; it only lets a raw writeback scheduler keep its
+// background replacement workers behind an in-flight foreground transfer.
+type ForegroundWriteActivity interface {
+	BeginForegroundWrite() func()
+}
+
 // DataFile owns an open inode. Read results retain their buffers/descriptors
 // until Done; Close and CloseLocal retain the established durability boundary.
 // Flush and Release only schedule pending writes, as required by FUSE, while

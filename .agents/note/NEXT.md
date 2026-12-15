@@ -1992,3 +1992,4 @@ v10 后续待验证：source capture+receipt race/full 门禁与 receipt/capture
 2026-12-15 Next（当前路径已校准）：GPU `/cpfs` 已由 cron 固定到 `7480`，旧 `7420/7450` 基准已停；当前唯一有效样本为写/读 `95.8/113 MB/s`。不要重启旧环境或重复 FIO；若继续追求提升，先定位新的源码级等待并验证受影响包，再安排单次当前路径诊断。
 2026-12-15 Next（raw partial-write quiet window 已实现）：不要重复当前 GPU FIO。下一步审计/实现 RAID0 `Array.ImportFile` 的直接源文件路径，目标是消除 raw cache→array spool→member temp 的重复落盘；必须保持 immutable part/record、hash、owner marker、失败清理和 Sync 边界，先做 backend focused normal/race/vet/build，再部署后只做一轮当前 `/cpfs` 诊断。
 2026-12-15 Next（RAID0 direct file import 已实现）：先完成整仓 test/vet/pure-Go build 和部署到 local-export owner/GPU 的 `7480` 当前路径；之后只做一轮同规格 GPU write/read+SHA/cleanup/df 诊断。不要重启旧基准、跑固定副本/RAID/EC/长矩阵；若仍低于 100 MB/s，下一目标再看 proxy HTTP 控制请求与 FUSE 1MiB 请求粒度。
+2026-12-15 Next（HTTP 前台写区间已实现）：部署该提交并用一轮同规格真实 `/cpfs` 写入诊断确认是否消除正文间隙；不要重复旧基准或无关矩阵。若仍受限，再按已有 profile 定位下一个已证实的等待点。

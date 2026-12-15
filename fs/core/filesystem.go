@@ -75,12 +75,13 @@ type FileSystem struct {
 	rawPendingJobs    atomic.Int64
 	rawPendingBytes   atomic.Int64
 	rawLastActivity   atomic.Int64 // UnixNano of the most recent raw foreground write/admission/completion
-	// foregroundWrites counts the raw admission/submission portion of staged
-	// writes. The staged queue uses this only as a local scheduling hint so
-	// background encoding does not compete with active raw mutation. It must
-	// not cover a history caller's subsequent synchronous flush, or it would
-	// form a wait-for-compaction cycle. It is deliberately separate from
-	// rawPendingJobs, and the cache pressure escape hatch remains authoritative.
+	// foregroundWrites counts active foreground raw admission and optional
+	// export body-transfer hints. The staged queue uses this only as a local
+	// scheduling hint so background encoding does not compete with active raw
+	// mutation. It must not cover a history caller's subsequent synchronous
+	// flush, or it would form a wait-for-compaction cycle. It is deliberately
+	// separate from rawPendingJobs, and the cache pressure escape hatch remains
+	// authoritative.
 	foregroundWrites atomic.Int64
 	rawErrors        atomic.Int64
 	rawBuffers       *rawBufferPool
@@ -98,6 +99,27 @@ type FileSystem struct {
 	// Keep this separate from openMu/topologyMu: engine admission may block,
 	// while readers and opens on other shards must remain available.
 	openGates [4096]sync.Mutex
+}
+
+// BeginForegroundWrite marks the interval in which a local export is
+// receiving or persisting one foreground write. It is intentionally an
+// optional, atomic scheduler hint: namespace publication, hashing, Sync,
+// fsync, acknowledgements and crash recovery remain owned by DataFile.WriteAt
+// and the normal writeback path. The returned release is safe to call more
+// than once so HTTP cancellation/defer paths cannot underflow the counter.
+func (f *FileSystem) BeginForegroundWrite() func() {
+	if f == nil || f.staging == nil {
+		return func() {}
+	}
+	f.rawLastActivity.Store(time.Now().UnixNano())
+	f.foregroundWrites.Add(1)
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			f.rawLastActivity.Store(time.Now().UnixNano())
+			f.foregroundWrites.Add(-1)
+		})
+	}
 }
 
 // Format returns the versioned structural format confirmed when the engine was

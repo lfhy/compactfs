@@ -1167,6 +1167,16 @@ func (s *Server) transfer(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "wrong method", http.StatusMethodNotAllowed)
 		return
 	}
+	// A local-export client may spend the body-transfer interval between the
+	// control plan and DataFile.WriteAt. Keep the raw writeback scheduler aware
+	// of that whole foreground interval when the core exposes the optional
+	// local hint; this is not a lock and never changes the write's durability or
+	// ownership boundary.
+	releaseForeground := func() {}
+	if activity, ok := s.cfg.FileSystem.(core.ForegroundWriteActivity); ok {
+		releaseForeground = activity.BeginForegroundWrite()
+	}
+	defer releaseForeground()
 	if r.ContentLength != t.plan.Object.Size {
 		http.Error(w, "length mismatch", http.StatusBadRequest)
 		return

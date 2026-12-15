@@ -202,3 +202,4 @@ group commit；每个调用等待 durable transaction 后才返回，payload/RF3
 2026-12-05 `fs/cluster/authority` 的 `MigrationFenceSHA256` 是 started rollback coordinator 使用的稳定 fence identity digest helper；不改变 fs 层确认边界、卷格式或跨机/掉电资格。见 [记录](../docs/migration-rollout-started-rollback-intent-20261205.md)。
 
 2026-12-05 Authority pre-start package executor 仅固定已有 HashiCorp root/seed/restore 证据的 immutable plan/checkpoint 与未启动 quarantine 边界；不改变卷格式/确认边界，不宣称 WAL/native conversion、跨机、掉电或 started rollback。见 [记录](../docs/hashicorp-prestart-package-executor-20261205.md)。
+2026-12-15 Remote raw-first write scheduling: the local-export compatibility HTTP body now reports its complete foreground interval through optional `core.ForegroundWriteActivity`; core remains protocol-neutral and all write/Sync/CAS boundaries stay unchanged. See [record](../docs/writepath-http-foreground-transfer-20261215.md).

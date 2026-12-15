@@ -74,3 +74,20 @@ func TestForegroundPartialWriteRefreshesCompactionQuietWindow(t *testing.T) {
 		t.Fatalf("partial foreground write did not retain quiet window: delay=%s", delay)
 	}
 }
+
+func TestBeginForegroundWriteIsIdempotentAndKeepsCompactionBehindTransfer(t *testing.T) {
+	x := openStageFixture(t, t.TempDir(), codec.Raw{}, backend.NewMemory(), 32<<10)
+	defer x.close(t)
+	release := x.f.BeginForegroundWrite()
+	if got := x.f.foregroundWrites.Load(); got != 1 {
+		t.Fatalf("foreground write hint count=%d, want 1", got)
+	}
+	if delay := compactionDelay(0, x.f.rawLastActivity.Load(), x.f.foregroundWrites.Load(), true, false, time.Now()); delay != compactionRawYield {
+		t.Fatalf("foreground transfer delay=%s, want %s", delay, compactionRawYield)
+	}
+	release()
+	release()
+	if got := x.f.foregroundWrites.Load(); got != 0 {
+		t.Fatalf("idempotent release left foreground write hint count=%d", got)
+	}
+}
