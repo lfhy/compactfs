@@ -53,3 +53,32 @@ One same-spec GPU diagnostic is run only after the code deployment and raw
 configuration switch. It is a real storage-host↔GPU path check, not a stable
 benchmark, cross-physical-host proof, power-loss proof, or formal performance
 qualification.
+
+## Deployment and one post-change diagnostic
+
+Source commit `532c6513` was built with `CGO_ENABLED=0 GOWORK=off`; the local
+ELF SHA-256 is
+`1e824bf5b4b2337e3e1e6a2130161b4a86921388ecfb2a8104ea5aee66765397`.
+That ELF now runs on the local `server meta --local-export` owner and its
+storage-host client, and on the `gpu-t1.ihep.ac.cn` `/cpfs` client. The GPU
+rollback copy is `/usr/local/bin/compactfs.pre-532c6513`; the independent
+`/mnt/cpfs-fio` client was not restarted. The live local configuration backup
+is `/srv/compactfs-xfs/disk4/cpfs-foreground-raw-20261215/compactfs.toml.pre-raw`.
+
+The single post-deployment diagnostic used a temporary hidden file on GPU:
+
+```text
+fio --rw=write --bs=1M --size=256M --iodepth=32 --direct=1 --ioengine=libaio
+fio --rw=read  --bs=1M --size=256M --iodepth=32 --direct=1 --ioengine=libaio
+```
+
+The write result was `91.4 MiB/s` (`95.9 MB/s`, 2.800 s) and the read result
+was `112 MiB/s` (`117 MB/s`, 2.294 s), both `err=0`. The write and read SHA-256
+was
+`ca137e316dfcbadc8413310d18f20f00ea245119438ebfd156a6d5af86bc29b4`;
+the temporary file was removed. `findmnt` reports `fuse.compactfs` and
+`df -Th /cpfs` reports `14T` with `14T` available (206 MiB used). Raw mode
+improved the read path and removed the new-write gzip worker, but this one
+sample still leaves the approximately 100 MB/s write target open. The raw
+diagnostic transcript is retained at
+`/srv/compactfs-xfs/disk4/cpfs-foreground-raw-20261215/gpu-fio-532c6513.txt`.
