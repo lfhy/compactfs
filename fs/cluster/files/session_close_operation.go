@@ -175,10 +175,32 @@ func (s *Server) closeSessionAttempt(ctx context.Context, id string, v session) 
 	}
 	if result == nil {
 		delete(s.sessions, id)
+		s.forgetFastRequestsLocked(id)
 		s.forgetSessionClosedHandlesLocked(id)
 	}
 	s.mu.Unlock()
 	return result
+}
+
+// forgetFastRequestsLocked releases the bounded lifetime replay fence after a
+// session has closed. The caller holds Server.mu.
+func (s *Server) forgetFastRequestsLocked(session string) {
+	if len(s.fastRequests) == 0 {
+		return
+	}
+	prefix := session + "\x00"
+	for key := range s.fastRequests {
+		if len(key) >= len(prefix) && key[:len(prefix)] == prefix {
+			delete(s.fastRequests, key)
+		}
+	}
+	filtered := s.fastRequestFIFO[:0]
+	for _, key := range s.fastRequestFIFO {
+		if _, present := s.fastRequests[key]; present {
+			filtered = append(filtered, key)
+		}
+	}
+	s.fastRequestFIFO = filtered
 }
 
 func (s *Server) referencesSnapshot(id string) map[string]remoteReference {

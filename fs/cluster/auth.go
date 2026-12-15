@@ -33,6 +33,8 @@ const (
 	HeaderObjectHash       = "X-Cpfs-Object-Hash"
 	HeaderObjectSize       = "X-Cpfs-Object-Size"
 	HeaderTargetNode       = "X-Cpfs-Target-Node"
+	HeaderSession          = "X-Cpfs-Session"
+	HeaderOffset           = "X-Cpfs-Offset"
 	maxTokenBytes          = 96 << 10
 )
 
@@ -310,6 +312,19 @@ type RequestScope struct {
 	RequestID    string
 }
 
+// IdentityWriteScope is the complete mutable scope of the local-export fast
+// write endpoint. Session and offset are separate from RequestScope so the
+// established Authority-issued transfer MAC remains wire-compatible.
+type IdentityWriteScope struct {
+	TargetNodeID string
+	Operation    string
+	Session      string
+	Handle       string
+	Offset       int64
+	Object       ObjectScope
+	RequestID    string
+}
+
 type VerifiedRequest struct {
 	Claims Claims
 	Scope  RequestScope
@@ -472,6 +487,77 @@ func SignRequest(req *http.Request, credentials Credentials, scope RequestScope)
 	req.Header.Set(HeaderTargetNode, scope.TargetNodeID)
 	req.Header.Set(HeaderSignature, hex.EncodeToString(requestMACText(credentials.SecretAccessKey, req.Method, credentials.AccessKeyID, credentials.SecurityToken, scope, sizeText)))
 	return nil
+}
+
+// SignIdentityRequest signs a bounded HTTP request with an already-authenticated
+// static identity. It is intentionally separate from SignRequest: static
+// identities do not carry an Authority-issued STS token or an object grant.
+// Callers must still use a capability-specific endpoint which performs its
+// own handle/session and object admission before mutating storage.
+func SignIdentityRequest(req *http.Request, accessKeyID, secretAccessKey string, scope IdentityWriteScope) error {
+	if req == nil || accessKeyID == "" || len(secretAccessKey) < 32 || scope.RequestID == "" || scope.TargetNodeID == "" || scope.Operation == "" || scope.Session == "" || scope.Handle == "" || scope.Handle != scope.Object.ID || scope.Offset < 0 || scope.Object.Size < 0 || !validHash(scope.Object.Hash) {
+		return Error(CodeUnauthenticated, "missing or invalid static identity request")
+	}
+	if req.Header == nil {
+		req.Header = make(http.Header)
+	}
+	req.Header.Set(HeaderAccessKey, accessKeyID)
+	req.Header.Del(HeaderSecurityToken)
+	req.Header.Set(HeaderSession, scope.Session)
+	req.Header.Set(HeaderOffset, strconv.FormatInt(scope.Offset, 10))
+	req.Header.Set(HeaderRequestID, scope.RequestID)
+	req.Header.Set(HeaderOperation, scope.Operation)
+	req.Header.Set(HeaderObjectID, scope.Object.ID)
+	req.Header.Set(HeaderObjectHash, scope.Object.Hash)
+	sizeText := strconv.FormatInt(scope.Object.Size, 10)
+	req.Header.Set(HeaderObjectSize, sizeText)
+	req.Header.Set(HeaderTargetNode, scope.TargetNodeID)
+	req.Header.Set(HeaderSignature, hex.EncodeToString(identityWriteMAC(secretAccessKey, req.Method, accessKeyID, scope, sizeText)))
+	return nil
+}
+
+// VerifyIdentityRequest authenticates a request signed by one of the node's
+// static identities and returns the exact signed scope. It does not authorize
+// a storage operation; the capability-specific handler must bind that scope
+// to its live handle/session and validate the body before calling the core.
+func VerifyIdentityRequest(req *http.Request, targetNodeID, operation string, identities map[string]Identity) (Identity, IdentityWriteScope, error) {
+	if req == nil || targetNodeID == "" || operation == "" {
+		return Identity{}, IdentityWriteScope{}, Error(CodeUnauthenticated, "request is required")
+	}
+	accessKey := req.Header.Get(HeaderAccessKey)
+	identity, ok := identities[accessKey]
+	if !ok || identity.Principal == "" || len(identity.SecretAccessKey) < 32 || !identity.Expires.IsZero() && !time.Now().Before(identity.Expires) {
+		return Identity{}, IdentityWriteScope{}, Error(CodeUnauthenticated, "unknown or expired static identity")
+	}
+	if req.Header.Get(HeaderSecurityToken) != "" || req.Header.Get(HeaderTargetNode) != targetNodeID || req.Header.Get(HeaderOperation) != operation || req.Header.Get(HeaderRequestID) == "" {
+		return Identity{}, IdentityWriteScope{}, Error(CodePermissionDenied, "static identity request scope mismatch")
+	}
+	size, err := strconv.ParseInt(req.Header.Get(HeaderObjectSize), 10, 64)
+	offset, offsetErr := strconv.ParseInt(req.Header.Get(HeaderOffset), 10, 64)
+	if err != nil || size < 0 || offsetErr != nil || offset < 0 {
+		return Identity{}, IdentityWriteScope{}, Error(CodeInvalidArgument, "invalid object size or offset")
+	}
+	scope := IdentityWriteScope{
+		TargetNodeID: targetNodeID,
+		Operation:    operation,
+		Session:      req.Header.Get(HeaderSession),
+		Handle:       req.Header.Get(HeaderObjectID),
+		Offset:       offset,
+		Object:       ObjectScope{ID: req.Header.Get(HeaderObjectID), Size: size, Hash: req.Header.Get(HeaderObjectHash)},
+		RequestID:    req.Header.Get(HeaderRequestID),
+	}
+	if len(scope.Session) > 128 || len(scope.Handle) > 4096 || len(scope.RequestID) > 128 || scope.Session == "" || scope.Handle == "" || !validHash(scope.Object.Hash) {
+		return Identity{}, IdentityWriteScope{}, Error(CodeInvalidArgument, "invalid static write scope")
+	}
+	provided, err := hex.DecodeString(req.Header.Get(HeaderSignature))
+	if err != nil || !hmac.Equal(provided, identityWriteMAC(identity.SecretAccessKey, req.Method, accessKey, scope, strconv.FormatInt(size, 10))) {
+		return Identity{}, IdentityWriteScope{}, Error(CodeUnauthenticated, "invalid static identity request signature")
+	}
+	return identity, scope, nil
+}
+
+func identityWriteMAC(secret, method, accessKey string, scope IdentityWriteScope, sizeText string) []byte {
+	return macTextFields(secret, "cpfs-static-write-v1", method, accessKey, scope.TargetNodeID, scope.Operation, scope.Session, scope.Handle, strconv.FormatInt(scope.Offset, 10), sizeText, scope.Object.Hash, scope.RequestID)
 }
 
 // VerifyRequest validates headers against an independently resolved operation

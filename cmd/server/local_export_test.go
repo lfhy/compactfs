@@ -19,11 +19,15 @@ import (
 type localExportRequestCounter struct {
 	base  http.RoundTripper
 	files atomic.Int64
+	fast  atomic.Int64
 }
 
 func (c *localExportRequestCounter) RoundTrip(r *http.Request) (*http.Response, error) {
-	if len(r.URL.Path) >= len("/v1/files/") && r.URL.Path[:len("/v1/files/")] == "/v1/files/" {
+	if r.URL.Path != "/v1/files/write" && len(r.URL.Path) >= len("/v1/files/") && r.URL.Path[:len("/v1/files/")] == "/v1/files/" {
 		c.files.Add(1)
+	}
+	if r.URL.Path == "/v1/files/write" {
+		c.fast.Add(1)
 	}
 	return c.base.RoundTrip(r)
 }
@@ -125,8 +129,11 @@ func TestLocalExportSharesOneNamespaceAndCapacity(t *testing.T) {
 	if _, err := file.WriteAt(context.Background(), body, 0); err != nil {
 		t.Fatal(err)
 	}
-	if got := counter.files.Load() - filesBefore; got != 1 {
-		t.Fatalf("multi-chunk local write used %d body transfers, want one (and therefore one write.plan)", got)
+	if got := counter.files.Load() - filesBefore; got != 0 {
+		t.Fatalf("local-export write used %d legacy body transfers, want zero", got)
+	}
+	if got := counter.fast.Load(); got != 1 {
+		t.Fatalf("local-export write did not use one fast body request: %d", got)
 	}
 	if err := file.Sync(context.Background(), false); err != nil {
 		t.Fatal(err)

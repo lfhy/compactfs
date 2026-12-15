@@ -80,6 +80,7 @@ func (c *Command) runLocalExport(ctx context.Context, cfg cluster.Config) (resul
 		Encoder:          runtime.Codec.Name(),
 		MaxIO:            maxIO,
 		ConcurrentWrites: true,
+		FastLocalWrite:   true,
 		HomeEpoch:        cfg.Incarnation,
 	})
 	if err != nil {

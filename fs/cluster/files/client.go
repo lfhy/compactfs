@@ -289,6 +289,17 @@ func (c *Client) HasRawFirst() bool {
 	return c.info.RawFirst
 }
 
+// HasFastLocalWrite reports the immutable local-export one-round-trip write
+// capability. Distributed direct sessions never advertise this lane.
+func (c *Client) HasFastLocalWrite() bool {
+	if c == nil {
+		return false
+	}
+	c.connectionMu.RLock()
+	defer c.connectionMu.RUnlock()
+	return c.info.FastLocalWrite
+}
+
 // HasDirectReadBatch reports whether this session can request bounded
 // multi-window direct read plans. A false value keeps the one-window RPC path
 // for legacy peers and for variable-length volume formats.
@@ -885,6 +896,9 @@ func (f *File) WriteAt(ctx context.Context, p []byte, off int64) (int, error) {
 	if off < 0 {
 		return 0, syscall.EINVAL
 	}
+	if f.client.HasFastLocalWrite() {
+		return f.fastWriteAt(ctx, p, off)
+	}
 	total := 0
 	for len(p) > 0 {
 		size := min(len(p), f.client.info.MaxIO)
@@ -915,6 +929,90 @@ func (f *File) WriteAt(ctx context.Context, p []byte, off int64) (int, error) {
 		p = p[size:]
 	}
 	return total, nil
+}
+
+func (f *File) fastWriteAt(ctx context.Context, p []byte, off int64) (int, error) {
+	if off < 0 {
+		return 0, syscall.EINVAL
+	}
+	f.client.connectionMu.RLock()
+	if f.generation != f.client.generation || f.client.session == "" {
+		f.client.connectionMu.RUnlock()
+		return 0, syscall.ESTALE
+	}
+	session := f.client.session
+	f.client.connectionMu.RUnlock()
+	total := 0
+	for len(p) > 0 {
+		size := min(len(p), f.client.info.MaxIO)
+		n, err := f.client.fastWrite(ctx, f.generation, f.id, session, p[:size], off)
+		if err != nil {
+			return total, err
+		}
+		if n != size {
+			return total + n, io.ErrShortWrite
+		}
+		total += n
+		off += int64(n)
+		p = p[n:]
+	}
+	return total, nil
+}
+
+func (c *Client) fastWrite(ctx context.Context, generation uint64, handle, session string, body []byte, off int64) (int, error) {
+	c.connectionMu.RLock()
+	if generation != c.generation || !c.info.FastLocalWrite || c.info.NodeID == "" {
+		c.connectionMu.RUnlock()
+		return 0, syscall.ESTALE
+	}
+	nodeID := c.info.NodeID
+	c.connectionMu.RUnlock()
+	requestID, err := cluster.NewSecret()
+	if err != nil {
+		return 0, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base+"/v1/files/write", bytes.NewReader(body))
+	if err != nil {
+		return 0, err
+	}
+	scope := cluster.IdentityWriteScope{TargetNodeID: nodeID, Operation: fastLocalWriteOperation, Session: session, Handle: handle, Offset: off, Object: cluster.ObjectScope{ID: handle, Size: int64(len(body)), Hash: chunk.Hash(body)}, RequestID: requestID}
+	if err := cluster.SignIdentityRequest(req, c.config.AccessKeyID, c.config.SecretAccessKey, scope); err != nil {
+		return 0, err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		if resp.StatusCode == http.StatusGone {
+			return 0, errors.Join(syscall.ESTALE, errors.New("fast file write HTTP 410"))
+		}
+		return 0, fmt.Errorf("fast file write HTTP %d", resp.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 16<<10))
+	if err != nil {
+		return 0, err
+	}
+	if len(data) == 16<<10 {
+		return 0, errors.New("oversized fast write response")
+	}
+	payload := []byte(handle + "\n" + requestID + "\n" + string(data))
+	if err := cluster.VerifyReceipt(c.config.SecretAccessKey, payload, resp.Header.Get("X-Compactfs-Ack")); err != nil {
+		return 0, err
+	}
+	var ack reply
+	if err := json.Unmarshal(data, &ack); err != nil {
+		return 0, err
+	}
+	if err := ack.err(); err != nil {
+		return 0, err
+	}
+	if ack.N != len(body) {
+		return 0, io.ErrShortWrite
+	}
+	return ack.N, nil
 }
 func (c *Client) transfer(ctx context.Context, p plan, body []byte) ([]byte, error) {
 	method := http.MethodGet

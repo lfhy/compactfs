@@ -72,6 +72,34 @@ func TestCredentialsNodeScopeAndRequestTampering(t *testing.T) {
 	}
 }
 
+func TestStaticIdentityRequestBindsWriteScope(t *testing.T) {
+	secret := strings.Repeat("s", 32)
+	identities := map[string]Identity{"writer": {Principal: "alice", SecretAccessKey: secret, Roles: []string{"client"}}}
+	req, err := http.NewRequest(http.MethodPost, "http://node/v1/files/write", strings.NewReader("data"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := IdentityWriteScope{TargetNodeID: "meta", Operation: "file.write.fast", Session: "session", Handle: "handle", Offset: 7, Object: ObjectScope{ID: "handle", Size: 4, Hash: "0123456789abcdef0123456789abcdef"}, RequestID: "request"}
+	if err := SignIdentityRequest(req, "writer", secret, scope); err != nil {
+		t.Fatal(err)
+	}
+	identity, got, err := VerifyIdentityRequest(req, "meta", "file.write.fast", identities)
+	if err != nil || identity.Principal != "alice" || got != scope {
+		t.Fatalf("static identity verify: identity=%+v scope=%+v err=%v", identity, got, err)
+	}
+	for _, mutate := range []func(*http.Request){
+		func(r *http.Request) { r.Header.Set(HeaderOffset, "8") },
+		func(r *http.Request) { r.Header.Set(HeaderSession, "other") },
+		func(r *http.Request) { r.Header.Set(HeaderObjectHash, strings.Repeat("a", 32)) },
+	} {
+		copyReq := req.Clone(req.Context())
+		mutate(copyReq)
+		if _, _, err := VerifyIdentityRequest(copyReq, "meta", "file.write.fast", identities); err == nil {
+			t.Fatal("tampered static identity scope was accepted")
+		}
+	}
+}
+
 func TestVerifiedCredentialsReuseStillRequiresRequestScopeMAC(t *testing.T) {
 	a, _ := testAuthority(t)
 	grant := testGrant()

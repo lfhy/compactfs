@@ -67,6 +67,10 @@ func normalizeMetadataState(state MetadataState) (MetadataState, error) {
 type VolumeInfo struct {
 	NamespaceID string `json:"namespace_id,omitempty"`
 	Direct      bool   `json:"direct,omitempty"`
+	// FastLocalWrite advertises the one-round-trip static-identity write lane
+	// used only by a local-export service. It does not replace the distributed
+	// direct protocol or alter the core durability boundary.
+	FastLocalWrite bool `json:"fast_local_write,omitempty"`
 	// DirectReadBatch advertises bounded multi-window direct read plans. It is
 	// additive; clients keep the one-window direct.read path for old peers.
 	DirectReadBatch bool `json:"direct_read_batch,omitempty"`

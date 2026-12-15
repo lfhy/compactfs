@@ -190,8 +190,12 @@ type ServerConfig struct {
 	publishCloseAdmitted    func()
 	publishCloseWorkerStart func()
 	// Other handles node registration and discovery without exposing storage KV.
-	Other   cluster.RPCHandler
-	Compute cluster.RPCHandler
+	// FastLocalWrite enables the single-shot static-identity write endpoint for
+	// a local core. It is valid only with ConcurrentWrites and without a
+	// placement Store; distributed direct services retain their own protocol.
+	FastLocalWrite bool
+	Other          cluster.RPCHandler
+	Compute        cluster.RPCHandler
 }
 
 // WriterLeases is the narrow durable ownership surface used by direct write
@@ -344,7 +348,12 @@ type Server struct {
 	// writers. Waiting is bounded by the request context and is not FIFO.
 	pendingBatchSlots int
 	plans             map[string]*transferPlan
-	pendingPlans      atomic.Int64
+	// fastRequests is a bounded session-scoped replay fence for static local
+	// writes. Completed IDs remain until the bounded window evicts them or the
+	// session closes; in-flight duplicates are rejected before the core.
+	fastRequests    map[string]struct{}
+	fastRequestFIFO []string
+	pendingPlans    atomic.Int64
 	// writeBodyPool reuses bounded compatibility HTTP request buffers. It is
 	// local memory scheduling only; plan admission, hash verification and the
 	// core's durability boundary remain unchanged.
@@ -461,6 +470,9 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 	if cfg.ConcurrentWrites && (cfg.Store != nil || cfg.FileSystem == nil || cfg.FileSystem.IsRemote()) {
 		return nil, errors.New("concurrent compatibility writes require a local FileSystem without placement Store")
 	}
+	if cfg.FastLocalWrite && (!cfg.ConcurrentWrites || cfg.Store != nil || cfg.FileSystem == nil || cfg.FileSystem.IsRemote() || len(cfg.Keys) == 0 || cfg.Authenticate != nil) {
+		return nil, errors.New("fast local write requires a local compatibility service with static identities")
+	}
 	if cfg.MaxHandles <= 0 {
 		cfg.MaxHandles = 4096
 	}
@@ -491,7 +503,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		cancel()
 		return nil, err
 	}
-	s := &Server{cfg: cfg, files: map[uint64]*sharedFile{}, handles: map[string]remoteHandle{}, closedHandles: make(map[string]closedHandleTombstone), sessions: map[string]session{}, plans: map[string]*transferPlan{}, leases: map[string]*writeLease{}, writeBodyPool: newWriteBodyPool(cfg.ConcurrentWrites, cfg.MaxPlans, cfg.MaxIO), ctx: ctx, cancel: cancel, metadataInstance: instance, metadataWatchers: make(map[string]struct{})}
+	s := &Server{cfg: cfg, files: map[uint64]*sharedFile{}, handles: map[string]remoteHandle{}, closedHandles: make(map[string]closedHandleTombstone), sessions: map[string]session{}, plans: map[string]*transferPlan{}, fastRequests: make(map[string]struct{}), leases: map[string]*writeLease{}, writeBodyPool: newWriteBodyPool(cfg.ConcurrentWrites, cfg.MaxPlans, cfg.MaxIO), ctx: ctx, cancel: cancel, metadataInstance: instance, metadataWatchers: make(map[string]struct{})}
 	rpc, err := cluster.NewRPCServer(cluster.RPCServerConfig{ClusterID: cfg.ClusterID, NodeID: cfg.NodeID, Keys: cfg.Keys, Authenticate: cfg.Authenticate, Handler: s.handle, MaxMessageBytes: controlMessageBytes, MaxInflight: 64})
 	if err != nil {
 		cancel()
@@ -526,6 +538,8 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/v1/control":
 		s.rpc.ServeHTTP(w, r)
+	case r.URL.Path == "/v1/files/write" && r.Method == http.MethodPost:
+		s.serveFastWrite(w, r)
 	case strings.HasPrefix(r.URL.Path, "/v1/files/"):
 		s.serveTransfer(w, r)
 	case r.URL.Path == "/healthz":
@@ -771,7 +785,7 @@ func (s *Server) handleStateRead(ctx context.Context, p cluster.Principal, q req
 				statfs = &sampled
 			}
 		}
-		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, DirectReadBatch: s.directReadBatchEnabled(), PublishCommit: s.publishCommitEnabled(), RawFirst: s.asyncCompactionEnabled(), PublishBatch: s.publishBatchEnabled(), BeginPrepare: s.beginPrepareEnabled(), BeginPrepareFullWindow: s.beginPrepareEnabled(), BeginPrepareBatch: s.beginPrepareBatchEnabled(), CreateWithLease: s.createWithLeaseEnabled(), CreateWithLeaseBatch: s.createWithLeaseBatchEnabled(), CreateWithLeaseMultiParentBatch: s.createWithLeaseMultiParentBatchEnabled(), CreatePrepare: s.createPrepareEnabled(), WholeFileClose: s.wholeFileCloseEnabled(), WholeFileCloseBatch: s.wholeFileCloseBatchEnabled(), AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency, StatFS: statfs}}, nil
+		return reply{Volume: &VolumeInfo{NamespaceID: s.cfg.NamespaceID, Direct: s.cfg.Store != nil, FastLocalWrite: s.cfg.FastLocalWrite, DirectReadBatch: s.directReadBatchEnabled(), PublishCommit: s.publishCommitEnabled(), RawFirst: s.asyncCompactionEnabled(), PublishBatch: s.publishBatchEnabled(), BeginPrepare: s.beginPrepareEnabled(), BeginPrepareFullWindow: s.beginPrepareEnabled(), BeginPrepareBatch: s.beginPrepareBatchEnabled(), CreateWithLease: s.createWithLeaseEnabled(), CreateWithLeaseBatch: s.createWithLeaseBatchEnabled(), CreateWithLeaseMultiParentBatch: s.createWithLeaseMultiParentBatchEnabled(), CreatePrepare: s.createPrepareEnabled(), WholeFileClose: s.wholeFileCloseEnabled(), WholeFileCloseBatch: s.wholeFileCloseBatchEnabled(), AtomicAppend: s.cfg.Store != nil, WriterRenew: s.cfg.Store != nil && s.cfg.Leases != nil, WriterRenewObjects: s.cfg.Store != nil && s.cfg.Leases != nil, Encoder: s.cfg.Encoder, Version: version, VolumeID: fs.VolumeID(), Format: fs.Format(), DirectoryPageSize: fs.DirectoryPageSize(), HasWriteback: fs.HasWriteback(), MaxIO: s.cfg.MaxIO, NodeID: s.cfg.NodeID, MetadataChanges: s.cfg.ReadMetadataChanges != nil, EntryVersioning: entryVersioning, EntryPathVersioning: entryPathVersioning, HomeEpoch: state.HomeEpoch, MinSeq: state.MinSeq, Consistency: state.Consistency, StatFS: statfs}}, nil
 	case "heartbeat":
 		return reply{}, nil
 	case "lookup":
