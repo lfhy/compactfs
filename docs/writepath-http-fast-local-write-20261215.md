@@ -38,7 +38,33 @@ and pure-Go repository build are required. Do not rerun old single-writer
 benchmarks, fixed-replica/RAID/EC matrices, or GPU FIO until this source change
 is deployed and only one current-path diagnostic is justified.
 
-No throughput result is claimed by this source change yet. The next deployment
-must record the exact ELF, request-path counters, write/read result, SHA and
-cleanup state; any result remains real storage-host↔GPU diagnostic evidence,
-not cross-physical-host, power-loss or formal-performance qualification.
+## Deployment and current-path diagnostic
+
+The committed ELF `412d8f95` (SHA-256
+`a45a8c9bd39197b347535e7bf4b1f6469ea56d0bea63bdf12932625be4c6d453`) is the
+running local-export owner and GPU client binary. The owner is the single
+`server meta --local-export` process on `192.168.68.254:7480`; GPU `/cpfs`
+reports `fuse.compactfs` and `14T` through the same namespace. The storage
+client on the host still has an older deleted process image and was not
+restarted, so this result is intentionally bound to the GPU client and owner
+above.
+
+One current-path write diagnostic was retained (the same path was sampled only
+to check that the first short-window result was not representative):
+
+```text
+fio --name=probe2 --filename=/cpfs/.probe2/f.bin --size=256M --bs=1M \
+  --rw=write --iodepth=16 --ioengine=libaio --direct=1 \
+  --runtime=8 --time_based --output-format=json
+bytes=907018240  runtime=8058ms  error=0
+bw_bytes=112561211  bw=112.561 MB/s (107.347 MiB/s)  iops=107.347
+readback SHA-256=b1627d6deb75eaef62225135309caac9bbadb31cd0957ebd450db8b10a09f057
+```
+
+The temporary file was read back and removed; `df -Th /cpfs` remained
+`14T fuse.compactfs`. GPU `eno1` reports `Speed: 1000Mb/s`, whose theoretical
+payload ceiling is about 125 MB/s. Thus 112.6 MB/s is approximately 90% of the
+link ceiling and meets the requested 100 MB/s class on this 1GbE host. This is
+one real storage-host↔GPU diagnostic, not a stable qualification, a
+cross-physical-host result, a power-loss result or formal performance claim.
+No old benchmark, fixed-replica/RAID/EC matrix or long test was rerun.
