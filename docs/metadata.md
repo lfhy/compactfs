@@ -155,8 +155,8 @@ compactfs rebuild --config /etc/compactfs.toml --snapshot metadata/backups/.../.
 先下载临时二进制镜像，校验 SHA-256、大小、bbolt 页面、文件树、卷 ID、格式和 codec，
 确认所有 fixed chunk 或 CDC 叶子对象在 backend 存在后再替换；CDC 顶层没有独立对象。
 任一检查失败，原文件保持可用。
-在目标磁盘构建、校验并同步所选引擎的新库；Linux 用原子 RENAME_EXCHANGE 替换活动路径，
-旧文件或目录保存为 `<metadata>.pre-rebuild-<时间>`，不先移走旧库造成路径短暂缺失。
+在目标盘构建、校验并同步新库。Linux 用原子 RENAME_EXCHANGE，macOS 对目录数据库使用 RENAME_SWAP。
+正常完成时，旧文件或目录保留为 `<metadata>.pre-rebuild-<时间>`。交换后旧库改名失败时保留原暂存位置，并返回错误与旧库路径。
 通过 `--metadata-engine pebble` 可把 bbolt 来源备份恢复为新 Pebble 目录，反向亦可；已有目标须保持其原生类型，要换引擎请指定新路径。
 对象存在检查不等于对全部 chunk 数据重新解压/哈希校验，数据读取时继续执行相应校验。
 
@@ -187,7 +187,16 @@ Pebble 修改用串行 indexed batch，读取用 snapshot；默认每 50 ms 同�
 镜像采用 bbolt 二进制容器，保存所有 bucket 而非 JSON，不要求目标也运行 bbolt。
 导出不会覆盖现有镜像，Import/Migrate 也不会覆盖目标库；Migrate 保留源库。
 导入在目标盘私有临时库复制和校验，同步后原子发布，不暴露部分导入。
-Linux 的恢复替换使用原子 exchange 并保留旧库；其他平台尚不支持目录数据库的原子安装。
+Linux 上新目录通过 RENAME_NOREPLACE 发布，macOS 使用 RENAME_EXCL，目标已存在时拒绝替换。重建已有目录要求原子交换能力。
+macOS 上的普通 bbolt 文件仍走已有的文件安装逻辑。文件系统不支持所需操作时直接返回错误，不能删除目标或改用覆盖式 Rename。
+交换成功后如果旧库改名或目录同步失败，应先核对新旧两库和返回的实际位置，保留暂存区。其他平台仍不支持目录数据库的原子安装。
+
+在 macOS 临时卷验证并发创建、重建、备份名称冲突及跨引擎恢复可运行以下命令。
+
+```bash
+GOWORK=off go test -race -count=4 ./fs/meta -run '^TestDarwin(ExclusiveMetadataPublish|MetadataRebuildPreservesBothVersions)$'
+GOWORK=off go test -race -count=1 -timeout=35m ./fs/meta ./fs/option
+```
 
 裸 Engine 迁移若引用本地 raw cache 会被拒绝，先 sync backend；core.FileSystem 的 Snapshot
 仍可 pin/上传残留 raw 并只改写快照。跨引擎数据对象仍位于同一 backend，迁移不复制 backend 内容。

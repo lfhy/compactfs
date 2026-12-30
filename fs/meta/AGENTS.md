@@ -76,6 +76,8 @@ writer独占、lazy capacity256的覆盖暂存复用候选未采用；[筛选及
 
 ## 架构与开发思路
 
+- macOS 用 `RENAME_EXCL` 发布新目录，重建时用 `RENAME_SWAP` 交换已有目录。交换后旧库改名失败必须保留暂存路径，并向上层标注新库已发布。普通 bbolt 文件沿用原逻辑，目录操作不支持时直接报错。见[元数据维护](../../docs/metadata.md#引擎与二进制交换-api)。
+
 - `engine.go` 定义 `Engine`、`ReadTx`、`Tx` 及可选同步/压缩接口；`memory.go` 提供内存实现。
 - `bolt.go` 是 CLI 默认引擎，用 bbolt B+tree 直接保存实时键空间；`log.go` 保留为引擎契约和兼容测试实现，新卷不使用操作日志。
 - `store.go` 管理 inode、目录及分块引用；bbolt 的 `NoFreelistSync` 在打开时重建空闲页，避免每次事务复制不断增长的 freelist。

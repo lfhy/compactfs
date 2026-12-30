@@ -4,7 +4,6 @@ package meta
 
 import (
 	"context"
-	"errors"
 	"os"
 	"path/filepath"
 
@@ -17,7 +16,8 @@ func installMetadata(stage, destination string, replace bool) (string, bool, err
 		return "", false, err
 	}
 	if info.IsDir() {
-		return "", false, errors.New("atomic directory database installation currently requires Linux")
+		// 目录数据库必须通过平台的原子目录操作发布，不回退到覆盖式重命名。
+		return installMetadataDirectory(stage, destination, replace)
 	}
 	if replace {
 		previous, err := installBoltFile(context.Background(), stage, destination, "pre-rebuild")
