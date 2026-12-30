@@ -823,3 +823,7 @@ and End remain separate stages.
 2026-12-15 Compatibility HTTP write flow: `write.plan` → body read bracketed by optional core foreground hint → hash check → `DataFile.WriteAt` → signed ACK → idempotent hint release; raw/compact scheduling observes the full foreground interval.
 2026-12-15 Local-export remote write flow: Files handshake advertises `FastLocalWrite` only for the static-identity local core → client computes the bounded body hash → one HTTP POST carries the session/handle/offset scope and body → server verifies the static MAC, principal/admission/Gate, live handle/session and write epoch, then reuses the existing mutation pin, raw `DataFile.WriteAt` and receipt ACK. A per-session bounded request-ID fence rejects duplicate body application; absent capability keeps `write.plan` + HTTP PUT.
 2026-12-15 Current deployment evidence: the `412d8f95` owner/GPU pair uses the one-POST local-export lane over GPU `eno1` 1GbE; one retained 8s direct 1MiB/iodepth16 diagnostic reached 112.561 MB/s with exact readback and cleanup. The number is a single storage-host↔GPU diagnostic near the link ceiling, not a formal or cross-host qualification; do not infer a need for JSON-RPC from the earlier short-window average.
+
+### 本地对象首次发布
+
+[Local](../fs/backend/local.go) 在首次使用分片时，在临时文件写完且同步后确认完整目录链。完成确认才可发布最终名字。目标目录同步完成才可向调用者确认。已缓存路径、缓存失效时的重建重试、文件导入和 owner 标记仍有各自的持久化边界。见[验证记录](../fs/backend/README.md#本地对象首次发布与同步顺序)。

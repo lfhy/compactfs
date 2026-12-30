@@ -99,15 +99,21 @@ func (b *Local) put(ctx context.Context, key string, r io.Reader, size int64, im
 	if err != nil {
 		return err
 	}
-	directory, err := b.objectDirectory(name)
-	if err != nil {
-		return err
+	// 新分片先准备临时文件。首次对象同步可以一并刷出目录元数据，
+	// 随后仍逐级确认目录，确认成功前不允许最终名称对外可见。
+	directory := filepath.Dir(name)
+	_, durable := b.directories.Load(directory)
+	if !durable {
+		if err := os.MkdirAll(directory, 0o755); err != nil {
+			return fmt.Errorf("create object directory: %w", err)
+		}
 	}
 	tmp, err := os.CreateTemp(directory, ".compactfs-put-*")
 	if errors.Is(err, os.ErrNotExist) {
 		if directory, err = b.recreateObjectDirectory(directory); err != nil {
 			return err
 		}
+		durable = true // 目录丢失后的恢复路径已完成全部同步。
 		tmp, err = os.CreateTemp(directory, ".compactfs-put-*")
 	}
 	if err != nil {
@@ -134,6 +140,11 @@ func (b *Local) put(ctx context.Context, key string, r io.Reader, size int64, im
 	}
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("close object %q: %w", key, err)
+	}
+	if !durable {
+		if err := b.confirmObjectDirectory(directory); err != nil {
+			return err
+		}
 	}
 	if immutable {
 		if err := os.Link(tmpName, name); errors.Is(err, os.ErrExist) {
@@ -276,18 +287,25 @@ func (b *Local) createObjectDirectory(directory string) (string, error) {
 	if err := os.MkdirAll(directory, 0o755); err != nil {
 		return "", fmt.Errorf("create object directory: %w", err)
 	}
-	// Another writer may have created a shard without having synced its
-	// parent yet. Only a completed ancestor sync makes it safe to cache.
+	if err := b.confirmObjectDirectory(directory); err != nil {
+		return "", err
+	}
+	return directory, nil
+}
+
+// 另一个写入者可能刚创建分片目录。只有完整的父链屏障成功后才缓存本目录。
+// 文件导入和成员锁继续在创建入口同步。普通写在临时文件落盘之后、发布之前同步。
+func (b *Local) confirmObjectDirectory(directory string) error {
 	for current := directory; ; current = filepath.Dir(current) {
 		if err := utils.SyncDir(current); err != nil {
-			return "", err
+			return err
 		}
 		if current == filepath.Clean(b.Root) || current == filepath.Dir(current) {
 			break
 		}
 	}
 	b.directories.Store(directory, struct{}{})
-	return directory, nil
+	return nil
 }
 
 func (b *Local) recreateObjectDirectory(directory string) (string, error) {

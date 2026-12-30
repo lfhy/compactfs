@@ -341,3 +341,16 @@ SDK 可用 `backend.ArrayConfig.Open(ctx)` 打开同样的成员配置，它会�
 
 在线后台重建：服务继续读写时运行 `compactfs array rebuild -c /path/volume.toml --state-dir /path/operator-state`（块卷加 `--block`）。它只打开阵列成员，不打开或修复 metadata；state dir 必须显式提供且不能与任何 local 成员目录重叠。`--status` 读取持久进度，`--restart` 才重扫已完成状态。进度 sidecar 是 `compactfs-array-rebuild-state` v1（重建中/完成/失败、游标、计数、最后错误），不属于对象/超级块/分片格式。选中空替换成员的写入在首个对象修复前仍 fail closed；独立条纹全程可写。
 2026-12-15 RAID0 raw upload fast path: seekable file representations use `Array.ImportFile` to avoid the array-wide spool; Local same-filesystem members hard-link the durable source and other members perform one direct immutable stream. RAID1/5/6/10/50/60/EC retain independent materialization. This does not change the array record/part format or failure and durability boundaries. See [record](../../docs/writepath-array-import-20261215.md).
+
+## 本地对象首次发布与同步顺序
+
+`Local.Put` 和 `Local.PutImmutable` 首次遇到分片目录时，先在该目录内写临时文件并核对长度，执行文件 Sync 和 Close，再依次同步叶目录到后端根的每一级，随后才发布最终名称。不可变对象使用不可覆盖的硬链接，可替换对象使用 Rename。发布后仍需完成目标目录的同步才能返回成功。目录缓存只记录已经完成整条确认链的目录。缓存过的路径被移走时继续使用原有的重建和重试逻辑。ImportFile、成员锁、对象格式及跨进程的边界不变。
+
+较早顺序在写临时文件之前就同步了祖先链。调整后，新目录创建和临时文件写入有机会在宿主文件系统的同一轮日志提交中落盘。具体收益随系统和目录复用率变化。取消、临时文件写入失败或目录同步失败都不能发布不完整内容。
+
+```bash
+CGO_ENABLED=1 GOWORK=off go test -race -count=5 ./fs/backend -run '^Test(LocalConcurrentFirstPublish|LocalPutRecreatesRemovedCachedDirectory|DirectorySync.*)$'
+CGO_ENABLED=0 GOWORK=off GOMAXPROCS=4 go test ./fs/backend -run '^$' -bench '^BenchmarkLocalSmallImmutable$' -benchtime=512x -count=1
+```
+
+2026-12-30 在同机 Linux amd64、ext4、Hygon C86、Go 1.26.1 下，相同 48 KiB 原始对象直接交给本地后端，不包含编码和网络。以 `48def204` 为基线，单写入者、六轮交替、每端每轮 512 个不可变对象，结束后重开并逐字节比较。新分片目录的每次耗时中位数从 2.030 降到 1.654 毫秒，六轮均缩短。复用热目录时从 1.426 到 1.447 毫秒。独立的 180 次跟踪包含校准和准备，两版在新目录测试中各记录到 1,285 次成功同步，在热目录测试中各 394 次。没有测量整机断电或跨机接管。
