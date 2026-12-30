@@ -478,10 +478,12 @@ func (f *FileSystem) Close() error {
 		return nil
 	}
 	f.closeOnce.Do(func() {
-		// 先停止回收并等待目录同步，元数据引擎和文件池此时仍然可用。
-		reclaimErr := f.reclaim.close()
+		// 写入池和最后的孤儿清理都可能产生旧引用，先等它们结束，再由回收器处理余下提示。
 		f.closeErr = f.close()
-		if reclaimErr != nil {
+		if f.closeErr != nil && f.reclaim != nil {
+			f.reclaim.cancel()
+		}
+		if reclaimErr := f.reclaim.close(); reclaimErr != nil {
 			f.closeErr = errors.Join(f.closeErr, reclaimErr)
 		}
 		if f.history != nil && f.history.journal != nil {

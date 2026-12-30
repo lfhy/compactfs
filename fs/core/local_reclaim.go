@@ -42,6 +42,8 @@ type localReclaimer struct {
 	hints        chan string
 	cancel       context.CancelFunc
 	done         chan struct{}
+	finish       chan struct{}
+	stopOnce     sync.Once
 	err          error
 
 	batches, removed, bytes, dropped, failures atomic.Uint64
@@ -99,7 +101,7 @@ func newLocalReclaimer(f *FileSystem) (*localReclaimer, error) {
 		return nil, err
 	}
 	g := &localReclaimer{local: f.chunks.Backend.(*backend.Local), ns: f.namespace, syncMetadata: engine.Sync,
-		hints: make(chan string, 4*reclaimBatch), epoch: &localUse{}, done: make(chan struct{})}
+		hints: make(chan string, 4*reclaimBatch), epoch: &localUse{}, done: make(chan struct{}), finish: make(chan struct{})}
 	return g, nil
 }
 
@@ -108,33 +110,59 @@ func (g *localReclaimer) start() {
 	g.cancel = cancel
 	go func() {
 		defer close(g.done)
-		ticker := time.NewTicker(500 * time.Millisecond)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				if e := g.collect(ctx); e != nil {
-					// 只忽略单独的关闭取消。目录同步失败即使与取消同时出现也必须上报。
-					if e != ctx.Err() {
-						g.failures.Add(1)
-						g.err = e
-					}
-					// 维护遇到不确定状态即停止。剩余对象继续保留，关闭时把错误交给卷所有者。
-					return
-				}
-			}
+		defer cancel()
+		if err := g.run(ctx); err != nil && err != ctx.Err() {
+			// 只忽略单独的关闭取消。目录同步失败即使与取消同时出现也必须上报。
+			g.failures.Add(1)
+			g.err = err
 		}
 	}()
+}
+
+// 常规关闭时不再有新生产者。仅处理已经入队的有限批次，避免漏掉最后一次日志或清单改写。
+func (g *localReclaimer) run(ctx context.Context) error {
+	ticker := time.NewTicker(500 * time.Millisecond)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-g.finish:
+			for pending := len(g.hints); pending > 0; pending -= reclaimBatch {
+				if err := g.collect(ctx); err != nil {
+					return err
+				}
+			}
+			return nil
+		case <-ticker.C:
+			if err := g.collect(ctx); err != nil {
+				return err
+			}
+		}
+	}
 }
 
 func (g *localReclaimer) close() error {
 	if g == nil {
 		return nil
 	}
-	g.cancel()
-	<-g.done
+	return g.finishWithin(5 * time.Second)
+}
+
+// 超时后取消等待中的操作，保留未确认的对象。仍要等本轮目录同步返回，才能安全释放元数据和卷锁。
+func (g *localReclaimer) finishWithin(limit time.Duration) error {
+	g.stopOnce.Do(func() {
+		close(g.finish)
+		timer := time.NewTimer(limit)
+		defer timer.Stop()
+		select {
+		case <-g.done:
+		case <-timer.C:
+			g.cancel()
+			<-g.done
+			g.err = errors.Join(g.err, context.DeadlineExceeded)
+		}
+	})
 	return g.err
 }
 
