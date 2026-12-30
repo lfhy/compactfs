@@ -93,7 +93,7 @@ CDC 在固定 raw 窗口内进行，窗口及分块策略在新卷创建时固�
 
 logical 模式使用 1 字节统计单位，inode 容量未知。有逻辑配额时，总量为 quota，空闲和可用均为 `max(quota - logicalUsed, 0)`；未设配额时，总量为 `logicalUsed + physicalFree`，空闲和可用分别采用真实物理空闲和普通用户可用空间，使 `df` 的 Used 对应命名空间逻辑大小。总量随逻辑量和物理占用变化，不是固定压缩倍数预算。后端不支持容量查询且无配额时，仅报告已知逻辑用量和零可用；空卷容量仍未知。
 
-physical 模式使用 4096 字节单位，始终显示真实后端物理池，即使设置了 quota。Linux Local、Prefix 和 RAID0 的池发现/去重及未知能力边界见[对象阵列容量](../../docs/storage-arrays.md#容量与-df)；物理统计包含同文件系统其他使用者，不承诺压缩后的可写量，真实 I/O 错误继续返回。
+physical 模式使用 4096 字节单位，始终显示真实后端物理池，即使设置了 quota。Linux 和 macOS 的 Local、Prefix 及 RAID0 的池发现/去重及未知能力边界见[对象阵列容量](../../docs/storage-arrays.md#容量与-df)；物理统计包含同文件系统其他使用者，不承诺压缩后的可写量，真实 I/O 错误继续返回。
 
 FUSE 将可选 `core.StatFSProvider` 映射为 Statfs；Afero 没有原生 Statfs 接口，SDK 查询所持 core。blk 同样接受该共享选项，NBD 对外容量仍由持久几何决定，guest 的 `df` 不采用该统计。远程 Access 尚无容量 RPC，保持未知。CLI 使用 `--statfs-mode logical|physical`，TOML 使用 `[storage] statfs_mode` 或 `[block.storage] statfs_mode`。
 
