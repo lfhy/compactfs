@@ -51,6 +51,10 @@ result, err := storage.RestoreHistory(ctx, core.HistoryRestoreOptions{
 | `backend`（兼容默认值） | preimage、当前内容均已上传并同步 metadata | 已满足 | 已满足 |
 | `journal`（高吞吐，需要 Staging） | 新数据及写前属性已追加本地增量日志；当前内容继续按窗口聚合 | 日志、raw 和 metadata 持久，可本机恢复 | 打包增量上传，历史版本与 epoch 原子提交；之后回收日志 |
 
+使用 `go test -race -count=3 ./fs/core -run '^TestJournalPreservesLocalAndBackendSyncBoundaries$'` 复核同步顺序。
+本地同步的限时和后端编码器进入阻塞后的观察窗口独立。后端必须能取消，解除编码阻塞后重新同步并回读成功。
+测试使用受控时钟，50 毫秒观察窗口不承诺实际磁盘的最大延迟，真实落盘耗时需要另测。
+
 journal 遵循普通 buffered I/O：未 fsync 的 Write 不承诺断电持久，每 50 ms 尝试同步一次日志；SIGKILL 后完整日志记录会被回放。应用需要可靠确认时调用文件 Sync/fsync，要求远端确认则选择 backend sync。`WithSyncBackend(true)`、NBD FUA/FLUSH 的更强要求仍生效，不能借历史模式降低它们。
 
 每个日志 epoch 默认最多 64 MiB（按编码前数据和记录头计量，压缩后仍不扩大预算），独立于 raw cache 额度，并限制 256 次写、256 个 inode、约 16 MiB 临时版本编码估算（同时受记录容量上限约束）。达到任一界限、空闲超过 1 秒、显式 backend sync、查询历史、备份或关闭时建立 checkpoint：排空当前窗口一次；整个 epoch 纯追加的 inode 经过原文校验后直接复用最终 backend 窗口，避免不对齐导致重复压缩；有覆盖的 inode 将增量按 chunk-size 打包（继续使用所选 gzip/FPGA/CDC 和去重）。相邻同对象范围合并，提交独立可恢复版本及 epoch，然后原子换新日志。checkpoint 暂时阻塞历史写入，backend 慢时施加有界反压；没有无限队列。日志 CRC32C 验证完整记录，只有不完整尾帧可丢弃。

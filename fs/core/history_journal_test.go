@@ -3,8 +3,11 @@ package core
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/lfhy/compactfs/codec"
@@ -14,35 +17,81 @@ import (
 	"github.com/lfhy/compactfs/fs/option"
 )
 
+// 本地确认要求日志和原始块持久，不得等待后端编码。用独立的受控时钟区分阻塞和真实磁盘耗时，
+// 两个 50 毫秒窗口分别计时。后端必须确实进入编码器，不能靠复用过期上下文或其他错误通过。
 func TestJournalPreservesLocalAndBackendSyncBoundaries(t *testing.T) {
 	for _, backendSync := range []bool{false, true} {
 		t.Run(fmt.Sprint(backendSync), func(t *testing.T) {
-			gate := make(chan struct{})
-			algorithm := &gatedCodec{Codec: codec.Raw{}, gate: gate, entered: make(chan struct{}, 1)}
-			f := newHistoryFixture(t, true, option.WithHistory(option.HistoryConfig{Mode: "journal"}), option.WithSyncBackend(backendSync), option.WithChunks(&chunk.Store{Backend: backend.NewMemory(), Codec: algorithm}))
-			defer close(gate) // release before fixture cleanup drains backend
-			ctx := context.Background()
-			file, err := f.CreateFile(ctx, 1, "sync", 0)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if _, err := file.WriteAt(ctx, []byte("journal write must stay asynchronous"), 0); err != nil {
-				t.Fatal(err)
-			}
-			deadline, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
-			defer cancel()
-			err = file.Sync(deadline, false)
-			if backendSync && err == nil {
-				t.Fatal("weakened required backend boundary")
-			}
-			if !backendSync && err != nil {
-				t.Fatalf("local sync waited for compression: %v", err)
-			}
-			if !backendSync {
-				if err := f.Sync(deadline); err == nil {
-					t.Fatal("backend sync acknowledged blocked encoder")
+			synctest.Test(t, func(t *testing.T) {
+				gate := make(chan struct{})
+				algorithm := &gatedCodec{Codec: codec.Raw{}, gate: gate, entered: make(chan struct{}, 1)}
+				f := newHistoryFixture(t, true, option.WithHistory(option.HistoryConfig{Mode: "journal"}), option.WithSyncBackend(backendSync), option.WithChunks(&chunk.Store{Backend: backend.NewMemory(), Codec: algorithm}))
+				release := sync.OnceFunc(func() { close(gate) })
+				defer release()
+				ctx := t.Context()
+				file, err := f.CreateFile(ctx, 1, "sync", 0)
+				if err != nil {
+					t.Fatal(err)
 				}
-			}
+				want := []byte("journal write must stay asynchronous")
+				if _, err = file.WriteAt(ctx, want, 0); err != nil {
+					t.Fatal(err)
+				}
+				if !backendSync {
+					local, stop := context.WithTimeout(ctx, 50*time.Millisecond)
+					err = file.Sync(local, false)
+					stop()
+					if err != nil {
+						t.Fatalf("local sync waited for compression: %v", err)
+					}
+				}
+				backendCtx, cancel := context.WithCancel(ctx)
+				defer cancel()
+				done := make(chan error, 1)
+				go func() {
+					if backendSync {
+						done <- file.Sync(backendCtx, false)
+					} else {
+						done <- f.Sync(backendCtx)
+					}
+				}()
+				// 先核实压缩器真的收到了这次工作。计时窗口不能把排队和唤醒的时间算作阻塞。
+				select {
+				case <-algorithm.entered:
+				case err := <-done:
+					t.Fatalf("backend completed before encoder started: %v", err)
+				case <-time.After(10 * time.Second):
+					t.Fatal("encoder did not receive work")
+				}
+				select {
+				case err := <-done:
+					t.Fatalf("backend completed with blocked encoder: %v", err)
+				case <-time.After(50 * time.Millisecond):
+				}
+				cancel()
+				select {
+				case err := <-done:
+					if !errors.Is(err, context.Canceled) {
+						t.Fatalf("cancel backend sync: %v", err)
+					}
+				case <-time.After(10 * time.Second):
+					t.Fatal("sync ignored cancellation")
+				}
+				// 解除阻塞后必须能排空写入并正确回读，不能把永久失败误认为等待后端。
+				release()
+				completed, stop := context.WithTimeout(ctx, 10*time.Second)
+				defer stop()
+				if err = f.Sync(completed); err != nil {
+					t.Fatalf("backend sync after release: %v", err)
+				}
+				got := make([]byte, len(want))
+				if n, e := file.ReadAt(completed, got, 0); e != nil || n != len(want) || !bytes.Equal(got, want) {
+					t.Fatalf("after release: n=%d err=%v", n, e)
+				}
+				if err = file.Close(completed); err != nil {
+					t.Fatal(err)
+				}
+			})
 		})
 	}
 }
