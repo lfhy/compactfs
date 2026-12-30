@@ -342,6 +342,16 @@ SDK 可用 `backend.ArrayConfig.Open(ctx)` 打开同样的成员配置，它会�
 在线后台重建：服务继续读写时运行 `compactfs array rebuild -c /path/volume.toml --state-dir /path/operator-state`（块卷加 `--block`）。它只打开阵列成员，不打开或修复 metadata；state dir 必须显式提供且不能与任何 local 成员目录重叠。`--status` 读取持久进度，`--restart` 才重扫已完成状态。进度 sidecar 是 `compactfs-array-rebuild-state` v1（重建中/完成/失败、游标、计数、最后错误），不属于对象/超级块/分片格式。选中空替换成员的写入在首个对象修复前仍 fail closed；独立条纹全程可写。
 2026-12-15 RAID0 raw upload fast path: seekable file representations use `Array.ImportFile` to avoid the array-wide spool; Local same-filesystem members hard-link the durable source and other members perform one direct immutable stream. RAID1/5/6/10/50/60/EC retain independent materialization. This does not change the array record/part format or failure and durability boundaries. See [record](../../docs/writepath-array-import-20261215.md).
 
+## 按路径导入的本地文件
+
+Linux 仍优先从已打开的文件描述符发布普通文件。非 Linux 的路径导入先以 `Lstat` 检查源目录项类型，再执行已有的临时硬链接和 `SameFile` 检查。部分系统会在创建硬链接时跟随源符号链接，只有后一次 inode 比较无法识别这种情况。源路径已移走或最后一项为符号链接时返回 `ErrNotSupported`，上层可从原句柄回退到流式存储。普通硬链接仍用不可覆盖发布，拒绝导入不会占用目标名。
+
+```bash
+GOWORK=off go test -race -count=3 ./fs/backend -run '^Test(LocalImport|LocalDescriptor|LocalConcurrentFirstPublish|DirectorySync)'
+```
+
+这项检查不改变非 Linux 上的数组成员所有权能力。需要 Linux 目录锁的阵列操作仍然不能使用该后端。
+
 ## 本地对象首次发布与同步顺序
 
 `Local.Put` 和 `Local.PutImmutable` 首次遇到分片目录时，先在该目录内写临时文件并核对长度，执行文件 Sync 和 Close，再依次同步叶目录到后端根的每一级，随后才发布最终名称。不可变对象使用不可覆盖的硬链接，可替换对象使用 Rename。发布后仍需完成目标目录的同步才能返回成功。目录缓存只记录已经完成整条确认链的目录。缓存过的路径被移走时继续使用原有的重建和重试逻辑。ImportFile、成员锁、对象格式及跨进程的边界不变。

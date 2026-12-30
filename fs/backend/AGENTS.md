@@ -110,3 +110,4 @@ syscall，跨实例/进程仍独立同步，不构造分布式一致性。详见
 2026-12-15 RAID0 direct file import: `Array.ImportFile` hashes a seekable immutable representation without changing its offset, then same-filesystem Local members use `FileImporter` hard-link publication and cross-device/other members stream directly to the single RAID0 part. Only RAID0 uses this path; mirror/parity/EC and reader-only Put retain the spool. Existing CPFSAO01/part keys, owner markers, ErrExists checksum validation, failure cleanup, Sync and confirmation boundaries are unchanged. Focused backend normal/race/vet pass; deploy before any new GPU diagnostic. See [record](../../docs/writepath-array-import-20261215.md).
 
 - 普通 Local 写入在临时文件完成 Sync 和 Close 后、最终名称发布前同步首次创建的目录链，再同步包含发布结果的目录。不得提前缓存首次创建的路径。ImportFile 和 owner 标记要在创建入口确保目录持久。参见[发布与测量](README.md#本地对象首次发布与同步顺序)。
+- 非 Linux Local 按路径导入时先检查源目录项是否为普通文件，并保留临时链接与已打开文件的同一性检查。符号链接和失效路径返回不支持，不得提前发布目标名。参见[路径导入](README.md#按路径导入的本地文件)。
