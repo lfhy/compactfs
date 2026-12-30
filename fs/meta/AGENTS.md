@@ -76,6 +76,8 @@ writer独占、lazy capacity256的覆盖暂存复用候选未采用；[筛选及
 
 ## 架构与开发思路
 
+- 非空的 UpdateAttributes 请求碰到同一 inode 的相同 UTC 时刻时，等待下一次实际时钟采样，可随上下文取消。空请求和历史回放不重写时间。用 TestAttributeSameTickRefresh 在确定性时钟下核对连续同值操作、取消、重开及日志恢复。
+
 - macOS 用 `RENAME_EXCL` 发布新目录，重建时用 `RENAME_SWAP` 交换已有目录。交换后旧库改名失败必须保留暂存路径，并向上层标注新库已发布。普通 bbolt 文件沿用原逻辑，目录操作不支持时直接报错。见[元数据维护](../../docs/metadata.md#引擎与二进制交换-api)。
 
 - `engine.go` 定义 `Engine`、`ReadTx`、`Tx` 及可选同步/压缩接口；`memory.go` 提供内存实现。

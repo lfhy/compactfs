@@ -45,6 +45,16 @@ func (n *Namespace) UpdateAttributes(ctx context.Context, inode uint64, update A
 	stamp := WriteStamp{}
 	if changed {
 		stamp = n.NewWriteStamp()
+		// 粗粒度系统时钟可能连续给出同一时刻。只在同一 inode 碰到相等的 ctime 时
+		// 重新采样，使用请求内的真实 UTC，不能合成未来值或改变显式 mtime 和回放记录。
+		for stamp.ChangeTime.Equal(entry.ChangeTime) {
+			select {
+			case <-ctx.Done():
+				return Entry{}, ctx.Err()
+			case <-time.After(time.Nanosecond):
+				stamp.ChangeTime = time.Now().UTC()
+			}
+		}
 		entry.ChangeTime = stamp.ChangeTime
 	}
 	if update.AccessTime != nil {

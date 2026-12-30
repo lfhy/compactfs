@@ -158,7 +158,9 @@ inode/dentry 更改在同一事务中提交，Snapshot/备份也包含该索引�
 
 Create、link、unlink、rename 和覆盖 rename 在同一事务更新目录项及受影响父目录的 mtime/ctime。
 链接数或名字变化更新对应 inode ctime；同 inode rename、失败请求不更新。显式设置 atime/mtime
-保留未指定字段并刷新 ctime，包括设置相同值；空属性同步请求保留所有时间。
+保留未指定字段并刷新 ctime，包括设置相同值。空属性同步请求保留所有时间。
+非空属性更新在同一 inode 上碰到相同的 UTC 时刻时，会让出执行并重新读取实际时钟，直到读到不同的时刻或请求取消。
+普通更新不需要等待时钟。此处理不构造未来时间，也不替代时钟回拨时的操作顺序判断。显式 mtime、atime 和日志记录的原始时刻不受影响。
 数据写、截断和打洞更新 mtime/ctime；后台压缩完成或引用表示替换不另取完成时间。
 
 默认读取采用 noatime：FUSE、Afero 和 SDK 的读操作不更新或持久写入 atime；显式 utimens/Chtimes 可准确设置。
