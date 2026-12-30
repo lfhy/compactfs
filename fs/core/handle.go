@@ -387,6 +387,7 @@ func (h *Handle) forgetIfIdleLocked() {
 	idle := len(h.pending) == 0 && len(h.active) == 0 && len(h.jobs) == 0
 	h.mu.Unlock()
 	if idle {
+		h.dropAppend()
 		delete(h.fs.openHandles, h.inode)
 		h.fs.openHandleCount.Add(-1)
 	}

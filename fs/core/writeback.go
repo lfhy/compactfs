@@ -127,7 +127,12 @@ func (h *Handle) writeBufferedLocked(ctx context.Context, data []byte, off int64
 			raw = pending.raw
 		} else {
 			var err error
-			raw, mapped, err = h.rawForWriteLocked(ctx, index)
+			if off == h.entry.Size && index == first {
+				raw = h.takeAppend(ctx, index)
+			}
+			if raw == nil {
+				raw, mapped, err = h.rawForWriteLocked(ctx, index)
+			}
 			if err != nil {
 				h.fs.reconcileQuota()
 				return nil, err
@@ -265,6 +270,7 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 							}
 							h.entry.Chunks[job.index] = ref
 							delete(h.active, job.index)
+							h.rememberAppend(job, ref)
 							release = job.mapped
 						}
 						h.mu.Unlock()

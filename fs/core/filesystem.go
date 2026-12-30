@@ -39,7 +39,9 @@ type HistoryConfig = option.HistoryConfig
 // FileSystem is a persistent chunk-backed namespace shared by file and block exports.
 type FileSystem struct {
 	// 可选的私有卷回收任务由文件系统启动和等待。
-	reclaim           *localReclaimer
+	reclaim *localReclaimer
+	// 每卷最多借存一个已发布尾块，读路径不访问此槽。
+	tail              atomic.Pointer[appendTail]
 	directoryPageSize int
 	statFSMode        string
 	namespace         *meta.Namespace

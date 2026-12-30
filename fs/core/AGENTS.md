@@ -176,3 +176,5 @@ it is not a qualification result. See [`docs/core-direct-snapshot-proof-ab-20261
 2026-12-15 HTTP foreground transfer: `FileSystem.BeginForegroundWrite` exposes the optional `core.ForegroundWriteActivity` hint so a local export can cover the body-transfer interval before `DataFile.WriteAt`. It only refreshes the atomic activity timestamp and increments the existing bounded foreground counter; release is idempotent, `UnderPressure` still bypasses the delay, and no namespace/CAS/Lease/Fencing/Sync/fsync/ACK/recovery boundary changes. Focused core and Files tests only; no FIO claim. See [record](../../docs/writepath-http-foreground-transfer-20261215.md).
 
 - [独占本地后台回收](../../docs/private-local-reclaim.md)仅处理本实例交回的已退休引用。新增直接读写或内容发布入口时，核对操作代次、去重前的候选撤销、元数据同步、无名打开文件和关闭顺序。无法保证时拒绝该模式，不得把单次命名空间扫描或文件年龄作为删除依据。
+
+- 未配置 staging、历史或编码对象缓存的 Local 同步卷，在启用解码缓存时最多保留一份已发布的堆内尾块，容量上限 256 KiB。只有当前句柄、严格 EOF 追加、相同引用且哈希验证通过时，才能原子取出复用。不得缓存 mmap，不允许普通读取借用该可变缓冲。句柄退休时必须归还槽位。参见 [追加路径](../../codemap/flows.md#已发布尾块的顺序追加)。

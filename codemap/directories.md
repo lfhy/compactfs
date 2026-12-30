@@ -294,7 +294,7 @@ compactfs/
 | Unix 路径 socket/FIFO 的零数据元数据与 FUSE Mknod | [meta/store.go](../fs/meta/store.go)、[core/access.go](../fs/core/access.go)、[fuse/node.go](../export/fuse/node.go)、[运行边界](../docs/setup.md#unix-路径-socket-与-fifo) |
 | 硬链接、完整目录项表、打开删除生命周期及最终退休 | [meta/links.go](../fs/meta/links.go)、[core/links.go](../fs/core/links.go)、[meta/orphan.go](../fs/meta/orphan.go)、[core/orphan.go](../fs/core/orphan.go)、[fuse/node.go](../export/fuse/node.go)、[Afero Link](../export/afero/fs.go)、[使用说明](../docs/setup.md#硬链接) |
 | raw 聚合、落盘与异步后台提交 | [staging.go](../fs/core/staging.go)、[staging_raw.go](../fs/core/staging_raw.go)、[staging_queue.go](../fs/core/staging_queue.go) |
-| 非 raw 写回路径、缓冲与范围初始化 | [writeback.go](../fs/core/writeback.go)、[raw_pool.go](../fs/core/raw_pool.go)、`fs/core/raw_alloc_*.go` |
+| 非 raw 写回路径、缓冲与范围初始化 | [writeback.go](../fs/core/writeback.go)、[append_tail.go](../fs/core/append_tail.go)、[raw_pool.go](../fs/core/raw_pool.go)、`fs/core/raw_alloc_*.go` |
 | 读取、预取和 raw 回填 | [read.go](../fs/core/read.go)、[raw_refill.go](../fs/core/raw_refill.go) |
 | 属性、错误与统计/日志ring | [attributes.go](../fs/core/attributes.go)、[errors.go](../fs/core/errors.go)、[diagnostics.go](../fs/core/diagnostics.go) |
 | 可选逻辑/物理容量查询、配额与 FUSE Statfs | [core/statfs.go](../fs/core/statfs.go)、[fuse/statfs.go](../export/fuse/statfs.go)、[共享配置](../fs/option/config.go) |

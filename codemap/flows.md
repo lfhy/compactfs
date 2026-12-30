@@ -831,3 +831,11 @@ and End remain separate stages.
 ### 本地固定块的后台回收
 
 [本地维护任务](../fs/core/local_reclaim.go) 从旧引用提示取得候选，经操作代次切换、[排除活引用](../fs/meta/live_chunks.go)、元数据同步以及第二次代次切换后，按键排除去重发布冲突，移除不再使用的块并同步父目录。范围和剩余风险见[独占卷操作说明](../docs/private-local-reclaim.md)。
+
+### 已发布尾块的顺序追加
+
+[写入任务](../fs/core/writeback.go) 完成实际对象发布和元数据引用替换，确认自己仍为该位置的活动写后，可以把部分尾块的堆缓冲交给[追加槽位](../fs/core/append_tail.go)。每卷一个槽位，上限 256 KiB。要求本地 Local、开启后端同步且配置了解码缓存。历史、staging 和编码对象缓存路径继续使用原有机制。普通读取和文件同步照常执行，槽位不持有映射或文件描述符。
+
+同一打开句柄下次从准确的 EOF 追加时，锁内比对块序号和完整引用，原子取走缓冲，校验内容地址并清零后缀后才允许修改。另一个文件可以抢占槽位。任何条件不满足时从原有途径读取。最后一个句柄退休时释放它的引用。文件重开仍从持久化介质读取。
+
+验证采用 Go 1.26.1、Linux amd64、Hygon C86、ext4、GOMAXPROCS=4、单顺序写者、bbolt 和 256 KiB 固定块。每次追加 4 KiB 并同步后端，每轮 384 次，六轮交替，最后重开逐段核对。两种编码下每轮后端读取从 378 次降到 6 次。原始块每次耗时中位数从 2.480 降到 2.293 毫秒，Zstd 级别 1 从 4.325 降到 4.105 毫秒，均在六轮中有五轮缩短。这些数值只适用于测试形状。使用 `CGO_ENABLED=0 GOWORK=off GOMAXPROCS=4 go test ./fs/core -run '^$' -bench '^BenchmarkPrivateLogAppend$' -benchtime=384x -count=1` 复核。
