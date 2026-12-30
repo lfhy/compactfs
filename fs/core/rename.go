@@ -62,6 +62,8 @@ func (f *FileSystem) retireReplaced(removed meta.Entry) {
 		return
 	}
 	f.quota.Remove(removed.Inode)
+	// 只在最后一个名称和打开者均释放后，才会有实际退休的 inode。
+	f.reclaim.retire(removed.Chunks)
 	if f.staging == nil || removed.Kind != meta.KindFile {
 		return
 	}

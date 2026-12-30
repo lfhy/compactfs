@@ -109,7 +109,9 @@ type Config struct {
 	// With Staging and false, sync may stop at recoverable local storage.
 	// An individual sync request may strengthen this boundary, never weaken it.
 	SyncBackend bool
-	ChunkSize   int
+	// PrivateLocalReclaim 只适用于由调用者独占的本地目录；禁止保留外部元数据快照或直接改变命名空间。
+	PrivateLocalReclaim bool
+	ChunkSize           int
 	// Chunking controls backend subdivision; raw cache windows stay ChunkSize.
 	// The zero value keeps fixed chunks; FastCDC is explicitly enabled.
 	Chunking chunk.ChunkingOptions

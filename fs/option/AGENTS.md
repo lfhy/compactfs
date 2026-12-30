@@ -38,3 +38,5 @@
 - RemoteConfig.NamespaceID仅核对已认证归属，不能选择其他空间；凭据文件自动传递固定scope到files.Client，同一Remote入口用于FUSE/Afero/blk。客户端不创建本地metadata.Namespace。
 
 - WithChunkAdmission是所有export共用的可选后台chunk准入回调，构造前应用；nil保持原路径。多namespace组装方共享全局预算并绑定各自scope，不在FUSE/Afero/blk重复实现。
+
+- `WithPrivateLocalReclaim` 默认关闭。仅自管单默认命名空间、本地独占后端、固定块和后端同步可以使用。新配置不能隐式为共享目录开启回收。约束见[使用说明](../../docs/private-local-reclaim.md)。

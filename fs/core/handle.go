@@ -205,6 +205,10 @@ func (h *Handle) readAt(ctx context.Context, dest []byte, off int64) ([]byte, er
 }
 
 func (h *Handle) readUnstagedResult(ctx context.Context, dest []byte, off int64, borrow bool) (ReadResult, error) {
+	// 旧引用可能在解锁后继续读取，回收器必须等待本次操作退出。
+	if g := h.fs.reclaim; g != nil {
+		defer g.leave(g.enter())
+	}
 	h.mu.Lock()
 	data, ranges, err := h.planReadLocked(dest, off)
 	h.mu.Unlock()

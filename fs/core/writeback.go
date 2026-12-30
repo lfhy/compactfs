@@ -30,6 +30,10 @@ type pendingChunk struct {
 }
 
 func (h *Handle) writeBuffered(ctx context.Context, data []byte, off int64) error {
+	// 旧引用可能在解锁后继续读取，回收器必须等待本次操作退出。
+	if g := h.fs.reclaim; g != nil {
+		defer g.leave(g.enter())
+	}
 	if len(data) != 0 {
 		if err := h.fs.checkWriteRange(off, len(data)); err != nil {
 			return err
@@ -213,8 +217,12 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 			f.diag.queuePendingBytes.Add(job.rawSize)
 		}
 		err := f.pool.Submit(func(ctx context.Context) error {
+			// 保护去重探测至元数据提交的完整区间，包括被后续写取代的任务。
+			if g := f.reclaim; g != nil {
+				defer g.leave(g.enter())
+			}
 			chunkStarted := time.Now()
-			ref, runErr := f.chunks.Put(ctx, job.raw[:job.rawSize])
+			ref, runErr := f.putLocalChunk(ctx, job.raw[:job.rawSize])
 			chunkErr := runErr
 			chunkDuration := time.Since(chunkStarted)
 			if f.diag != nil {
@@ -242,9 +250,11 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 						Count:         len(h.entry.Chunks), Index: job.index, Ref: ref,
 					}
 					h.mu.Unlock()
-					if _, updateErr := f.namespace.UpdateFileChunk(ctx, h.inode, update); updateErr != nil {
+					if old, updateErr := f.namespace.UpdateFileChunk(ctx, h.inode, update); updateErr != nil {
 						runErr = updateErr
 					} else {
+						// 旧块只作为提示，其他 inode、无名打开文件和在途写仍可能持有该块。
+						f.reclaim.retire(old)
 						h.mu.Lock()
 						// A newer write may have replaced this job while namespace I/O ran
 						// without h.mu. The active-map identity is the final publication

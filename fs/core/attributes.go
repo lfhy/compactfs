@@ -5,6 +5,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/lfhy/compactfs/fs/chunk"
 	"github.com/lfhy/compactfs/fs/meta"
 )
 
@@ -179,6 +180,10 @@ func (f *FileSystem) setAttrWithHistory(ctx context.Context, inode uint64, updat
 }
 
 func (f *FileSystem) setAttr(ctx context.Context, inode uint64, update AttrUpdate) (meta.Entry, error) {
+	// 从截断读取旧块直到替换整个条目，必须使用同一个回收代次。
+	if g := f.reclaim; g != nil {
+		defer g.leave(g.enter())
+	}
 	if err := ctx.Err(); err != nil {
 		return meta.Entry{}, err
 	}
@@ -212,9 +217,18 @@ func (f *FileSystem) setAttr(ctx context.Context, inode uint64, update AttrUpdat
 	if err != nil {
 		return meta.Entry{}, err
 	}
+	var retired []chunk.Ref
 	if update.Size != nil {
 		if entry.Kind != meta.KindFile {
 			return meta.Entry{}, syscall.EISDIR
+		}
+		// 缩短时尾块也可能被重写。仅在命名空间成功更新后提交这段旧引用。
+		if f.reclaim != nil && *update.Size >= 0 && *update.Size < entry.Size {
+			at := int(*update.Size / int64(f.splitter.Size))
+			if at < len(entry.Chunks) {
+				// resize 会构造新的切片。这里只借用原条目的尾部，不额外复制长文件。
+				retired = entry.Chunks[at:]
+			}
 		}
 		if err := f.resize(ctx, &entry, *update.Size); err != nil {
 			return meta.Entry{}, err
@@ -226,6 +240,7 @@ func (f *FileSystem) setAttr(ctx context.Context, inode uint64, update AttrUpdat
 		f.reconcileQuota()
 		return meta.Entry{}, err
 	}
+	f.reclaim.retire(retired)
 	return entry, nil
 }
 

@@ -827,3 +827,7 @@ and End remain separate stages.
 ### 本地对象首次发布
 
 [Local](../fs/backend/local.go) 在首次使用分片时，在临时文件写完且同步后确认完整目录链。完成确认才可发布最终名字。目标目录同步完成才可向调用者确认。已缓存路径、缓存失效时的重建重试、文件导入和 owner 标记仍有各自的持久化边界。见[验证记录](../fs/backend/README.md#本地对象首次发布与同步顺序)。
+
+### 本地固定块的后台回收
+
+[本地维护任务](../fs/core/local_reclaim.go) 从旧引用提示取得候选，经操作代次切换、[排除活引用](../fs/meta/live_chunks.go)、元数据同步以及第二次代次切换后，按键排除去重发布冲突，移除不再使用的块并同步父目录。范围和剩余风险见[独占卷操作说明](../docs/private-local-reclaim.md)。

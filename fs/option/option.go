@@ -153,6 +153,13 @@ func WithMetadataBackup(backup MetadataBackupConfig) Option {
 	}
 }
 
+// WithPrivateLocalReclaim 显式允许后台回收本进程退休的固定块。
+// 调用者需独占元数据及对象目录，所有内容变更都必须通过本地文件接口。
+// 禁止共享池、外部对象发布、依赖原对象的物理快照和独立 Namespace 修改。
+func WithPrivateLocalReclaim(enabled bool) Option {
+	return func(config *Config) { config.PrivateLocalReclaim = enabled }
+}
+
 // WithoutMetadataBackup disables a previously configured backup scheduler.
 func WithoutMetadataBackup() Option {
 	return func(config *Config) { config.MetadataBackup = nil }

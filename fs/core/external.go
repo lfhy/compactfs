@@ -378,7 +378,7 @@ func (f *File) PrepareExternalDirectAdmitted(ctx context.Context, version string
 	} else if size < 0 || int64(index) > size/cs {
 		return nil, syscall.EINVAL
 	}
-	if f.h.fs.history != nil {
+	if f.h.fs.history != nil || f.h.fs.reclaim != nil {
 		return nil, ErrPreparedExternalUnsupported
 	}
 	f.mu.Lock()
@@ -698,6 +698,10 @@ func (f *File) commitExternal(ctx context.Context, size int64, patches []Externa
 	}
 	f.h.opMu.Lock()
 	defer f.h.opMu.Unlock()
+	// 外部映射可以绕开本机去重与引用保护，因此私有回收模式需拒绝。
+	if f.h.fs.reclaim != nil {
+		return meta.Entry{}, ErrPreparedExternalUnsupported
+	}
 	if size < 0 || len(patches) == 0 || len(patches) > 4096 {
 		return meta.Entry{}, errors.New("invalid external chunk patch")
 	}

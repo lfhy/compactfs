@@ -38,6 +38,8 @@ type HistoryConfig = option.HistoryConfig
 
 // FileSystem is a persistent chunk-backed namespace shared by file and block exports.
 type FileSystem struct {
+	// 可选的私有卷回收任务由文件系统启动和等待。
+	reclaim           *localReclaimer
 	directoryPageSize int
 	statFSMode        string
 	namespace         *meta.Namespace
@@ -130,7 +132,7 @@ func (f *FileSystem) Format() fsformat.Volume { return f.format }
 // optional ordered-range mapping primitive. History keeps its independent
 // durable Update/Sync steps and therefore keeps this capability disabled.
 func (f *FileSystem) PreparedExternalDirectSupported() bool {
-	return f != nil && f.history == nil
+	return f != nil && f.history == nil && f.reclaim == nil
 }
 
 // reconcileQuota requires the quota barrier exclusively so a snapshot captured
@@ -185,6 +187,9 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 	}
 	chunking, err := config.Chunking.Normalize(config.ChunkSize)
 	if err != nil {
+		return nil, err
+	}
+	if err := validatePrivateLocal(config, chunking.Mode == chunk.Fixed); err != nil {
 		return nil, err
 	}
 	read := ReadConfig{CacheBytes: 128 << 20, Workers: 4, Ahead: 4, RawRefill: true}
@@ -450,6 +455,16 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 			return nil, err
 		}
 	}
+	// 文件系统尚未对外服务，先完成保留根检查，再启动唯一的后台任务。
+	if config.PrivateLocalReclaim {
+		r, e := newLocalReclaimer(f)
+		if e != nil {
+			_ = f.Close()
+			return nil, e
+		}
+		f.reclaim = r
+		r.start()
+	}
 	f.ownedMetadata = ownedMetadata
 	return f, nil
 }
@@ -461,7 +476,12 @@ func (f *FileSystem) Close() error {
 		return nil
 	}
 	f.closeOnce.Do(func() {
+		// 先停止回收并等待目录同步，元数据引擎和文件池此时仍然可用。
+		reclaimErr := f.reclaim.close()
 		f.closeErr = f.close()
+		if reclaimErr != nil {
+			f.closeErr = errors.Join(f.closeErr, reclaimErr)
+		}
 		if f.history != nil && f.history.journal != nil {
 			f.closeErr = errors.Join(f.closeErr, f.history.journal.log.Close())
 		}
@@ -532,6 +552,10 @@ func (f *FileSystem) close() error {
 }
 
 func (f *FileSystem) readAt(ctx context.Context, inode uint64, dest []byte, off int64) ([]byte, error) {
+	// 旧引用可能在解锁后继续读取，回收器必须等待本次操作退出。
+	if g := f.reclaim; g != nil {
+		defer g.leave(g.enter())
+	}
 	entry, err := f.namespace.Get(inode)
 	if err != nil {
 		return nil, err
@@ -563,6 +587,10 @@ func (f *FileSystem) readAt(ctx context.Context, inode uint64, dest []byte, off 
 }
 
 func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off int64) error {
+	// 旧引用可能在解锁后继续读取，回收器必须等待本次操作退出。
+	if g := f.reclaim; g != nil {
+		defer g.leave(g.enter())
+	}
 	if err := f.checkWriteRange(off, len(data)); err != nil {
 		return err
 	}
@@ -615,7 +643,7 @@ func (f *FileSystem) writeAt(ctx context.Context, inode uint64, data []byte, off
 			dataFrom := copyStart - off
 			copy(raw[rawFrom:rawFrom+(copyEnd-copyStart)], data[dataFrom:dataFrom+(copyEnd-copyStart)])
 		}
-		ref, err := f.chunks.Put(ctx, raw[:chunkEnd-start])
+		ref, err := f.putLocalChunk(ctx, raw[:chunkEnd-start])
 		releaseRawChunk(raw, mapped)
 		if err != nil {
 			f.reconcileQuota()
@@ -662,7 +690,7 @@ func (f *FileSystem) resize(ctx context.Context, entry *meta.Entry, size int64) 
 					f.reconcileQuota()
 					return err
 				}
-				ref, err := f.chunks.Put(ctx, raw[:lastSize])
+				ref, err := f.putLocalChunk(ctx, raw[:lastSize])
 				if err != nil {
 					f.reconcileQuota()
 					return err

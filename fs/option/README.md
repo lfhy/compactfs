@@ -166,3 +166,7 @@ SDK 不读取 CLI 的全局 `-gw` 或 TOML；显式设置 `RemoteConfig.Server`�
 DataVolume 定位与命名空间内容去重在共享 files/chunk 层透明处理，三个导出都不增加 DataVolumeID 或去重参数。卷容量、对象数和分配槽由服务端 `[meta.data_volume]` / `--data-volume-*` 管理；命中跳过编码和上传。direct/proxy 对成功写入窗口保持 RF3 与 Meta 提交边界，eventual Home 不等待全部副本 ACK。读取仍需要 Meta 计划和 STS，格式与容量限制见[逻辑数据卷](../../docs/data-volume.md)。
 
 `Engine: "native"` 使用自研有序 RAM 索引和事务 WAL；所有导出沿同一确认边界，内存与检查点限制见[原生引擎](../../docs/metadata-native.md)。
+
+### 独占目录中的已退休块
+
+嵌入式调用者在能够证明不共享对象、没有外部物理快照且独占元数据时，才可显式开启 `WithPrivateLocalReclaim(true)`。默认关闭，普通挂载、块设备和远程服务不自动启用。参见[配置、回收边界与验证](../../docs/private-local-reclaim.md)。

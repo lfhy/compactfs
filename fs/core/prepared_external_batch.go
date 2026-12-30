@@ -103,7 +103,8 @@ func PrepareExternalDirectBatchAdmitted(ctx context.Context, items []ExternalDir
 		} else if item.Size < 0 || int64(item.Index) > item.Size/cs {
 			return nil, syscall.EINVAL
 		}
-		if fs.history != nil {
+		// 批量外部发布也必须经过与单项相同的保留根限制。
+		if fs.history != nil || fs.reclaim != nil {
 			return nil, ErrPreparedExternalUnsupported
 		}
 		entries[index] = externalDirectBatchEntry{ExternalDirectBatchItem: item, fs: fs, order: index, logical: ExternalVersionIsLogical(item.Version)}
