@@ -849,3 +849,5 @@ Linux 本地不可变发布在[无名暂存](../fs/backend/local_stage_linux.go)
 [异步发布](../fs/core/writeback.go)完成对象写入后复核活动槽位。如果新任务已经接管，旧任务只交回未进入元数据的固定块提示。验证覆盖共享地址、写入相同内容和关闭维护，见[独占卷维护](../docs/private-local-reclaim.md)。
 
 [启动复查](../fs/core/local_reclaim.go)由嵌入者在完整盘点、应用恢复及独占检查完成后显式提交一次，单独保留最多 4,096 个内容地址。正常队列和启动候选共用每批 1,024 项的限额，压力并存时为各自保留半批。详见[启动候选的复查](../docs/private-local-reclaim.md#经盘点的启动候选)。
+
+[空分片维护](../fs/core/local_shards.go)须由已盘点的独占卷显式启用。后台先处理退休引用，空闲时按首字节短暂保护新发布，再由[本地后端](../fs/backend/local_shard_unix.go)借助父目录句柄删除空叶目录，清除相应的持久化状态并同步父目录。参见[预算与验证](../docs/private-local-reclaim.md#空分片目录)。

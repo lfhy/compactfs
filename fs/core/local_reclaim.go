@@ -21,6 +21,8 @@ type LocalReclaimStats struct {
 	Batches, Removed, RemovedBytes, Dropped, Failures uint64
 	// 启动复查按提示条数计，重复和仍有引用的提示也可完成检查。
 	RecoveryQueued, RecoveryChecked uint64
+	// 目录轮次与物理块删除分开计量，空目录没有数据字节。
+	ShardSweeps, EmptyShardsRemoved uint64
 }
 
 // LocalReclaimStats 可与读写并发调用。未启用时各项均为零。
@@ -33,6 +35,7 @@ func (f *FileSystem) LocalReclaimStats() LocalReclaimStats {
 		Batches: g.batches.Load(), Removed: g.removed.Load(), RemovedBytes: g.bytes.Load(),
 		Dropped: g.dropped.Load(), Failures: g.failures.Load(),
 		RecoveryQueued: g.recoveryQueued.Load(), RecoveryChecked: g.recoveryChecked.Load(),
+		ShardSweeps: g.shardSweeps.Load(), EmptyShardsRemoved: g.emptyShardsRemoved.Load(),
 	}
 }
 
@@ -59,6 +62,13 @@ type localReclaimer struct {
 	recoveryMu                      sync.Mutex
 	recovery                        []string
 	recoveryQueued, recoveryChecked atomic.Uint64
+
+	// 后台协程独占扫描游标。启动和统计接口只通过原子状态与它交互。
+	shardMaintenance                atomic.Bool
+	shardSweeps, emptyShardsRemoved atomic.Uint64
+	nextShard                       int
+	nextSweep                       time.Time
+	removedAtSweep                  uint64
 
 	mu    sync.Mutex
 	epoch *localUse
@@ -207,6 +217,11 @@ func (g *localReclaimer) run(ctx context.Context) error {
 			if err := g.collect(ctx); err != nil {
 				return err
 			}
+			if g.shardMaintenance.Load() {
+				if err := g.pruneIdleShards(ctx, time.Now()); err != nil {
+					return err
+				}
+			}
 		}
 	}
 }
@@ -297,6 +312,10 @@ func (g *localReclaimer) protect(ctx context.Context, hash string) error {
 	wait, ok := g.targets[hash]
 	if ok && wait == nil {
 		delete(g.targets, hash)
+	}
+	// 目录清理只保护当前一个首字节分片。它与逐块回收在同一个后台协程中串行执行。
+	if !ok && len(hash) == chunk.HashSize*2 {
+		wait = g.targets[hash[:2]]
 	}
 	g.mu.Unlock()
 	if wait == nil {
