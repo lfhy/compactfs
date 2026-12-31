@@ -439,9 +439,18 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 		_ = f.Close()
 		return nil, err
 	}
+	// 在删除无名 inode 之前检查保留根。此时回收器尚未启动，失败路径不能触发物理删除。
+	var reclaim *localReclaimer
+	if config.PrivateLocalReclaim {
+		reclaim, err = newLocalReclaimer(f)
+		if err != nil {
+			_ = f.Close()
+			return nil, err
+		}
+	}
 	// A previous process's unlinked inodes have no surviving owners. Recover
 	// the history journal first so its committed versions retain their objects.
-	if len(f.namespace.OrphanInodes()) != 0 {
+	if orphans := f.namespace.OrphanInodes(); len(orphans) != 0 {
 		if err := f.reapOrphans(context.Background()); err != nil {
 			_ = f.Close()
 			return nil, err
@@ -450,6 +459,13 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 			_ = f.Close()
 			return nil, err
 		}
+		// 复用启动时校验过的快照，只交回已持久退休的引用。其余 inode
+		// 可能仍在使用相同的内容地址，后台照常复查活引用并保护并发复用。
+		if reclaim != nil {
+			for _, inode := range orphans {
+				reclaim.retire(snapshot.Entries[inode].Chunks)
+			}
+		}
 	}
 	if config.MetadataBackup != nil {
 		if err := f.startMetadataBackup(*config.MetadataBackup); err != nil {
@@ -457,15 +473,10 @@ func New(config Config, options ...option.Option) (filesystem *FileSystem, err e
 			return nil, err
 		}
 	}
-	// 文件系统尚未对外服务，先完成保留根检查，再启动唯一的后台任务。
-	if config.PrivateLocalReclaim {
-		r, e := newLocalReclaimer(f)
-		if e != nil {
-			_ = f.Close()
-			return nil, e
-		}
-		f.reclaim = r
-		r.start()
+	// 所有启动检查完成后再交给后台协程，由 Close 负责排空。
+	if reclaim != nil {
+		f.reclaim = reclaim
+		reclaim.start()
 	}
 	f.ownedMetadata = ownedMetadata
 	return f, nil
