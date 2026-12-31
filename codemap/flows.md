@@ -845,3 +845,5 @@ and End remain separate stages.
 Linux 本地不可变发布在[无名暂存](../fs/backend/local_stage_linux.go)中保留只读句柄，写入与同步关闭成功后由[本地后端](../fs/backend/local.go)按描述符发布。发布前强停、命名回退、取消和目录同步检查见[后端指南](../fs/backend/README.md#linux-不可变对象的无名暂存)。
 
 [私有回收](../fs/core/local_reclaim.go)在[启动恢复](../fs/core/filesystem.go)清除无名 inode 前检查保留根，清除并同步元数据后从启动快照提交这些 inode 的退休提示，最后才启用工作协程。相同内容被复用时仍由正常的引用与读写屏障保护。
+
+[异步发布](../fs/core/writeback.go)完成对象写入后复核活动槽位。如果新任务已经接管，旧任务只交回未进入元数据的固定块提示。验证覆盖共享地址、写入相同内容和关闭维护，见[独占卷维护](../docs/private-local-reclaim.md)。

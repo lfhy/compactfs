@@ -277,6 +277,11 @@ func (f *FileSystem) submitJobs(h *Handle, jobs []*pendingChunk) {
 					}
 				} else {
 					h.mu.Unlock()
+					// 后端已经写完，槽位却被更新的任务接管。这个引用没有进入
+					// 元数据，后续替换不会交回它。只送出提示，由后台复查共享与复用。
+					if f.reclaim != nil {
+						f.reclaim.retire([]chunk.Ref{ref})
+					}
 				}
 				h.metaMu.Unlock()
 			}
