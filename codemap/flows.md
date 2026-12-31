@@ -841,3 +841,5 @@ and End remain separate stages.
 验证采用 Go 1.26.1、Linux amd64、Hygon C86、ext4、GOMAXPROCS=4、单顺序写者、bbolt 和 256 KiB 固定块。每次追加 4 KiB 并同步后端，每轮 384 次，六轮交替，最后重开逐段核对。两种编码下每轮后端读取从 378 次降到 6 次。原始块每次耗时中位数从 2.480 降到 2.293 毫秒，Zstd 级别 1 从 4.325 降到 4.105 毫秒，均在六轮中有五轮缩短。这些数值只适用于测试形状。使用 `CGO_ENABLED=0 GOWORK=off GOMAXPROCS=4 go test ./fs/core -run '^$' -bench '^BenchmarkPrivateLogAppend$' -benchtime=384x -count=1` 复核。
 
 私有卷的正常关闭顺序为停止写入池、处理已入队的退休提示、等待目录同步、关闭元数据引擎。写入池失败则取消维护。回收等待超过协作期限须报告错误并等待在途同步安全结束。
+
+Linux 本地不可变发布在[无名暂存](../fs/backend/local_stage_linux.go)中保留只读句柄，写入与同步关闭成功后由[本地后端](../fs/backend/local.go)按描述符发布。发布前强停、命名回退、取消和目录同步检查见[后端指南](../fs/backend/README.md#linux-不可变对象的无名暂存)。

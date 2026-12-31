@@ -14,8 +14,8 @@ import (
 	"github.com/lfhy/compactfs/utils"
 )
 
-// Local stores backend objects in a directory. Writes are staged in the same
-// directory and atomically renamed, so readers never observe partial chunks.
+// Local stores backend objects in a directory. Writes are staged on the
+// destination filesystem and published atomically.
 type Local struct {
 	Root           string
 	directories    sync.Map // directories whose complete ancestor chain is durable
@@ -83,15 +83,24 @@ func NewLocal(root string) (*Local, error) {
 	return &Local{Root: root}, nil
 }
 
+type localPublication uint8
+
+const (
+	localReplace localPublication = iota
+	localImmutable
+	// 描述符链接受限时只回退到命名暂存，仍须使用不可覆盖的发布方式。
+	localNamedImmutable
+)
+
 func (b *Local) Put(ctx context.Context, key string, r io.Reader, size int64) error {
-	return b.put(ctx, key, r, size, false)
+	return b.put(ctx, key, r, size, localReplace)
 }
 
 func (b *Local) PutImmutable(ctx context.Context, key string, r io.Reader, size int64) error {
-	return b.put(ctx, key, r, size, true)
+	return b.put(ctx, key, r, size, localImmutable)
 }
 
-func (b *Local) put(ctx context.Context, key string, r io.Reader, size int64, immutable bool) error {
+func (b *Local) put(ctx context.Context, key string, r io.Reader, size int64, mode localPublication) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -108,21 +117,24 @@ func (b *Local) put(ctx context.Context, key string, r io.Reader, size int64, im
 			return fmt.Errorf("create object directory: %w", err)
 		}
 	}
-	tmp, err := os.CreateTemp(directory, ".compactfs-put-*")
+	tmp, pin, err := createLocalStage(directory, mode == localImmutable)
 	if errors.Is(err, os.ErrNotExist) {
 		if directory, err = b.recreateObjectDirectory(directory); err != nil {
 			return err
 		}
 		durable = true // 目录丢失后的恢复路径已完成全部同步。
-		tmp, err = os.CreateTemp(directory, ".compactfs-put-*")
+		tmp, pin, err = createLocalStage(directory, mode == localImmutable)
 	}
 	if err != nil {
 		return fmt.Errorf("create object temporary file: %w", err)
 	}
 	tmpName := tmp.Name()
-	clean := true
+	clean := pin == nil
 	defer func() {
 		_ = tmp.Close()
+		if pin != nil {
+			_ = pin.Close()
+		}
 		if clean {
 			_ = os.Remove(tmpName)
 		}
@@ -135,6 +147,9 @@ func (b *Local) put(ctx context.Context, key string, r io.Reader, size int64, im
 	if size >= 0 && written != size {
 		return fmt.Errorf("object %q size mismatch: wrote=%d expected=%d", key, written, size)
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := tmp.Sync(); err != nil {
 		return fmt.Errorf("sync object %q: %w", key, err)
 	}
@@ -146,8 +161,22 @@ func (b *Local) put(ctx context.Context, key string, r io.Reader, size int64, im
 			return err
 		}
 	}
-	if immutable {
-		if err := os.Link(tmpName, name); errors.Is(err, os.ErrExist) {
+	// 发布前可以取消；一旦名称可见，必须走完原来的目录同步。
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if mode != localReplace {
+		if pin != nil {
+			var handled bool
+			handled, err = linkOpenFile(pin, name)
+			if !handled {
+				// 原输入可能不可重放；独立的只读句柄偏移仍为零。
+				return b.put(ctx, key, pin, written, localNamedImmutable)
+			}
+		} else {
+			err = os.Link(tmpName, name)
+		}
+		if errors.Is(err, os.ErrExist) {
 			if err := b.syncDirectory(directory); err != nil {
 				return err
 			}
@@ -158,14 +187,27 @@ func (b *Local) put(ctx context.Context, key string, r io.Reader, size int64, im
 			}
 			return fmt.Errorf("publish object %q: %w", key, err)
 		}
-		if err := os.Remove(tmpName); err != nil {
-			return err
+		if pin == nil {
+			if err := os.Remove(tmpName); err != nil {
+				return errors.Join(err, b.syncDirectory(directory))
+			}
 		}
 	} else if err := os.Rename(tmpName, name); err != nil {
 		return fmt.Errorf("commit object %q: %w", key, err)
 	}
 	clean = false
 	return b.syncDirectory(directory)
+}
+
+// 命名暂存仍供覆盖写和不支持无名文件的卷使用，文件与目标保持同一目录。
+func createLocalStage(directory string, unnamed bool) (*os.File, *os.File, error) {
+	if unnamed {
+		if f, pin, err := openUnnamedStage(directory); err != nil || f != nil {
+			return f, pin, err
+		}
+	}
+	f, err := os.CreateTemp(directory, ".compactfs-put-*")
+	return f, nil, err
 }
 
 // ImportFile hard-links an immutable open file when both paths share a
