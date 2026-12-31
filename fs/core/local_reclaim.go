@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -18,6 +19,8 @@ import (
 // LocalReclaimStats 记录本次打开私有卷期间的物理回收。丢弃的提示只会延迟回收，绝不能绕过引用检查。
 type LocalReclaimStats struct {
 	Batches, Removed, RemovedBytes, Dropped, Failures uint64
+	// 启动复查按提示条数计，重复和仍有引用的提示也可完成检查。
+	RecoveryQueued, RecoveryChecked uint64
 }
 
 // LocalReclaimStats 可与读写并发调用。未启用时各项均为零。
@@ -26,7 +29,11 @@ func (f *FileSystem) LocalReclaimStats() LocalReclaimStats {
 		return LocalReclaimStats{}
 	}
 	g := f.reclaim
-	return LocalReclaimStats{Batches: g.batches.Load(), Removed: g.removed.Load(), RemovedBytes: g.bytes.Load(), Dropped: g.dropped.Load(), Failures: g.failures.Load()}
+	return LocalReclaimStats{
+		Batches: g.batches.Load(), Removed: g.removed.Load(), RemovedBytes: g.bytes.Load(),
+		Dropped: g.dropped.Load(), Failures: g.failures.Load(),
+		RecoveryQueued: g.recoveryQueued.Load(), RecoveryChecked: g.recoveryChecked.Load(),
+	}
 }
 
 // 每个在途操作只属于一个代次。后台切换到新一代后，等待旧代次退出，无须让新写入排在扫描之后。
@@ -48,6 +55,11 @@ type localReclaimer struct {
 
 	batches, removed, bytes, dropped, failures atomic.Uint64
 
+	// 启动候选独立限量，不占用正常写入的提示队列。此锁也保护提交与关卷的交接。
+	recoveryMu                      sync.Mutex
+	recovery                        []string
+	recoveryQueued, recoveryChecked atomic.Uint64
+
 	mu    sync.Mutex
 	epoch *localUse
 	// 未登记的键不参与本轮。nil 表示候选，非 nil 表示当前只在删除这一个键。
@@ -56,6 +68,62 @@ type localReclaimer struct {
 }
 
 const reclaimBatch = 1024
+
+// MaxPrivateLocalRecovery 限制一次打开期间允许交给后台复查的历史候选数。
+const MaxPrivateLocalRecovery = 4 * reclaimBatch
+
+// QueuePrivateLocalRecovery 接收一次由卷拥有者在同一把独占锁下、开卷前完整
+// 盘点得到的无引用地址。应在应用恢复成功后调用；返回成功只表示接受复查。
+// 外部保留根、共享池、存在未知文件或未完成核验时不得提交。
+func (f *FileSystem) QueuePrivateLocalRecovery(hashes []string) error {
+	g := f.reclaim
+	if g == nil {
+		return errors.New("private local reclaim is disabled")
+	}
+	if len(hashes) > MaxPrivateLocalRecovery {
+		return fmt.Errorf("private local recovery exceeds %d candidates", MaxPrivateLocalRecovery)
+	}
+	// 先验证整批，避免部分接受。只保留规范哈希本身，不借用调用者的大路径缓冲。
+	owned := make([]string, len(hashes))
+	for i, hash := range hashes {
+		if err := chunk.ValidateHash(hash); err != nil {
+			return err
+		}
+		owned[i] = strings.Clone(hash)
+	}
+	g.recoveryMu.Lock()
+	defer g.recoveryMu.Unlock()
+	select {
+	case <-g.finish:
+		return os.ErrClosed
+	case <-g.done:
+		return os.ErrClosed
+	default:
+	}
+	if g.recovery != nil {
+		return errors.New("private local recovery already submitted")
+	}
+	g.recovery = owned
+	g.recoveryQueued.Store(uint64(len(owned)))
+	return nil
+}
+
+// 正常工作和历史候选同时积压时各自至少获得半批的机会，空余名额交给另一侧。
+func (g *localReclaimer) takeRecovery(normal int) []string {
+	g.recoveryMu.Lock()
+	defer g.recoveryMu.Unlock()
+	n := min(len(g.recovery), max(reclaimBatch/2, reclaimBatch-normal))
+	if n == 0 {
+		return nil
+	}
+	batch := g.recovery[:n]
+	g.recovery = g.recovery[n:]
+	if len(g.recovery) == 0 {
+		// 空切片保留已经提交的状态，不继续持有旧数组。
+		g.recovery = []string{}
+	}
+	return batch
+}
 
 // 私有模式仅覆盖单一默认命名空间的同步本地块。历史、外部发布、远程对象及缓存各有独立的保留根。
 func validatePrivateLocal(config Config, fixed bool) error {
@@ -128,7 +196,8 @@ func (g *localReclaimer) run(ctx context.Context) error {
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-g.finish:
-			for pending := len(g.hints); pending > 0; pending -= reclaimBatch {
+			// finish 关闭后不能接收新的启动批。此时只有当前协程继续操作恢复切片。
+			for pending := len(g.hints) + len(g.recovery); pending > 0; pending -= reclaimBatch {
 				if err := g.collect(ctx); err != nil {
 					return err
 				}
@@ -152,7 +221,9 @@ func (g *localReclaimer) close() error {
 // 超时后取消等待中的操作，保留未确认的对象。仍要等本轮目录同步返回，才能安全释放元数据和卷锁。
 func (g *localReclaimer) finishWithin(limit time.Duration) error {
 	g.stopOnce.Do(func() {
+		g.recoveryMu.Lock()
 		close(g.finish)
+		g.recoveryMu.Unlock()
 		timer := time.NewTimer(limit)
 		defer timer.Stop()
 		select {
@@ -253,11 +324,17 @@ func (f *FileSystem) putLocalChunk(ctx context.Context, raw []byte) (chunk.Ref, 
 // 成功同步元数据后再次排空已取到旧引用的读操作，最后才能在后台逐键回收。
 func (g *localReclaimer) collect(ctx context.Context) error {
 	n := min(len(g.hints), reclaimBatch)
-	if n == 0 {
+	recovered := g.takeRecovery(n)
+	n = min(n, reclaimBatch-len(recovered))
+	if n+len(recovered) == 0 {
 		return nil
 	}
-	candidates := make(map[string]struct{}, n)
-	armed := make(map[string]chan struct{}, n)
+	candidates := make(map[string]struct{}, n+len(recovered))
+	armed := make(map[string]chan struct{}, n+len(recovered))
+	for _, h := range recovered {
+		candidates[h] = struct{}{}
+		armed[h] = nil
+	}
 	for i := 0; i < n; i++ {
 		h := <-g.hints
 		candidates[h] = struct{}{}
@@ -289,6 +366,7 @@ func (g *localReclaimer) collect(ctx context.Context) error {
 		}
 	}
 	g.batches.Add(1)
+	g.recoveryChecked.Add(uint64(len(recovered)))
 	return nil
 }
 

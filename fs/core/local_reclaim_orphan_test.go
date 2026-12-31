@@ -20,7 +20,7 @@ func TestPrivateLocalReclaimRestartDetachedInode(t *testing.T) {
 			before, local := newPrivateTestFS(t, root, true)
 			create := func(name string) *File {
 				t.Helper()
-				f, err := before.CreateFile(ctx, 1, name, 0600)
+				f, err := before.CreateFile(ctx, 1, name, 0)
 				if err != nil {
 					t.Fatal(err)
 				}

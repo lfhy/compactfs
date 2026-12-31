@@ -24,7 +24,7 @@ func TestPrivateLocalReclaimSupersededUpload(t *testing.T) {
 			fs, objects := newPrivateTestFS(t, root, variant != "disabled")
 			old := bytes.Repeat([]byte{0x13}, 4096)
 			if variant == "shared" {
-				f, err := fs.CreateFile(ctx, 1, "retained", 0600)
+				f, err := fs.CreateFile(ctx, 1, "retained", 0)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -49,7 +49,7 @@ func TestPrivateLocalReclaimSupersededUpload(t *testing.T) {
 				}
 				return func() {}, nil
 			}
-			f, err := fs.CreateFile(ctx, 1, "current", 0600)
+			f, err := fs.CreateFile(ctx, 1, "current", 0)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -847,3 +847,5 @@ Linux 本地不可变发布在[无名暂存](../fs/backend/local_stage_linux.go)
 [私有回收](../fs/core/local_reclaim.go)在[启动恢复](../fs/core/filesystem.go)清除无名 inode 前检查保留根，清除并同步元数据后从启动快照提交这些 inode 的退休提示，最后才启用工作协程。相同内容被复用时仍由正常的引用与读写屏障保护。
 
 [异步发布](../fs/core/writeback.go)完成对象写入后复核活动槽位。如果新任务已经接管，旧任务只交回未进入元数据的固定块提示。验证覆盖共享地址、写入相同内容和关闭维护，见[独占卷维护](../docs/private-local-reclaim.md)。
+
+[启动复查](../fs/core/local_reclaim.go)由嵌入者在完整盘点、应用恢复及独占检查完成后显式提交一次，单独保留最多 4,096 个内容地址。正常队列和启动候选共用每批 1,024 项的限额，压力并存时为各自保留半批。详见[启动候选的复查](../docs/private-local-reclaim.md#经盘点的启动候选)。
